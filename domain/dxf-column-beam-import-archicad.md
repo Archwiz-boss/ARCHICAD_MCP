@@ -1,0 +1,49 @@
+---
+type: Knowledge Entry
+title: "DXF 柱梁翻模（Archicad）"
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: bim-dwg-col
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/dwg-column-import.md
+    title: "BIM_MCP_study DWG 柱匯入（Revit 版）"
+  - id: bim-dwg-beam
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/dwg-beam-import.md
+    title: "BIM_MCP_study DWG 梁翻模（Revit 版）"
+  - id: tapir
+    resource: https://github.com/ENZYME-APD/tapir-archicad-automation
+    title: "Tapir Add-On for Archicad"
+name: dxf-column-beam-import-archicad
+description: "在本機讀取 DXF 的圖層，把矩形或圓形柱外框轉成柱（中心、尺寸、旋轉、柱號），把單線梁軸轉成梁，先預覽與對位偏移，確認後以 Archicad 原生柱梁建立並確認元件存在。使用者要從結構圖翻柱、翻梁時讀這份。"
+metadata:
+  version: "1.0"
+  created: "2026-12-21"
+  updated: "2026-12-21"
+  archicad_versions: [25, 26, 27, 28, 29]
+  verification: offline
+  related: [grid-setout-archicad.md, beam-slab-alignment-archicad.md]
+  tags: [DXF, DWG, 翻模, 柱, 梁, column, beam]
+---
+
+# DXF 柱梁翻模（Archicad）
+
+## 對照
+
+Revit 版透過 Python worker（ezdxf，DWG 另需 ODA 轉檔）讀圖，再建 Revit 柱梁。Archicad 版的 MCP server 本來就在使用者電腦上執行，所以直接在本機用 ezdxf 讀 **DXF**；DWG 請先在 CAD 或 Archicad 另存為 DXF。
+
+## 讀圖
+
+1. **圖層盤點**：列出各圖層的實體數量與圖面單位（$INSUNITS）；單位不明時由使用者給換算倍率（mm 為 0.001）。
+2. **柱**：封閉的四點聚合線 → 矩形柱（中心、兩邊長、旋轉角）；圓 → 圓柱。可指定文字圖層，取半徑內最近的文字當柱號。輸出尺寸統計，方便確認柱種類。
+3. **梁**：線與聚合線的每一段當梁軸；太短的線（預設 0.3 m）略過。雙線梁要先畫出中心線。
+
+## 建立
+
+1. **對位**：DXF 原點常與模型不同，先比對一根柱或一條軸線，求出 dx、dy。
+2. **柱**：建在指定樓層標高上，給高度；有柱號就寫入 Element ID。
+3. **梁**：給參考線高度（樓層標高之上）與預設斷面；依大梁、小梁、地梁分批執行。
+4. 預覽附 plan_token；寫入後確認每個新元件存在且類型正確。
+
+## 分批與健檢
+
+沿用上游的分步協作：先健檢單位與放樣（數量、尺寸統計、對位），再一批一批建，每批完成後問下一批，不一口氣全建。

@@ -1,0 +1,24 @@
+---
+type: Skill
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: domain-dxf-column-beam-import-archicad
+    resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/dxf-column-beam-import-archicad.md
+    title: "ARCHICAD_MCP domain/dxf-column-beam-import-archicad.md"
+name: dwg-beam-import
+description: Reads beam axes from a local DXF layer, checks units and alignment, then creates native Archicad beams on a story at a reference level with a default section, with a preview, confirmation and existence check, one beam type per batch (girders, secondary, ground beams). Use for 結構樑翻模, dwg 建樑, cad 建樑, 圖層建樑, beam from dwg.
+---
+
+# DXF beam import (Archicad)
+
+Method: `domain/dxf-column-beam-import-archicad.md`.
+
+## Steps
+
+1. `read_dxf_layers(path)`; pick the beam layer per batch; check the unit.
+2. `read_dxf_beams(path, layer, min_length_m)`; show count and skipped shapes; double-line beams need centrelines first.
+3. Agree alignment offset, reference level above the story and section (width, height) for this batch.
+4. `archicad-connect` → `port`; `preview_create_beams(port, story, beams, level_m, width_m, height_m, dx_m, dy_m, favorite_name)`.
+5. After confirmation: `apply_create_beams(...)` with the same arguments plus `plan_token`.
+6. Report created count; offer `beam-slab-alignment` afterwards; ask before the next batch.

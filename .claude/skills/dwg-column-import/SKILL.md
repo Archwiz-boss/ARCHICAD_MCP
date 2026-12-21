@@ -1,0 +1,24 @@
+---
+type: Skill
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: domain-dxf-column-beam-import-archicad
+    resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/dxf-column-beam-import-archicad.md
+    title: "ARCHICAD_MCP domain/dxf-column-beam-import-archicad.md"
+name: dwg-column-import
+description: Reads columns from a local DXF layer (rectangles and circles with sizes, rotation and nearby labels), checks units and alignment, then creates native Archicad columns on a story with a preview, confirmation and existence check, batch by batch. DWG must be saved as DXF. Use for dwg 建柱, cad 建柱, 圖層建柱, 柱號對應, column from dwg.
+---
+
+# DXF column import (Archicad)
+
+Method: `domain/dxf-column-beam-import-archicad.md`.
+
+## Steps
+
+1. `read_dxf_layers(path)`; pick the column layer and label layer with the user; check the unit.
+2. `read_dxf_columns(path, layer, text_layer)`; show count, size summary, labels found, skipped shapes.
+3. Alignment: compare one column (or a grid crossing from `get_grids`) with the model and agree dx_m, dy_m.
+4. `archicad-connect` → `port`; `preview_create_columns(port, story, columns, height_m, dx_m, dy_m, favorite_name)`.
+5. After confirmation: `apply_create_columns(...)` with the same arguments plus `plan_token`.
+6. Report created count; ask before the next batch (another story or column type).

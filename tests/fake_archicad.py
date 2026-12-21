@@ -222,6 +222,49 @@ class FakeArchicad:
         self.writes.append({"CreateMorphs": p})
         return {"elements": [self._created("Morph", d) for d in p["morphsData"]]}
 
+    def _t_GetLayers(self, p):
+        layers = {l["attributeId"]["guid"]: l for l in getattr(self, "layers", [])}
+        return {"layers": [layers.get(a["attributeId"]["guid"], {"error": {"code": -1, "message": "x"}})
+                           for a in p["attributeIds"]]}
+
+    def _t_ModifyLayers(self, p):
+        layers = {l["attributeId"]["guid"]: l for l in getattr(self, "layers", [])}
+        out = []
+        for it in p["layers"]:
+            if not self.silently_drop_writes:
+                layers[it["attributeId"]["guid"]]["isHidden"] = it["isHidden"]
+            out.append({"success": True})
+        return {"executionResults": out}
+
+    def _t_GetDatabases(self, p):
+        return {"databases": getattr(self, "dbs", [])}
+
+    def _t_CreateWorksheets(self, p):
+        self.dbs = getattr(self, "dbs", [])
+        out = []
+        for w in p["worksheetsData"]:
+            db = self._new()
+            self.dbs.append({"type": "Worksheet", "databaseId": {"guid": db}, "name": w["name"],
+                             "referenceId": w["referenceId"]})
+            out.append({"databaseId": {"guid": db}, "navigatorItemId": {"guid": self._new()}})
+        return {"databases": out}
+
+    def _t_CreateLineElements(self, p):
+        self.writes.append({"CreateLineElements": p})
+        return {"elements": [self._created("Line", d) for d in p["linesData"]]}
+
+    def _t_CreateTexts(self, p):
+        self.writes.append({"CreateTexts": p})
+        return {"elements": [self._created("Text", d) for d in p["textsData"]]}
+
+    def _t_CreateColumns(self, p):
+        self.writes.append({"CreateColumns": p})
+        return {"elements": [self._created("Column", d) for d in p["columnsData"]]}
+
+    def _t_CreateBeams(self, p):
+        self.writes.append({"CreateBeams": p})
+        return {"elements": [self._created("Beam", d) for d in p["beamsData"]]}
+
     def _t_ModifyTexts(self, p):
         return self._modify(p["textsWithDetails"], ["text", "position"])
 

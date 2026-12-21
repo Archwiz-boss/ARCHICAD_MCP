@@ -1,0 +1,45 @@
+---
+type: Knowledge Entry
+title: "圖層顯示控制（Archicad）"
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: bim-visibility
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/.claude/skills/view-category-visibility/SKILL.md
+    title: "BIM_MCP_study view-category-visibility skill（Revit 版）"
+  - id: tapir
+    resource: https://github.com/ENZYME-APD/tapir-archicad-automation
+    title: "Tapir Add-On for Archicad"
+name: layer-visibility-archicad
+description: "以圖層名稱關鍵字批次隱藏或顯示 Archicad 圖層（例如植栽、家具），先預覽、確認後寫入、讀回狀態；並列出所有圖層的隱藏、鎖定、線框狀態。使用者要隱藏某類元件、整理顯示時讀這份。"
+metadata:
+  version: "1.0"
+  created: "2026-12-21"
+  updated: "2026-12-21"
+  archicad_versions: [25, 26, 27, 28, 29]
+  verification: offline
+  related: [element-highlight-by-value.md]
+  tags: [圖層, layer, 可見性, visibility, 隱藏]
+---
+
+# 圖層顯示控制（Archicad）
+
+## 對照
+
+| Revit | Archicad |
+|---|---|
+| 視圖的類別可見性（V/G） | 圖層（Layer）的顯示／隱藏；存成圖層組合（Layer Combination）供各視圖套用 |
+| 連結模型的類別 | 熱連結元件沿用其圖層，或另設熱連結圖層 |
+
+Archicad 沒有「每個視圖各自的類別開關」。顯示狀態跟著圖層走，已存視圖則記住套用的圖層組合。所以這裡改的是**目前的圖層狀態**，會影響所有使用目前狀態的視窗。
+
+## 方法
+
+1. 列出圖層與狀態，讓使用者確認要動哪些（圖層命名因事務所而異，關鍵字要先對過）。
+2. 預覽：符合隱藏關鍵字的設為隱藏、符合顯示關鍵字的設為顯示；同時符合兩者的列為衝突，不寫入。
+3. 確認後寫入，讀回每個圖層狀態。
+
+## 建議
+
+- 要長期保留的顯示設定，請在 Archicad 存成圖層組合，再讓視圖套用。
+- 改之前記下目前的圖層組合名稱，需要時可以切回去。

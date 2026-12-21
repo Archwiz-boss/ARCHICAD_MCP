@@ -61,6 +61,13 @@ license: MIT
 * [立面板件陣列（Archicad）](facade-panels-archicad.md) - 造型方塊陣列與深度節奏
 * [避難步行距離檢討資料（Archicad）](walking-distance-archicad.md) - 網格最短路徑、最不利點，一律待核驗
 
+# 顯示、表格與翻模
+
+* [圖層顯示控制（Archicad）](layer-visibility-archicad.md) - 以關鍵字隱藏或顯示圖層
+* [表格匯入為工作圖（Archicad）](table-worksheet-archicad.md) - 表格畫進新工作圖
+* [DXF 柱梁翻模（Archicad）](dxf-column-beam-import-archicad.md) - 本機讀 DXF、對位、分批建柱梁
+* [以 Archicad 數量回寫既有 Excel（方法）](excel-workbook-update-archicad.md) - 活頁簿端方法沿用上游
+
 # 圖紙與出圖
 
 * [圖冊盤點與圖號檢查（Archicad）](layout-book-archicad.md) - 子集、圖紙、母圖，重複與缺漏圖號，視圖清單

@@ -1,0 +1,291 @@
+"""DXF reading and column/beam creation (batch 3f). Methods: domain/dxf-column-beam-import-archicad.md.
+
+DXF files are read locally with the optional ezdxf package (pip extra "dxf"); DWG must be saved as DXF first.
+Creation goes through CreateColumns / CreateBeams with a computed preview, plan_token and read-back."""
+
+from __future__ import annotations
+
+import math
+import os
+from collections import Counter
+from typing import Callable
+
+from archicad_study_mcp.archicad import common as ac
+from archicad_study_mcp.connection import ArchicadGateway
+from archicad_study_mcp.tools.base import add_tools
+from archicad_study_mcp.tools.edits import plan_token
+from archicad_study_mcp.tools.stories import resolve_story
+
+UNIT_SCALE = {1: 0.0254, 2: 0.3048, 4: 0.001, 5: 0.01, 6: 1.0}  # $INSUNITS -> metres
+MAX_ITEMS = 2000
+NOT_ATOMIC = "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."
+
+
+def _open(path: str):
+    try:
+        import ezdxf  # noqa: PLC0415
+    except ImportError as exc:
+        raise ac.ArchicadDataError("Reading DXF needs the optional 'ezdxf' package (install the 'dxf' extra).") from exc
+    if not path.lower().endswith(".dxf"):
+        raise ac.ArchicadDataError("Only .dxf files are read; save a DWG as DXF first.")
+    if not os.path.isfile(path):
+        raise ac.ArchicadDataError(f"File not found: {path}")
+    doc = ezdxf.readfile(path)
+    units = doc.header.get("$INSUNITS", 0)
+    return doc, UNIT_SCALE.get(units), units
+
+
+def _scale(units_scale, override):
+    if override:
+        return override
+    if units_scale is None:
+        raise ac.ArchicadDataError("The DXF has no usable $INSUNITS; pass unit_scale (e.g. 0.001 for mm).")
+    return units_scale
+
+
+def read_dxf_layers_impl(path: str) -> dict:
+    doc, sc, units = _open(path)
+    counts: dict[str, Counter] = {}
+    for e in doc.modelspace():
+        counts.setdefault(e.dxf.layer, Counter())[e.dxftype()] += 1
+    return {"insunits": units, "metres_per_unit": sc,
+            "layers": sorted(({"layer": k, "entities": dict(v), "total": sum(v.values())} for k, v in counts.items()),
+                             key=lambda r: -r["total"])}
+
+
+def _points(e) -> list[tuple[float, float]] | None:
+    t = e.dxftype()
+    if t == "LWPOLYLINE":
+        return [(p[0], p[1]) for p in e.get_points("xy")]
+    if t == "POLYLINE":
+        return [(v.dxf.location.x, v.dxf.location.y) for v in e.vertices]
+    return None
+
+
+def read_dxf_columns_impl(path: str, layer: str, text_layer: str | None = None, unit_scale: float | None = None,
+                          label_radius_m: float = 1.0) -> dict:
+    doc, sc0, _ = _open(path)
+    sc = _scale(sc0, unit_scale)
+    cols, skipped = [], Counter()
+    msp = doc.modelspace()
+    for e in msp.query(f'*[layer=="{layer}"]'):
+        t = e.dxftype()
+        if t == "CIRCLE":
+            c = e.dxf.center
+            cols.append({"x": c.x * sc, "y": c.y * sc, "width": 2 * e.dxf.radius * sc, "depth": 2 * e.dxf.radius * sc,
+                         "angle": 0.0, "round": True})
+            continue
+        pts = _points(e)
+        if pts and len(pts) >= 4:
+            if pts[0] == pts[-1]:
+                pts = pts[:-1]
+            if len(pts) == 4:
+                (x0, y0), (x1, y1), (x2, y2) = pts[0], pts[1], pts[2]
+                w = math.hypot(x1 - x0, y1 - y0)
+                d = math.hypot(x2 - x1, y2 - y1)
+                cx, cy = sum(p[0] for p in pts) / 4, sum(p[1] for p in pts) / 4
+                cols.append({"x": cx * sc, "y": cy * sc, "width": w * sc, "depth": d * sc,
+                             "angle": math.atan2(y1 - y0, x1 - x0), "round": False})
+                continue
+        skipped[t] += 1
+    if text_layer:
+        labels = []
+        for e in msp.query(f'TEXT MTEXT[layer=="{text_layer}"]'):
+            p = e.dxf.insert
+            txt = e.plain_text() if e.dxftype() == "MTEXT" else e.dxf.text
+            labels.append((p.x * sc, p.y * sc, txt.strip()))
+        for c in cols:
+            near = min(labels, key=lambda l: math.hypot(l[0] - c["x"], l[1] - c["y"]), default=None)
+            if near and math.hypot(near[0] - c["x"], near[1] - c["y"]) <= label_radius_m:
+                c["label"] = near[2]
+    for c in cols:
+        for k in ("x", "y", "width", "depth"):
+            c[k] = round(c[k], 6)
+        c["angle"] = round(c["angle"], 6)
+    sizes = Counter((c["width"], c["depth"]) for c in cols)
+    return {"layer": layer, "metres_per_unit": sc, "columns": cols[:MAX_ITEMS], "count": len(cols),
+            "sizes": [{"width_m": w, "depth_m": d, "count": n} for (w, d), n in sizes.most_common()],
+            "skipped_entities": dict(skipped),
+            "note": "Closed 4-point polylines become rectangular columns (centre, sides, rotation); circles become round "
+                    "columns. Other shapes are counted in skipped_entities."}
+
+
+def read_dxf_beams_impl(path: str, layer: str, unit_scale: float | None = None, min_length_m: float = 0.3) -> dict:
+    doc, sc0, _ = _open(path)
+    sc = _scale(sc0, unit_scale)
+    segs, skipped = [], Counter()
+    for e in doc.modelspace().query(f'*[layer=="{layer}"]'):
+        t = e.dxftype()
+        if t == "LINE":
+            pairs = [((e.dxf.start.x, e.dxf.start.y), (e.dxf.end.x, e.dxf.end.y))]
+        elif (pts := _points(e)) and len(pts) >= 2:
+            pairs = list(zip(pts, pts[1:]))
+        else:
+            skipped[t] += 1
+            continue
+        for (x0, y0), (x1, y1) in pairs:
+            if math.hypot(x1 - x0, y1 - y0) * sc >= min_length_m:
+                segs.append({"start": {"x": round(x0 * sc, 6), "y": round(y0 * sc, 6)},
+                             "end": {"x": round(x1 * sc, 6), "y": round(y1 * sc, 6)}})
+    return {"layer": layer, "metres_per_unit": sc, "beams": segs[:MAX_ITEMS], "count": len(segs),
+            "skipped_entities": dict(skipped),
+            "note": "Single lines are read as beam axes. Double-line beam outlines need their centrelines drawn first."}
+
+
+# ---------------------------------------------------------------- creation
+
+def _story_level(gw, port, story) -> tuple[int, float, str | None]:
+    st = resolve_story(gw, port, story)
+    return int(st["index"]), float(st.get("level") or 0.0), st.get("name")
+
+
+def _shift(p, dx, dy):
+    return {"x": round(p["x"] + dx, 6), "y": round(p["y"] + dy, 6)}
+
+
+def preview_create_columns_impl(gw, port, story, columns: list[dict], height_m: float, dx_m: float = 0.0,
+                                dy_m: float = 0.0, favorite_name: str | None = None) -> dict:
+    if not columns or len(columns) > MAX_ITEMS:
+        raise ac.ArchicadDataError(f"Give 1 to {MAX_ITEMS} columns.")
+    if height_m <= 0:
+        raise ac.ArchicadDataError("height_m must be > 0.")
+    idx, lvl, name = _story_level(gw, port, story)
+    plan = []
+    for c in columns:
+        if not (c.get("width") and c.get("depth")):
+            raise ac.ArchicadDataError("Every column needs width and depth (metres).")
+        p = _shift(c, dx_m, dy_m)
+        plan.append({"x": p["x"], "y": p["y"], "width": c["width"], "depth": c["depth"], "angle": c.get("angle", 0.0),
+                     "round": bool(c.get("round")), "id": c.get("label") or c.get("id")})
+    token = plan_token("cols", idx, height_m, favorite_name, plan)
+    return {"story": {"index": idx, "name": name, "level_m": lvl}, "count": len(plan), "plan": plan[:60],
+            "height_m": height_m, "plan_token": token, "preview_only": True,
+            "note": "Nothing changed. Columns stand on the story level; check the offset (dx_m, dy_m) aligns the DXF "
+                    "with the model grid before applying."}
+
+
+def apply_create_columns_impl(gw, port, story, columns, height_m, plan_token_: str, dx_m=0.0, dy_m=0.0,
+                              favorite_name=None) -> dict:
+    prev = preview_create_columns_impl(gw, port, story, columns, height_m, dx_m, dy_m, favorite_name)
+    if prev["plan_token"] != plan_token_:
+        raise ac.ArchicadDataError("Arguments differ from the preview (plan_token differs). Preview again.")
+    idx, lvl = prev["story"]["index"], prev["story"]["level_m"]
+    data = []
+    for c in columns:
+        p = _shift(c, dx_m, dy_m)
+        it = {"coordinates": {"x": p["x"], "y": p["y"], "z": lvl}, "floorIndex": idx, "height": height_m,
+              "width": c["width"], "depth": c["depth"], "axisRotationAngle": c.get("angle", 0.0),
+              "circleBased": bool(c.get("round"))}
+        if c.get("label") or c.get("id"):
+            it["id"] = str(c.get("label") or c.get("id"))
+        if favorite_name:
+            it["favoriteName"] = favorite_name
+        data.append(it)
+    return _create(gw, port, "CreateColumns", "columnsData", data, "Column")
+
+
+def preview_create_beams_impl(gw, port, story, beams: list[dict], level_m: float, width_m: float, height_m: float,
+                              dx_m: float = 0.0, dy_m: float = 0.0, favorite_name: str | None = None) -> dict:
+    if not beams or len(beams) > MAX_ITEMS:
+        raise ac.ArchicadDataError(f"Give 1 to {MAX_ITEMS} beams.")
+    if width_m <= 0 or height_m <= 0:
+        raise ac.ArchicadDataError("Beam width and height must be > 0.")
+    idx, lvl, name = _story_level(gw, port, story)
+    plan = [{"start": _shift(b["start"], dx_m, dy_m), "end": _shift(b["end"], dx_m, dy_m),
+             "width": b.get("width") or width_m, "height": b.get("height") or height_m, "id": b.get("id")}
+            for b in beams]
+    token = plan_token("beams", idx, level_m, favorite_name, plan)
+    return {"story": {"index": idx, "name": name, "level_m": lvl}, "count": len(plan), "plan": plan[:60],
+            "reference_line_m": round(lvl + level_m, 6), "plan_token": token, "preview_only": True,
+            "note": "Nothing changed. level_m is the beam reference line above the story level (with the default top "
+                    "anchor, the beam top). Batch by type (girders, secondary beams, ground beams) as separate runs."}
+
+
+def apply_create_beams_impl(gw, port, story, beams, level_m, width_m, height_m, plan_token_: str, dx_m=0.0, dy_m=0.0,
+                            favorite_name=None) -> dict:
+    prev = preview_create_beams_impl(gw, port, story, beams, level_m, width_m, height_m, dx_m, dy_m, favorite_name)
+    if prev["plan_token"] != plan_token_:
+        raise ac.ArchicadDataError("Arguments differ from the preview (plan_token differs). Preview again.")
+    idx, z = prev["story"]["index"], prev["reference_line_m"]
+    data = []
+    for b in beams:
+        it = {"begCoordinate": _shift(b["start"], dx_m, dy_m), "endCoordinate": _shift(b["end"], dx_m, dy_m),
+              "floorIndex": idx, "zCoordinate": z, "width": b.get("width") or width_m,
+              "height": b.get("height") or height_m}
+        if b.get("id"):
+            it["id"] = str(b["id"])
+        if favorite_name:
+            it["favoriteName"] = favorite_name
+        data.append(it)
+    return _create(gw, port, "CreateBeams", "beamsData", data, "Beam")
+
+
+def _create(gw, port, command, key, data, etype) -> dict:
+    created, failed = [], []
+    for part in ac.chunks(data, 200):
+        out = gw.tapir(port, command, {key: part}).get("elements") or []
+        if len(out) != len(part):
+            raise ac.ArchicadDataError(f"{command} results not aligned with the input; check the model.")
+        for n, x in enumerate(out):
+            gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
+            (created.append(gid) if gid else failed.append({"item": len(created) + len(failed), "error": ac.error_text(x)}))
+    missing = [g for g, row in zip(created, ac.details_of(gw, port, created, ["type"]))
+               if "error" in row or row.get("type") != etype]
+    return {"attempted": len(data), "created": len(created), "guids": created[:200], "write_failed": failed[:50],
+            "read_back_missing": missing, "success": not failed and not missing, "note": NOT_ATOMIC}
+
+
+def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
+    def read_dxf_layers(path: str) -> dict:
+        """Layers of a local DXF file with entity counts by type and the drawing unit. Reads the file only."""
+        return read_dxf_layers_impl(path)
+
+    def read_dxf_columns(path: str, layer: str, text_layer: str | None = None, unit_scale: float | None = None,
+                         label_radius_m: float = 1.0) -> dict:
+        """Columns from a DXF layer: closed 4-point polylines (centre, sides, rotation) and circles, in metres, with
+        the nearest label from text_layer and a size summary. Reads the file only."""
+        return read_dxf_columns_impl(path, layer, text_layer, unit_scale, label_radius_m)
+
+    def read_dxf_beams(path: str, layer: str, unit_scale: float | None = None, min_length_m: float = 0.3) -> dict:
+        """Beam axes from a DXF layer (lines and polyline segments) in metres. Reads the file only."""
+        return read_dxf_beams_impl(path, layer, unit_scale, min_length_m)
+
+    def preview_create_columns(port: int, story: str, columns: list[dict], height_m: float, dx_m: float = 0.0,
+                               dy_m: float = 0.0, favorite_name: str | None = None) -> dict:
+        """Preview creating columns (from read_dxf_columns) on a story with a height and an alignment offset.
+        Nothing changes; returns a plan_token."""
+        return preview_create_columns_impl(gateway_provider(), port, story, columns, height_m, dx_m, dy_m,
+                                           favorite_name)
+
+    def apply_create_columns(port: int, story: str, columns: list[dict], height_m: float, plan_token: str,
+                             dx_m: float = 0.0, dy_m: float = 0.0, favorite_name: str | None = None) -> dict:
+        """Create the columns previewed by preview_create_columns. Call only after the user confirmed that preview.
+        Checks the new columns exist."""
+        return apply_create_columns_impl(gateway_provider(), port, story, columns, height_m, plan_token, dx_m, dy_m,
+                                         favorite_name)
+
+    def preview_create_beams(port: int, story: str, beams: list[dict], level_m: float, width_m: float,
+                             height_m: float, dx_m: float = 0.0, dy_m: float = 0.0,
+                             favorite_name: str | None = None) -> dict:
+        """Preview creating beams (from read_dxf_beams) on a story at level_m above it with a default section.
+        Nothing changes; returns a plan_token."""
+        return preview_create_beams_impl(gateway_provider(), port, story, beams, level_m, width_m, height_m, dx_m,
+                                         dy_m, favorite_name)
+
+    def apply_create_beams(port: int, story: str, beams: list[dict], level_m: float, width_m: float, height_m: float,
+                           plan_token: str, dx_m: float = 0.0, dy_m: float = 0.0,
+                           favorite_name: str | None = None) -> dict:
+        """Create the beams previewed by preview_create_beams. Call only after the user confirmed that preview.
+        Checks the new beams exist."""
+        return apply_create_beams_impl(gateway_provider(), port, story, beams, level_m, width_m, height_m, plan_token,
+                                       dx_m, dy_m, favorite_name)
+
+    return add_tools(server, [
+        (read_dxf_layers, "Read DXF Layers"),
+        (read_dxf_columns, "Read DXF Columns"),
+        (read_dxf_beams, "Read DXF Beams"),
+        (preview_create_columns, "Preview Create Columns"),
+        (apply_create_columns, "Apply Create Columns"),
+        (preview_create_beams, "Preview Create Beams"),
+        (apply_create_beams, "Apply Create Beams"),
+    ])

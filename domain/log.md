@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-21
+* **Creation**: 第三批 3f：圖層顯示控制、表格匯入為工作圖、DXF 柱梁翻模、以 Archicad 數量回寫既有 Excel。
 * **Creation**: 第三批 3e：帷幕牆面板排列、立面板件陣列、避難步行距離檢討資料。
 * **Creation**: 第三批 3d：綠建材資料寫入與查詢。
 * **Creation**: 第三批 3c：梁頂貼齊樓板底、IFC 結構元件檢查、軸線讀取與建立。

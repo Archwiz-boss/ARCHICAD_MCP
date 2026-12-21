@@ -70,6 +70,18 @@ TOOL_POLICY: dict[str, Access] = {
     "preview_facade_panels": "read",
     "apply_facade_panels": "write",
     "check_walking_distance": "read",
+    "list_layers": "read",
+    "preview_layer_visibility": "read",
+    "apply_layer_visibility": "write",
+    "preview_table_worksheet": "read",
+    "apply_table_worksheet": "write",
+    "read_dxf_layers": "read",
+    "read_dxf_columns": "read",
+    "read_dxf_beams": "read",
+    "preview_create_columns": "read",
+    "apply_create_columns": "write",
+    "preview_create_beams": "read",
+    "apply_create_beams": "write",
 }
 
 

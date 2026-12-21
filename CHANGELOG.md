@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.13.0 — 2026-12-21
+
+Batch 3f, remaining skills and evaluated items (offline-tested only):
+
+- `list_layers`, `preview_layer_visibility` / `apply_layer_visibility`: layer states and keyword-based hide/show with read-back (Archicad's counterpart of per-view category visibility).
+- `preview_table_worksheet` / `apply_table_worksheet`: a table of cell strings drawn into a new worksheet as lines and texts, name-conflict refusal.
+- `read_dxf_layers`, `read_dxf_columns`, `read_dxf_beams`: local DXF reading with the optional `ezdxf` extra (`pip install archicad-study-mcp[dxf]`); units from $INSUNITS.
+- `preview_create_columns` / `apply_create_columns`, `preview_create_beams` / `apply_create_beams`: native columns and beams with alignment offset, IDs and existence check.
+- Domain entries layer-visibility-archicad, table-worksheet-archicad, dxf-column-beam-import-archicad, excel-workbook-update-archicad; skills view-category-visibility, excel-to-legend, dwg-column-import, dwg-beam-import, excel-workbook-update.
+- The four upstream repository-process skills (claude-md-sync, domain-diagram, hj-pr-proposal, loop-up) are not ported; this repository's own checks cover sync and site generation.
+
 ## 0.12.0 — 2026-12-21
 
 Batch 3e, geometry and paths (offline-tested only):

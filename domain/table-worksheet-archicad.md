@@ -1,0 +1,44 @@
+---
+type: Knowledge Entry
+title: "表格匯入為工作圖（Archicad）"
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: bim-excel-legend
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/.claude/skills/excel-to-legend/SKILL.md
+    title: "BIM_MCP_study excel-to-legend skill（Revit 版）"
+  - id: tapir
+    resource: https://github.com/ENZYME-APD/tapir-archicad-automation
+    title: "Tapir Add-On for Archicad"
+name: table-worksheet-archicad
+description: "把表格資料（例如由 AI 讀取的 Excel 工作表）畫進一張新的 Archicad 工作圖：格線用線條、內容用文字，欄寬與列高由使用者指定。先預覽、檢查名稱衝突、確認後建立。使用者要把 Excel 表格放進 Archicad 圖面時讀這份。"
+metadata:
+  version: "1.0"
+  created: "2026-12-21"
+  updated: "2026-12-21"
+  archicad_versions: [25, 26, 27, 28, 29]
+  verification: offline
+  related: [drawing-placement-archicad.md, layout-book-archicad.md]
+  tags: [Excel, 表格, worksheet, 工作圖, 圖例]
+---
+
+# 表格匯入為工作圖（Archicad）
+
+## 對照
+
+Revit 版把 Excel 匯入成 Drafting View，保留合併儲存格、框線、欄寬列高。Archicad 版建立一張新的工作圖（Worksheet），以線條畫格線、文字放內容，再用視圖上圖工具放到圖紙。
+
+## 分工
+
+- Excel 由 AI client 讀取（例如 openpyxl），整理成「列 × 欄」的文字陣列；數字請保留成使用者要顯示的格式。
+- 這個工具只負責畫：欄寬、列高以模型公尺計，字高以 mm 計；表格左上角在原點。
+
+## 關卡
+
+- 預覽列出線條數、文字數、表格大小，以及同名或同 ID 的既有視圖；有衝突不建立。
+- 寫入後回報實際建立的線條與文字數。
+
+## 不支援
+
+- 合併儲存格、框線粗細與底色、文字自動換行。需要時請先在資料中拆列，或在 Archicad 內調整。
+- 覆蓋既有工作圖（Revit 版的「覆蓋時還原視埠位置」）；這裡一律新建。

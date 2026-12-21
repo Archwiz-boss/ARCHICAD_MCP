@@ -2,7 +2,7 @@
 
 讓 AI 透過 MCP 在 Archicad 裡完成具體的建築工作流。本專案是 [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) 的 Archicad 對應版：同樣用「domain SOP + skill + 具名工具」三層，把建築師的作業方法交給 AI 執行。
 
-> **狀態：0.12.0 開發中。** 第一批 6 個、第二批 15 個、第三批 3a–3e 的 15 個工作流（共 57 支工具）已完成並通過離線測試，尚未在實機 Archicad 上驗證。每個 Archicad 版本的實機驗證狀態見 [docs/version-support.md](docs/version-support.md)，標示 `offline` 的版本只跑過離線測試。
+> **狀態：0.13.0 開發中。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（共 69 支工具）已完成並通過離線測試，尚未在實機 Archicad 上驗證。每個 Archicad 版本的實機驗證狀態見 [docs/version-support.md](docs/version-support.md)，標示 `offline` 的版本只跑過離線測試。
 
 ## 架構
 
@@ -110,6 +110,18 @@ MCP client 設定（以 Claude Code 的 `.mcp.json` 為例）：
 | `preview_facade_panels` | read | 預覽牆面上的造型板件陣列 | `facade-generation` |
 | `apply_facade_panels` | **write** | 依確認過的預覽建立造型板件 | `facade-generation` |
 | `check_walking_distance` | read | 網格最短路徑估算各 Zone 到出口的步行距離（待核驗） | `walking-egress-review` |
+| `list_layers` | read | 圖層與隱藏、鎖定、線框狀態 | `view-category-visibility` |
+| `preview_layer_visibility` | read | 預覽以關鍵字隱藏或顯示圖層 | `view-category-visibility` |
+| `apply_layer_visibility` | **write** | 依確認過的預覽改圖層顯示並讀回 | `view-category-visibility` |
+| `preview_table_worksheet` | read | 預覽把表格畫進新工作圖 | `excel-to-legend` |
+| `apply_table_worksheet` | **write** | 依確認過的預覽建立工作圖表格 | `excel-to-legend` |
+| `read_dxf_layers` | read | 本機 DXF 的圖層、實體數量與單位 | `dwg-column-import`, `dwg-beam-import` |
+| `read_dxf_columns` | read | DXF 圖層中的柱外框、尺寸、旋轉與柱號 | `dwg-column-import` |
+| `read_dxf_beams` | read | DXF 圖層中的梁軸線 | `dwg-beam-import` |
+| `preview_create_columns` | read | 預覽建立柱 | `dwg-column-import` |
+| `apply_create_columns` | **write** | 依確認過的預覽建立柱 | `dwg-column-import` |
+| `preview_create_beams` | read | 預覽建立梁 | `dwg-beam-import` |
+| `apply_create_beams` | **write** | 依確認過的預覽建立梁 | `dwg-beam-import` |
 
 寫入工具都要先預覽、經使用者確認後才執行。所有工具目前只通過離線測試，實機驗證進度見 [docs/version-support.md](docs/version-support.md)。
 
@@ -133,7 +145,7 @@ AI 開發規則見 [CLAUDE.md](CLAUDE.md)。BIM_MCP_study 70 支 skill 的轉譯
 
 ## English
 
-ARCHICAD_MCP is the Archicad counterpart of BIM_MCP_study: domain SOPs, AI skills and named MCP tools for Archicad 25–29, built on the official JSON API and the Tapir Add-On via `multiconn_archicad`. Status: 0.12.0, 36 workflows (57 tools), offline-tested only.
+ARCHICAD_MCP is the Archicad counterpart of BIM_MCP_study: domain SOPs, AI skills and named MCP tools for Archicad 25–29, built on the official JSON API and the Tapir Add-On via `multiconn_archicad`. Status: 0.13.0, 41 workflows (69 tools), offline-tested only.
 
 ## License
 

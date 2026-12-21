@@ -64,6 +64,14 @@ license: MIT
 * [facade-generation](facade-generation/SKILL.md) - Box panel grid on a wall face
 * [walking-egress-review](walking-egress-review/SKILL.md) - Grid-path walking distance to exits, pending data
 
+# Visibility, tables and import
+
+* [view-category-visibility](view-category-visibility/SKILL.md) - Hide or show layers by keyword
+* [excel-to-legend](excel-to-legend/SKILL.md) - Table drawn into a new worksheet
+* [dwg-column-import](dwg-column-import/SKILL.md) - Columns from a DXF layer
+* [dwg-beam-import](dwg-beam-import/SKILL.md) - Beams from a DXF layer
+* [excel-workbook-update](excel-workbook-update/SKILL.md) - Write takeoff results into an existing workbook
+
 # Sheets and documentation
 
 * [sheet-management](sheet-management/SKILL.md) - Layout Book inventory, sheet number checks, view lists

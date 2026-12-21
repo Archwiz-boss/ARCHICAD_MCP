@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-21
+* **Creation**: Batch 3f: view-category-visibility, excel-to-legend, dwg-column-import, dwg-beam-import, excel-workbook-update.
 * **Creation**: Batch 3e: curtain-wall, facade-generation, walking-egress-review.
 * **Creation**: Batch 3d: GM_query, GM_inject.
 * **Creation**: Batch 3c: beam-slab-alignment, ifc-structural-sync, cad-floor-grid-align.

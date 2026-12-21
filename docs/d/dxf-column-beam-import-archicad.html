@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DXF 柱梁翻模（Archicad） · ARCHICAD_MCP</title>
+<meta name="description" content="在本機讀取 DXF 的圖層，把矩形或圓形柱外框轉成柱（中心、尺寸、旋轉、柱號），把單線梁軸轉成梁，先預覽與對位偏移，確認後以 Archicad 原生柱梁建立並確認元件存在。使用者要從結構圖翻柱、翻梁時讀這份。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-129</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>29</b><i>A-129</i></span><span>Domain｜顯示、表格與翻模</span></p>
+<h1>DXF 柱梁翻模（Archicad）</h1>
+<p class="lead">在本機讀取 DXF 的圖層，把矩形或圓形柱外框轉成柱（中心、尺寸、旋轉、柱號），把單線梁軸轉成梁，先預覽與對位偏移，確認後以 Archicad 原生柱梁建立並確認元件存在。使用者要從結構圖翻柱、翻梁時讀這份。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.13.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-129</b></div>
+<div class="tb-row"><span>圖名</span><b>DXF 柱梁翻模（Archicad）</b></div>
+<div class="tb-row"><span>階段</span><b>Domain</b></div>
+<div class="tb-split"><span>Domain</span><b>37</b><span>Skill</span><b>42</b><span>Tool</span><b>69</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照</h2>
+<p>Revit 版透過 Python worker（ezdxf，DWG 另需 ODA 轉檔）讀圖，再建 Revit 柱梁。Archicad 版的 MCP server 本來就在使用者電腦上執行，所以直接在本機用 ezdxf 讀 <strong>DXF</strong>；DWG 請先在 CAD 或 Archicad 另存為 DXF。</p>
+<h2 id="_2">讀圖</h2>
+<ol>
+<li><strong>圖層盤點</strong>：列出各圖層的實體數量與圖面單位（$INSUNITS）；單位不明時由使用者給換算倍率（mm 為 0.001）。</li>
+<li><strong>柱</strong>：封閉的四點聚合線 → 矩形柱（中心、兩邊長、旋轉角）；圓 → 圓柱。可指定文字圖層，取半徑內最近的文字當柱號。輸出尺寸統計，方便確認柱種類。</li>
+<li><strong>梁</strong>：線與聚合線的每一段當梁軸；太短的線（預設 0.3 m）略過。雙線梁要先畫出中心線。</li>
+</ol>
+<h2 id="_3">建立</h2>
+<ol>
+<li><strong>對位</strong>：DXF 原點常與模型不同，先比對一根柱或一條軸線，求出 dx、dy。</li>
+<li><strong>柱</strong>：建在指定樓層標高上，給高度；有柱號就寫入 Element ID。</li>
+<li><strong>梁</strong>：給參考線高度（樓層標高之上）與預設斷面；依大梁、小梁、地梁分批執行。</li>
+<li>預覽附 plan_token；寫入後確認每個新元件存在且類型正確。</li>
+</ol>
+<h2 id="_4">分批與健檢</h2>
+<p>沿用上游的分步協作：先健檢單位與放樣（數量、尺寸統計、對位），再一批一批建，每批完成後問下一批，不一口氣全建。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/dxf-column-beam-import-archicad.md">domain/dxf-column-beam-import-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/dwg-column-import.html">dwg-column-import</a> <a href="../s/dwg-beam-import.html">dwg-beam-import</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/dwg-column-import.md">BIM_MCP_study DWG 柱匯入（Revit 版）</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/dwg-beam-import.md">BIM_MCP_study DWG 梁翻模（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">DXF</span> <span class="tag plain">DWG</span> <span class="tag plain">翻模</span> <span class="tag plain">柱</span> <span class="tag plain">梁</span> <span class="tag plain">column</span> <span class="tag plain">beam</span></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-129 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>
