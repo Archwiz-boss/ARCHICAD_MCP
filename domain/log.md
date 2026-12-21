@@ -1,5 +1,6 @@
 # Directory Update Log
 
 ## 2026-12-21
+* **Creation**: Revit → Archicad 名詞與資料對照（改寫自 BIM_MCP_study 同名檔案）：名詞、資料歸屬、單位基準、Zone 面積適用範圍與捨入規則。
 * **Update**: 全部條目改為 OKF v0.3 格式（`type`、`title`、`status: draft`、`generated`、`sources`），保留 BIM_MCP_study 的 `name`／`description`／`metadata` 欄位。
 * **Creation**: 第一批六個條目：元素查詢、樓層排序、Zone 重新編號、牆內外候選、依屬性值高亮、模型一致性檢查。

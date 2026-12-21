@@ -1,4 +1,5 @@
 # Directory Update Log
 
 ## 2026-12-21
+* **Update**: 工具能力邊界新增 A11（大量請求後 Tapir 停止回應）、A12（Highlight 線框副作用）、A13（空結果不等於不存在），內容取自上游 Archicad 轉譯邊界。
 * **Creation**: 對標 BIM_MCP_study 建立原則文件：原則總覽、skill 撰寫標準、工具能力邊界、session 防呆、QA 清單、lessons、anti-lessons。上游理念文件以連結引用，不複製。

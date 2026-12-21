@@ -47,6 +47,8 @@ MCP client 設定（以 Claude Code 的 `.mcp.json` 為例）：
 
 開啟 Archicad 後問 AI：「列出目前開著的 Archicad 專案」。
 
+各 client 的設定檔位置、macOS、從原始碼執行與疑難排解見 [docs/install.md](docs/install.md)。從 Revit 轉過來的使用者，先看 [名詞與資料對照](domain/archicad-terminology-map.md)。
+
 ## 目前的工具
 
 | 工具 | 等級 | 用途 | Skill |

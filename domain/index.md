@@ -5,6 +5,10 @@ description: Archicad 25–29 的建築作業 SOP、檢核步驟與 Revit→Arch
 license: MIT
 ---
 
+# 轉譯基礎
+
+* [Revit → Archicad 名詞與資料對照](archicad-terminology-map.md) - 名詞、資料歸屬、單位基準、Zone 面積適用範圍
+
 # 查詢與樓層
 
 * [元素查詢（Element Query）](element-query.md) - Archicad 元素查詢三階段協議（探索 → 對齊 → 擷取）
