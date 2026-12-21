@@ -1,0 +1,74 @@
+import pytest
+
+from archicad_study_mcp.tools import review
+from fake_archicad import FakeArchicad, g
+
+USE = g(9301)
+
+
+def rect(x, y, w, h):
+    return [{"x": x, "y": y}, {"x": x + w, "y": y}, {"x": x + w, "y": y + h}, {"x": x, "y": y + h}]
+
+
+@pytest.fixture
+def model():
+    m = FakeArchicad()
+    m.add_story(0, "1F", 0.0)
+    m.add_story(-1, "B1F", -3.0)
+    m.add_property(USE, "停車", "車位類別")
+    wall = {"geometryType": "Straight", "begCoordinate": {"x": 0, "y": 0}, "endCoordinate": {"x": 5, "y": 0},
+            "height": 3.0, "bottomOffset": 0.0}
+    m.add_element(g(1), "Wall", 0, wall, eid="EXT")     # bounds only the living room
+    m.add_element(g(2), "Wall", 0, wall, eid="INT")     # between two zones
+    m.add_element(g(10), "Zone", 0, {"name": "客廳", "numberStr": "101", "polygonOutline": rect(0, 0, 5, 4),
+                                     "height": 2.8, "bottomOffset": 0.0})
+    m.add_element(g(11), "Zone", 0, {"name": "臥室", "numberStr": "102", "polygonOutline": rect(5, 0, 3, 4),
+                                     "height": 2.8, "bottomOffset": 0.0})
+    m.add_element(g(12), "Zone", 0, {"name": "陽台", "numberStr": "103", "polygonOutline": rect(0, 4, 5, 1),
+                                     "height": 2.8, "bottomOffset": 0.0})
+    win = lambda owner, w, h, sill: {"width": w, "height": h, "sillHeight": sill, "libPart": {"name": "窗"},
+                                     "ownerElementId": {"guid": owner}}
+    m.add_element(g(20), "Window", 0, win(g(1), 2.0, 1.5, 0.9), eid="W1")   # exterior
+    m.add_element(g(21), "Window", 0, win(g(2), 1.0, 1.0, 1.0), eid="W2")   # interior window
+    m.add_element(g(22), "Door", 0, win(g(2), 0.9, 2.1, 0.0), eid="D1")     # interior door
+    part = lambda w: {"elementId": {"guid": w}, "begDistance": 0, "endDistance": 5}
+    zr = lambda *ws: {"zoneRelations": {"elementsGroupedByType": [], "wallParts": [part(w) for w in ws],
+                                        "beamParts": [], "curtainWallSegmentParts": []}}
+    m.relations.update({
+        g(10): zr(g(1), g(2)), g(11): zr(g(2)), g(12): zr(),
+        g(20): {"openingRelations": {"fromRoom": {"guid": g(10)}}},
+        g(21): {"openingRelations": {"fromRoom": {"guid": g(10)}, "toRoom": {"guid": g(11)}}},
+        g(22): {"openingRelations": {"fromRoom": {"guid": g(10)}, "toRoom": {"guid": g(11)}}},
+    })
+    obj = lambda x, y, lib: {"libPart": {"name": lib}, "dimensions": {"x": x, "y": y, "z": 0}}
+    m.add_element(g(30), "Object", -1, obj(2.5, 5.5, "停車位"), {USE: "法定"}, eid="P1")
+    m.add_element(g(31), "Object", -1, obj(5.5, 2.4, "停車位"), {USE: "法定"}, eid="P2")
+    m.add_element(g(32), "Object", -1, obj(3.3, 5.5, "無障礙停車位"), {USE: "無障礙"}, eid="P3")
+    m.add_element(g(33), "Object", -1, obj(1, 1, "椅子"), eid="X")
+    return m
+
+
+def test_exterior_openings_ratio_and_band(model):
+    out = review.get_exterior_openings_by_zone_impl(model, 1, "1F", exclude_zone_keywords=["陽台"],
+                                                    required_ratio=1 / 8, band_below_top_m=0.8)
+    assert out["status"].startswith("pending")
+    zones = {z["number"]: z for z in out["zones"]}
+    assert "103" not in zones
+    lr = zones["101"]
+    assert [o["id"] for o in lr["openings"]] == ["W1"]
+    assert lr["opening_area_m2"] == pytest.approx(3.0)
+    assert lr["ratio"] == pytest.approx(3.0 / 20) and lr["below_required"] is False
+    # window 0.9–2.4, band 2.0–2.8 -> 0.4 m × 2.0 m
+    assert lr["band_area_m2"] == pytest.approx(0.8)
+    assert zones["102"]["openings"] == [] and zones["102"]["below_required"] is True
+    assert out["interior_openings_skipped"] == 2
+
+
+def test_parking_counts_and_minimums(model):
+    out = review.check_parking_spaces_impl(model, 1, story="B1F", group_property="停車/車位類別")
+    assert out["total"] == 3 and out["groups"] == {"法定": 2, "無障礙": 1}
+    below = {s["id"]: s for s in out["below_minimum"]}
+    assert set(below) == {"P2", "P3"}           # 2.4 wide; accessible needs 3.5
+    assert below["P3"]["required"]["width_m"] == 3.5
+    out = review.check_parking_spaces_impl(model, 1)
+    assert out["groups"] == {"accessible": 1, "standard": 2}

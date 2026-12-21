@@ -1,0 +1,73 @@
+---
+type: Knowledge Entry
+title: "外部開口檢討資料：採光與排煙（Archicad）"
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: bim-daylight
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/daylight-area-check.md
+    title: "BIM_MCP_study 居室採光面積檢討流程"
+  - id: bim-smoke
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/smoke-exhaust-review.md
+    title: "BIM_MCP_study 排煙檢討"
+  - id: tapir
+    resource: https://github.com/ENZYME-APD/tapir-archicad-automation
+    title: "Tapir Add-On for Archicad（openingRelations、zoneRelations）"
+name: exterior-openings-review-archicad
+description: "從 Archicad 取得各 Zone 的外部門窗證據，供居室採光與排煙有效開口的設計檢討：哪些開口算外部、怎麼判斷、面積與高度帶怎麼算，以及為什麼結果一律是待核驗資料而不是合規結論。使用者要檢討採光、排煙窗、無窗居室時讀這份。"
+metadata:
+  version: "1.0"
+  created: "2026-12-21"
+  updated: "2026-12-21"
+  archicad_versions: [25, 26, 27, 28, 29]
+  verification: offline
+  related: [wall-interior-exterior-candidates.md, zone-takeoff-archicad.md, archicad-terminology-map.md]
+  tags: [daylight, smoke exhaust, 採光, 排煙, 無窗居室, regulation, pending]
+---
+
+# 外部開口檢討資料：採光與排煙（Archicad）
+
+## 邊界（先讀）
+
+本方法**只取得資料**，不判定合規。比率、適用用途、豁免、要用哪一種面積，都要依適用法源與專業人員核驗。結果的狀態一律是「待核驗」，報告中不可寫「符合法規」。
+
+## 什麼算外部開口
+
+Archicad 的牆沒有可靠的「外牆」屬性。本方法用兩個訊號判斷：
+
+1. 開口所在的牆只界定一個 Zone（見 [wall-interior-exterior-candidates.md](wall-interior-exterior-candidates.md)）；
+2. 開口兩側只有一側有 Zone。
+
+| 兩個訊號 | 結果 |
+|---|---|
+| 都成立 | 外部開口候選 |
+| 只成立一個 | 不確定，列出但標示 |
+| 都不成立 | 內部開口，不列入，只計數 |
+
+開口兩側都沒有 Zone 的不列入。帷幕牆板與天窗目前不在範圍內，要另行處理。
+
+## 面積
+
+- **開口面積** = 寬 × 高（標稱尺寸）。這不是玻璃面積，也不是可開啟面積；需要時要另外取得並標示來源。
+- **比率** = 外部開口面積合計 ÷ Zone 多邊形面積。面積定義要和法源要求的一致，不一致時另外說明。
+- 有指定法定比率時，回報「低於指定值」的旗標，仍是待核驗資料。
+
+## 高度帶（排煙用）
+
+排煙檢討常只計天花板下某個高度帶內的開口。本方法以 Zone 頂部代替天花板：
+
+- Zone 頂部 = Zone 底部偏移 + Zone 高度
+- 開口底部 = 所在牆的底部偏移 + 窗台高度
+- 高度帶內面積 = 寬 × 開口與「Zone 頂部往下指定距離」區間的重疊高度
+
+Zone 頂部不一定等於實際天花，窗台高度的量測基準也尚未在實機確認，報告要寫明這兩個假設。
+
+## 上游記錄的檢討值（須核驗）
+
+BIM_MCP_study 的方法曾使用：住宅居室採光面積不小於樓地板面積 1/8；排煙以天花板下 80 cm 內的有效開口檢討。這些只是設計檢討的輸入值，使用前要核對現行條文與專案條件。
+
+## 輸出
+
+- 每個 Zone：號碼、名稱、面積、外部開口清單（含判斷依據）、開口面積合計、比率、高度帶面積與比率、警告
+- 被略過的內部開口數、讀不到的數量
+- 狀態：待核驗

@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-21
+* **Creation**: Batch 2c: building-compliance, smoke-exhaust, parking-check, fire-safety-check.
 * **Creation**: Batch 2b: quantity-takeoff, partition-takeoff, scaffold-takeoff.
 * **Creation**: Batch 2a: detect-clashes, threshold-opening-takeoff.
 * **Update**: All skills carry OKF v0.3 frontmatter (`type: Skill`, `status: draft`, `generated`, `sources`).

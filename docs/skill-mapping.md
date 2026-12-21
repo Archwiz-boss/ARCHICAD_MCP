@@ -37,7 +37,7 @@
 |---|---|---|---|
 | 2a 碰撞與門窗 | `detect-clashes`、`threshold-opening-takeoff` | `check_collisions`、`count_openings_by_zone` | 0.3.0 已實作，僅離線測試 |
 | 2b 算量 | `quantity-takeoff-excel`（本 repo 名為 `quantity-takeoff`）、`partition-takeoff`、`scaffold-takeoff` | `get_zone_takeoff`、`get_wall_takeoff` | 0.4.0 已實作，僅離線測試；寫入既有 Excel 不在範圍內 |
-| 2c 法規檢討 | `building-compliance`、`fire-safety-check`、`smoke-exhaust`、`parking-check` | 待定 | 未開始 |
+| 2c 法規檢討 | `building-compliance`、`fire-safety-check`、`smoke-exhaust`、`parking-check` | `get_exterior_openings_by_zone`、`check_parking_spaces` | 0.5.0 已實作，僅離線測試；輸出一律待核驗；鄰地距離、淨高、走廊不支援 |
 | 2d 寫入與資料 | `batch-room-height`、`text-note-batch`、`GM_query`、`GM_inject` | 待定 | 未開始 |
 | 2e 圖紙 | `sheet-management`、`viewport-arrangement`、`auto-dimension`、`wall-section-batch` | 待定 | 未開始 |
 
@@ -73,10 +73,10 @@
 | `partition-takeoff` | B | candidate | 牆高、門窗宿主關係；0.4.0 `get_wall_takeoff` | 2b |
 | `threshold-opening-takeoff` | B | candidate | `openingRelations`；0.3.0 已實作 | 2a |
 | `scaffold-takeoff` | B | candidate | Zone 周長、高度；0.4.0 `get_zone_takeoff` | 2b |
-| `building-compliance` | B | candidate | Zone 面積、Opening | 2 |
-| `fire-safety-check` | B | candidate | 屬性 + 上色 | 2 |
-| `smoke-exhaust` | B | candidate | Opening 有效面積 | 2 |
-| `parking-check` | B | candidate | Object / Zone、淨高 | 2 |
+| `building-compliance` | B | candidate | Zone 面積、Opening；0.5.0 | 2c |
+| `fire-safety-check` | B | candidate | 屬性 + 上色；0.5.0 部分（無鄰地距離） | 2c |
+| `smoke-exhaust` | B | candidate | Opening 有效面積；0.5.0 | 2c |
+| `parking-check` | B | candidate | Object 尺寸；0.5.0（不含淨高） | 2c |
 | `batch-room-height` | B | candidate | `ModifyZones` | 2 |
 | `sheet-management` | B | candidate | `CreateLayout` | 2 |
 | `viewport-arrangement` | B | candidate | `CreateDrawings`、`GetDrawingContentBoxes` | 2 |

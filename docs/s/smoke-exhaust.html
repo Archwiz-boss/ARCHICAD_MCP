@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>smoke-exhaust · ARCHICAD_MCP</title>
+<meta name="description" content="Gathers smoke-exhaust review data in Archicad - exterior opening area inside a band below each zone&#x27;s top (upstream used 80 cm below the ceiling) and its ratio to the zone area - as pending design-review data. Read-only. Use for 排煙, 排煙窗, 無窗居室, 有效開口, smoke exhaust.">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../skills.html">← Skill</a> / <span class="mono">A-210</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>10</b><i>A-210</i></span><span>Skill｜Regulatory review data</span></p>
+<h1>smoke-exhaust</h1>
+<p class="lead">Gathers smoke-exhaust review data in Archicad - exterior opening area inside a band below each zone&#x27;s top (upstream used 80 cm below the ceiling) and its ratio to the zone area - as pending design-review data. Read-only. Use for 排煙, 排煙窗, 無窗居室, 有效開口, smoke exhaust.<br><span class="tags"><span class="tag st-draft">draft 草稿</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.5.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-210</b></div>
+<div class="tb-row"><span>圖名</span><b>smoke-exhaust</b></div>
+<div class="tb-row"><span>階段</span><b>Skill</b></div>
+<div class="tb-split"><span>Domain</span><b>13</b><span>Skill</span><b>16</b><span>Tool</span><b>19</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><p>Method: <a href="../d/exterior-openings-review-archicad.html"><code>domain/exterior-openings-review-archicad.md</code></a>, section 高度帶.</p>
+<h2 id="steps">Steps</h2>
+<ol>
+<li><code>archicad-connect</code> → <code>port</code>; agree stories, excluded zones, band depth (default suggestion 0.8 m, confirm with the user) and the ratio to compare against.</li>
+<li><code>get_exterior_openings_by_zone(port, story, exclude_zone_keywords, required_ratio, band_below_top_m)</code>.</li>
+<li>Table per zone: area, band opening area, band ratio; list openings with <code>opening_bottom_m</code> / <code>opening_top_m</code> and <code>zone_top_m</code>.</li>
+<li>Flag zones with zero band area as "no effective opening found (pending)".</li>
+<li>State the assumptions: zone top stands in for the ceiling; sill reference unverified; nominal, not openable, area.</li>
+</ol>
+<h2 id="rules">Rules</h2>
+<ul>
+<li>No compliance verdicts; status stays pending until a professional verifies.</li>
+<li>Report zones whose band area could not be computed (warnings) separately from zero.</li>
+<li>Every number comes from this turn's tool output.</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/smoke-exhaust/SKILL.md">.claude/skills/smoke-exhaust/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#get_exterior_openings_by_zone">get_exterior_openings_by_zone</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/exterior-openings-review-archicad.md">ARCHICAD_MCP domain/exterior-openings-review-archicad.md 高度帶</a></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-210 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

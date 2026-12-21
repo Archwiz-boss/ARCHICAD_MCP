@@ -25,6 +25,11 @@ license: MIT
 * [模型一致性檢查（第一批）](model-consistency-archicad.md) - 門窗編號重複、Zone 面積定義不一致
 * [碰撞檢查（Archicad）](clash-detection-archicad.md) - 兩組元件的碰撞配對、熱連結排除、嚴重度排序
 
+# 法規檢討資料
+
+* [外部開口檢討資料：採光與排煙（Archicad）](exterior-openings-review-archicad.md) - 外部開口判斷、比率、高度帶，一律待核驗
+* [停車位數量與尺寸檢討（Archicad）](parking-space-check-archicad.md) - 車位分類計數與最小尺寸檢查
+
 # 算量
 
 * [以 Zone 為基礎的數量計算](zone-takeoff-archicad.md) - 踢腳、內牆粉刷、室內施工架，逐區來源與算式

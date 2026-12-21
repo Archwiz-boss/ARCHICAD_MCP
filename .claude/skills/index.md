@@ -25,6 +25,13 @@ license: MIT
 * [model-consistency-checks](model-consistency-checks/SKILL.md) - Duplicate marks and zone area definitions
 * [detect-clashes](detect-clashes/SKILL.md) - Collisions between two groups of elements, ordered by severity
 
+# Regulatory review data
+
+* [building-compliance](building-compliance/SKILL.md) - Daylight ratios and preliminary floor area, pending data
+* [smoke-exhaust](smoke-exhaust/SKILL.md) - Opening area inside a band below the zone top
+* [parking-check](parking-check/SKILL.md) - Parking space counts and minimum sizes
+* [fire-safety-check](fire-safety-check/SKILL.md) - Fire-rating colour review and exterior openings
+
 # Takeoff
 
 * [quantity-takeoff](quantity-takeoff/SKILL.md) - Zone-based baseboard, wall finish, room table and volume

@@ -26,11 +26,11 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.4.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.5.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-020</b></div>
 <div class="tb-row"><span>圖名</span><b>BIM_MCP_study Skill → Archicad 對照盤點</b></div>
 <div class="tb-row"><span>階段</span><b>Skill 轉譯對照</b></div>
-<div class="tb-split"><span>Domain</span><b>11</b><span>Skill</span><b>12</b><span>Tool</span><b>17</b></div>
+<div class="tb-split"><span>Domain</span><b>13</b><span>Skill</span><b>16</b><span>Tool</span><b>19</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
 </section><section class="doc-wrap single"><div class="doc"><p>2026-12-21 · 基準：BIM_MCP_study <code>main</code> 的 70 支 skill、Tapir 3.0.0（846 個指令）、Archicad 官方 JSON API（73 個指令，取自 <code>multiconn_archicad</code> 0.11.2）。</p>
@@ -135,8 +135,8 @@
 <tr>
 <td>2c 法規檢討</td>
 <td><code>building-compliance</code>、<code>fire-safety-check</code>、<code>smoke-exhaust</code>、<code>parking-check</code></td>
-<td>待定</td>
-<td>未開始</td>
+<td><code>get_exterior_openings_by_zone</code>、<code>check_parking_spaces</code></td>
+<td>0.5.0 已實作，僅離線測試；輸出一律待核驗；鄰地距離、淨高、走廊不支援</td>
 </tr>
 <tr>
 <td>2d 寫入與資料</td>
@@ -319,29 +319,29 @@
 <td><code>building-compliance</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td>Zone 面積、Opening</td>
-<td style="text-align: center;">2</td>
+<td>Zone 面積、Opening；0.5.0</td>
+<td style="text-align: center;">2c</td>
 </tr>
 <tr>
 <td><code>fire-safety-check</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td>屬性 + 上色</td>
-<td style="text-align: center;">2</td>
+<td>屬性 + 上色；0.5.0 部分（無鄰地距離）</td>
+<td style="text-align: center;">2c</td>
 </tr>
 <tr>
 <td><code>smoke-exhaust</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td>Opening 有效面積</td>
-<td style="text-align: center;">2</td>
+<td>Opening 有效面積；0.5.0</td>
+<td style="text-align: center;">2c</td>
 </tr>
 <tr>
 <td><code>parking-check</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td>Object / Zone、淨高</td>
-<td style="text-align: center;">2</td>
+<td>Object 尺寸；0.5.0（不含淨高）</td>
+<td style="text-align: center;">2c</td>
 </tr>
 <tr>
 <td><code>batch-room-height</code></td>

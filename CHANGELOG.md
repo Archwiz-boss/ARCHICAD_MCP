@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.5.0 — 2026-12-21
+
+Batch 2c, regulatory review data (offline-tested only; all outputs carry a pending status, never a verdict):
+
+- `get_exterior_openings_by_zone`: exterior opening candidates per zone from two relation signals, opening-to-area ratio, optional required-ratio flag and band-below-zone-top area for smoke exhaust.
+- `check_parking_spaces`: parking objects by library-part keywords, counts by category or property, spaces below minimum width/length with accessible width handled separately.
+- Domain entries exterior-openings-review-archicad and parking-space-check-archicad; skills building-compliance, smoke-exhaust, parking-check, fire-safety-check (fire-rating review via highlight; site-boundary distances not supported).
+
 ## 0.4.0 — 2026-12-21
 
 Batch 2b, quantity takeoff (offline-tested only):
