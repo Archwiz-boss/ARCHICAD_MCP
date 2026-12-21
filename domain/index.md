@@ -55,6 +55,12 @@ license: MIT
 
 * [綠建材資料寫入與查詢（Archicad）](green-material-properties-archicad.md) - 64 欄屬性、效期判定、過期需核准
 
+# 幾何與路徑
+
+* [帷幕牆面板排列（Archicad）](curtain-wall-pattern-archicad.md) - 面板網格、重複樣式、讀回
+* [立面板件陣列（Archicad）](facade-panels-archicad.md) - 造型方塊陣列與深度節奏
+* [避難步行距離檢討資料（Archicad）](walking-distance-archicad.md) - 網格最短路徑、最不利點，一律待核驗
+
 # 圖紙與出圖
 
 * [圖冊盤點與圖號檢查（Archicad）](layout-book-archicad.md) - 子集、圖紙、母圖，重複與缺漏圖號，視圖清單

@@ -1,0 +1,28 @@
+---
+type: Skill
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: domain-facade-panels-archicad
+    resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/facade-panels-archicad.md
+    title: "ARCHICAD_MCP domain/facade-panels-archicad.md"
+name: facade-generation
+description: Creates a grid of box panels (Morphs) on one side of a straight Archicad wall - panel size, gap, offset and a repeating depth sequence for relief - with a computed preview, confirmation and existence check. Photo analysis stays in the conversation; only flat box panels are built. Use for 立面, 立面板, 格柵, facade panels.
+---
+
+# Facade panels (Archicad)
+
+Method: `domain/facade-panels-archicad.md`.
+
+## Steps
+
+1. `archicad-connect` → `port`; get the wall GUID.
+2. If the user brings a photo, agree panel width, height, gap and depth rhythm from it; state the result as numbers.
+3. `preview_facade_panels(port, wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m, bottom_m, top_m)`.
+4. Show grid size, panel count, first panels and which side they face; confirm the side with the user.
+5. After confirmation: `apply_facade_panels(...)` with the same arguments plus `plan_token` (and `favorite_name` if any).
+6. Report created count and failures.
+
+## Never
+
+- Promise curved, chamfered or tilted panels; they are not implemented.

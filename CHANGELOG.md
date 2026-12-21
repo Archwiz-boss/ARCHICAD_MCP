@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.12.0 — 2026-12-21
+
+Batch 3e, geometry and paths (offline-tested only):
+
+- `get_curtain_wall_panels`, `preview_curtain_panel_pattern` / `apply_curtain_panel_pattern`: curtain wall panel grid (rows from the top) and repeating class pattern via ModifyCurtainWallPanels with read-back.
+- `preview_facade_panels` / `apply_facade_panels`: box morph panels on one side of a straight wall, centred, with gap, offset and a repeating depth sequence.
+- `check_walking_distance`: approximate grid shortest path from every part of each zone through doors to the nearest exit (stair zones, doors into them, exterior doors, keyword doors); worst distance, farthest point, excess over a given limit; pending status only.
+- Domain entries curtain-wall-pattern-archicad, facade-panels-archicad, walking-distance-archicad; skills curtain-wall, facade-generation, walking-egress-review.
+
 ## 0.11.0 — 2026-12-21
 
 Batch 3d, green materials (offline-tested only):

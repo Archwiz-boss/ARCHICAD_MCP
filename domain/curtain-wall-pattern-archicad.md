@@ -1,0 +1,45 @@
+---
+type: Knowledge Entry
+title: "帷幕牆面板排列（Archicad）"
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: bim-cw
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/curtain-wall-pattern.md
+    title: "BIM_MCP_study 帷幕牆面板配置（Revit 版）"
+  - id: tapir
+    resource: https://github.com/ENZYME-APD/tapir-archicad-automation
+    title: "Tapir Add-On for Archicad"
+name: curtain-wall-pattern-archicad
+description: "讀取 Archicad 帷幕牆的面板類別與面板網格，依重複的列×欄樣式指定面板類別：先預覽每格的新舊類別，確認後寫入，再讀回。使用者要設計帷幕牆面板排列時讀這份。"
+metadata:
+  version: "1.0"
+  created: "2026-12-21"
+  updated: "2026-12-21"
+  archicad_versions: [25, 26, 27, 28, 29]
+  verification: offline
+  related: [facade-panels-archicad.md]
+  tags: [帷幕牆, curtain wall, panel, 面板, 立面]
+---
+
+# 帷幕牆面板排列（Archicad）
+
+## 對照
+
+Revit 的帷幕面板類型 → Archicad 帷幕牆的面板類別（Panel Class，在該帷幕牆設定中定義，以編號 1、2、3… 識別）。Revit 版用網頁預覽樣式；Archicad 版以文字網格預覽，確認後直接套用。
+
+## 網格
+
+1. 取帷幕牆的子元件面板（隱藏或已刪除的面板略過）。
+2. 以面板中心沿參考線的距離分欄、以高度分列（容差預設 0.05 m）；列從上往下數，欄從參考線起點數。
+3. 多段帷幕牆的面板若對齊，會落在同一個網格。
+
+## 樣式
+
+- 樣式是列的清單，每列是面板類別名稱或編號，例如 `[["Glass","Glass","Solid"],["Solid"]]`。
+- 第 r 列第 c 欄套用 `樣式[r mod 列數][c mod 該列長度]`；已是目標類別的格子計入 unchanged。
+- 類別名稱必須是這道帷幕牆已有的面板類別；新增類別請在 Archicad 設定中先建立。
+
+## 關卡
+
+`ModifyCurtainWallPanels` 沒有 dryRun；預覽由讀取算出並附 plan_token，帷幕牆變了就拒絕寫入。寫入後讀回每片面板的類別。熱連結內的帷幕牆不處理。

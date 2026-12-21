@@ -58,6 +58,12 @@ license: MIT
 * [GM_query](GM_query/SKILL.md) - Green material data by certificate with validity
 * [GM_inject](GM_inject/SKILL.md) - Guarded green material write with expired-licence block
 
+# Geometry and paths
+
+* [curtain-wall](curtain-wall/SKILL.md) - Panel class pattern on a curtain wall
+* [facade-generation](facade-generation/SKILL.md) - Box panel grid on a wall face
+* [walking-egress-review](walking-egress-review/SKILL.md) - Grid-path walking distance to exits, pending data
+
 # Sheets and documentation
 
 * [sheet-management](sheet-management/SKILL.md) - Layout Book inventory, sheet number checks, view lists

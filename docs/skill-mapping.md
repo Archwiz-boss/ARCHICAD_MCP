@@ -51,7 +51,7 @@
 | 3b 屬性與圖庫 | `batch-material`、`family-inventory-cleanup`、`mep-settings-curation` | `get_library_part_usage`、`get_unused_attributes`、`list_building_materials`、`get_mep_preference_tables` | 0.9.0 已實作，僅離線測試；全部唯讀，刪除與改表留給 Archicad 對話框，白模改走圖形取代 |
 | 3c 結構與對位 | `beam-slab-alignment`、`ifc-structural-sync`、`cad-floor-grid-align` | `preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`find_ifc_structural_candidates`、`get_grids`、`preview_create_grids`、`apply_create_grids` | 0.10.0 已實作，僅離線測試；IFC 候選改建原生、讀 DWG 內容不做 |
 | 3d 綠建材 | `GM_query`、`GM_inject`（`GM_import`、`GM_set`、`GM_update` 沿用上游） | `check_green_material_schema`、`get_green_material_info`、`preview_green_material_write`、`apply_green_material_write` | 0.11.0 已實作，僅離線測試；資料流定為「Archicad 自訂屬性沿用上游 v5 欄位名」，屬性由使用者建立；不收錄 TABC 資料 |
-| 3e 幾何與路徑 | `curtain-wall`、`facade-generation`、`walking-egress-review` | 待定 | 未開始 |
+| 3e 幾何與路徑 | `curtain-wall`、`facade-generation`、`walking-egress-review` | `get_curtain_wall_panels`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_facade_panels`、`apply_facade_panels`、`check_walking_distance` | 0.12.0 已實作，僅離線測試；立面只做平板方塊；步行距離為網格近似，不繪製路徑 |
 | 3f 其餘 | `revit-excel-workbook-update`、共用工具類 4 支、評估 4 支 | 待定 | 未開始 |
 
 2a 補充：Tapir 3.0 的 `GetDetailsOfElements` 有 `hotlinkId`，可以直接判斷元件是否來自熱連結，所以上游擔心的「熱連結歸屬」改成預設排除、使用者要求才納入。門窗兩側的 Zone 取自 `GetRelationsOfElements` 的 `openingRelations`。

@@ -200,6 +200,28 @@ class FakeArchicad:
             out.append({"elementId": {"guid": gid}})
         return {"elements": out}
 
+    def _t_GetSubelementsOfHierarchicalElements(self, p):
+        return {"subelements": [{"cWallPanels": [{"elementId": {"guid": x}} for x in
+                                                 self.elements[i["elementId"]["guid"]].get("panels", [])]}
+                                for i in p["elements"]]}
+
+    def _t_ModifyCurtainWallPanels(self, p):
+        out = []
+        for it in p["panelsWithDetails"]:
+            e = self.elements.get(it["panelId"]["guid"])
+            if e is None or not e["editable"]:
+                out.append({"success": False, "error": {"code": -1, "message": "not editable"}})
+                continue
+            if not self.silently_drop_writes:
+                e["details"]["classIndex"] = it["classIndex"]
+                e["details"]["className"] = self.panel_class_names[it["classIndex"]]
+            out.append({"success": True})
+        return {"executionResults": out}
+
+    def _t_CreateMorphs(self, p):
+        self.writes.append({"CreateMorphs": p})
+        return {"elements": [self._created("Morph", d) for d in p["morphsData"]]}
+
     def _t_ModifyTexts(self, p):
         return self._modify(p["textsWithDetails"], ["text", "position"])
 

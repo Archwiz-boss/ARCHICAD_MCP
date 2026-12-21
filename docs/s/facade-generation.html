@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>facade-generation · ARCHICAD_MCP</title>
+<meta name="description" content="Creates a grid of box panels (Morphs) on one side of a straight Archicad wall - panel size, gap, offset and a repeating depth sequence for relief - with a computed preview, confirmation and existence check. Photo analysis stays in the conversation; only flat box panels are built. Use for 立面, 立面板, 格柵, facade panels.">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../skills.html">← Skill</a> / <span class="mono">A-228</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>28</b><i>A-228</i></span><span>Skill｜Geometry and paths</span></p>
+<h1>facade-generation</h1>
+<p class="lead">Creates a grid of box panels (Morphs) on one side of a straight Archicad wall - panel size, gap, offset and a repeating depth sequence for relief - with a computed preview, confirmation and existence check. Photo analysis stays in the conversation; only flat box panels are built. Use for 立面, 立面板, 格柵, facade panels.<br><span class="tags"><span class="tag st-draft">draft 草稿</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.12.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-228</b></div>
+<div class="tb-row"><span>圖名</span><b>facade-generation</b></div>
+<div class="tb-row"><span>階段</span><b>Skill</b></div>
+<div class="tb-split"><span>Domain</span><b>33</b><span>Skill</span><b>37</b><span>Tool</span><b>57</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><p>Method: <a href="../d/facade-panels-archicad.html"><code>domain/facade-panels-archicad.md</code></a>.</p>
+<h2 id="steps">Steps</h2>
+<ol>
+<li><code>archicad-connect</code> → <code>port</code>; get the wall GUID.</li>
+<li>If the user brings a photo, agree panel width, height, gap and depth rhythm from it; state the result as numbers.</li>
+<li><code>preview_facade_panels(port, wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m, bottom_m, top_m)</code>.</li>
+<li>Show grid size, panel count, first panels and which side they face; confirm the side with the user.</li>
+<li>After confirmation: <code>apply_facade_panels(...)</code> with the same arguments plus <code>plan_token</code> (and <code>favorite_name</code> if any).</li>
+<li>Report created count and failures.</li>
+</ol>
+<h2 id="never">Never</h2>
+<ul>
+<li>Promise curved, chamfered or tilted panels; they are not implemented.</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/facade-generation/SKILL.md">.claude/skills/facade-generation/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#apply_facade_panels">apply_facade_panels</a> <a class="mono" href="../tools.html#preview_facade_panels">preview_facade_panels</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/facade-panels-archicad.md">ARCHICAD_MCP domain/facade-panels-archicad.md</a></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-228 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

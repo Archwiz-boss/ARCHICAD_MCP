@@ -1,0 +1,24 @@
+---
+type: Skill
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: domain-curtain-wall-pattern-archicad
+    resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/curtain-wall-pattern-archicad.md
+    title: "ARCHICAD_MCP domain/curtain-wall-pattern-archicad.md"
+name: curtain-wall
+description: Reads an Archicad curtain wall's panel classes and panel grid, and assigns panel classes by a repeating rows × columns pattern with a computed preview, confirmation and read-back. Use for 帷幕牆, 面板排列, curtain wall, panel pattern.
+---
+
+# Curtain wall panel pattern (Archicad)
+
+Method: `domain/curtain-wall-pattern-archicad.md`.
+
+## Steps
+
+1. `archicad-connect` → `port`; get the curtain wall GUID (selection via `find_elements`).
+2. `get_curtain_wall_panels(port, cw_guid)`; show classes and the current grid.
+3. Agree a pattern with the user (rows from the top, class names or indexes).
+4. `preview_curtain_panel_pattern(port, cw_guid, pattern)`; show the resulting grid and change count.
+5. After confirmation: `apply_curtain_panel_pattern(...)` with the same arguments plus `plan_token`.
+6. Report success and mismatches.

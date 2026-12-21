@@ -1,0 +1,48 @@
+---
+type: Knowledge Entry
+title: "立面板件陣列（Archicad）"
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: bim-facade
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/facade-generation.md
+    title: "BIM_MCP_study 立面生成（Revit 版）"
+  - id: tapir
+    resource: https://github.com/ENZYME-APD/tapir-archicad-automation
+    title: "Tapir Add-On for Archicad"
+name: facade-panels-archicad
+description: "在一道直牆的一側，以造型（Morph）方塊建立格狀立面板件，可指定板寬、板高、間隙、離牆距離與重複的深度序列製造凹凸。先預覽、確認後建立、再確認元件存在。使用者要做立面板、格柵、凹凸立面時讀這份。"
+metadata:
+  version: "1.0"
+  created: "2026-12-21"
+  updated: "2026-12-21"
+  archicad_versions: [25, 26, 27, 28, 29]
+  verification: offline
+  related: [curtain-wall-pattern-archicad.md]
+  tags: [立面, facade, morph, 板件, 格柵]
+---
+
+# 立面板件陣列（Archicad）
+
+## 對照與範圍
+
+Revit 版以照片分析得出五種幾何（弧形板、斜切凹窗、傾斜板、圓角開口、平板）並以 DirectShape 建立。Archicad 版先做最常用、可預期的一種：**平板方塊陣列**，以造型工具建立，深度序列可做出凹凸。其他幾何留待之後。
+
+照片分析（決定板寬、間隙、深度節奏）由 AI 與使用者在對話中完成，這個工具只負責把確定的參數變成模型。
+
+## 幾何
+
+- 牆的參考線起點 B、方向 u；所選一側（left／right，以起點往終點看）的外法向 n。
+- 板件沿牆置中排列：欄數 = ⌊(牆長 + 間隙) ÷ (板寬 + 間隙)⌋，列數同理用高度。
+- 每片板的角點 = B + u·沿牆位置 + n·離牆距離，高度從牆底起算；方塊 x 沿牆、y 向外（深度）、z 向上。
+- 離牆距離預設為牆厚 + 0.02 m，不論參考線在牆的哪一側都在牆外；可自行指定。
+- 深度序列依「列 × 欄數 + 欄」的順序循環。
+
+## 關卡
+
+`CreateMorphs` 沒有 dryRun；預覽附 plan_token。寫入後確認每個新元件存在且為造型。可指定造型最愛設定統一材料與圖層。
+
+## 不做
+
+- 不在牆上開洞、不避開窗戶；有窗的牆面請先縮小範圍（bottom／top）或分段處理。
+- 弧牆、熱連結內的牆不處理。

@@ -64,6 +64,12 @@ TOOL_POLICY: dict[str, Access] = {
     "get_green_material_info": "read",
     "preview_green_material_write": "read",
     "apply_green_material_write": "write",
+    "get_curtain_wall_panels": "read",
+    "preview_curtain_panel_pattern": "read",
+    "apply_curtain_panel_pattern": "write",
+    "preview_facade_panels": "read",
+    "apply_facade_panels": "write",
+    "check_walking_distance": "read",
 }
 
 
