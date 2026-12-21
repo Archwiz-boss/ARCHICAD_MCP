@@ -2,7 +2,7 @@
 
 讓 AI 透過 MCP 在 Archicad 裡完成具體的建築工作流。本專案是 [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) 的 Archicad 對應版：同樣用「domain SOP + skill + 具名工具」三層，把建築師的作業方法交給 AI 執行。
 
-> **狀態：0.13.0 開發中。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（共 69 支工具）已完成並通過離線測試，尚未在實機 Archicad 上驗證。每個 Archicad 版本的實機驗證狀態見 [docs/version-support.md](docs/version-support.md)，標示 `offline` 的版本只跑過離線測試。
+> **狀態：0.13.0，所有批次完成。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（共 69 支工具）已完成並通過離線測試，尚未在實機 Archicad 上驗證。每個 Archicad 版本的實機驗證狀態見 [docs/version-support.md](docs/version-support.md)，標示 `offline` 的版本只跑過離線測試。
 
 ## 架構
 

@@ -4,6 +4,8 @@
 
 ## 0.13.0 — 2026-12-21
 
+- 文件：`docs/skill-mapping.md` 全表批次欄更新，所有批次完成；README 狀態改為完成。
+
 Batch 3f, remaining skills and evaluated items (offline-tested only):
 
 - `list_layers`, `preview_layer_visibility` / `apply_layer_visibility`: layer states and keyword-based hide/show with read-back (Archicad's counterpart of per-view category visibility).

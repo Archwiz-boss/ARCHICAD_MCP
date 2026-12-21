@@ -242,7 +242,7 @@
 <td><code>batch-room-height</code></td>
 <td style="text-align: center;">B</td>
 <td>Zone 高度屬性 / <code>ModifyZones</code></td>
-<td>寫入，等共用寫入元件穩定</td>
+<td>寫入，等共用寫入元件穩定；0.6.0 <code>preview/apply_zone_heights</code></td>
 </tr>
 <tr>
 <td><code>sheet-management</code>、<code>viewport-arrangement</code></td>
@@ -254,19 +254,19 @@
 <td><code>auto-dimension</code></td>
 <td style="text-align: center;">B</td>
 <td><code>CreateAssociativeDimensions</code>、<code>CreateWallThicknessDimensions</code></td>
-<td>標註見證點要重新設計</td>
+<td>標註見證點要重新設計；0.7.0 牆厚標註</td>
 </tr>
 <tr>
 <td><code>wall-section-batch</code></td>
 <td style="text-align: center;">B</td>
 <td><code>CreateSections</code></td>
-<td>同上</td>
+<td>同上；0.7.0 <code>preview/apply_wall_sections</code></td>
 </tr>
 <tr>
 <td><code>text-note-batch</code></td>
 <td style="text-align: center;">B</td>
 <td><code>ModifyTexts</code>、<code>MeasureTexts</code></td>
-<td>價值中等</td>
+<td>價值中等；0.6.0 <code>preview/apply_text_edits</code></td>
 </tr>
 <tr>
 <td><code>GM_query</code>、<code>GM_inject</code></td>
@@ -397,169 +397,169 @@
 <td><code>batch-room-height</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td><code>ModifyZones</code></td>
-<td style="text-align: center;">2</td>
+<td><code>ModifyZones</code>；0.6.0 <code>preview/apply_zone_heights</code></td>
+<td style="text-align: center;">2d</td>
 </tr>
 <tr>
 <td><code>sheet-management</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td><code>CreateLayout</code></td>
-<td style="text-align: center;">2</td>
+<td><code>CreateLayout</code>；0.7.0 <code>get_layout_book</code></td>
+<td style="text-align: center;">2e</td>
 </tr>
 <tr>
 <td><code>viewport-arrangement</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td><code>CreateDrawings</code>、<code>GetDrawingContentBoxes</code></td>
-<td style="text-align: center;">2</td>
+<td><code>CreateDrawings</code>、<code>GetDrawingContentBoxes</code>；0.7.0 <code>preview/apply_place_views</code></td>
+<td style="text-align: center;">2e</td>
 </tr>
 <tr>
 <td><code>auto-dimension</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td><code>CreateAssociativeDimensions</code></td>
-<td style="text-align: center;">2</td>
+<td><code>CreateAssociativeDimensions</code>；0.7.0 牆厚標註</td>
+<td style="text-align: center;">2e</td>
 </tr>
 <tr>
 <td><code>wall-section-batch</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td><code>CreateSections</code></td>
-<td style="text-align: center;">2</td>
+<td><code>CreateSections</code>；0.7.0 <code>preview/apply_wall_sections</code></td>
+<td style="text-align: center;">2e</td>
 </tr>
 <tr>
 <td><code>text-note-batch</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td><code>ModifyTexts</code></td>
-<td style="text-align: center;">2</td>
+<td><code>ModifyTexts</code>；0.6.0 <code>preview/apply_text_edits</code></td>
+<td style="text-align: center;">2d</td>
 </tr>
 <tr>
 <td><code>GM_query</code></td>
 <td style="text-align: center;">B</td>
 <td><em>新分級</em></td>
-<td>Property 讀取</td>
-<td style="text-align: center;">2</td>
+<td>Property 讀取；0.11.0 自訂屬性讀取</td>
+<td style="text-align: center;">3d</td>
 </tr>
 <tr>
 <td><code>GM_inject</code></td>
 <td style="text-align: center;">B</td>
 <td><em>新分級</em></td>
-<td><code>CreatePropertyDefinitions</code>、<code>SetPropertyValuesOfElements</code></td>
-<td style="text-align: center;">2</td>
+<td><code>CreatePropertyDefinitions</code>、<code>SetPropertyValuesOfElements</code>；0.11.0 自訂屬性寫入</td>
+<td style="text-align: center;">3d</td>
 </tr>
 <tr>
 <td><code>smoke-detector-check</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td>Object 與 Zone 關係、覆蓋半徑</td>
-<td style="text-align: center;">3</td>
+<td>Object 與 Zone 關係、覆蓋半徑；0.8.0</td>
+<td style="text-align: center;">3a</td>
 </tr>
 <tr>
 <td><code>tall-partition-index</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td>牆頂、Story、Slab 關係</td>
-<td style="text-align: center;">3</td>
+<td>牆頂、Story、Slab 關係；0.8.0</td>
+<td style="text-align: center;">3a</td>
 </tr>
 <tr>
 <td><code>walking-egress-review</code></td>
 <td style="text-align: center;">B</td>
 <td><em>新分級</em></td>
-<td>需路徑幾何，Archicad 無直接入口，工作量大</td>
-<td style="text-align: center;">3</td>
+<td>需路徑幾何，Archicad 無直接入口，工作量大；0.12.0 網格近似</td>
+<td style="text-align: center;">3e</td>
 </tr>
 <tr>
 <td><code>batch-material</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td><code>CreateBuildingMaterials</code>、<code>CreateSurfaces</code></td>
-<td style="text-align: center;">3</td>
+<td><code>CreateBuildingMaterials</code>、<code>CreateSurfaces</code>；0.9.0 唯讀</td>
+<td style="text-align: center;">3b</td>
 </tr>
 <tr>
 <td><code>family-inventory-cleanup</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td>Library Part、<code>GetLibraries</code>；與 Family 無 1:1</td>
-<td style="text-align: center;">3</td>
+<td>Library Part、<code>GetLibraries</code>；與 Family 無 1:1；0.9.0 唯讀</td>
+<td style="text-align: center;">3b</td>
 </tr>
 <tr>
 <td><code>finish-schedule-governance</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td>Zone / Property / Attribute</td>
-<td style="text-align: center;">3</td>
+<td>Zone / Property / Attribute；0.8.0</td>
+<td style="text-align: center;">3a</td>
 </tr>
 <tr>
 <td><code>curtain-wall</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td><code>CreateCurtainWalls</code>、<code>RecreateCurtainWalls</code></td>
-<td style="text-align: center;">3</td>
+<td><code>CreateCurtainWalls</code>、<code>RecreateCurtainWalls</code>；0.12.0</td>
+<td style="text-align: center;">3e</td>
 </tr>
 <tr>
 <td><code>facade-generation</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td><code>CreateMorphs</code>、<code>CreateShells</code></td>
-<td style="text-align: center;">3</td>
+<td><code>CreateMorphs</code>、<code>CreateShells</code>；0.12.0 平板方塊</td>
+<td style="text-align: center;">3e</td>
 </tr>
 <tr>
 <td><code>ifc-structural-sync</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td><code>GetIFCPropertiesOfElements</code>、<code>CreateBeams</code>、<code>CreateColumns</code></td>
-<td style="text-align: center;">3</td>
+<td><code>GetIFCPropertiesOfElements</code>、<code>CreateBeams</code>、<code>CreateColumns</code>；0.10.0 只找候選</td>
+<td style="text-align: center;">3c</td>
 </tr>
 <tr>
 <td><code>beam-slab-alignment</code></td>
 <td style="text-align: center;">B</td>
 <td><em>新分級</em></td>
-<td>梁頂與樓板底，需讀幾何與寫入偏移</td>
-<td style="text-align: center;">3</td>
+<td>梁頂與樓板底，需讀幾何與寫入偏移；0.10.0</td>
+<td style="text-align: center;">3c</td>
 </tr>
 <tr>
 <td><code>mep-settings-curation</code></td>
 <td style="text-align: center;">B</td>
 <td><em>新分級</em></td>
-<td><code>GetMEPPreferenceTables</code>、<code>ModifyMEPPreferenceTables</code></td>
-<td style="text-align: center;">3</td>
+<td><code>GetMEPPreferenceTables</code>、<code>ModifyMEPPreferenceTables</code>；0.9.0 唯讀</td>
+<td style="text-align: center;">3b</td>
 </tr>
 <tr>
 <td><code>cad-floor-grid-align</code></td>
 <td style="text-align: center;">B</td>
 <td><em>新分級</em></td>
-<td><code>CreateHotlinkInstances</code>、<code>CreateGridElements</code>、<code>CreateSlabs</code></td>
-<td style="text-align: center;">3</td>
+<td><code>CreateHotlinkInstances</code>、<code>CreateGridElements</code>、<code>CreateSlabs</code>；0.10.0 軸線</td>
+<td style="text-align: center;">3c</td>
 </tr>
 <tr>
 <td><code>qa-review</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td>框架共用，逐項路由到第一、二批工具</td>
-<td style="text-align: center;">3</td>
+<td>框架共用，逐項路由到第一、二批工具；0.8.0</td>
+<td style="text-align: center;">3a</td>
 </tr>
 <tr>
 <td><code>GM_import</code></td>
 <td style="text-align: center;">A</td>
 <td><em>新分級</em></td>
-<td>規劃報告，不碰模型</td>
-<td style="text-align: center;">3</td>
+<td>規劃報告，不碰模型；沿用上游</td>
+<td style="text-align: center;">3d</td>
 </tr>
 <tr>
 <td><code>GM_set</code></td>
 <td style="text-align: center;">A</td>
 <td><em>新分級</em></td>
-<td>資料比對</td>
-<td style="text-align: center;">3</td>
+<td>資料比對；沿用上游</td>
+<td style="text-align: center;">3d</td>
 </tr>
 <tr>
 <td><code>GM_update</code></td>
 <td style="text-align: center;">A</td>
 <td><em>新分級</em></td>
-<td>外部資料更新</td>
-<td style="text-align: center;">3</td>
+<td>外部資料更新；沿用上游</td>
+<td style="text-align: center;">3d</td>
 </tr>
 <tr>
 <td><code>GM_web</code>、<code>GM_kanban</code></td>
@@ -572,8 +572,8 @@
 <td><code>revit-excel-workbook-update</code></td>
 <td style="text-align: center;">A</td>
 <td><em>新分級</em></td>
-<td>workbook 端方法共用，資料來源換成 Archicad 工具</td>
-<td style="text-align: center;">3</td>
+<td>workbook 端方法共用，資料來源換成 Archicad 工具；0.13.0 <code>excel-workbook-update</code></td>
+<td style="text-align: center;">3f</td>
 </tr>
 <tr>
 <td><code>claude-md-sync</code></td>
@@ -612,24 +612,24 @@
 </tr>
 <tr>
 <td><code>view-category-visibility</code></td>
-<td style="text-align: center;">C→B?</td>
+<td style="text-align: center;">B</td>
 <td>backend-specific</td>
-<td>Tapir 3.0 有 <code>CreateLayerCombinations</code>、Graphic Override 規則，可能翻案，需另寫 domain</td>
-<td style="text-align: center;">評估</td>
+<td>Tapir 3.0 有 <code>CreateLayerCombinations</code>、Graphic Override 規則，已翻案；0.13.0 圖層隱藏／顯示</td>
+<td style="text-align: center;">3f</td>
 </tr>
 <tr>
 <td><code>excel-to-legend</code></td>
-<td style="text-align: center;">C→B?</td>
+<td style="text-align: center;">B</td>
 <td>backend-specific</td>
-<td>可用 <code>CreateWorksheets</code> + <code>CreateTexts</code> + <code>CreateLines</code> 重建，需另寫 domain</td>
-<td style="text-align: center;">評估</td>
+<td>可用 <code>CreateWorksheets</code> + <code>CreateTexts</code> + <code>CreateLines</code> 重建，已翻案；0.13.0 表格工作表</td>
+<td style="text-align: center;">3f</td>
 </tr>
 <tr>
 <td><code>dwg-column-import</code>、<code>dwg-beam-import</code></td>
-<td style="text-align: center;">C→B?</td>
+<td style="text-align: center;">B</td>
 <td>backend-specific</td>
-<td>解析 DWG 的部分共用，建立改走 <code>CreateColumns</code>、<code>CreateBeams</code></td>
-<td style="text-align: center;">評估</td>
+<td>解析 DWG 的部分共用，建立改走 <code>CreateColumns</code>、<code>CreateBeams</code>；0.13.0 DXF 讀取 + 建柱梁</td>
+<td style="text-align: center;">3f</td>
 </tr>
 <tr>
 <td><code>align-views-on-sheets</code></td>
@@ -745,7 +745,8 @@
 </tr>
 </tbody>
 </table></div>
-<p>合計 70 支：第一批 6、第二批 17、第三批 17、共用工具類 4、評估 4（<code>view-category-visibility</code>、<code>excel-to-legend</code>、兩支 DWG）、不轉 22（含 <code>archicad-skill-adapter</code>、<code>GM_web</code>、<code>GM_kanban</code>）。</p>
+<p>合計 70 支：第一批 6、第二批 17、第三批 17（含沿用上游的 <code>GM_import</code>、<code>GM_set</code>、<code>GM_update</code>）、評估翻案為 B 並於 3f 實作 4、共用工具類 4（上游 repo 流程，不轉）、不轉 22（含 <code>archicad-skill-adapter</code>、<code>GM_web</code>、<code>GM_kanban</code>）。</p>
+<p><strong>2026-12-21 狀態：所有批次完成（0.13.0，69 支工具），全部只跑過離線測試。</strong> 下一步是 AC28 Windows 實機驗證，再抽測其他版本與 macOS。</p>
 <h2 id="_2">驗證計畫</h2>
 <p>每支工具完成時：</p>
 <ol>
