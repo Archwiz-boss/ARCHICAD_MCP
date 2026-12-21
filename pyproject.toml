@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "archicad-study-mcp"
-version = "0.5.0"
+version = "0.6.0"
 description = "Archicad MCP workflows: domain SOPs, skills and named tools on top of Tapir and the official JSON API (Archicad 25-29)."
 readme = "README.md"
 requires-python = ">=3.12, <3.15"

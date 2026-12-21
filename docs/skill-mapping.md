@@ -38,7 +38,7 @@
 | 2a 碰撞與門窗 | `detect-clashes`、`threshold-opening-takeoff` | `check_collisions`、`count_openings_by_zone` | 0.3.0 已實作，僅離線測試 |
 | 2b 算量 | `quantity-takeoff-excel`（本 repo 名為 `quantity-takeoff`）、`partition-takeoff`、`scaffold-takeoff` | `get_zone_takeoff`、`get_wall_takeoff` | 0.4.0 已實作，僅離線測試；寫入既有 Excel 不在範圍內 |
 | 2c 法規檢討 | `building-compliance`、`fire-safety-check`、`smoke-exhaust`、`parking-check` | `get_exterior_openings_by_zone`、`check_parking_spaces` | 0.5.0 已實作，僅離線測試；輸出一律待核驗；鄰地距離、淨高、走廊不支援 |
-| 2d 寫入與資料 | `batch-room-height`、`text-note-batch`、`GM_query`、`GM_inject` | 待定 | 未開始 |
+| 2d 寫入與資料 | `batch-room-height`、`text-note-batch`（`GM_query`、`GM_inject` 延後） | `preview_zone_heights`、`apply_zone_heights`、`preview_text_edits`、`apply_text_edits` | 0.6.0 已實作，僅離線測試；GM 兩支等綠建材資料流設計（不綁 Revit 的 TABC 資料來源與 Property 對應）定案後再做 |
 | 2e 圖紙 | `sheet-management`、`viewport-arrangement`、`auto-dimension`、`wall-section-batch` | 待定 | 未開始 |
 
 2a 補充：Tapir 3.0 的 `GetDetailsOfElements` 有 `hotlinkId`，可以直接判斷元件是否來自熱連結，所以上游擔心的「熱連結歸屬」改成預設排除、使用者要求才納入。門窗兩側的 Zone 取自 `GetRelationsOfElements` 的 `openingRelations`。

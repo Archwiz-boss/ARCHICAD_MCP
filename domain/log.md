@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-21
+* **Creation**: 第二批 2d：Zone 高度批次調整、文字批次修改與平移。
 * **Creation**: 第二批 2c：外部開口檢討資料（採光與排煙）、停車位數量與尺寸檢討。
 * **Creation**: 第二批 2b：以 Zone 為基礎的數量計算、輕隔間牆數量計算。
 * **Creation**: 第二批 2a：碰撞檢查（Archicad）、門窗依區域統計（門檻開口）。

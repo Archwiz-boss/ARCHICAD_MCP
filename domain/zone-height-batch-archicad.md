@@ -1,0 +1,67 @@
+---
+type: Knowledge Entry
+title: "Zone 高度批次調整（Archicad）"
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: bim-room-height
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/room-height-limit.md
+    title: "BIM_MCP_study 房間高度上限（Revit 版）"
+  - id: tapir
+    resource: https://github.com/ENZYME-APD/tapir-archicad-automation
+    title: "Tapir Add-On for Archicad（GetDetailsOfElements、ModifyZones）"
+name: zone-height-batch-archicad
+description: "依 Zone 名稱或號碼關鍵字分組，批次設定一層樓 Zone 的高度：先由讀取模型算出預覽，確認後才寫，寫完逐筆讀回核對。使用者要批次改房高、統一 Zone 高度時讀這份。"
+metadata:
+  version: "1.0"
+  created: "2026-12-21"
+  updated: "2026-12-21"
+  archicad_versions: [25, 26, 27, 28, 29]
+  verification: offline
+  related: [zone-numbering.md, zone-takeoff-archicad.md, floor-level-ordering.md]
+  tags: [zone, height, 房間高度, 批次, write, read-back]
+---
+
+# Zone 高度批次調整（Archicad）
+
+## 對照
+
+Revit Room 的 Upper Limit + Limit Offset → Archicad Zone 的高度（height）與頂部連結樓層（relativeTopStory）。Archicad 的 Zone 高度是 Zone 幾何的高度，**不是量測到的天花板高度**。
+
+## 輸入
+
+| 參數 | 說明 |
+|---|---|
+| 樓層 | 一次一層，解析規則見 `floor-level-ordering.md` |
+| 規則 | 依序排列的 `{keywords, height_m}`；Zone 號碼或名稱含任一關鍵字即符合，**第一條符合的規則勝出** |
+| 預設高度 | 選填；沒有任何規則符合的 Zone 套用它。不給就不動 |
+
+關鍵字比對：英數字關鍵字需完整字詞，中日韓文字以子字串比對（同 `opening-count-by-zone.md`）。
+
+## 頂部連結樓層
+
+Tapir 的 `ModifyZones` 寫入高度時，會把 Zone 的頂部連結改成「不連結」（relativeTopStory = 0）。原本連結到上層樓的 Zone，寫入後就不再跟著樓高變動。預覽必須逐筆列出這類 Zone 的警告，讓使用者決定是否接受。
+
+## 兩道強制關卡
+
+沿用 `zone-numbering.md`：
+
+1. **寫入前**：只處理可編輯的 Zone。熱連結內、鎖定圖層、Teamwork 未保留的 Zone 列為 skipped，不得硬寫。
+2. **寫入後**：逐筆檢查執行結果，並且一定要讀回高度比對。
+
+## 預覽與確認
+
+`ModifyZones` 沒有 dryRun，所以預覽是**讀取模型後算出的計畫**，本身不碰模型。預覽附一個 plan_token（計畫內容的雜湊）；寫入時重算計畫，token 不同就拒絕寫入，代表模型在預覽後變過，要重新預覽給使用者看。
+
+## 輸出
+
+- 每個要改的 Zone：號碼名稱、舊高度、新高度、套用的規則、頂部連結警告。
+- unchanged：高度已經等於目標值的數量。
+- skipped 與原因。
+- 寫入後：attempted、write_failed、read_back_mismatch、success。
+
+## 不做
+
+- 不改 Zone 底部偏移或所在樓層。
+- 不推算天花板高度；要淨高請另外量測。
+- 寫入不是原子性的，失敗時請使用者在 Archicad 復原。

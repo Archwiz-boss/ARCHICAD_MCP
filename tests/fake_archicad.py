@@ -151,6 +151,28 @@ class FakeArchicad:
                                 "hasBodyCollision": body, "hasClearenceCollision": clear})
         return {"collisions": out}
 
+    def _modify(self, items, fields):
+        out = []
+        for it in items:
+            e = self.elements.get(it["elementId"]["guid"])
+            if e is None or not e["editable"]:
+                out.append({"success": False, "error": {"code": -2130312909, "message": "not editable"}})
+                continue
+            if not self.silently_drop_writes:
+                for k in fields:
+                    if k in it:
+                        e["details"][k] = it[k]
+                if "height" in it:
+                    e["details"]["relativeTopStory"] = 0
+            out.append({"success": True})
+        return {"executionResults": out}
+
+    def _t_ModifyZones(self, p):
+        return self._modify(p["zonesWithDetails"], ["height", "name", "numberStr"])
+
+    def _t_ModifyTexts(self, p):
+        return self._modify(p["textsWithDetails"], ["text", "position"])
+
     def _t_HighlightElements(self, p):
         self.highlight_calls.append(p)
         assert len(p["elements"]) == len(p["highlightedColors"])

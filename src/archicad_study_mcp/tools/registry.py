@@ -32,6 +32,10 @@ TOOL_POLICY: dict[str, Access] = {
     "get_wall_takeoff": "read",
     "get_exterior_openings_by_zone": "read",
     "check_parking_spaces": "read",
+    "preview_zone_heights": "read",
+    "apply_zone_heights": "write",
+    "preview_text_edits": "read",
+    "apply_text_edits": "write",
 }
 
 

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.6.0 — 2026-12-21
+
+Batch 2d, guarded writes (offline-tested only):
+
+- `preview_zone_heights` / `apply_zone_heights`: zone heights for one story from ordered keyword rules (first match wins, optional default); preview computed from a model read with a plan token (ModifyZones has no dryRun); editable-only, hotlinked zones skipped; warns that writing a height unlinks the zone top; per-element results checked and heights read back.
+- `preview_text_edits` / `apply_text_edits`: replace and/or move Text elements found by content, optionally on one story; texts with autotext are moved but never rewritten; text and position read back.
+- Domain entries zone-height-batch-archicad and text-batch-edit-archicad; skills batch-room-height and text-note-batch.
+- GM_query and GM_inject deferred until the green-material data flow is designed without Revit dependencies.
+
 ## 0.5.0 — 2026-12-21
 
 Batch 2c, regulatory review data (offline-tested only; all outputs carry a pending status, never a verdict):

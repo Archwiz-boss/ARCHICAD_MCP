@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文字批次修改與平移（Archicad） · ARCHICAD_MCP</title>
+<meta name="description" content="依內容搜尋 Archicad Text 元件，批次取代文字、平移位置，或兩者一起：先預覽、確認後寫入、逐筆讀回。含自動文字（autotext）的元件不改內容。使用者要跨圖面統一修改附註、移動重複文字時讀這份。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-106</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>06</b><i>A-106</i></span><span>Domain｜寫入</span></p>
+<h1>文字批次修改與平移（Archicad）</h1>
+<p class="lead">依內容搜尋 Archicad Text 元件，批次取代文字、平移位置，或兩者一起：先預覽、確認後寫入、逐筆讀回。含自動文字（autotext）的元件不改內容。使用者要跨圖面統一修改附註、移動重複文字時讀這份。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.6.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-106</b></div>
+<div class="tb-row"><span>圖名</span><b>文字批次修改與平移（Archicad）</b></div>
+<div class="tb-row"><span>階段</span><b>Domain</b></div>
+<div class="tb-split"><span>Domain</span><b>15</b><span>Skill</span><b>18</b><span>Tool</span><b>23</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照</h2>
+<p>Revit TextNote → Archicad Text 元件（Tapir <code>TextDetails</code>：text、rawText、position、height）。Revit 版的「在多個 DraftingView 中」對應 Archicad 的樓層或整個專案；Tapir 讀到的是模型中的 Text 元件，<strong>不含圖冊（Layout）上的文字與標籤（Label）</strong>。</p>
+<h2 id="_2">輸入</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>參數</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>search</td>
+<td>要找的文字，元件內容含它即入選</td>
+</tr>
+<tr>
+<td>replace</td>
+<td>選填；把 search 換成它</td>
+</tr>
+<tr>
+<td>move_dx_m、move_dy_m</td>
+<td>選填；平移量（公尺）</td>
+</tr>
+<tr>
+<td>story</td>
+<td>選填；限定一層</td>
+</tr>
+<tr>
+<td>case_sensitive</td>
+<td>預設不分大小寫</td>
+</tr>
+</tbody>
+</table></div>
+<p>至少要給 replace 或平移量其中一個。</p>
+<h2 id="_3">規則</h2>
+<ol>
+<li><strong>自動文字不改內容</strong>：rawText 與 text 不同，代表元件含自動文字（例如 <code>&lt;PROJECTNAME&gt;</code>）。直接改顯示文字會把自動文字變成死文字，所以只平移、不取代，並列在 skipped。</li>
+<li><strong>可編輯過濾</strong>：熱連結內與不可編輯的元件列為 skipped。</li>
+<li><strong>預覽</strong>：<code>ModifyTexts</code> 沒有 dryRun，預覽由讀取算出，附 plan_token；寫入時重算，token 不同就拒絕。</li>
+<li><strong>寫入後讀回</strong>：逐筆比對文字與位置，不符的列在 read_back_mismatch。</li>
+</ol>
+<h2 id="_4">輸出</h2>
+<p>每筆：GUID、舊文字、新文字、舊位置、新位置；skipped 與原因；寫入後 attempted、write_failed、read_back_mismatch、success。</p>
+<h2 id="_5">不做</h2>
+<ul>
+<li>不改字型、字高、樣式。</li>
+<li>不處理圖冊與標籤上的文字。</li>
+<li>不支援正規表示式；search 一律當純文字。</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/text-batch-edit-archicad.md">domain/text-batch-edit-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/text-note-batch.html">text-note-batch</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/.claude/skills/text-note-batch/SKILL.md">BIM_MCP_study text-note-batch skill（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad（GetDetailsOfElements、ModifyTexts）</a></td></tr><tr><th>標籤</th><td><span class="tag plain">text</span> <span class="tag plain">文字</span> <span class="tag plain">附註</span> <span class="tag plain">批次</span> <span class="tag plain">replace</span> <span class="tag plain">move</span> <span class="tag plain">read-back</span></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-106 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>
