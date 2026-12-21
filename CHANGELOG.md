@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.9.0 — 2026-12-21
+
+Batch 3b, attributes and library (offline-tested only; all read-only):
+
+- `get_library_part_usage`: placed library parts with counts by element type and hotlinked share, plus loaded parts nothing is placed from (with Tapir's completeness flag).
+- `get_unused_attributes`: unused attributes per type with totals and Archicad's own used count.
+- `list_building_materials`: building materials with ID, manufacturer, cut surface, cut fill, priority, thermal conductivity and density.
+- `get_mep_preference_tables`: MEP segment preference tables per domain with sizes in mm, duplicate and invalid rows.
+- Domain entries library-part-inventory-archicad, building-material-review-archicad, mep-preference-tables-archicad; skills family-inventory-cleanup, batch-material, mep-settings-curation. Deletion and table edits are deliberately left to Archicad's dialogs.
+
 ## 0.8.0 — 2026-12-21
 
 Batch 3a, reviews (offline-tested only):

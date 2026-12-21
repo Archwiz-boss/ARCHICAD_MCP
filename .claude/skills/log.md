@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-21
+* **Creation**: Batch 3b: family-inventory-cleanup, batch-material, mep-settings-curation.
 * **Creation**: Batch 3a: smoke-detector-check, tall-partition-index, finish-schedule-governance, qa-review.
 * **Creation**: Batch 2e: sheet-management, viewport-arrangement, wall-section-batch, auto-dimension.
 * **Creation**: Batch 2d: batch-room-height, text-note-batch.

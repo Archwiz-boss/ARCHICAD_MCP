@@ -39,6 +39,12 @@ license: MIT
 * [粉刷材料代碼治理（Archicad）](finish-code-governance-archicad.md) - 代碼跳號、格式、批次改代碼
 * [模型品質總檢（Archicad）](model-qa-archicad.md) - 概況加逐項路由的 QA 流程
 
+# 屬性與圖庫
+
+* [圖庫元件與屬性盤點（Archicad）](library-part-inventory-archicad.md) - 已放置、未使用的元件與屬性，只列不刪
+* [建築材料檢視（Archicad）](building-material-review-archicad.md) - 材料清單與白模的 Archicad 做法
+* [MEP 尺寸偏好表盤點（Archicad）](mep-preference-tables-archicad.md) - 管線、風管、線架尺寸表
+
 # 圖紙與出圖
 
 * [圖冊盤點與圖號檢查（Archicad）](layout-book-archicad.md) - 子集、圖紙、母圖，重複與缺漏圖號，視圖清單

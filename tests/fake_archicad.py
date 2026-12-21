@@ -243,6 +243,24 @@ class FakeArchicad:
         return {"elementCount": len(self.elements), "byType": [{"elementType": k, "count": v} for k, v in c.items()],
                 "byStory": [], "byLayer": [], "byRenovationStatus": []}
 
+    def _t_GetUnusedLibraryParts(self, p):
+        return {"unusedLibraryParts": getattr(self, "unused_libparts", []), "usedLibraryPartCount": 0,
+                "scannedElementCount": len(self.elements), "complete": True, "warnings": []}
+
+    def _t_GetUnusedAttributes(self, p):
+        return {"attributeTypes": getattr(self, "unused_attrs", [])}
+
+    def _t_GetAttributesByType(self, p):
+        return {"attributes": getattr(self, "attributes", {}).get(p["attributeType"], [])}
+
+    def _t_GetBuildingMaterials(self, p):
+        mats = {m["attributeId"]["guid"]: m for m in getattr(self, "materials", [])}
+        return {"buildingMaterials": [mats.get(a["attributeId"]["guid"], {"error": {"code": -1, "message": "x"}})
+                                      for a in p["attributeIds"]]}
+
+    def _t_GetMEPPreferenceTables(self, p):
+        return getattr(self, "mep_tables", {}).get(p["domain"], {"tables": []})
+
     def _t_HighlightElements(self, p):
         self.highlight_calls.append(p)
         assert len(p["elements"]) == len(p["highlightedColors"])

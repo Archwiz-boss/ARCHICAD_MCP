@@ -41,6 +41,12 @@ license: MIT
 * [finish-schedule-governance](finish-schedule-governance/SKILL.md) - Finish code audit and guarded remap
 * [qa-review](qa-review/SKILL.md) - Overview plus selected checks, findings list
 
+# Attributes and library
+
+* [family-inventory-cleanup](family-inventory-cleanup/SKILL.md) - Placed and unused library parts and attributes
+* [batch-material](batch-material/SKILL.md) - Building material list and white-model guidance
+* [mep-settings-curation](mep-settings-curation/SKILL.md) - MEP preference table sizes
+
 # Sheets and documentation
 
 * [sheet-management](sheet-management/SKILL.md) - Layout Book inventory, sheet number checks, view lists

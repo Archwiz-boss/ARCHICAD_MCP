@@ -26,11 +26,11 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.8.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.9.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-020</b></div>
 <div class="tb-row"><span>圖名</span><b>BIM_MCP_study Skill → Archicad 對照盤點</b></div>
 <div class="tb-row"><span>階段</span><b>Skill 轉譯對照</b></div>
-<div class="tb-split"><span>Domain</span><b>23</b><span>Skill</span><b>26</b><span>Tool</span><b>37</b></div>
+<div class="tb-split"><span>Domain</span><b>26</b><span>Skill</span><b>29</b><span>Tool</span><b>41</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
 </section><section class="doc-wrap single"><div class="doc"><p>2026-12-21 · 基準：BIM_MCP_study <code>main</code> 的 70 支 skill、Tapir 3.0.0（846 個指令）、Archicad 官方 JSON API（73 個指令，取自 <code>multiconn_archicad</code> 0.11.2）。</p>
@@ -173,8 +173,8 @@
 <tr>
 <td>3b 屬性與圖庫</td>
 <td><code>batch-material</code>、<code>family-inventory-cleanup</code>、<code>mep-settings-curation</code></td>
-<td>待定</td>
-<td>未開始</td>
+<td><code>get_library_part_usage</code>、<code>get_unused_attributes</code>、<code>list_building_materials</code>、<code>get_mep_preference_tables</code></td>
+<td>0.9.0 已實作，僅離線測試；全部唯讀，刪除與改表留給 Archicad 對話框，白模改走圖形取代</td>
 </tr>
 <tr>
 <td>3c 結構與對位</td>
