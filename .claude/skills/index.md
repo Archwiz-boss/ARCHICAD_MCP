@@ -23,3 +23,8 @@ license: MIT
 * [wall-orientation-check](wall-orientation-check/SKILL.md) - Interior/exterior wall candidates from zone boundaries
 * [element-coloring](element-coloring/SKILL.md) - Temporary highlight by property value
 * [model-consistency-checks](model-consistency-checks/SKILL.md) - Duplicate marks and zone area definitions
+* [detect-clashes](detect-clashes/SKILL.md) - Collisions between two groups of elements, ordered by severity
+
+# Takeoff
+
+* [threshold-opening-takeoff](threshold-opening-takeoff/SKILL.md) - Door and window counts by the zones on their two sides

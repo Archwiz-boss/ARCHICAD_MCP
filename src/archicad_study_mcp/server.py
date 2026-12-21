@@ -9,10 +9,10 @@ from mcp.server.mcpserver import MCPServer
 
 from archicad_study_mcp import __version__
 from archicad_study_mcp.connection import ArchicadGateway, MultiConnGateway
-from archicad_study_mcp.tools import consistency, instances, query, stories, visual, walls, zones
+from archicad_study_mcp.tools import clashes, consistency, instances, openings, query, stories, visual, walls, zones
 from archicad_study_mcp.tools.registry import TOOL_POLICY
 
-MODULES = (instances, query, stories, zones, walls, visual, consistency)
+MODULES = (instances, query, stories, zones, walls, visual, consistency, clashes, openings)
 
 INSTRUCTIONS = (
     "Archicad workflow tools. Start with list_archicad_instances and pass the chosen port to other tools. "

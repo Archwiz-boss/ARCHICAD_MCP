@@ -26,6 +26,8 @@ TOOL_POLICY: dict[str, Access] = {
     "clear_highlight": "visual",
     "check_duplicate_marks": "read",
     "check_zone_area_definitions": "read",
+    "check_collisions": "read",
+    "count_openings_by_zone": "read",
 }
 
 

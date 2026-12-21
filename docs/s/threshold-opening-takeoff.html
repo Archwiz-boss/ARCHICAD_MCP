@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>threshold-opening-takeoff · ARCHICAD_MCP</title>
+<meta name="description" content="Counts Archicad doors (or windows/skylights) by the zones on their two sides, applying zone and library-part exclusion keywords, grouped by library part, Element ID, width or a property; for stainless-steel and machine-room threshold takeoffs. Read-only. Use when the user asks for threshold counts, door counts per room, or opening statistics. 門檻, 門窗統計, 房間門數, threshold takeoff, door count.">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../skills.html">← Skill</a> / <span class="mono">A-209</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>09</b><i>A-209</i></span><span>Skill｜Takeoff</span></p>
+<h1>threshold-opening-takeoff</h1>
+<p class="lead">Counts Archicad doors (or windows/skylights) by the zones on their two sides, applying zone and library-part exclusion keywords, grouped by library part, Element ID, width or a property; for stainless-steel and machine-room threshold takeoffs. Read-only. Use when the user asks for threshold counts, door counts per room, or opening statistics. 門檻, 門窗統計, 房間門數, threshold takeoff, door count.<br><span class="tags"><span class="tag st-draft">draft 草稿</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.3.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-209</b></div>
+<div class="tb-row"><span>圖名</span><b>threshold-opening-takeoff</b></div>
+<div class="tb-row"><span>階段</span><b>Skill</b></div>
+<div class="tb-split"><span>Domain</span><b>9</b><span>Skill</span><b>9</b><span>Tool</span><b>15</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><p>Method: <a href="../d/opening-count-by-zone.html"><code>domain/opening-count-by-zone.md</code></a>.</p>
+<h2 id="steps">Steps</h2>
+<ol>
+<li><code>archicad-connect</code> → <code>port</code>.</li>
+<li>Confirm with the user: opening types (default doors), story or whole project, zone exclusion keywords (e.g. 機房, 廁所, 管道間, UPS), library-part exclusion keywords (e.g. 鐵捲門), and grouping. If the project uses its own door number property, find it with <code>list_properties</code> and pass it as <code>group_by</code>.</li>
+<li><code>count_openings_by_zone(port, story, opening_types, exclude_zone_keywords, exclude_libpart_keywords, group_by)</code>.</li>
+<li>Open the answer with one sentence stating the active rules, then the <code>groups</code> table (group, count, opening width sum).</li>
+<li>Report <code>excluded</code> (with reasons), <code>no_zone</code>, <code>one_sided</code>, <code>no_relation</code> and <code>unreadable</code> counts. Offer the <code>per_zone</code> table if useful.</li>
+</ol>
+<h2 id="rules">Rules</h2>
+<ul>
+<li>An opening touching an excluded zone on either side is excluded; do not override this.</li>
+<li><code>opening_width_sum_m</code> is opening width in metres, not threshold length. Ask the user for the length source before computing lengths.</li>
+<li>Openings with no zone on either side are not counted and are not blockers; list them so the user can check zone coverage.</li>
+<li>Every number in the answer comes from this turn's tool output.</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/threshold-opening-takeoff/SKILL.md">.claude/skills/threshold-opening-takeoff/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#count_openings_by_zone">count_openings_by_zone</a> <a class="mono" href="../tools.html#list_properties">list_properties</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/opening-count-by-zone.md">ARCHICAD_MCP domain/opening-count-by-zone.md</a></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-209 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

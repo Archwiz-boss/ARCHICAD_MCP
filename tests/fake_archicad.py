@@ -20,6 +20,8 @@ class FakeArchicad:
         self.selection: list[str] = []
         self.highlight_calls: list[dict] = []
         self.writes: list[dict] = []
+        self.collisions: list[tuple[str, str, bool, bool]] = []
+        self.collision_calls: list[dict] = []
         self.ignore_dry_run = False
         self.silently_drop_writes = False
 
@@ -36,9 +38,9 @@ class FakeArchicad:
         if builtin:
             self.builtins[builtin] = guid
 
-    def add_element(self, guid, etype, floor=0, details=None, props=None, editable=True):
+    def add_element(self, guid, etype, floor=0, details=None, props=None, editable=True, eid=None, hotlink=None):
         self.elements[guid] = {"type": etype, "floorIndex": floor, "details": details or {}, "props": props or {},
-                               "editable": editable}
+                               "editable": editable, "id": eid or "", "hotlink": hotlink}
 
     # -- gateway API --
     def discover(self):
@@ -70,6 +72,10 @@ class FakeArchicad:
                 rows.append({"error": {"code": -1, "message": "not found"}})
                 continue
             row = {"type": e["type"], "floorIndex": float(e["floorIndex"])}
+            if "id" in p["fields"]:
+                row["id"] = e["id"]
+            if "hotlinkId" in p["fields"] and e["hotlink"]:
+                row["hotlinkId"] = {"guid": e["hotlink"]}
             if "details" in p["fields"]:
                 d = copy.deepcopy(e["details"])
                 if e["type"] == "Zone" and "num" in e["props"]:
@@ -130,6 +136,20 @@ class FakeArchicad:
     def _t_GetRelationsOfElements(self, p):
         return {"relations": [self.relations.get(i["elementId"]["guid"], {"error": {"code": -3, "message": "no relations"}})
                               for i in p["elements"]]}
+
+    def _t_GetCollisions(self, p):
+        self.collision_calls.append(p)
+        if "settings" in p:
+            assert set(p["settings"]) == {"volumeTolerance", "performSurfaceCheck", "surfaceTolerance"}
+        g1 = {i["elementId"]["guid"] for i in p["elementsGroup1"]}
+        g2 = {i["elementId"]["guid"] for i in p["elementsGroup2"]}
+        out = []
+        for a, b, body, clear in self.collisions:
+            for x, y in ((a, b), (b, a)):
+                if x in g1 and y in g2:
+                    out.append({"elementId1": {"guid": x}, "elementId2": {"guid": y},
+                                "hasBodyCollision": body, "hasClearenceCollision": clear})
+        return {"collisions": out}
 
     def _t_HighlightElements(self, p):
         self.highlight_calls.append(p)

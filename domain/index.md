@@ -23,3 +23,8 @@ license: MIT
 * [牆的內外候選判定](wall-interior-exterior-candidates.md) - 以 Zone 邊界關係判定內牆／外牆候選
 * [依屬性值高亮](element-highlight-by-value.md) - 以 SI 單位分組的暫時高亮與圖例
 * [模型一致性檢查（第一批）](model-consistency-archicad.md) - 門窗編號重複、Zone 面積定義不一致
+* [碰撞檢查（Archicad）](clash-detection-archicad.md) - 兩組元件的碰撞配對、熱連結排除、嚴重度排序
+
+# 算量
+
+* [門窗依區域統計（門檻開口）](opening-count-by-zone.md) - 依兩側 Zone 統計門窗，排除規則與分組

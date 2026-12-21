@@ -1,0 +1,72 @@
+---
+type: Knowledge Entry
+title: "門窗依區域統計（門檻開口）"
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: bim-threshold
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/threshold-opening-takeoff.md
+    title: "BIM_MCP_study 門檻開口統計（Revit 版）"
+  - id: tapir
+    resource: https://github.com/ENZYME-APD/tapir-archicad-automation
+    title: "Tapir Add-On for Archicad（GetRelationsOfElements openingRelations）"
+name: opening-count-by-zone
+description: "依門窗兩側的 Zone 統計門、窗、天窗數量：套用區域與圖庫元件的排除規則後分組計數，供不鏽鋼門檻、機房門檻等算量使用。使用者要門檻數量、門窗統計、房間門數時讀這份。"
+metadata:
+  version: "1.0"
+  created: "2026-12-21"
+  updated: "2026-12-21"
+  archicad_versions: [25, 26, 27, 28, 29]
+  verification: offline
+  related: [archicad-terminology-map.md, element-query.md]
+  tags: [door, window, threshold, 門檻, 門窗統計, opening, zone]
+---
+
+# 門窗依區域統計（門檻開口）
+
+## 對照
+
+| Revit | Archicad |
+|---|---|
+| 門的 FromRoom／ToRoom | 門窗的 `openingRelations` 兩側 Zone |
+| 房間名稱／編號 | Zone 名稱／Zone 號碼 |
+| 族群與類型、類型名稱 | 圖庫元件（Library Part）名稱 |
+| 類型備註（當門編號用） | 沒有固定對應。可依圖庫元件、Element ID、寬度，或使用者指定的屬性分組 |
+
+## 統計方法
+
+1. 列出範圍內的門（或窗、天窗），可限定樓層。
+2. 讀每樘門窗兩側的 Zone，再讀那些 Zone 的號碼與名稱。
+3. **兩側都沒有 Zone 的不計入**，另列一份清單。它們多半是放在外牆、Zone 沒畫到、或位置錯誤，不是資料缺口。
+4. **區域排除**：任一側 Zone 的號碼或名稱命中排除關鍵字，整樘排除，即使另一側有效。
+5. **圖庫元件排除**：圖庫元件名稱命中排除關鍵字（例如鐵捲門），整樘排除。
+6. 兩種排除互相獨立，任一命中即排除；排除清單附原因。
+7. 只有一側有 Zone、且沒被排除的，照常計入，並回報這類的數量。
+8. 剩下的依分組方式計數。
+
+## 關鍵字比對規則
+
+- **英數關鍵字要有字詞邊界**：先把空白、`-`、`_` 等分隔符號換成空白再比對。`ups` 命中 `UPS room`、`ups-room`，但不能命中 `GROUPS ROOM`。
+- **中日文關鍵字用子字串比對**：先刪掉分隔符號，`機房` 要能命中 `消防 機 房`。
+
+## 分組方式
+
+| 分組 | 用途 |
+|---|---|
+| 圖庫元件名稱（預設） | 看各種門的數量 |
+| Element ID | 一樘一列 |
+| 寬度（mm） | 門檻長度的前置資料 |
+| 使用者指定的屬性 | 專案自訂的門編號 |
+
+## 寬度與門檻長度
+
+每組會附「開口寬度合計（公尺）」，這是門窗本身的寬度，**不是門檻長度**。門檻長度的來源（實際寬度、類型名稱的名目寬度、人工對照表）要先和使用者確認，確認前不計算長度。缺寬度的門窗另行計數。
+
+## 輸出
+
+- 規則摘要：排除關鍵字與分組方式
+- 分組表：分組、數量、開口寬度合計
+- 各 Zone 的門窗數
+- 排除清單（含原因）、兩側無 Zone 清單、單側數量、讀不到的數量
+
+規則有變更時，在報告開頭用一句話說明目前生效的規則。

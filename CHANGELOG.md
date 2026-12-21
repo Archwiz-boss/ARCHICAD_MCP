@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.3.0 — 2026-12-21
+
+Batch 2a (offline-tested only):
+
+- detect-clashes: `check_collisions` (Tapir GetCollisions; type groups, story filter, hotlinked elements excluded by default, all-or-nothing tolerance settings, de-duplicated pairs ordered column > beam > slab > roof/shell > wall).
+- threshold-opening-takeoff: `count_openings_by_zone` (openingRelations both sides, zone and library-part exclusion keywords with word-boundary rules for ASCII, grouping by library part / Element ID / width / property).
+- Domain entries clash-detection-archicad and opening-count-by-zone; skills detect-clashes and threshold-opening-takeoff.
+
+### Earlier in this release
+
 - Knowledge site redesigned in the archwiz.net drawing-sheet style (sheet frame, grid rulers, title block, sheet numbers); every domain, skill, principle and docs guide now has its own rendered page; tools list parameters and the skills that use them; client-side filter on list pages.
 - `.github/workflows/pages.yml`: rebuilds the site from the repository and deploys it to GitHub Pages on every push to main.
 - docs/install.md: step-by-step setup for Windows and macOS (Tapir, uv, Claude Desktop / Claude Code / other clients, running from source, troubleshooting).

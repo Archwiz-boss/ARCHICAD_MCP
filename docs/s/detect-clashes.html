@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>detect-clashes · ARCHICAD_MCP</title>
+<meta name="description" content="Checks collisions between two groups of Archicad elements chosen by type (e.g. beams and columns against walls and slabs), optionally on one story, and reports GUID pairs ordered by severity with counts by type pair. Read-only; never estimates penetration depth. Use when the user asks about clashes, collisions, interference, or pipes/ducts through beams or walls. 碰撞, 干涉, 穿梁, 穿牆, clash, collision.">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../skills.html">← Skill</a> / <span class="mono">A-208</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>08</b><i>A-208</i></span><span>Skill｜Checks and visualisation</span></p>
+<h1>detect-clashes</h1>
+<p class="lead">Checks collisions between two groups of Archicad elements chosen by type (e.g. beams and columns against walls and slabs), optionally on one story, and reports GUID pairs ordered by severity with counts by type pair. Read-only; never estimates penetration depth. Use when the user asks about clashes, collisions, interference, or pipes/ducts through beams or walls. 碰撞, 干涉, 穿梁, 穿牆, clash, collision.<br><span class="tags"><span class="tag st-draft">draft 草稿</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.3.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-208</b></div>
+<div class="tb-row"><span>圖名</span><b>detect-clashes</b></div>
+<div class="tb-row"><span>階段</span><b>Skill</b></div>
+<div class="tb-split"><span>Domain</span><b>9</b><span>Skill</span><b>9</b><span>Tool</span><b>15</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><p>Method: <a href="../d/clash-detection-archicad.html"><code>domain/clash-detection-archicad.md</code></a>.</p>
+<h2 id="steps">Steps</h2>
+<ol>
+<li><code>archicad-connect</code> → <code>port</code>.</li>
+<li>Agree the scope with the user before calling: group 1 types, group 2 types, story (recommend one story for large models), whether hotlinked elements count. Use Archicad element type names (<code>Wall</code>, <code>Slab</code>, <code>Beam</code>, <code>Column</code>, <code>Roof</code>, <code>Shell</code>, <code>Object</code>, MEP types).</li>
+<li><code>check_collisions(port, group1_types, group2_types, story=...)</code>. Pass tolerances only if the user asks; the tool sends all three settings together.</li>
+<li>Report <code>total</code>, <code>body_collisions</code>, <code>clearance_only</code>, then <code>by_type_pair</code>, then the first pairs (type, Element ID) and <code>most_hit</code>.</li>
+<li>Report what was left out: <code>skipped.other_story</code>, <code>skipped.hotlinked</code>, <code>skipped.unreadable</code> for each group, and <code>truncated</code>.</li>
+<li>Offer to highlight the involved elements with <code>highlight_elements_by_value</code> or to list GUIDs; remind the user to <code>clear_highlight</code> afterwards.</li>
+</ol>
+<h2 id="rules">Rules</h2>
+<ul>
+<li>Say "collision" / "碰撞", not "penetration depth" or "volume": the tool has no such data. Do not estimate.</li>
+<li>If a group exceeds the size limit, narrow by story or type; do not split silently and merge.</li>
+<li>Wall × slab and beam × column overlaps at joints are often modelling joins; mention this before the user reads large counts as defects.</li>
+<li>Every number in the answer comes from this turn's tool output.</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/detect-clashes/SKILL.md">.claude/skills/detect-clashes/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#check_collisions">check_collisions</a> <a class="mono" href="../tools.html#clear_highlight">clear_highlight</a> <a class="mono" href="../tools.html#highlight_elements_by_value">highlight_elements_by_value</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/clash-detection-archicad.md">ARCHICAD_MCP domain/clash-detection-archicad.md</a></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-208 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

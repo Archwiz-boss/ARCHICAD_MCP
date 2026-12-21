@@ -2,7 +2,7 @@
 
 讓 AI 透過 MCP 在 Archicad 裡完成具體的建築工作流。本專案是 [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) 的 Archicad 對應版：同樣用「domain SOP + skill + 具名工具」三層，把建築師的作業方法交給 AI 執行。
 
-> **狀態：0.2.0 開發中。** 第一批 6 個工作流（13 支工具）已完成並通過離線測試，尚未在實機 Archicad 上驗證。每個 Archicad 版本的實機驗證狀態見 [docs/version-support.md](docs/version-support.md)，標示 `offline` 的版本只跑過離線測試。
+> **狀態：0.3.0 開發中。** 第一批 6 個工作流與第二批 2a 的 2 個工作流（共 15 支工具）已完成並通過離線測試，尚未在實機 Archicad 上驗證。每個 Archicad 版本的實機驗證狀態見 [docs/version-support.md](docs/version-support.md)，標示 `offline` 的版本只跑過離線測試。
 
 ## 架構
 
@@ -66,6 +66,8 @@ MCP client 設定（以 Claude Code 的 `.mcp.json` 為例）：
 | `clear_highlight` | visual | 清除高亮 | `element-coloring` |
 | `check_duplicate_marks` | read | 同類型門窗編號重複 | `model-consistency-checks` |
 | `check_zone_area_definitions` | read | Zone 兩種面積定義不一致 | `model-consistency-checks` |
+| `check_collisions` | read | 兩組元件的碰撞配對，依嚴重度排序，排除熱連結 | `detect-clashes` |
+| `count_openings_by_zone` | read | 依兩側 Zone 統計門窗，套用排除規則與分組 | `threshold-opening-takeoff` |
 
 寫入工具都要先預覽、經使用者確認後才執行。所有工具目前只通過離線測試，實機驗證進度見 [docs/version-support.md](docs/version-support.md)。
 
@@ -89,7 +91,7 @@ AI 開發規則見 [CLAUDE.md](CLAUDE.md)。BIM_MCP_study 70 支 skill 的轉譯
 
 ## English
 
-ARCHICAD_MCP is the Archicad counterpart of BIM_MCP_study: domain SOPs, AI skills and named MCP tools for Archicad 25–29, built on the official JSON API and the Tapir Add-On via `multiconn_archicad`. Status: 0.2.0, first batch of 6 workflows (13 tools), offline-tested only.
+ARCHICAD_MCP is the Archicad counterpart of BIM_MCP_study: domain SOPs, AI skills and named MCP tools for Archicad 25–29, built on the official JSON API and the Tapir Add-On via `multiconn_archicad`. Status: 0.3.0, 8 workflows (15 tools), offline-tested only.
 
 ## License
 

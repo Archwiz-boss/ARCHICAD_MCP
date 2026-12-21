@@ -26,11 +26,11 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.2.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.3.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-020</b></div>
 <div class="tb-row"><span>圖名</span><b>BIM_MCP_study Skill → Archicad 對照盤點</b></div>
 <div class="tb-row"><span>階段</span><b>Skill 轉譯對照</b></div>
-<div class="tb-split"><span>Domain</span><b>7</b><span>Skill</span><b>7</b><span>Tool</span><b>13</b></div>
+<div class="tb-split"><span>Domain</span><b>9</b><span>Skill</span><b>9</b><span>Tool</span><b>15</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
 </section><section class="doc-wrap single"><div class="doc"><p>2026-12-21 · 基準：BIM_MCP_study <code>main</code> 的 70 支 skill、Tapir 3.0.0（846 個指令）、Archicad 官方 JSON API（73 個指令，取自 <code>multiconn_archicad</code> 0.11.2）。</p>
@@ -108,6 +108,51 @@
 </table></div>
 <p>實作補充：Zone 編號的預覽直接用 Tapir 3.0 <code>SetPropertyValuesOfElements</code> 內建的 <code>dryRun</code>，不另外模擬；牆內外判定用 <code>GetRelationsOfElements</code> 每批 50 個 Zone 取 <code>wallParts</code>。</p>
 <p>第 3 支是第一批唯一的寫入工具，用來把「預覽 → 確認 → 寫入 → read-back」這條路先做成共用元件，之後的寫入工具都沿用。</p>
+<h2 id="2026-12-21">第二批分小批（2026-12-21 起）</h2>
+<p>第二批 17 支分成五個小批次，每批完成就推上 <code>main</code> 並升一個 minor 版本。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>小批</th>
+<th>Skill</th>
+<th>工具</th>
+<th>狀態</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2a 碰撞與門窗</td>
+<td><code>detect-clashes</code>、<code>threshold-opening-takeoff</code></td>
+<td><code>check_collisions</code>、<code>count_openings_by_zone</code></td>
+<td>0.3.0 已實作，僅離線測試</td>
+</tr>
+<tr>
+<td>2b 算量</td>
+<td><code>quantity-takeoff-excel</code>、<code>partition-takeoff</code>、<code>scaffold-takeoff</code></td>
+<td>待定</td>
+<td>未開始</td>
+</tr>
+<tr>
+<td>2c 法規檢討</td>
+<td><code>building-compliance</code>、<code>fire-safety-check</code>、<code>smoke-exhaust</code>、<code>parking-check</code></td>
+<td>待定</td>
+<td>未開始</td>
+</tr>
+<tr>
+<td>2d 寫入與資料</td>
+<td><code>batch-room-height</code>、<code>text-note-batch</code>、<code>GM_query</code>、<code>GM_inject</code></td>
+<td>待定</td>
+<td>未開始</td>
+</tr>
+<tr>
+<td>2e 圖紙</td>
+<td><code>sheet-management</code>、<code>viewport-arrangement</code>、<code>auto-dimension</code>、<code>wall-section-batch</code></td>
+<td>待定</td>
+<td>未開始</td>
+</tr>
+</tbody>
+</table></div>
+<p>2a 補充：Tapir 3.0 的 <code>GetDetailsOfElements</code> 有 <code>hotlinkId</code>，可以直接判斷元件是否來自熱連結，所以上游擔心的「熱連結歸屬」改成預設排除、使用者要求才納入。門窗兩側的 Zone 取自 <code>GetRelationsOfElements</code> 的 <code>openingRelations</code>。</p>
 <h2 id="_1">第二批候選</h2>
 <div class="table"><table>
 <thead>
@@ -239,8 +284,8 @@
 <td><code>detect-clashes</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td><code>GetCollisions</code></td>
-<td style="text-align: center;">2</td>
+<td><code>GetCollisions</code>；0.3.0 已實作</td>
+<td style="text-align: center;">2a</td>
 </tr>
 <tr>
 <td><code>quantity-takeoff-excel</code></td>
@@ -260,8 +305,8 @@
 <td><code>threshold-opening-takeoff</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td>Opening 與 Zone 關係</td>
-<td style="text-align: center;">2</td>
+<td><code>openingRelations</code>；0.3.0 已實作</td>
+<td style="text-align: center;">2a</td>
 </tr>
 <tr>
 <td><code>scaffold-takeoff</code></td>

@@ -29,6 +29,20 @@
 
 第 3 支是第一批唯一的寫入工具，用來把「預覽 → 確認 → 寫入 → read-back」這條路先做成共用元件，之後的寫入工具都沿用。
 
+## 第二批分小批（2026-12-21 起）
+
+第二批 17 支分成五個小批次，每批完成就推上 `main` 並升一個 minor 版本。
+
+| 小批 | Skill | 工具 | 狀態 |
+|---|---|---|---|
+| 2a 碰撞與門窗 | `detect-clashes`、`threshold-opening-takeoff` | `check_collisions`、`count_openings_by_zone` | 0.3.0 已實作，僅離線測試 |
+| 2b 算量 | `quantity-takeoff-excel`、`partition-takeoff`、`scaffold-takeoff` | 待定 | 未開始 |
+| 2c 法規檢討 | `building-compliance`、`fire-safety-check`、`smoke-exhaust`、`parking-check` | 待定 | 未開始 |
+| 2d 寫入與資料 | `batch-room-height`、`text-note-batch`、`GM_query`、`GM_inject` | 待定 | 未開始 |
+| 2e 圖紙 | `sheet-management`、`viewport-arrangement`、`auto-dimension`、`wall-section-batch` | 待定 | 未開始 |
+
+2a 補充：Tapir 3.0 的 `GetDetailsOfElements` 有 `hotlinkId`，可以直接判斷元件是否來自熱連結，所以上游擔心的「熱連結歸屬」改成預設排除、使用者要求才納入。門窗兩側的 Zone 取自 `GetRelationsOfElements` 的 `openingRelations`。
+
 ## 第二批候選
 
 | Skill | 分級 | Archicad 路線 | 為何延後 |
@@ -54,10 +68,10 @@
 | `wall-orientation-check` | B | 建議升 pilot（94.6% 覆蓋） | 見第一批 | 1 |
 | `element-coloring` | B | candidate，維持降級為 Highlight | 見第一批 | 1 |
 | `model-consistency-checks` | B | *新分級* | 見第一批；牆貼附樓板、群組偏移兩項延後 | 1 |
-| `detect-clashes` | B | candidate | `GetCollisions` | 2 |
+| `detect-clashes` | B | candidate | `GetCollisions`；0.3.0 已實作 | 2a |
 | `quantity-takeoff-excel` | B | pilot，approximate mapping | Zone + `wallParts` | 2 |
 | `partition-takeoff` | B | candidate | 牆高、門窗宿主關係 | 2 |
-| `threshold-opening-takeoff` | B | candidate | Opening 與 Zone 關係 | 2 |
+| `threshold-opening-takeoff` | B | candidate | `openingRelations`；0.3.0 已實作 | 2a |
 | `scaffold-takeoff` | B | candidate | Zone 周長、高度 | 2 |
 | `building-compliance` | B | candidate | Zone 面積、Opening | 2 |
 | `fire-safety-check` | B | candidate | 屬性 + 上色 | 2 |
