@@ -299,5 +299,13 @@ class FakeArchicad:
             out.append({"propertyId": {"guid": gid}} if gid else {"error": {"code": 4001, "message": "not found"}})
         return {"properties": out}
 
+    def _o_GetTypesOfElements(self, p):
+        out = []
+        for i in p["elements"]:
+            e = self.elements.get(i["elementId"]["guid"])
+            out.append({"typeOfElement": {"elementId": i["elementId"], "elementType": e["type"]}} if e else
+                       {"error": {"code": -1, "message": "not found"}})
+        return {"typesOfElements": out}
+
     def _o_GetSelectedElements(self, p):
         return {"elements": [{"elementId": {"guid": x}} for x in self.selection]}

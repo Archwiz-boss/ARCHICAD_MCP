@@ -60,6 +60,10 @@ TOOL_POLICY: dict[str, Access] = {
     "get_grids": "read",
     "preview_create_grids": "read",
     "apply_create_grids": "write",
+    "check_green_material_schema": "read",
+    "get_green_material_info": "read",
+    "preview_green_material_write": "read",
+    "apply_green_material_write": "write",
 }
 
 

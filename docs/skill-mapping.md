@@ -38,7 +38,7 @@
 | 2a 碰撞與門窗 | `detect-clashes`、`threshold-opening-takeoff` | `check_collisions`、`count_openings_by_zone` | 0.3.0 已實作，僅離線測試 |
 | 2b 算量 | `quantity-takeoff-excel`（本 repo 名為 `quantity-takeoff`）、`partition-takeoff`、`scaffold-takeoff` | `get_zone_takeoff`、`get_wall_takeoff` | 0.4.0 已實作，僅離線測試；寫入既有 Excel 不在範圍內 |
 | 2c 法規檢討 | `building-compliance`、`fire-safety-check`、`smoke-exhaust`、`parking-check` | `get_exterior_openings_by_zone`、`check_parking_spaces` | 0.5.0 已實作，僅離線測試；輸出一律待核驗；鄰地距離、淨高、走廊不支援 |
-| 2d 寫入與資料 | `batch-room-height`、`text-note-batch`（`GM_query`、`GM_inject` 延後） | `preview_zone_heights`、`apply_zone_heights`、`preview_text_edits`、`apply_text_edits` | 0.6.0 已實作，僅離線測試；GM 兩支等綠建材資料流設計（不綁 Revit 的 TABC 資料來源與 Property 對應）定案後再做 |
+| 2d 寫入與資料 | `batch-room-height`、`text-note-batch`（`GM_query`、`GM_inject` 延後） | `preview_zone_heights`、`apply_zone_heights`、`preview_text_edits`、`apply_text_edits` | 0.6.0 已實作，僅離線測試；GM 兩支移到 3d |
 | 2e 圖紙 | `sheet-management`、`viewport-arrangement`、`auto-dimension`、`wall-section-batch` | `get_layout_book`、`list_views`、`preview_place_views`、`apply_place_views`、`preview_wall_sections`、`apply_wall_sections`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions` | 0.7.0 已實作，僅離線測試；圖號改號與重排、裝箱排版、淨寬與軸線串接尺寸不在範圍內 |
 
 ## 第三批分小批（2026-12-21 起）
@@ -50,7 +50,7 @@
 | 3a 檢討 | `smoke-detector-check`、`tall-partition-index`、`finish-schedule-governance`、`qa-review` | `check_detectors_by_zone`、`find_tall_walls`、`check_finish_codes`、`preview_finish_code_remap`、`apply_finish_code_remap`、`get_model_summary` | 0.8.0 已實作，僅離線測試；梁下距離、區格未檢查 |
 | 3b 屬性與圖庫 | `batch-material`、`family-inventory-cleanup`、`mep-settings-curation` | `get_library_part_usage`、`get_unused_attributes`、`list_building_materials`、`get_mep_preference_tables` | 0.9.0 已實作，僅離線測試；全部唯讀，刪除與改表留給 Archicad 對話框，白模改走圖形取代 |
 | 3c 結構與對位 | `beam-slab-alignment`、`ifc-structural-sync`、`cad-floor-grid-align` | `preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`find_ifc_structural_candidates`、`get_grids`、`preview_create_grids`、`apply_create_grids` | 0.10.0 已實作，僅離線測試；IFC 候選改建原生、讀 DWG 內容不做 |
-| 3d 綠建材 | `GM_query`、`GM_inject`、`GM_import`、`GM_set`、`GM_update` | 待定 | 未開始 |
+| 3d 綠建材 | `GM_query`、`GM_inject`（`GM_import`、`GM_set`、`GM_update` 沿用上游） | `check_green_material_schema`、`get_green_material_info`、`preview_green_material_write`、`apply_green_material_write` | 0.11.0 已實作，僅離線測試；資料流定為「Archicad 自訂屬性沿用上游 v5 欄位名」，屬性由使用者建立；不收錄 TABC 資料 |
 | 3e 幾何與路徑 | `curtain-wall`、`facade-generation`、`walking-egress-review` | 待定 | 未開始 |
 | 3f 其餘 | `revit-excel-workbook-update`、共用工具類 4 支、評估 4 支 | 待定 | 未開始 |
 

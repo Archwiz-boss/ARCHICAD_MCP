@@ -53,6 +53,11 @@ license: MIT
 * [ifc-structural-sync](ifc-structural-sync/SKILL.md) - Structural IFC type review and non-native candidates
 * [cad-floor-grid-align](cad-floor-grid-align/SKILL.md) - Read grids and create an orthogonal grid
 
+# Green materials
+
+* [GM_query](GM_query/SKILL.md) - Green material data by certificate with validity
+* [GM_inject](GM_inject/SKILL.md) - Guarded green material write with expired-licence block
+
 # Sheets and documentation
 
 * [sheet-management](sheet-management/SKILL.md) - Layout Book inventory, sheet number checks, view lists

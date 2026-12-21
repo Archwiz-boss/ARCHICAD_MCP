@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-21
+* **Creation**: Batch 3d: GM_query, GM_inject.
 * **Creation**: Batch 3c: beam-slab-alignment, ifc-structural-sync, cad-floor-grid-align.
 * **Creation**: Batch 3b: family-inventory-cleanup, batch-material, mep-settings-curation.
 * **Creation**: Batch 3a: smoke-detector-check, tall-partition-index, finish-schedule-governance, qa-review.

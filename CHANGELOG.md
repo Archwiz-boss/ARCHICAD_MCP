@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.11.0 — 2026-12-21
+
+Batch 3d, green materials (offline-tested only):
+
+- `check_green_material_schema`: the 64 GreenMaterial_* custom properties of BIM_MCP_study GM schema v5 present, missing, groups, editability.
+- `get_green_material_info`: green material data on elements grouped by certificate, with expired and undeterminable validity (ROC and Gregorian dates, periods use their end; unparsed is not expired).
+- `preview_green_material_write` / `apply_green_material_write`: slot-validated writes with Tapir dryRun, expired licences blocked unless explicitly approved, read-back.
+- Domain entry green-material-properties-archicad; skills GM_query, GM_inject. GM_import, GM_set and GM_update do not touch the model and are used from upstream; no TABC data is stored here.
+
 ## 0.10.0 — 2026-12-21
 
 Batch 3c, structure and setting out (offline-tested only):

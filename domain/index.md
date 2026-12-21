@@ -51,6 +51,10 @@ license: MIT
 * [IFC 結構元件檢查（Archicad）](ifc-structural-review-archicad.md) - 工具與 IFC 類型對應、非原生候選
 * [軸線讀取與建立（Archicad）](grid-setout-archicad.md) - 依跨距建立正交軸網
 
+# 綠建材
+
+* [綠建材資料寫入與查詢（Archicad）](green-material-properties-archicad.md) - 64 欄屬性、效期判定、過期需核准
+
 # 圖紙與出圖
 
 * [圖冊盤點與圖號檢查（Archicad）](layout-book-archicad.md) - 子集、圖紙、母圖，重複與缺漏圖號，視圖清單

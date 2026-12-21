@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>綠建材資料寫入與查詢（Archicad） · ARCHICAD_MCP</title>
+<meta name="description" content="把綠建材標章資料以 Archicad 自訂屬性（沿用 BIM_MCP_study v5 的 64 個 GreenMaterial_* 欄位）寫到元件上，並查詢、彙整與檢查效期；已失效標章未經使用者明確核准不得寫入。使用者要查詢或寫入綠建材資訊時讀這份。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-123</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>23</b><i>A-123</i></span><span>Domain｜綠建材</span></p>
+<h1>綠建材資料寫入與查詢（Archicad）</h1>
+<p class="lead">把綠建材標章資料以 Archicad 自訂屬性（沿用 BIM_MCP_study v5 的 64 個 GreenMaterial_* 欄位）寫到元件上，並查詢、彙整與檢查效期；已失效標章未經使用者明確核准不得寫入。使用者要查詢或寫入綠建材資訊時讀這份。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.11.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-123</b></div>
+<div class="tb-row"><span>圖名</span><b>綠建材資料寫入與查詢（Archicad）</b></div>
+<div class="tb-row"><span>階段</span><b>Domain</b></div>
+<div class="tb-split"><span>Domain</span><b>30</b><span>Skill</span><b>34</b><span>Tool</span><b>51</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Revit</th>
+<th>Archicad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>共享參數 <code>GreenMaterial_*</code>（綁 ElementType）</td>
+<td>自訂屬性 <code>GreenMaterial_*</code>（值在元件上）</td>
+</tr>
+<tr>
+<td>Type 層一次寫入，所有實例共用</td>
+<td>逐元件寫入；同一做法的元件要一起選取</td>
+</tr>
+<tr>
+<td>Material 名稱編碼證號</td>
+<td>不改建築材料；證號只寫在屬性上</td>
+</tr>
+</tbody>
+</table></div>
+<p>欄位名稱、槽位（Mat1–Mat6）與每個槽位的欄位完全沿用上游 v5：全域 3 欄（Certified、RecycledRatio、AcousticNRC），Mat1、Mat2、Mat4、Mat5、Mat6 各 11 欄，Mat3 只有 6 個識別欄位，共 64 欄。名稱一致，明細表與上游工具的資料可以互相對照。</p>
+<h2 id="_2">屬性建立</h2>
+<p>Archicad 自訂屬性必須指定適用的分類，這要依專案的分類系統決定，所以這個 repo 不自動建立。先用 <code>check_green_material_schema</code> 檢查缺哪些，再由使用者在屬性管理員建立（或匯入屬性 XML）。</p>
+<h2 id="_3">查詢</h2>
+<ul>
+<li>對指定元件或整類元件讀取 Certified 與各槽位的名稱、證號、類別、效期。</li>
+<li>依證號彙整：使用元件數、效期狀態。</li>
+<li>效期判定：取 ValidUntil；若是「起 ~ 迄」格式取迄日；接受西元與民國年。<strong>解析不了的日期列為「無法判定」，不視為過期</strong>（上游 6.1 規則：把資料品質問題當成合規問題會擋掉有效材料）。</li>
+</ul>
+<h2 id="_4">寫入</h2>
+<ol>
+<li>使用者先選好要寫入的元件（例如用 <code>find_elements</code> 找出同一做法的牆）。</li>
+<li>預覽：用 Tapir dryRun，列出要寫的欄位與值、不可編輯而略過的元件，並標出已過期的標章。</li>
+<li><strong>已過期標章</strong>：未經使用者明確核准不得寫入；核准後在回報中明列哪些欄位帶著失效標章。</li>
+<li>寫入後逐筆讀回比對。</li>
+</ol>
+<h2 id="_5">資料來源</h2>
+<p>TABC 資料的抓取、材料組（Set）規劃與比對（上游 <code>GM_update</code>、<code>GM_import</code>、<code>GM_set</code>）不碰模型，可直接沿用上游的工具與流程；這個 repo 不收錄第三方的 TABC 資料快照。使用資料快照時，依上游 6.2 規則先回報快照的抓取時間，超過 30 天建議更新。</p>
+<h2 id="_6">不做</h2>
+<ul>
+<li>不建立構造層或複合結構（上游 Scenario 3 的建立組合牆）。</li>
+<li>不判斷綠建材使用率是否達標。</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/green-material-properties-archicad.md">domain/green-material-properties-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/GM_query.html">GM_query</a> <a href="../s/GM_inject.html">GM_inject</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/GM_parameter-schema.md">BIM_MCP_study 綠建材參數與標註規範 v5（Revit 版）</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/GM_catalog.md">BIM_MCP_study 綠建材目錄（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">綠建材</span> <span class="tag plain">green material</span> <span class="tag plain">GBM</span> <span class="tag plain">TABC</span> <span class="tag plain">property</span> <span class="tag plain">效期</span></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-123 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

@@ -2,7 +2,7 @@
 
 讓 AI 透過 MCP 在 Archicad 裡完成具體的建築工作流。本專案是 [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) 的 Archicad 對應版：同樣用「domain SOP + skill + 具名工具」三層，把建築師的作業方法交給 AI 執行。
 
-> **狀態：0.10.0 開發中。** 第一批 6 個、第二批 15 個、第三批 3a–3c 的 10 個工作流（共 47 支工具）已完成並通過離線測試，尚未在實機 Archicad 上驗證。每個 Archicad 版本的實機驗證狀態見 [docs/version-support.md](docs/version-support.md)，標示 `offline` 的版本只跑過離線測試。
+> **狀態：0.11.0 開發中。** 第一批 6 個、第二批 15 個、第三批 3a–3d 的 12 個工作流（共 51 支工具）已完成並通過離線測試，尚未在實機 Archicad 上驗證。每個 Archicad 版本的實機驗證狀態見 [docs/version-support.md](docs/version-support.md)，標示 `offline` 的版本只跑過離線測試。
 
 ## 架構
 
@@ -100,6 +100,10 @@ MCP client 設定（以 Claude Code 的 `.mcp.json` 為例）：
 | `get_grids` | read | 軸線位置、角度、長度 | `cad-floor-grid-align` |
 | `preview_create_grids` | read | 依跨距預覽正交軸網 | `cad-floor-grid-align` |
 | `apply_create_grids` | **write** | 依確認過的預覽建立軸線並讀回 | `cad-floor-grid-align` |
+| `check_green_material_schema` | read | 檢查 64 個 GreenMaterial_* 屬性是否齊全 | `GM_query`, `GM_inject` |
+| `get_green_material_info` | read | 元件上的綠建材資料、依證號彙整、效期 | `GM_query` |
+| `preview_green_material_write` | read | 綠建材寫入預覽（Tapir dryRun），標出過期標章 | `GM_inject` |
+| `apply_green_material_write` | **write** | 依確認過的預覽寫入，過期標章需明確核准，讀回核對 | `GM_inject` |
 
 寫入工具都要先預覽、經使用者確認後才執行。所有工具目前只通過離線測試，實機驗證進度見 [docs/version-support.md](docs/version-support.md)。
 
@@ -123,7 +127,7 @@ AI 開發規則見 [CLAUDE.md](CLAUDE.md)。BIM_MCP_study 70 支 skill 的轉譯
 
 ## English
 
-ARCHICAD_MCP is the Archicad counterpart of BIM_MCP_study: domain SOPs, AI skills and named MCP tools for Archicad 25–29, built on the official JSON API and the Tapir Add-On via `multiconn_archicad`. Status: 0.10.0, 31 workflows (47 tools), offline-tested only.
+ARCHICAD_MCP is the Archicad counterpart of BIM_MCP_study: domain SOPs, AI skills and named MCP tools for Archicad 25–29, built on the official JSON API and the Tapir Add-On via `multiconn_archicad`. Status: 0.11.0, 33 workflows (51 tools), offline-tested only.
 
 ## License
 

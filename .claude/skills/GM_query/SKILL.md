@@ -1,0 +1,27 @@
+---
+type: Skill
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: domain-green-material-properties-archicad
+    resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/green-material-properties-archicad.md
+    title: "ARCHICAD_MCP domain/green-material-properties-archicad.md"
+name: GM_query
+description: Reads green material data stored in GreenMaterial_* custom properties on Archicad elements (GM schema v5) - certified flag, slot names, certificate numbers, categories, validity - grouped by certificate with expired and undeterminable dates. Read-only. Use for 查詢綠建材, 有沒有綠建材, 綠建材標示, green material query.
+---
+
+# Green material query (Archicad)
+
+Method: `domain/green-material-properties-archicad.md`.
+
+## Steps
+
+1. `archicad-connect` → `port`.
+2. `check_green_material_schema(port)`; if incomplete, say which properties are missing and stop or continue with what exists.
+3. `get_green_material_info(port, element_guids or element_type)`.
+4. Present certificates (number, name, category, validity, element count), then expired and undeterminable ones separately.
+5. Offer `highlight_elements_by_value` on `GreenMaterial_Certified` to colour certified vs not.
+
+## Never
+
+- Treat an undeterminable date as expired, or an expired licence as valid.

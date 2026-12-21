@@ -1,0 +1,64 @@
+---
+type: Knowledge Entry
+title: "綠建材資料寫入與查詢（Archicad）"
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: bim-gm-schema
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/GM_parameter-schema.md
+    title: "BIM_MCP_study 綠建材參數與標註規範 v5（Revit 版）"
+  - id: bim-gm-catalog
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/GM_catalog.md
+    title: "BIM_MCP_study 綠建材目錄（Revit 版）"
+  - id: tapir
+    resource: https://github.com/ENZYME-APD/tapir-archicad-automation
+    title: "Tapir Add-On for Archicad"
+name: green-material-properties-archicad
+description: "把綠建材標章資料以 Archicad 自訂屬性（沿用 BIM_MCP_study v5 的 64 個 GreenMaterial_* 欄位）寫到元件上，並查詢、彙整與檢查效期；已失效標章未經使用者明確核准不得寫入。使用者要查詢或寫入綠建材資訊時讀這份。"
+metadata:
+  version: "1.0"
+  created: "2026-12-21"
+  updated: "2026-12-21"
+  archicad_versions: [25, 26, 27, 28, 29]
+  verification: offline
+  related: [building-material-review-archicad.md, finish-code-governance-archicad.md]
+  tags: [綠建材, green material, GBM, TABC, property, 效期]
+---
+
+# 綠建材資料寫入與查詢（Archicad）
+
+## 對照
+
+| Revit | Archicad |
+|---|---|
+| 共享參數 `GreenMaterial_*`（綁 ElementType） | 自訂屬性 `GreenMaterial_*`（值在元件上） |
+| Type 層一次寫入，所有實例共用 | 逐元件寫入；同一做法的元件要一起選取 |
+| Material 名稱編碼證號 | 不改建築材料；證號只寫在屬性上 |
+
+欄位名稱、槽位（Mat1–Mat6）與每個槽位的欄位完全沿用上游 v5：全域 3 欄（Certified、RecycledRatio、AcousticNRC），Mat1、Mat2、Mat4、Mat5、Mat6 各 11 欄，Mat3 只有 6 個識別欄位，共 64 欄。名稱一致，明細表與上游工具的資料可以互相對照。
+
+## 屬性建立
+
+Archicad 自訂屬性必須指定適用的分類，這要依專案的分類系統決定，所以這個 repo 不自動建立。先用 `check_green_material_schema` 檢查缺哪些，再由使用者在屬性管理員建立（或匯入屬性 XML）。
+
+## 查詢
+
+- 對指定元件或整類元件讀取 Certified 與各槽位的名稱、證號、類別、效期。
+- 依證號彙整：使用元件數、效期狀態。
+- 效期判定：取 ValidUntil；若是「起 ~ 迄」格式取迄日；接受西元與民國年。**解析不了的日期列為「無法判定」，不視為過期**（上游 6.1 規則：把資料品質問題當成合規問題會擋掉有效材料）。
+
+## 寫入
+
+1. 使用者先選好要寫入的元件（例如用 `find_elements` 找出同一做法的牆）。
+2. 預覽：用 Tapir dryRun，列出要寫的欄位與值、不可編輯而略過的元件，並標出已過期的標章。
+3. **已過期標章**：未經使用者明確核准不得寫入；核准後在回報中明列哪些欄位帶著失效標章。
+4. 寫入後逐筆讀回比對。
+
+## 資料來源
+
+TABC 資料的抓取、材料組（Set）規劃與比對（上游 `GM_update`、`GM_import`、`GM_set`）不碰模型，可直接沿用上游的工具與流程；這個 repo 不收錄第三方的 TABC 資料快照。使用資料快照時，依上游 6.2 規則先回報快照的抓取時間，超過 30 天建議更新。
+
+## 不做
+
+- 不建立構造層或複合結構（上游 Scenario 3 的建立組合牆）。
+- 不判斷綠建材使用率是否達標。

@@ -1,0 +1,31 @@
+---
+type: Skill
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: domain-green-material-properties-archicad
+    resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/green-material-properties-archicad.md
+    title: "ARCHICAD_MCP domain/green-material-properties-archicad.md"
+name: GM_inject
+description: Writes green material data (certified flag, ratios, Mat1-Mat6 slot fields per GM schema v5) to chosen Archicad elements as custom properties, with a Tapir dry-run preview, an expired-licence block that needs the user's explicit approval, confirmation and read-back. Use for 寫入綠建材, 綠建材標註, GM inject, green material write.
+---
+
+# Green material write (Archicad)
+
+Method: `domain/green-material-properties-archicad.md`.
+
+## Steps
+
+1. `archicad-connect` → `port`; `check_green_material_schema(port)` must be complete for the fields to write.
+2. Select the target elements with the user (e.g. `find_elements` for one wall build-up) and collect the data per slot.
+3. If the data comes from a TABC snapshot, report the snapshot date first; older than 30 days, suggest updating it.
+4. `preview_green_material_write(port, element_guids, certified, recycled_ratio, acoustic_nrc, slots)`.
+5. Show fields and values, `skipped_not_editable`, `dry_run_failures`, and every expired licence.
+6. Expired licences: stop and ask. Only on the user's explicit approval pass `allow_expired=true`.
+7. After confirmation: `apply_green_material_write(...)` with the same arguments plus `plan_token`.
+8. Report `success`, failures, mismatches and `written_with_expired_licence`.
+
+## Never
+
+- Write an expired licence without explicit approval in this conversation.
+- Invent certificate data; every value comes from the user or their data source.
