@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.4.0 — 2026-12-21
+
+Batch 2b, quantity takeoff (offline-tested only):
+
+- `get_zone_takeoff`: per-zone polygon area/perimeter (arcs and holes handled), extent, zone height, bounding walls from wallParts, openings deducted only when their owner wall bounds the zone, round openings as π·w·h/4; derived baseboard, wall finish and volume with formulas.
+- `get_wall_takeoff`: per-wall reference-line length (arc walls included), height, gross/net area with hosted opening deductions, property-keyword filter and grouping, hotlinked walls skipped.
+- `archicad/geometry.py` plane geometry helpers.
+- Domain entries zone-takeoff-archicad and partition-takeoff-archicad; skills quantity-takeoff, partition-takeoff, scaffold-takeoff.
+
 ## 0.3.0 — 2026-12-21
 
 Batch 2a (offline-tested only):

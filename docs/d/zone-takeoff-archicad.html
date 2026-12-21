@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>以 Zone 為基礎的數量計算 · ARCHICAD_MCP</title>
+<meta name="description" content="以 Archicad Zone 為基礎的數量計算共通方法：逐區保留來源、周長、面積、高度、邊界牆與邊界上的門窗，推出踢腳、內牆粉刷、室內施工架，每個數字都附算式與來源。使用者要算踢腳、粉刷、空間表、室內施工架時讀這份。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-109</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>09</b><i>A-109</i></span><span>Domain｜算量</span></p>
+<h1>以 Zone 為基礎的數量計算</h1>
+<p class="lead">以 Archicad Zone 為基礎的數量計算共通方法：逐區保留來源、周長、面積、高度、邊界牆與邊界上的門窗，推出踢腳、內牆粉刷、室內施工架，每個數字都附算式與來源。使用者要算踢腳、粉刷、空間表、室內施工架時讀這份。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.4.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-109</b></div>
+<div class="tb-row"><span>圖名</span><b>以 Zone 為基礎的數量計算</b></div>
+<div class="tb-row"><span>階段</span><b>Domain</b></div>
+<div class="tb-split"><span>Domain</span><b>11</b><span>Skill</span><b>12</b><span>Tool</span><b>17</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><h2 id="_1">目的</h2>
+<p>重點不是把數字填進表格，而是讓每個數字都回答三件事：來源元件是什麼、為什麼屬於這個 Zone、算式怎麼來的。</p>
+<h2 id="_2">逐區基礎紀錄</h2>
+<p>每個 Zone 先建一筆可稽核的紀錄，再推算各工項：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>欄位</th>
+<th>來源</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>號碼、名稱、樓層</td>
+<td>Zone 本身</td>
+</tr>
+<tr>
+<td>面積、周長</td>
+<td>Zone 多邊形：含弧邊、扣除開孔；周長包含開孔邊</td>
+</tr>
+<tr>
+<td>外框尺寸（X、Y）</td>
+<td>多邊形頂點的範圍</td>
+</tr>
+<tr>
+<td>高度</td>
+<td>Zone 設定裡的高度。<strong>不是量到的天花高度</strong>，報告要寫明</td>
+</tr>
+<tr>
+<td>邊界牆</td>
+<td>Zone 與牆的邊界關係，含每段牆貼著 Zone 的長度</td>
+</tr>
+<tr>
+<td>邊界上的門窗</td>
+<td>見下方「開口扣除」</td>
+</tr>
+<tr>
+<td>警告</td>
+<td>缺高度、沒有邊界牆、門窗缺尺寸、外框遇到弧邊等</td>
+</tr>
+</tbody>
+</table></div>
+<p>全程保留完整精度，只在顯示時四捨五入。不要在相乘前先捨入，也不要用「面積 ÷ 周長」反推高度。</p>
+<h2 id="_3">面積要先選定定義</h2>
+<p>Zone 多邊形的面積是幾何面積。Archicad 另有計算面積、被測量的面積等屬性，彼此可能不同（見 <a href="../d/archicad-terminology-map.html">archicad-terminology-map.md</a> 第 4 節）。需要用 Archicad 的面積屬性時，同時讀出來並列；加總前先確定用哪一個，並在報告中寫明。</p>
+<h2 id="_4">開口扣除：先證明宿主</h2>
+<p>一樘門窗只有同時符合兩個條件，才從某個 Zone 扣除：</p>
+<ol>
+<li>它的兩側 Zone 之一是這個 Zone；</li>
+<li>它所在的牆是這個 Zone 的邊界牆。</li>
+</ol>
+<p>只符合第一項的（例如門開在 Zone 內部的隔間牆上），列在「不在邊界上的門窗」，不扣除。不可用距離最近、同樓層或座標接近來推定歸屬。</p>
+<p>圓形開口（圖庫元件名稱含「圓」、round、Ø）用 <code>π × 寬 × 高 ÷ 4</code>，不用 <code>寬 × 高</code>，否則多扣約 27%。缺尺寸的門窗不扣，列入警告。</p>
+<h2 id="_5">工項算式</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>工項</th>
+<th>算式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>踢腳</td>
+<td>周長 − 邊界上門的寬度合計</td>
+</tr>
+<tr>
+<td>內牆粉刷</td>
+<td>周長 × 高度 − 邊界上門窗的面積合計</td>
+</tr>
+<tr>
+<td>室內體積</td>
+<td>面積 × 高度</td>
+</tr>
+<tr>
+<td>一般室內施工架</td>
+<td>周長 × 高度</td>
+</tr>
+<tr>
+<td>樓梯、電梯類室內裝修施工架</td>
+<td>外框 X × 外框 Y × 高度</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="_6">室內施工架的分類</h2>
+<ul>
+<li><strong>樓梯、電梯類</strong>：Zone 名稱含 安全梯、無障礙梯、樓梯、電梯、貨梯、昇降機、升降機、客梯，用 長 × 寬 × 高。</li>
+<li><strong>一般</strong>：其他 Zone，用 周長 × 高。<code>梯廳</code> 不是樓梯，照一般計。</li>
+<li><strong>排除</strong>：名稱或號碼含 戶外平台／平臺、露台／露臺、陽台／陽臺、管道間、水箱。台、臺兩種寫法都要列。</li>
+<li><strong>樓層排除</strong>：FN、TF 整層排除，優先於名稱分類（FN 的電梯機坑也排除）。</li>
+<li>高度用 Zone 高度時要在報告寫明；使用者指定施工架高度時改用指定值。</li>
+</ul>
+<p>室外施工架用人工描繪的外周長乘指定高度，不由 Zone 推算。</p>
+<h2 id="_7">輸出</h2>
+<ul>
+<li>逐區表：號碼、名稱、面積、周長、高度、各工項數量與算式</li>
+<li>每個數字的單位（公尺、平方公尺、立方公尺）</li>
+<li>排除的 Zone 與原因、各種警告</li>
+<li>樓層順序依 <a href="../d/floor-level-ordering.html">floor-level-ordering.md</a></li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/zone-takeoff-archicad.md">domain/zone-takeoff-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/quantity-takeoff.html">quantity-takeoff</a> <a href="../s/scaffold-takeoff.html">scaffold-takeoff</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/quantity-takeoff-excel.md">BIM_MCP_study 數量計算 Excel 共通方法（Revit 版）</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/scaffold-takeoff.md">BIM_MCP_study 施工架算量（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad（GetDetailsOfElements、GetRelationsOfElements）</a></td></tr><tr><th>標籤</th><td><span class="tag plain">takeoff</span> <span class="tag plain">數量計算</span> <span class="tag plain">踢腳</span> <span class="tag plain">內牆粉刷</span> <span class="tag plain">施工架</span> <span class="tag plain">zone</span> <span class="tag plain">perimeter</span></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-109 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,309 @@
+"""Quantity takeoff base records (batch 2b). Methods: domain/zone-takeoff-archicad.md and
+domain/partition-takeoff-archicad.md. Every quantity carries its source; nothing is rounded before summing."""
+
+from __future__ import annotations
+
+import math
+from collections import defaultdict
+from typing import Callable
+
+from archicad_study_mcp.archicad import common as ac
+from archicad_study_mcp.archicad import geometry as geo
+from archicad_study_mcp.connection import ArchicadGateway
+from archicad_study_mcp.tools.base import add_tools
+from archicad_study_mcp.tools.openings import keyword_hit
+from archicad_study_mcp.tools.stories import resolve_story
+
+RELATION_BATCH = 50
+ROUND_KEYWORDS = ["圓", "round", "circle", "circular", "ø"]
+MAX_ZONES = 1000
+
+
+def _on_story(gw, port, etype: str, idx: int, fields: list[str]) -> tuple[list[str], dict[str, dict], int]:
+    guids = ac.elements_by_type(gw, port, etype)
+    keep, rows, bad = [], {}, 0
+    for gid, row in zip(guids, ac.details_of(gw, port, guids, fields)):
+        if "error" in row:
+            bad += 1
+            continue
+        if row.get("floorIndex") is None or int(row["floorIndex"]) != idx:
+            continue
+        keep.append(gid)
+        rows[gid] = row
+    return keep, rows, bad
+
+
+def _relations(gw, port, guids: list[str], key: str) -> dict[str, dict | None]:
+    out: dict[str, dict | None] = {}
+    for part in ac.chunks(guids, RELATION_BATCH):
+        res = gw.tapir(port, "GetRelationsOfElements", {"elements": [ac.eid(x) for x in part]})
+        rels = res.get("relations", [])
+        if len(rels) != len(part):
+            raise ac.ArchicadDataError("GetRelationsOfElements results not aligned with the input.")
+        for gid, rel in zip(part, rels):
+            out[gid] = rel.get(key) if isinstance(rel, dict) else None
+    return out
+
+
+def _opening_area(o: dict) -> tuple[float | None, str]:
+    w, h = o.get("width_m"), o.get("height_m")
+    if not isinstance(w, (int, float)) or not isinstance(h, (int, float)):
+        return None, "missing size"
+    if keyword_hit(o.get("libpart"), ROUND_KEYWORDS):
+        return math.pi * w * h / 4, "round: π·w·h/4"
+    return w * h, "w·h"
+
+
+def _openings_on_story(gw, port, idx: int) -> tuple[dict[str, dict], int]:
+    out: dict[str, dict] = {}
+    bad = 0
+    for etype in ("Door", "Window"):
+        guids, rows, b = _on_story(gw, port, etype, idx, ["type", "id", "floorIndex", "details"])
+        bad += b
+        for gid in guids:
+            d = rows[gid].get("details") or {}
+            out[gid] = {"guid": gid, "type": etype, "id": rows[gid].get("id"),
+                        "libpart": (d.get("libPart") or {}).get("name"),
+                        "owner": ((d.get("ownerElementId") or {}).get("guid")),
+                        "width_m": d.get("width"), "height_m": d.get("height")}
+    return out, bad
+
+
+# ---------------------------------------------------------------- zones
+
+def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
+                          exclude_zone_keywords: list[str] | None = None,
+                          area_property: str | None = None) -> dict:
+    st = resolve_story(gw, port, story)
+    idx = st["index"]
+    zone_ids, zone_rows, zone_bad = _on_story(gw, port, "Zone", idx, ["type", "floorIndex", "details"])
+    if len(zone_ids) > MAX_ZONES:
+        raise ac.ArchicadDataError(f"{len(zone_ids)} zones on one story (limit {MAX_ZONES}).")
+    kw = list(exclude_zone_keywords or [])
+    excluded = []
+    zones = []
+    for z in zone_ids:
+        d = zone_rows[z].get("details") or {}
+        label = f"{d.get('numberStr') or ''} {d.get('name') or ''}".strip()
+        hit = keyword_hit(label, kw)
+        if hit:
+            excluded.append({"guid": z, "zone": label, "reason": f"matches '{hit}'"})
+        else:
+            zones.append(z)
+
+    zrel = _relations(gw, port, zones, "zoneRelations")
+    openings, opening_bad = _openings_on_story(gw, port, idx)
+    orel = _relations(gw, port, list(openings), "openingRelations")
+    zone_openings: dict[str, list[str]] = defaultdict(list)
+    for oid, rel in orel.items():
+        for side in ("fromRoom", "toRoom"):
+            zg = ((rel or {}).get(side) or {}).get("guid")
+            if zg:
+                zone_openings[zg].append(oid)
+
+    prop_vals: dict[str, object] = {}
+    prop = None
+    if area_property:
+        prop = ac.resolve_property(gw, port, area_property, {})
+        for z, cells in zip(zones, ac.property_values(gw, port, zones, [prop["guid"]], True)):
+            prop_vals[z] = cells[0].get("value") if "value" in cells[0] else {"error": cells[0].get("error")}
+
+    rows, totals = [], defaultdict(float)
+    for z in zones:
+        d = zone_rows[z].get("details") or {}
+        warnings: list[str] = []
+        poly = geo.polygon(d.get("polygonOutline") or [], d.get("polygonArcs"), d.get("holes"))
+        height = d.get("height")
+        if not isinstance(height, (int, float)):
+            warnings.append("zone height missing")
+            height = None
+        rel = zrel.get(z)
+        if rel is None:
+            warnings.append("no zone relations")
+        wall_parts = (rel or {}).get("wallParts") or []
+        boundary_walls: dict[str, float] = defaultdict(float)
+        for wp in wall_parts:
+            w = ac.guid_of(wp)
+            if w:
+                boundary_walls[w] += abs(float(wp.get("endDistance", 0)) - float(wp.get("begDistance", 0)))
+        if rel is not None and not wall_parts:
+            warnings.append("no bounding walls (wallParts empty)")
+        on_boundary, off_boundary = [], []
+        for oid in zone_openings.get(z, []):
+            o = openings[oid]
+            (on_boundary if o["owner"] in boundary_walls else off_boundary).append(o)
+        door_width = 0.0
+        opening_area = 0.0
+        opening_rows = []
+        for o in on_boundary:
+            area, how = _opening_area(o)
+            if area is None:
+                warnings.append(f"opening {o['id'] or o['guid']} has no size; not deducted")
+            else:
+                opening_area += area
+            if o["type"] == "Door" and isinstance(o["width_m"], (int, float)):
+                door_width += o["width_m"]
+            opening_rows.append({"guid": o["guid"], "id": o["id"], "type": o["type"], "libpart": o["libpart"],
+                                 "width_m": o["width_m"], "height_m": o["height_m"], "area_m2": area,
+                                 "area_formula": how})
+        perim = poly["perimeter_m"]
+        xs = [float(p["x"]) for p in d.get("polygonOutline") or []]
+        ys = [float(p["y"]) for p in d.get("polygonOutline") or []]
+        extent = {"x_m": max(xs) - min(xs), "y_m": max(ys) - min(ys)} if xs else None
+        if d.get("polygonArcs"):
+            warnings.append("outline has arcs; extent uses vertices only")
+        row = {
+            "guid": z, "number": d.get("numberStr"), "name": d.get("name"),
+            "polygon_area_m2": poly["area_m2"], "perimeter_m": perim,
+            "hole_perimeter_m": poly["hole_perimeter_m"],
+            "extent_m": extent,
+            "height_m": height, "height_source": "zone height (Zone settings), not ceiling height",
+            "boundary_wall_length_m": sum(boundary_walls.values()),
+            "boundary_walls": [{"guid": w, "length_m": L} for w, L in boundary_walls.items()],
+            "openings_on_boundary": opening_rows,
+            "openings_not_on_boundary": [{"guid": o["guid"], "id": o["id"], "owner": o["owner"]} for o in off_boundary],
+            "baseboard_m": perim - door_width,
+            "baseboard_formula": "perimeter_m − door widths on boundary",
+            "wall_finish_m2": (perim * height - opening_area) if height is not None else None,
+            "wall_finish_formula": "perimeter_m × height_m − opening areas on boundary",
+            "volume_m3": (poly["area_m2"] * height) if height is not None else None,
+            "warnings": warnings,
+        }
+        if prop:
+            row["area_property"] = {"ref": prop["ref"], "value": prop_vals.get(z)}
+        rows.append(row)
+        for k in ("polygon_area_m2", "perimeter_m", "baseboard_m", "wall_finish_m2", "volume_m3"):
+            if isinstance(row[k], (int, float)):
+                totals[k] += row[k]
+
+    rows.sort(key=lambda r: (str(r["number"] or ""), str(r["name"] or "")))
+    return {
+        "story": {"index": idx, "name": st.get("name")},
+        "units": "SI: m, m², m³; full precision, round only for display",
+        "zones": rows,
+        "totals": dict(totals),
+        "excluded": excluded,
+        "unreadable": {"zones": zone_bad, "openings": opening_bad},
+        "note": ("Perimeter and area come from the zone polygon (arcs included, holes subtracted); compare with "
+                 "area_property before summing. An opening is deducted from a zone only when its owner wall bounds "
+                 "that zone. Height is the zone height, not a measured ceiling; say so in the report."),
+    }
+
+
+# ---------------------------------------------------------------- walls
+
+def get_wall_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
+                          filter_property: str | None = None, include_keywords: list[str] | None = None,
+                          exclude_keywords: list[str] | None = None, group_property: str | None = None) -> dict:
+    st = resolve_story(gw, port, story)
+    idx = st["index"]
+    walls, rows, wall_bad = _on_story(gw, port, "Wall", idx, ["type", "id", "floorIndex", "details", "hotlinkId"])
+    cache: dict = {}
+    refs = [r for r in (filter_property, group_property) if r]
+    resolved = {r: ac.resolve_property(gw, port, r, cache) for r in dict.fromkeys(refs)}
+    vals: dict[str, dict[str, object]] = {r: {} for r in resolved}
+    if resolved and walls:
+        cols = list(resolved)
+        for w, cells in zip(walls, ac.property_values(gw, port, walls, [resolved[c]["guid"] for c in cols], True)):
+            for c, cell in zip(cols, cells):
+                vals[c][w] = cell.get("value") if "value" in cell else None
+
+    inc, exc = list(include_keywords or []), list(exclude_keywords or [])
+    if (inc or exc) and not filter_property:
+        raise ac.ArchicadDataError("include/exclude keywords need filter_property (e.g. a composite or type property).")
+
+    openings, opening_bad = _openings_on_story(gw, port, idx)
+    hosted: dict[str, list[dict]] = defaultdict(list)
+    for o in openings.values():
+        if o["owner"]:
+            hosted[o["owner"]].append(o)
+
+    kept, skipped = [], []
+    for w in walls:
+        if rows[w].get("hotlinkId"):
+            skipped.append({"guid": w, "reason": "hotlinked"})
+            continue
+        if filter_property:
+            text = vals[filter_property].get(w)
+            text = "" if text is None else str(text)
+            if inc and not keyword_hit(text, inc):
+                skipped.append({"guid": w, "reason": f"'{text}' matches no include keyword"})
+                continue
+            hit = keyword_hit(text, exc)
+            if hit:
+                skipped.append({"guid": w, "reason": f"'{text}' matches exclude '{hit}'"})
+                continue
+        kept.append(w)
+
+    out_rows, groups = [], {}
+    for w in kept:
+        d = rows[w].get("details") or {}
+        warnings = []
+        length = geo.wall_length(d) if d.get("geometryType") in (None, "Straight", "Trapezoid") else None
+        if length is None:
+            warnings.append(f"length not computed for geometryType {d.get('geometryType')}")
+        height = d.get("height") if isinstance(d.get("height"), (int, float)) else None
+        if height is None:
+            warnings.append("wall height missing")
+        gross = length * height if length is not None and height is not None else None
+        op_rows, op_area = [], 0.0
+        for o in hosted.get(w, []):
+            a, how = _opening_area(o)
+            if a is None:
+                warnings.append(f"opening {o['id'] or o['guid']} has no size; not deducted")
+            else:
+                op_area += a
+            op_rows.append({"guid": o["guid"], "id": o["id"], "type": o["type"], "libpart": o["libpart"],
+                            "width_m": o["width_m"], "height_m": o["height_m"], "area_m2": a, "area_formula": how})
+        net = gross - op_area if gross is not None else None
+        group = str(vals[group_property].get(w)) if group_property and vals[group_property].get(w) not in (None, "") \
+            else ("(empty)" if group_property else "(all)")
+        row = {"guid": w, "id": rows[w].get("id"), "group": group, "length_m": length, "height_m": height,
+               "gross_area_m2": gross, "openings": op_rows, "opening_area_m2": op_area, "net_area_m2": net,
+               "thickness_m": d.get("begThickness"), "warnings": warnings}
+        if filter_property:
+            row["filter_value"] = vals[filter_property].get(w)
+        out_rows.append(row)
+        gtot = groups.setdefault(group, {"walls": 0, "length_m": 0.0, "gross_area_m2": 0.0,
+                                         "opening_area_m2": 0.0, "net_area_m2": 0.0, "incomplete": 0})
+        gtot["walls"] += 1
+        if net is None:
+            gtot["incomplete"] += 1
+        else:
+            gtot["length_m"] += length
+            gtot["gross_area_m2"] += gross
+            gtot["opening_area_m2"] += op_area
+            gtot["net_area_m2"] += net
+
+    return {
+        "story": {"index": idx, "name": st.get("name")},
+        "units": "SI: m, m²; full precision, round only for display",
+        "rules": {"filter_property": filter_property, "include_keywords": inc, "exclude_keywords": exc,
+                  "group_property": group_property},
+        "walls": out_rows,
+        "groups": groups,
+        "skipped": skipped,
+        "unreadable": {"walls": wall_bad, "openings": opening_bad},
+        "note": ("Length is the wall reference line, not either face; net area = length × height − areas of doors "
+                 "and windows whose owner is this wall. Openings are never assigned by proximity. Round openings "
+                 "(library part name contains 圓/round/Ø) use π·w·h/4."),
+    }
+
+
+def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
+    def get_zone_takeoff(port: int, story: str, exclude_zone_keywords: list[str] | None = None,
+                         area_property: str | None = None) -> dict:
+        """Per-zone takeoff base records for one story: polygon area and perimeter, zone height, bounding walls,
+        doors/windows on the zone boundary, and derived baseboard length, wall-finish area and volume, each with
+        its formula. Read-only. Use for finishes, baseboards, room tables and indoor scaffolding."""
+        return get_zone_takeoff_impl(gateway_provider(), port, story, exclude_zone_keywords, area_property)
+
+    def get_wall_takeoff(port: int, story: str, filter_property: str | None = None,
+                         include_keywords: list[str] | None = None, exclude_keywords: list[str] | None = None,
+                         group_property: str | None = None) -> dict:
+        """Per-wall takeoff for one story: reference-line length, height, gross area, hosted door/window areas
+        and net area, filtered and grouped by property values (e.g. partition wall composites). Read-only."""
+        return get_wall_takeoff_impl(gateway_provider(), port, story, filter_property, include_keywords,
+                                     exclude_keywords, group_property)
+
+    return add_tools(server, [(get_zone_takeoff, "Get Zone Takeoff"), (get_wall_takeoff, "Get Wall Takeoff")])

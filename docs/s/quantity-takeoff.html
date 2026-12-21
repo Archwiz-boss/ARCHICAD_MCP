@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>quantity-takeoff · ARCHICAD_MCP</title>
+<meta name="description" content="Builds auditable zone-based quantities for one Archicad story - baseboard length, wall-finish area, room table area/perimeter, volume - from zone polygons, zone heights, bounding walls and boundary openings, each with its formula and source. Read-only. Use for 數量計算, 踢腳, 內牆粉刷, 空間表, room perimeter, finish takeoff.">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../skills.html">← Skill</a> / <span class="mono">A-209</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>09</b><i>A-209</i></span><span>Skill｜Takeoff</span></p>
+<h1>quantity-takeoff</h1>
+<p class="lead">Builds auditable zone-based quantities for one Archicad story - baseboard length, wall-finish area, room table area/perimeter, volume - from zone polygons, zone heights, bounding walls and boundary openings, each with its formula and source. Read-only. Use for 數量計算, 踢腳, 內牆粉刷, 空間表, room perimeter, finish takeoff.<br><span class="tags"><span class="tag st-draft">draft 草稿</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.4.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-209</b></div>
+<div class="tb-row"><span>圖名</span><b>quantity-takeoff</b></div>
+<div class="tb-row"><span>階段</span><b>Skill</b></div>
+<div class="tb-split"><span>Domain</span><b>11</b><span>Skill</span><b>12</b><span>Tool</span><b>17</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><p>Method: <a href="../d/zone-takeoff-archicad.html"><code>domain/zone-takeoff-archicad.md</code></a>.</p>
+<h2 id="steps">Steps</h2>
+<ol>
+<li><code>archicad-connect</code> → <code>port</code>; <code>get_stories</code> to resolve stories and report order.</li>
+<li>Confirm with the user: which stories, which zones to exclude (keywords), and which area definition matters. If an Archicad area property is wanted, find it with <code>list_properties</code> and pass it as <code>area_property</code>.</li>
+<li><code>get_zone_takeoff(port, story, exclude_zone_keywords, area_property)</code> per story.</li>
+<li>Present a per-zone table with number, name, area, perimeter, height and the requested quantity, then totals. Keep full precision in calculations; round only for display.</li>
+<li>State the height source ("zone height, not measured ceiling height") and the area definition used.</li>
+<li>Report <code>excluded</code>, each zone's <code>warnings</code>, <code>openings_not_on_boundary</code> counts and <code>unreadable</code>.</li>
+</ol>
+<h2 id="rules">Rules</h2>
+<ul>
+<li>Never deduct an opening that is not in <code>openings_on_boundary</code>.</li>
+<li>If <code>area_property</code> differs from <code>polygon_area_m2</code>, show both and ask which to use before summing.</li>
+<li>Zone areas are not permit areas; do not present them as regulatory floor area.</li>
+<li>Writing into the user's Excel workbook is out of scope for these tools; give tables the user can paste, or plan a separate workbook step.</li>
+<li>Every number comes from this turn's tool output.</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/quantity-takeoff/SKILL.md">.claude/skills/quantity-takeoff/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#get_stories">get_stories</a> <a class="mono" href="../tools.html#get_zone_takeoff">get_zone_takeoff</a> <a class="mono" href="../tools.html#list_properties">list_properties</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/zone-takeoff-archicad.md">ARCHICAD_MCP domain/zone-takeoff-archicad.md</a></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-209 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

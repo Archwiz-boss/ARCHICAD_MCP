@@ -26,11 +26,11 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.3.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.4.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-020</b></div>
 <div class="tb-row"><span>圖名</span><b>BIM_MCP_study Skill → Archicad 對照盤點</b></div>
 <div class="tb-row"><span>階段</span><b>Skill 轉譯對照</b></div>
-<div class="tb-split"><span>Domain</span><b>9</b><span>Skill</span><b>9</b><span>Tool</span><b>15</b></div>
+<div class="tb-split"><span>Domain</span><b>11</b><span>Skill</span><b>12</b><span>Tool</span><b>17</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
 </section><section class="doc-wrap single"><div class="doc"><p>2026-12-21 · 基準：BIM_MCP_study <code>main</code> 的 70 支 skill、Tapir 3.0.0（846 個指令）、Archicad 官方 JSON API（73 個指令，取自 <code>multiconn_archicad</code> 0.11.2）。</p>
@@ -128,9 +128,9 @@
 </tr>
 <tr>
 <td>2b 算量</td>
-<td><code>quantity-takeoff-excel</code>、<code>partition-takeoff</code>、<code>scaffold-takeoff</code></td>
-<td>待定</td>
-<td>未開始</td>
+<td><code>quantity-takeoff-excel</code>（本 repo 名為 <code>quantity-takeoff</code>）、<code>partition-takeoff</code>、<code>scaffold-takeoff</code></td>
+<td><code>get_zone_takeoff</code>、<code>get_wall_takeoff</code></td>
+<td>0.4.0 已實作，僅離線測試；寫入既有 Excel 不在範圍內</td>
 </tr>
 <tr>
 <td>2c 法規檢討</td>
@@ -291,15 +291,15 @@
 <td><code>quantity-takeoff-excel</code></td>
 <td style="text-align: center;">B</td>
 <td>pilot，approximate mapping</td>
-<td>Zone + <code>wallParts</code></td>
-<td style="text-align: center;">2</td>
+<td>Zone + <code>wallParts</code>；0.4.0 <code>get_zone_takeoff</code></td>
+<td style="text-align: center;">2b</td>
 </tr>
 <tr>
 <td><code>partition-takeoff</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td>牆高、門窗宿主關係</td>
-<td style="text-align: center;">2</td>
+<td>牆高、門窗宿主關係；0.4.0 <code>get_wall_takeoff</code></td>
+<td style="text-align: center;">2b</td>
 </tr>
 <tr>
 <td><code>threshold-opening-takeoff</code></td>
@@ -312,8 +312,8 @@
 <td><code>scaffold-takeoff</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td>Zone 周長、高度</td>
-<td style="text-align: center;">2</td>
+<td>Zone 周長、高度；0.4.0 <code>get_zone_takeoff</code></td>
+<td style="text-align: center;">2b</td>
 </tr>
 <tr>
 <td><code>building-compliance</code></td>

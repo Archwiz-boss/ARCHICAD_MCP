@@ -27,4 +27,7 @@ license: MIT
 
 # Takeoff
 
+* [quantity-takeoff](quantity-takeoff/SKILL.md) - Zone-based baseboard, wall finish, room table and volume
+* [partition-takeoff](partition-takeoff/SKILL.md) - Partition wall length, area and hosted opening deductions
+* [scaffold-takeoff](scaffold-takeoff/SKILL.md) - Indoor scaffolding by zone class
 * [threshold-opening-takeoff](threshold-opening-takeoff/SKILL.md) - Door and window counts by the zones on their two sides

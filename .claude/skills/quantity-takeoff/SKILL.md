@@ -1,0 +1,32 @@
+---
+type: Skill
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: domain-zone-takeoff-archicad
+    resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/zone-takeoff-archicad.md
+    title: "ARCHICAD_MCP domain/zone-takeoff-archicad.md"
+name: quantity-takeoff
+description: Builds auditable zone-based quantities for one Archicad story - baseboard length, wall-finish area, room table area/perimeter, volume - from zone polygons, zone heights, bounding walls and boundary openings, each with its formula and source. Read-only. Use for 數量計算, 踢腳, 內牆粉刷, 空間表, room perimeter, finish takeoff.
+---
+
+# Zone-based quantity takeoff (Archicad)
+
+Method: `domain/zone-takeoff-archicad.md`.
+
+## Steps
+
+1. `archicad-connect` → `port`; `get_stories` to resolve stories and report order.
+2. Confirm with the user: which stories, which zones to exclude (keywords), and which area definition matters. If an Archicad area property is wanted, find it with `list_properties` and pass it as `area_property`.
+3. `get_zone_takeoff(port, story, exclude_zone_keywords, area_property)` per story.
+4. Present a per-zone table with number, name, area, perimeter, height and the requested quantity, then totals. Keep full precision in calculations; round only for display.
+5. State the height source ("zone height, not measured ceiling height") and the area definition used.
+6. Report `excluded`, each zone's `warnings`, `openings_not_on_boundary` counts and `unreadable`.
+
+## Rules
+
+- Never deduct an opening that is not in `openings_on_boundary`.
+- If `area_property` differs from `polygon_area_m2`, show both and ask which to use before summing.
+- Zone areas are not permit areas; do not present them as regulatory floor area.
+- Writing into the user's Excel workbook is out of scope for these tools; give tables the user can paste, or plan a separate workbook step.
+- Every number comes from this turn's tool output.

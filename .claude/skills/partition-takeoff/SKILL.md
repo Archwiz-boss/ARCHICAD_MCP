@@ -1,0 +1,30 @@
+---
+type: Skill
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: domain-partition-takeoff-archicad
+    resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/partition-takeoff-archicad.md
+    title: "ARCHICAD_MCP domain/partition-takeoff-archicad.md"
+name: partition-takeoff
+description: Computes partition (light-gauge) wall quantities on an Archicad story - reference-line length, height, gross area, hosted door/window deductions and net area per wall and per group - selecting walls by a property and keywords the user confirms. Read-only. Use for 輕隔間, 隔間牆面積, partition wall takeoff.
+---
+
+# Partition wall takeoff (Archicad)
+
+Method: `domain/partition-takeoff-archicad.md`.
+
+## Steps
+
+1. `archicad-connect` → `port`.
+2. Ask how partitions are identified in this project. Use `list_properties` (e.g. search "複合", "composite", "分類") and `get_element_table` on a few walls to show candidate values, then agree the property and include/exclude keywords.
+3. `get_wall_takeoff(port, story, filter_property, include_keywords, exclude_keywords, group_property)`.
+4. Present `groups` (walls, length, gross, openings, net), then per-wall rows if asked.
+5. Report `skipped` (hotlinked, not matching), walls with `warnings`, and `unreadable`.
+6. Explain that length is the reference line, not a face length.
+
+## Rules
+
+- Openings are deducted only from their owner wall; never by proximity.
+- Do not invent the identification rule; if the user is unsure, show the distinct values first.
+- Every number comes from this turn's tool output.

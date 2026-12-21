@@ -1,0 +1,30 @@
+---
+type: Skill
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: domain-zone-takeoff-archicad
+    resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/zone-takeoff-archicad.md
+    title: "ARCHICAD_MCP domain/zone-takeoff-archicad.md 室內施工架"
+name: scaffold-takeoff
+description: Computes indoor scaffolding quantities per Archicad story from zones - perimeter × height for general zones, X × Y × height for stair/lift zones - with the Taiwanese exclusion words and story exclusions (FN, TF). Read-only. Use for 施工架, 室內裝修施工架, scaffold takeoff.
+---
+
+# Indoor scaffold takeoff (Archicad)
+
+Method: `domain/zone-takeoff-archicad.md`, section 室內施工架的分類.
+
+## Steps
+
+1. `archicad-connect` → `port`; `get_stories`. Drop stories named FN or TF before anything else.
+2. Ask whether to use zone height or a user-given scaffold height.
+3. For each remaining story: `get_zone_takeoff(port, story, exclude_zone_keywords=["戶外平台","戶外平臺","露台","露臺","陽台","陽臺","管道間","水箱"])` plus any project-specific words.
+4. Classify each zone: name contains 安全梯/無障礙梯/樓梯/電梯/貨梯/昇降機/升降機/客梯 → stair/lift (`extent_m.x_m × extent_m.y_m × height`); otherwise general (`perimeter_m × height`). 梯廳 is general.
+5. Present per-story tables and totals for the two classes, with the height basis stated.
+
+## Rules
+
+- Story exclusion wins over name classification.
+- Exterior scaffolding uses a user-drawn outer perimeter × given height; do not derive it from zones.
+- Mention zones with arc outlines (extent from vertices only) and zones missing height.
+- Every number comes from this turn's tool output.

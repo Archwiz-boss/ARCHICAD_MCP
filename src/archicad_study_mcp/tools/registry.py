@@ -28,6 +28,8 @@ TOOL_POLICY: dict[str, Access] = {
     "check_zone_area_definitions": "read",
     "check_collisions": "read",
     "count_openings_by_zone": "read",
+    "get_zone_takeoff": "read",
+    "get_wall_takeoff": "read",
 }
 
 

@@ -27,4 +27,6 @@ license: MIT
 
 # 算量
 
+* [以 Zone 為基礎的數量計算](zone-takeoff-archicad.md) - 踢腳、內牆粉刷、室內施工架，逐區來源與算式
+* [輕隔間牆數量計算（Archicad）](partition-takeoff-archicad.md) - 依屬性挑牆、宿主開口扣除、分組合計
 * [門窗依區域統計（門檻開口）](opening-count-by-zone.md) - 依兩側 Zone 統計門窗，排除規則與分組

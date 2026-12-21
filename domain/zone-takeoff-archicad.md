@@ -1,0 +1,90 @@
+---
+type: Knowledge Entry
+title: "以 Zone 為基礎的數量計算"
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: bim-qto
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/quantity-takeoff-excel.md
+    title: "BIM_MCP_study 數量計算 Excel 共通方法（Revit 版）"
+  - id: bim-scaffold
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/scaffold-takeoff.md
+    title: "BIM_MCP_study 施工架算量（Revit 版）"
+  - id: tapir
+    resource: https://github.com/ENZYME-APD/tapir-archicad-automation
+    title: "Tapir Add-On for Archicad（GetDetailsOfElements、GetRelationsOfElements）"
+name: zone-takeoff-archicad
+description: "以 Archicad Zone 為基礎的數量計算共通方法：逐區保留來源、周長、面積、高度、邊界牆與邊界上的門窗，推出踢腳、內牆粉刷、室內施工架，每個數字都附算式與來源。使用者要算踢腳、粉刷、空間表、室內施工架時讀這份。"
+metadata:
+  version: "1.0"
+  created: "2026-12-21"
+  updated: "2026-12-21"
+  archicad_versions: [25, 26, 27, 28, 29]
+  verification: offline
+  related: [archicad-terminology-map.md, opening-count-by-zone.md, partition-takeoff-archicad.md, floor-level-ordering.md]
+  tags: [takeoff, 數量計算, 踢腳, 內牆粉刷, 施工架, zone, perimeter]
+---
+
+# 以 Zone 為基礎的數量計算
+
+## 目的
+
+重點不是把數字填進表格，而是讓每個數字都回答三件事：來源元件是什麼、為什麼屬於這個 Zone、算式怎麼來的。
+
+## 逐區基礎紀錄
+
+每個 Zone 先建一筆可稽核的紀錄，再推算各工項：
+
+| 欄位 | 來源 |
+|---|---|
+| 號碼、名稱、樓層 | Zone 本身 |
+| 面積、周長 | Zone 多邊形：含弧邊、扣除開孔；周長包含開孔邊 |
+| 外框尺寸（X、Y） | 多邊形頂點的範圍 |
+| 高度 | Zone 設定裡的高度。**不是量到的天花高度**，報告要寫明 |
+| 邊界牆 | Zone 與牆的邊界關係，含每段牆貼著 Zone 的長度 |
+| 邊界上的門窗 | 見下方「開口扣除」 |
+| 警告 | 缺高度、沒有邊界牆、門窗缺尺寸、外框遇到弧邊等 |
+
+全程保留完整精度，只在顯示時四捨五入。不要在相乘前先捨入，也不要用「面積 ÷ 周長」反推高度。
+
+## 面積要先選定定義
+
+Zone 多邊形的面積是幾何面積。Archicad 另有計算面積、被測量的面積等屬性，彼此可能不同（見 [archicad-terminology-map.md](archicad-terminology-map.md) 第 4 節）。需要用 Archicad 的面積屬性時，同時讀出來並列；加總前先確定用哪一個，並在報告中寫明。
+
+## 開口扣除：先證明宿主
+
+一樘門窗只有同時符合兩個條件，才從某個 Zone 扣除：
+
+1. 它的兩側 Zone 之一是這個 Zone；
+2. 它所在的牆是這個 Zone 的邊界牆。
+
+只符合第一項的（例如門開在 Zone 內部的隔間牆上），列在「不在邊界上的門窗」，不扣除。不可用距離最近、同樓層或座標接近來推定歸屬。
+
+圓形開口（圖庫元件名稱含「圓」、round、Ø）用 `π × 寬 × 高 ÷ 4`，不用 `寬 × 高`，否則多扣約 27%。缺尺寸的門窗不扣，列入警告。
+
+## 工項算式
+
+| 工項 | 算式 |
+|---|---|
+| 踢腳 | 周長 − 邊界上門的寬度合計 |
+| 內牆粉刷 | 周長 × 高度 − 邊界上門窗的面積合計 |
+| 室內體積 | 面積 × 高度 |
+| 一般室內施工架 | 周長 × 高度 |
+| 樓梯、電梯類室內裝修施工架 | 外框 X × 外框 Y × 高度 |
+
+## 室內施工架的分類
+
+- **樓梯、電梯類**：Zone 名稱含 安全梯、無障礙梯、樓梯、電梯、貨梯、昇降機、升降機、客梯，用 長 × 寬 × 高。
+- **一般**：其他 Zone，用 周長 × 高。`梯廳` 不是樓梯，照一般計。
+- **排除**：名稱或號碼含 戶外平台／平臺、露台／露臺、陽台／陽臺、管道間、水箱。台、臺兩種寫法都要列。
+- **樓層排除**：FN、TF 整層排除，優先於名稱分類（FN 的電梯機坑也排除）。
+- 高度用 Zone 高度時要在報告寫明；使用者指定施工架高度時改用指定值。
+
+室外施工架用人工描繪的外周長乘指定高度，不由 Zone 推算。
+
+## 輸出
+
+- 逐區表：號碼、名稱、面積、周長、高度、各工項數量與算式
+- 每個數字的單位（公尺、平方公尺、立方公尺）
+- 排除的 Zone 與原因、各種警告
+- 樓層順序依 [floor-level-ordering.md](floor-level-ordering.md)

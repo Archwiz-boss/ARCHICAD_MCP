@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>輕隔間牆數量計算（Archicad） · ARCHICAD_MCP</title>
+<meta name="description" content="Archicad 輕隔間牆數量：依使用者指定的屬性與關鍵字挑出輕隔間牆，逐道計算長度、高度、面積，扣除宿主是這道牆的門窗，再依類型分組。使用者要算輕隔間、隔間牆面積時讀這份。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-110</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>10</b><i>A-110</i></span><span>Domain｜算量</span></p>
+<h1>輕隔間牆數量計算（Archicad）</h1>
+<p class="lead">Archicad 輕隔間牆數量：依使用者指定的屬性與關鍵字挑出輕隔間牆，逐道計算長度、高度、面積，扣除宿主是這道牆的門窗，再依類型分組。使用者要算輕隔間、隔間牆面積時讀這份。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.4.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-110</b></div>
+<div class="tb-row"><span>圖名</span><b>輕隔間牆數量計算（Archicad）</b></div>
+<div class="tb-row"><span>階段</span><b>Domain</b></div>
+<div class="tb-split"><span>Domain</span><b>11</b><span>Skill</span><b>12</b><span>Tool</span><b>17</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><h2 id="_1">怎麼認出輕隔間牆</h2>
+<p>Revit 版靠牆類型名稱含 <code>TYPE</code>。Archicad 沒有牆類型，常見做法是用複合結構名稱、建築材料、分類或自訂屬性區分。<strong>先和使用者確認專案用哪個屬性、什麼關鍵字</strong>，再開始算：</p>
+<ol>
+<li>用屬性查詢找到那個屬性（例如複合結構名稱、分類）。</li>
+<li>設定納入關鍵字（例如 <code>TYPE</code>、<code>輕隔間</code>）與排除關鍵字（例如 <code>RC</code>）。</li>
+<li>分組通常用同一個屬性，讓每種隔間各自加總。</li>
+</ol>
+<p>熱連結內的牆一律不算。</p>
+<h2 id="_2">每道牆的算式</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>欄位</th>
+<th>算法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>長度</td>
+<td>牆的參考線長度，弧牆用弧長。<strong>不是任一面的長度</strong>，牆兩面與交接處的差異要在報告說明</td>
+</tr>
+<tr>
+<td>高度</td>
+<td>牆設定的高度</td>
+</tr>
+<tr>
+<td>毛面積</td>
+<td>長度 × 高度</td>
+</tr>
+<tr>
+<td>開口面積</td>
+<td>宿主是這道牆的門窗：寬 × 高；圓形開口 π × 寬 × 高 ÷ 4</td>
+</tr>
+<tr>
+<td>淨面積</td>
+<td>毛面積 − 開口面積</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>開口只認宿主。</strong> 門窗的所在牆就是這道牆才扣；同一個房間裡、但開在別道牆上的門不扣。不可用距離或座標推定。</p>
+<p>多邊形牆等算不出長度的，列入警告並不計入合計。缺尺寸的門窗不扣，列入警告。</p>
+<h2 id="_3">輸出</h2>
+<ul>
+<li>逐道牆：ID、分組、長度、高度、毛面積、開口、淨面積、警告</li>
+<li>分組合計：道數、長度、毛面積、開口面積、淨面積、未完成的道數</li>
+<li>被排除的牆與原因（熱連結、不符關鍵字）</li>
+<li>單位一律公尺、平方公尺，完整精度，顯示時才四捨五入</li>
+</ul>
+<p>需要「依房間」整理時，配合 <a href="../d/zone-takeoff-archicad.html">zone-takeoff-archicad.md</a> 的邊界牆清單，用牆的 GUID 對應，不用座標。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/partition-takeoff-archicad.md">domain/partition-takeoff-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/partition-takeoff.html">partition-takeoff</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/revit-partition-takeoff.md">BIM_MCP_study 輕隔間牆數量計算（Revit 版）</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/quantity-takeoff-excel.md">BIM_MCP_study 數量計算 Excel 共通方法</a></td></tr><tr><th>標籤</th><td><span class="tag plain">partition</span> <span class="tag plain">輕隔間</span> <span class="tag plain">wall</span> <span class="tag plain">takeoff</span> <span class="tag plain">牆面積</span> <span class="tag plain">開口扣除</span></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-110 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

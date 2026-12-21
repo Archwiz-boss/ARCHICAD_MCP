@@ -36,7 +36,7 @@
 | 小批 | Skill | 工具 | 狀態 |
 |---|---|---|---|
 | 2a 碰撞與門窗 | `detect-clashes`、`threshold-opening-takeoff` | `check_collisions`、`count_openings_by_zone` | 0.3.0 已實作，僅離線測試 |
-| 2b 算量 | `quantity-takeoff-excel`、`partition-takeoff`、`scaffold-takeoff` | 待定 | 未開始 |
+| 2b 算量 | `quantity-takeoff-excel`（本 repo 名為 `quantity-takeoff`）、`partition-takeoff`、`scaffold-takeoff` | `get_zone_takeoff`、`get_wall_takeoff` | 0.4.0 已實作，僅離線測試；寫入既有 Excel 不在範圍內 |
 | 2c 法規檢討 | `building-compliance`、`fire-safety-check`、`smoke-exhaust`、`parking-check` | 待定 | 未開始 |
 | 2d 寫入與資料 | `batch-room-height`、`text-note-batch`、`GM_query`、`GM_inject` | 待定 | 未開始 |
 | 2e 圖紙 | `sheet-management`、`viewport-arrangement`、`auto-dimension`、`wall-section-batch` | 待定 | 未開始 |
@@ -69,10 +69,10 @@
 | `element-coloring` | B | candidate，維持降級為 Highlight | 見第一批 | 1 |
 | `model-consistency-checks` | B | *新分級* | 見第一批；牆貼附樓板、群組偏移兩項延後 | 1 |
 | `detect-clashes` | B | candidate | `GetCollisions`；0.3.0 已實作 | 2a |
-| `quantity-takeoff-excel` | B | pilot，approximate mapping | Zone + `wallParts` | 2 |
-| `partition-takeoff` | B | candidate | 牆高、門窗宿主關係 | 2 |
+| `quantity-takeoff-excel` | B | pilot，approximate mapping | Zone + `wallParts`；0.4.0 `get_zone_takeoff` | 2b |
+| `partition-takeoff` | B | candidate | 牆高、門窗宿主關係；0.4.0 `get_wall_takeoff` | 2b |
 | `threshold-opening-takeoff` | B | candidate | `openingRelations`；0.3.0 已實作 | 2a |
-| `scaffold-takeoff` | B | candidate | Zone 周長、高度 | 2 |
+| `scaffold-takeoff` | B | candidate | Zone 周長、高度；0.4.0 `get_zone_takeoff` | 2b |
 | `building-compliance` | B | candidate | Zone 面積、Opening | 2 |
 | `fire-safety-check` | B | candidate | 屬性 + 上色 | 2 |
 | `smoke-exhaust` | B | candidate | Opening 有效面積 | 2 |
