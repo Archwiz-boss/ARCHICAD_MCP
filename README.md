@@ -19,6 +19,7 @@ archicad-study-mcp (Python, 本 repo)
 |---|---|---|
 | Domain | `domain/*.md` | 建築作業 SOP、法規、算式。人和 AI 都讀，以繁體中文為主；OKF v0.3 格式 |
 | Skill | `.claude/skills/*/SKILL.md` | AI 工作流：先呼叫哪些工具、怎麼核對 |
+| Principles | `principles/*.md` | 原則、skill 撰寫標準、工具能力邊界、session 防呆、QA 清單、正反教材 |
 | Tool | `src/archicad_study_mcp/tools/` | 具名 MCP 工具，每支都在 `tools/registry.py` 登記讀寫等級 |
 
 和 [tapir-archicad-MCP](https://github.com/SzamosiMate/tapir-archicad-MCP) 的分工：那邊是通用指令引擎（AI 自己從 Tapir 指令中挑），本專案是工作流層（每支工具對應一個建築作業）。兩者可以在同一個 MCP client 裡並行使用。

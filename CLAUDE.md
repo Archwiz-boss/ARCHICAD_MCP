@@ -26,18 +26,23 @@ This repository is **public-bound**. It is the open workflow layer. It must work
 
 Every concrete datum in an answer (GUIDs, element names, counts, areas, lengths) must trace to a tool response in the current turn. If Archicad is not connected, say so and give generic guidance only.
 
+## Principles
+
+Read `principles/archicad-mcp-principles.md` before designing a tool or skill, `principles/tool-capability-boundary.md` before trusting an unusual Archicad result, and `principles/session-context-guard.md` before any write. Record confirmed rules in `principles/lessons.md` and misleading results in `principles/anti-lessons.md` (both append-only).
+
 ## Domain vs skill
 
 | Layer | Location | Language |
 |---|---|---|
 | Domain | `domain/*.md` | Traditional Chinese first, bilingual terms allowed; frontmatter per `domain/README.md` |
+| Principles | `principles/*.md` | Traditional Chinese; governance shared by humans and AI |
 | Skill | `.claude/skills/*/SKILL.md` | English preferred, keep local terms |
 | AI constitution | `CLAUDE.md` | English |
 | Human docs | `README.md`, `docs/` | Traditional Chinese |
 
 If a skill and a domain file disagree on method, the domain file wins.
 
-Both `domain/` and `.claude/skills/` are OKF v0.3 bundles (see `domain/README.md`). Every concept carries OKF keys (`type`, `status`, `generated`, `sources`, and `title` for domain entries) plus the BIM_MCP_study keys (`name`, `description`, `metadata`). Adding or removing a concept means updating that bundle's `index.md` and `log.md`. Never write `verified` without live or human evidence; AI-written content gets `generated`, not `verified`.
+`domain/`, `.claude/skills/` and `principles/` are OKF v0.3 bundles (see `domain/README.md`). Every concept carries OKF keys (`type`, `status`, `generated`, `sources`, and `title` for domain entries) plus the BIM_MCP_study keys (`name`, `description`, `metadata`). Adding or removing a concept means updating that bundle's `index.md` and `log.md`. Never write `verified` without live or human evidence; AI-written content gets `generated`, not `verified`.
 
 ## Upstream relationships
 

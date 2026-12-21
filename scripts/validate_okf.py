@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Validate this repo's OKF v0.3 bundles: domain/ and .claude/skills/.
+"""Validate this repo's OKF v0.3 bundles: domain/, .claude/skills/ and principles/.
 
 Checks OKF v0.3 conformance (frontmatter is a YAML mapping, reserved index.md /
 log.md rules, bundle-root okf_version) plus repo conventions:
   - concept type by location (domain/*.md -> Knowledge Entry, SKILL.md -> Skill)
-  - domain: title == first H1, name == file stem
+  - domain and principles: title == first H1, name == file stem
   - skill: name == directory, description present
   - status vocabulary, generated/verified/sources entry shapes
   - every concept is listed in its directory index.md, and every index link resolves
@@ -24,7 +24,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 OKF_VERSION = "0.3"
-BUNDLES = {ROOT / "domain": "Knowledge Entry", ROOT / ".claude" / "skills": "Skill"}
+BUNDLES = {ROOT / "domain": "Knowledge Entry", ROOT / ".claude" / "skills": "Skill", ROOT / "principles": "Principle"}
 RESERVED = {"index.md", "log.md"}
 EXEMPT = {"README.md"}
 STATUS = {"draft", "stable", "deprecated"}
@@ -118,18 +118,19 @@ def check_concept(p: Path, expected: str, rep: Report):
     if not fm.get("description"):
         rep.err(p, "missing description")
 
-    if expected == "Knowledge Entry":
+    if expected in ("Knowledge Entry", "Principle"):
         h1 = next((m.group(1).strip() for m in re.finditer(r"^#\s+(.+)$", body, re.M)), None)
         if fm.get("title") != h1:
             rep.err(p, f"title {fm.get('title')!r} != H1 {h1!r}")
         if fm.get("name") != p.stem:
             rep.err(p, f"name {fm.get('name')!r} != file stem {p.stem!r}")
+    if expected == "Knowledge Entry":
         ver = (fm.get("metadata") or {}).get("verification")
         if ver not in VERIFICATION:
             rep.err(p, f"metadata.verification {ver!r} not in {sorted(VERIFICATION)}")
         elif (ver == "offline") == bool(verified):
             rep.err(p, "verified must be present exactly when metadata.verification is not 'offline'")
-    else:
+    elif expected == "Skill":
         if fm.get("name") != p.parent.name:
             rep.err(p, f"name {fm.get('name')!r} != directory {p.parent.name!r}")
 

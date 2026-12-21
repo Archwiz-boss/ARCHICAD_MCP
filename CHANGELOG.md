@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- principles/ bundle mirroring BIM_MCP_study governance docs (principles, skill authoring, tool capability boundary, session guard, QA checklist, lessons, anti-lessons); upstream philosophy pages are linked, not copied.
 - domain/ and .claude/skills/ are OKF v0.3 bundles (index.md, log.md, OKF frontmatter alongside BIM_MCP_study keys); `scripts/validate_okf.py` in CI.
 
 ## 0.2.0 — 2026-12-21
