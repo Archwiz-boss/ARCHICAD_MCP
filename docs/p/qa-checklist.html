@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QA 清單（ARCHICAD_MCP） · ARCHICAD_MCP</title>
+<meta name="description" content="ARCHICAD_MCP 提交與發布前的檢查清單：測試、OKF、公開安全、索引一致、版本證據與實機驗收。commit、發 release、改成公開前讀。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../principles.html">← 原則</a> / <span class="mono">A-405</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>05</b><i>A-405</i></span><span>原則｜品質</span></p>
+<h1>QA 清單（ARCHICAD_MCP）</h1>
+<p class="lead">ARCHICAD_MCP 提交與發布前的檢查清單：測試、OKF、公開安全、索引一致、版本證據與實機驗收。commit、發 release、改成公開前讀。<br><span class="tags"><span class="tag st-draft">draft 草稿</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.2.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-405</b></div>
+<div class="tb-row"><span>圖名</span><b>QA 清單（ARCHICAD_MCP）</b></div>
+<div class="tb-row"><span>階段</span><b>原則</b></div>
+<div class="tb-split"><span>Domain</span><b>7</b><span>Skill</span><b>7</b><span>Tool</span><b>13</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><p>對應上游 QA/QC 的分段方式[^bim-qa]，依本 repo 的實際組成調整。</p>
+<h2 id="commit">每次 commit</h2>
+<ul>
+<li>[ ] <code>uv run --with pytest --with pyyaml --with markdown==3.7 pytest -q</code> 全部通過</li>
+<li>[ ] <code>uv run --with pyyaml python scripts/validate_okf.py</code> 0 errors</li>
+<li>[ ] <code>python3 scripts/check_public_safety.py</code> 0 findings（本機要有 <code>.private-terms.txt</code>）</li>
+<li>[ ] 新增工具已登記 <code>tools/registry.py</code>，並寫進 README 工具表與對應 skill</li>
+<li>[ ] 新增 domain／skill／principle 已列入該目錄的 <a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/index.md"><code>index.md</code></a> 與 <a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/log.md"><code>log.md</code></a></li>
+<li>[ ] 知識站已重新產生：<code>python scripts/gen_site.py</code>，<code>--check</code> 通過</li>
+<li>[ ] <code>CHANGELOG.md</code> 已記錄</li>
+</ul>
+<h2 id="_1">發布版本</h2>
+<ul>
+<li>[ ] <code>pyproject.toml</code> 與 <code>__init__.py</code> 版本一致</li>
+<li>[ ] stdio 啟動後 <code>tools/list</code> 與 <code>TOOL_POLICY</code> 一致</li>
+<li>[ ] <a href="../versions.html"><code>docs/version-support.md</code></a> 的驗證等級與 <code>versions.py</code> 一致，且每個非 offline 的版本都有證據列</li>
+</ul>
+<h2 id="_2">實機驗收（每支工具、每個版本）</h2>
+<ul>
+<li>[ ] 正常案例、空結果、錯誤案例各一</li>
+<li>[ ] 寫入工具：鎖定樓層（IsEditable 掉出）、逐筆失敗、read-back 不一致</li>
+<li>[ ] 記錄 Archicad 版本與 build、作業系統、Tapir 版本、日期、結果</li>
+</ul>
+<h2 id="repo">改成公開 repo 前</h2>
+<ul>
+<li>[ ] 全歷史掃描公開安全（不只目前版本）</li>
+<li>[ ] 無私有 add-on、客戶資料、內部系統的描述</li>
+<li>[ ] LICENSE、README、貢獻說明完整</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/qa-checklist.md">principles/qa-checklist.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/qa-checklist.md">BIM_MCP_study QA/QC Checklist</a></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-405 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

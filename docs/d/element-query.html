@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>元素查詢（Element Query） · ARCHICAD_MCP</title>
+<meta name="description" content="Archicad 元素查詢三階段協議（探索 → 對齊 → 擷取）：先找屬性、再確認範圍、最後分頁讀值。使用者要依類型、樓層、選取或屬性查元素、列表或統計時讀這份。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-102</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>02</b><i>A-102</i></span><span>Domain｜查詢與樓層</span></p>
+<h1>元素查詢（Element Query）</h1>
+<p class="lead">Archicad 元素查詢三階段協議（探索 → 對齊 → 擷取）：先找屬性、再確認範圍、最後分頁讀值。使用者要依類型、樓層、選取或屬性查元素、列表或統計時讀這份。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.2.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-102</b></div>
+<div class="tb-row"><span>圖名</span><b>元素查詢（Element Query）</b></div>
+<div class="tb-row"><span>階段</span><b>Domain</b></div>
+<div class="tb-split"><span>Domain</span><b>7</b><span>Skill</span><b>7</b><span>Tool</span><b>13</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><h2 id="_1">名詞對照</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Revit</th>
+<th>Archicad</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Category</td>
+<td>Element Type（Wall、Slab、Zone、Door、Window、Object…）</td>
+<td>類型名稱用英文</td>
+</tr>
+<tr>
+<td>Parameter</td>
+<td>Property</td>
+<td>同名屬性可能分屬不同群組，用「群組/名稱」或 GUID 指定</td>
+</tr>
+<tr>
+<td>Level</td>
+<td>Story</td>
+<td>以 story index 篩選，不以標高推算</td>
+</tr>
+<tr>
+<td>ElementId</td>
+<td>GUID</td>
+<td>跨專案不通用</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="_2">三階段</h2>
+<ol>
+<li><strong>探索</strong>：<code>list_properties</code> 依關鍵字找屬性，記下 <code>ref</code>（群組/名稱）或 GUID。不要從名稱猜屬性。</li>
+<li><strong>對齊</strong>：<code>find_elements</code> 決定範圍。
+   - 範圍只有三種：全案、指定樓層（<code>story_index</code>，由 <code>get_stories</code> 取得）、目前選取（<code>selection_only</code>）。
+   - <strong>選取為空時回傳空結果，不得自動擴大成全案。</strong>
+   - Tapir filter 之間是 AND。要寫入前一定加 <code>IsEditable</code>。</li>
+<li><strong>擷取</strong>：<code>get_element_table</code> 每次最多 200 個元素，超過就用 <code>find_elements</code> 的 <code>offset</code>／<code>limit</code> 分頁。</li>
+</ol>
+<h2 id="_3">數值與單位</h2>
+<ul>
+<li>要計算或比較時用 <code>si_units=true</code>：回傳不受專案小數位與地區設定影響的 SI 數字字串（長度 m、面積 m²、體積 m³，角度為度）。</li>
+<li>不開 SI 時回傳的是畫面上的格式化字串，小數位來自專案設定，<strong>不同數值可能被顯示成同一個字串</strong>，不可用來分組或加總。</li>
+</ul>
+<h2 id="_4">錯誤與空值</h2>
+<ul>
+<li>讀不到的值以 <code>{"error": ...}</code> 保留在該格，<strong>錯誤不是空值</strong>，統計時分開計數。</li>
+<li>已刪除或不屬於本專案的 GUID 計入 <code>unavailable_count</code>，不列為命中。</li>
+</ul>
+<h2 id="_5">回報</h2>
+<p>每個 GUID、名稱、數量都必須來自本次工具回傳。回報時註明範圍（全案／樓層／選取）與是否分頁完畢。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/element-query.md">domain/element-query.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/element-query.html">element-query</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/element-query-workflow.md">BIM_MCP_study 元素查詢工作流（Revit 版）</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md">BIM_MCP_study Archicad 轉譯邊界（AC28 實測）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">element-query</span> <span class="tag plain">property</span> <span class="tag plain">元素查詢</span> <span class="tag plain">屬性</span> <span class="tag plain">Archicad</span> <span class="tag plain">Tapir</span></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-102 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

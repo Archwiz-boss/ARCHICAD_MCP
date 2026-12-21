@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Knowledge site redesigned in the archwiz.net drawing-sheet style (sheet frame, grid rulers, title block, sheet numbers); every domain, skill, principle and docs guide now has its own rendered page; tools list parameters and the skills that use them; client-side filter on list pages.
+- `.github/workflows/pages.yml`: rebuilds the site from the repository and deploys it to GitHub Pages on every push to main.
 - docs/install.md: step-by-step setup for Windows and macOS (Tapir, uv, Claude Desktop / Claude Code / other clients, running from source, troubleshooting).
 - domain/archicad-terminology-map.md: Revit → Archicad terms, data ownership, unit basis, Zone area limits and rounding rule (adapted from BIM_MCP_study).
 - principles/tool-capability-boundary.md: A11 Tapir unresponsive after bulk requests, A12 highlight wireframe side effect, A13 empty result is not absence.

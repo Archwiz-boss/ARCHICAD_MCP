@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>樓層排序通則（Archicad Story） · ARCHICAD_MCP</title>
+<meta name="description" content="Archicad Story 名稱的棟別判別、樓層記號解析與排序通則（基礎 FN/BS → 地下 → 地上與夾層 → 屋突 → 未解析），並核對名稱順序與 Archicad story index 是否一致。報表依樓層排列、10F 排在 2F 前面、判別 B-1F 與 B1F 時使用。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-103</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>03</b><i>A-103</i></span><span>Domain｜查詢與樓層</span></p>
+<h1>樓層排序通則（Archicad Story）</h1>
+<p class="lead">Archicad Story 名稱的棟別判別、樓層記號解析與排序通則（基礎 FN/BS → 地下 → 地上與夾層 → 屋突 → 未解析），並核對名稱順序與 Archicad story index 是否一致。報表依樓層排列、10F 排在 2F 前面、判別 B-1F 與 B1F 時使用。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.2.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-103</b></div>
+<div class="tb-row"><span>圖名</span><b>樓層排序通則（Archicad Story）</b></div>
+<div class="tb-row"><span>階段</span><b>Domain</b></div>
+<div class="tb-split"><span>Domain</span><b>7</b><span>Skill</span><b>7</b><span>Tool</span><b>13</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><p>解析與排序規則<strong>完全沿用</strong> BIM_MCP_study 的 <a href="../d/floor-level-ordering.html"><code>floor-level-ordering.md</code></a>，本檔只補 Archicad 差異。規則摘要：</p>
+<ol>
+<li>名稱開頭為「1～2 碼英文字母＋<code>-</code>」即為棟別前綴（<code>B-1F</code> 是 B 棟地上 1F，<code>B-B1F</code> 才是 B 棟地下 1F）。</li>
+<li>樓層記號：<code>FN</code>、<code>BS</code> 基礎；<code>B&lt;n&gt;F</code> 地下；<code>&lt;n&gt;F</code> 地上；<code>&lt;n&gt;MF</code> 夾層（數值 n+0.5）；<code>R&lt;n&gt;F</code> 屋突；<code>RF</code> 屋突頂層；其他未解析。</li>
+<li>排序鍵 <code>(類別, 數值)</code>，數值排序不得字串排序；多棟時樓層優先，再依棟別。</li>
+<li>選用前處理：中文數字、<code>地下一層</code>、<code>屋突一層</code>、<code>&lt;n&gt;層</code>、<code>屋頂</code>、<code>&lt;n&gt;FL</code>、<code>R&lt;n&gt;</code> 轉成標準記號；純數字一律維持未解析。</li>
+</ol>
+<h2 id="archicad">Archicad 差異</h2>
+<ul>
+<li>Archicad 的 Story 本身有 <strong>index</strong>（由下而上的固定順序）與標高。報表樓層順序以名稱解析為準，但工具同時回報<strong>名稱順序是否與 story index 順序一致</strong>；不一致通常代表樓層命名錯誤，須請使用者確認，不自行更正。</li>
+<li>指定樓層時可用 index、完整名稱或可唯一對應的別名（例如 <code>1樓</code> 對到 <code>1F</code>）。多棟專案中 <code>1F</code> 同時對到 <code>A-1F</code>、<code>B-1F</code> 屬多義，必須請使用者指定。</li>
+<li>元素的樓層一律用元素本身的歸屬 story（<code>floorIndex</code>），不以標高推算。</li>
+</ul>
+<h2 id="_1">驗證</h2>
+<ul>
+<li><code>FN → BS → B5F → B1F → 1F → 2F → 2MF → 3F → 10F → R1F → R2F → RF → 未解析</code>。</li>
+<li><code>B-1F</code> 與 <code>B1F</code> 不合併；<code>A-1F</code> 與 <code>B-1F</code> 保留兩列。</li>
+<li><code>地下一層</code> → <code>B1F</code>；<code>屋頂詳圖</code> 不轉；<code>R-1F</code> 是 R 棟地上 1F。</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/floor-level-ordering.md">domain/floor-level-ordering.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/floor-level-ordering.html">floor-level-ordering</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/floor-level-ordering.md">BIM_MCP_study 樓層排序通則 v1.0</a></td></tr><tr><th>標籤</th><td><span class="tag plain">樓層</span> <span class="tag plain">排序</span> <span class="tag plain">story</span> <span class="tag plain">棟別</span> <span class="tag plain">B1F</span> <span class="tag plain">RF</span> <span class="tag plain">夾層</span> <span class="tag plain">FN</span> <span class="tag plain">floor-order</span></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-103 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

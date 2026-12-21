@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工具能力邊界（Archicad） · ARCHICAD_MCP</title>
+<meta name="description" content="Archicad 官方 JSON API 與 Tapir 能做與不能做的事、已知陷阱與降級方式。判斷一個需求在 Archicad 做不做得到、或工具結果看起來怪怪的時候讀。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../principles.html">← 原則</a> / <span class="mono">A-403</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>03</b><i>A-403</i></span><span>原則｜撰寫與邊界</span></p>
+<h1>工具能力邊界（Archicad）</h1>
+<p class="lead">Archicad 官方 JSON API 與 Tapir 能做與不能做的事、已知陷阱與降級方式。判斷一個需求在 Archicad 做不做得到、或工具結果看起來怪怪的時候讀。<br><span class="tags"><span class="tag st-draft">draft 草稿</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.2.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-403</b></div>
+<div class="tb-row"><span>圖名</span><b>工具能力邊界（Archicad）</b></div>
+<div class="tb-row"><span>階段</span><b>原則</b></div>
+<div class="tb-split"><span>Domain</span><b>7</b><span>Skill</span><b>7</b><span>Tool</span><b>13</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><p>編號 A 開頭，與上游 Revit 側的 L 編號[^bim-tool-boundary]區隔。每條標明證據來源；「上游實測」指 BIM_MCP_study 在 AC28 的紀錄[^bim-adapter-boundary]，「規格」指 Tapir 指令說明[^tapir]，尚未在本 repo 實機重現。</p>
+<h3 id="a1">A1：寫入回報成功不等於有寫入（上游實測）</h3>
+<p>屬性寫入的失敗只出現在逐筆 <code>executionResults</code>，整體呼叫不報錯。鎖定樓層上 105 個 Zone 回報成功、實際 0 個改動。<strong>處理</strong>：寫入前用 <code>IsEditable</code> 過濾，寫入後逐筆檢查並 read-back。</p>
+<h3 id="a2">A2：屬性「可編輯」≠ 元素現在可寫（上游實測）</h3>
+<p><code>propertyIsEditable</code> 說的是屬性定義。元素是否可寫只看 <code>IsEditable</code> filter（鎖定、Teamwork 未保留、熱連結都會掉出）。</p>
+<h3 id="a3">A3：格式化字串會合併不同數值（上游實測）</h3>
+<p>預設讀回的是依專案小數位格式化的字串。<strong>處理</strong>：計算、分組、比較一律用 <code>useSIUnits</code>。</p>
+<h3 id="a4zone">A4：Zone 邊界幾何指令不適合批次（上游實測）</h3>
+<p>逐一呼叫 Zone 邊界幾何，同一 GUID 首次成功後持續逾時。<strong>處理</strong>：用 <code>GetRelationsOfElements</code> 的 <code>wallParts</code> 批次取得邊界關係。</p>
+<h3 id="a5zone">A5：Zone 有多種面積與周長（上游實測）</h3>
+<p>「計算面積」與「被測量的面積」常不一致（一個專案 42 個 Zone 中 36 個）。加總前必須先確定用哪一個，且 Zone 面積不得作為送審依據。</p>
+<h3 id="a6dryrun">A6：dryRun 只有部分指令支援（規格）</h3>
+<p>Tapir 3.0 的 <code>SetPropertyValuesOfElements</code> 有 <code>dryRun</code>；<code>ModifyZones</code> 沒有。需要預覽的寫入優先走有 <code>dryRun</code> 的路線；Tapir 忽略 <code>dryRun</code> 時（舊版）必須停止。</p>
+<h3 id="a7">A7：版本差異（規格）</h3>
+<p>Tapir 有 92 個指令的說明提到版本限制，例如 Story 的 <code>ifcId</code> 在 AC28 起才有、Highlight 的非高亮顏色在 AC25 被忽略。新工具要在 AC25–29 分別確認。</p>
+<h3 id="a8highlight">A8：Highlight 是暫態（規格）</h3>
+<p><code>HighlightElements</code> 不寫入模型、不進存檔。需要永久上色時屬於 Graphic Override 規則，另案處理。</p>
+<h3 id="a9">A9：沒有改專案單位的入口（規格盤點）</h3>
+<p>官方 JSON API 與 Tapir 都沒有修改專案單位的指令；Revit 的 <code>set-project-units</code> 不轉譯。</p>
+<h3 id="a10">A10：熱連結元素的歸屬（上游實測）</h3>
+<p>碰撞與關係查詢中，熱連結元素不一定回傳可對應的 GUID 歸屬。涉及熱連結的工作流要先設計排除規則。</p>
+<h3 id="a11-tapir">A11：大量請求後 Tapir 可能停止回應（上游實測）</h3>
+<p>短時間內大量列舉與關係查詢後，曾出現找不到任何 Archicad 的情況，但 Archicad 仍在執行、port 仍在監聽。這和「沒裝 Tapir」「沒開 Archicad」從回應上分不出來。<strong>處理</strong>：停止重試，回報「無法確認執行個體狀態」；結束殘留的 server 行程、等幾分鐘再試。不要記成某個指令做不到。工具設計上用批次（每批 500 個元素、每批 50 個 Zone）並避免重複查詢。</p>
+<h3 id="a12highlight">A12：Highlight 的線框副作用（規格）</h3>
+<p><code>HighlightElements</code> 可以把 3D 視窗中沒被高亮的元素切成線框，看起來像整個模型壞掉。這是 Tapir 疊加的暫時狀態，Archicad 的 3D 樣式與模型視圖選項裡關不掉。<strong>處理</strong>：本 repo 不開線框；任何會高亮的流程都要在同一次互動告訴使用者用 <code>clear_highlight</code> 清除，或流程結束時自動清除。</p>
+<h3 id="a13">A13：空結果不等於不存在（上游實測）</h3>
+<p>property 不適用於某元件時讀回空值，回應中沒有欄位區分「沒有值」和「不適用」；分頁沒走完就下結論，會誤判「專案裡沒有這個屬性」。<strong>處理</strong>：空值不當 0；任何「查不到所以做不到」的結論，要先確認查的系統對（Property、Classification、Attribute、Library Part 參數，見 domain <code>archicad-terminology-map.md</code>）、範圍對、清單完整。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/tool-capability-boundary.md">principles/tool-capability-boundary.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/tool-capability-boundary.md">BIM_MCP_study MCP 工具能力邊界定義表</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md">BIM_MCP_study Archicad 轉譯邊界（AC28 實測）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-403 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

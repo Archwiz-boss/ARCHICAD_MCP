@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ARCHICAD_MCP 原則 · ARCHICAD_MCP</title>
+<meta name="description" content="ARCHICAD_MCP 的核心原則：繼承 BIM_MCP_study 的哪些原則、補上哪些 Archicad 特有原則。設計新工具、新 skill 或判斷能不能宣稱支援時先讀。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../principles.html">← 原則</a> / <span class="mono">A-401</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>01</b><i>A-401</i></span><span>原則｜原則</span></p>
+<h1>ARCHICAD_MCP 原則</h1>
+<p class="lead">ARCHICAD_MCP 的核心原則：繼承 BIM_MCP_study 的哪些原則、補上哪些 Archicad 特有原則。設計新工具、新 skill 或判斷能不能宣稱支援時先讀。<br><span class="tags"><span class="tag st-draft">draft 草稿</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.2.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-401</b></div>
+<div class="tb-row"><span>圖名</span><b>ARCHICAD_MCP 原則</b></div>
+<div class="tb-row"><span>階段</span><b>原則</b></div>
+<div class="tb-split"><span>Domain</span><b>7</b><span>Skill</span><b>7</b><span>Tool</span><b>13</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><h2 id="bim_mcp_study">繼承自 BIM_MCP_study</h2>
+<p>以下原則照上游執行，理念的完整論述請看上游原文[^bim-philosophy][^bim-three-constitutions]，本 repo 不複製。</p>
+<ol>
+<li><strong>三層分工</strong>：domain 定義方法，skill 編排工具，tool 只做一件事。skill 與 domain 衝突時以 domain 為準。</li>
+<li><strong>資料誠實</strong>：回答裡的每個 GUID、名稱、數量、面積都必須來自本輪的工具回傳，不從記憶或上一輪補[^bim-claude-md]。</li>
+<li><strong>狀態重新錨定</strong>：依賴目前專案、樓層、選取的動作，本輪先重新查詢再執行，見 <a href="../p/session-context-guard.html">session-context-guard</a>。</li>
+<li><strong>寫入可逆且先預覽</strong>：改模型前先 dry-run，使用者確認後才寫入。</li>
+<li><strong>不繞過 MCP</strong>：不自己組 JSON 直接打 Archicad 的 API 連接埠；缺工具就補正式的工具。</li>
+<li><strong>限制隨工作一起傳遞</strong>：委派給 subagent 時，把適用的限制寫進委派訊息，對方看不到你的 system prompt。</li>
+</ol>
+<h2 id="archicad">Archicad 特有</h2>
+<ol start="7">
+<li><strong>只靠 Archicad + Tapir 就要能用</strong>：本 repo 不得依賴任何私有 add-on。需要私有能力的功能不放在這裡。</li>
+<li><strong>公開安全優先</strong>：任何追蹤中的檔案都不得出現客戶、專案代號、內部主機、個人路徑。每次 commit 前跑公開安全掃描。</li>
+<li><strong>沒有實機證據就不宣稱支援</strong>：版本與工具的驗證等級以實機紀錄為準；離線測試只能稱為 offline。分級（A／B／C）是路由判斷，不是驗證結果。</li>
+<li><strong>多版本是預設</strong>：Archicad 25–29、Windows 與 macOS 都是目標。指令在特定版本才有的限制要寫在工具或 domain 裡，不要讓使用者踩到才知道。</li>
+<li><strong>候選不是結論</strong>：自動判定（例如牆內外）只輸出候選，不自動修正模型。</li>
+<li><strong>Zone 面積不是送審面積</strong>：Zone 面積只能做初期量體檢核，不得作為建照面積依據。</li>
+</ol></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/archicad-mcp-principles.md">principles/archicad-mcp-principles.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/CLAUDE.md">BIM_MCP_study CLAUDE.md（AI Guard Rails）</a><br><a href="https://shuotao.github.io/REVIT_MCP_study/reference/philosophy-22-propositions.html">BIM_MCP_study 二十二條命題</a><br><a href="https://shuotao.github.io/REVIT_MCP_study/reference/three-constitutions.html">BIM_MCP_study 三部憲法</a></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-401 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

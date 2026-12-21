@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>安裝與設定 · ARCHICAD_MCP</title>
+<meta name="description" content="這份說明帶你從零開始，讓 AI 透過 ARCHICAD_MCP 讀寫 Archicad。Windows 和 macOS 步驟相同，只有設定檔位置不同。">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="install.html" aria-current="page">安裝</a><a href="domain.html">Domain</a><a href="skills.html">Skills</a><a href="tools.html">Tools</a><a href="principles.html">原則</a><a href="mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="install.html" aria-current="page">安裝</a><a href="domain.html">Domain</a><a href="skills.html">Skills</a><a href="tools.html">Tools</a><a href="principles.html">原則</a><a href="mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b></b><i>A-010</i></span><span>GUIDE｜說明</span></p>
+<h1>安裝與設定</h1>
+<p class="lead">這份說明帶你從零開始，讓 AI 透過 ARCHICAD_MCP 讀寫 Archicad。Windows 和 macOS 步驟相同，只有設定檔位置不同。</p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.2.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-010</b></div>
+<div class="tb-row"><span>圖名</span><b>安裝與設定</b></div>
+<div class="tb-row"><span>階段</span><b>安裝與設定</b></div>
+<div class="tb-split"><span>Domain</span><b>7</b><span>Skill</span><b>7</b><span>Tool</span><b>13</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap single"><div class="doc"><p>這份說明帶你從零開始，讓 AI 透過 ARCHICAD_MCP 讀寫 Archicad。Windows 和 macOS 步驟相同，只有設定檔位置不同。</p>
+<h2 id="1">1. 需求</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>版本</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Archicad</td>
+<td>25、26、27、28、29</td>
+<td>要開著，且開啟要處理的專案</td>
+</tr>
+<tr>
+<td><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On</a></td>
+<td>3.0.0 以上</td>
+<td>依 Tapir 的說明，為你使用的每一個 Archicad 版本各裝一次</td>
+</tr>
+<tr>
+<td><a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a></td>
+<td>最新版</td>
+<td>負責下載並執行本 server；會自動準備 Python 3.12–3.14</td>
+</tr>
+<tr>
+<td>MCP client</td>
+<td>—</td>
+<td>Claude Desktop、Claude Code、VS Code 等支援 MCP 的 AI 應用程式</td>
+</tr>
+</tbody>
+</table></div>
+<p>各 Archicad 版本的實機驗證進度見 <a href="versions.html">version-support.md</a>。目前所有版本都還只有離線測試。</p>
+<h2 id="2-tapir">2. 安裝 Tapir</h2>
+<ol>
+<li>到 Tapir 的 <a href="https://github.com/ENZYME-APD/tapir-archicad-automation/releases">Releases</a> 下載符合你 Archicad 版本與作業系統的版本。</li>
+<li>依 Tapir 的說明安裝，重新啟動 Archicad。</li>
+<li>在 Archicad 的「選項 → 附加程式管理員」確認 Tapir 已載入。</li>
+</ol>
+<p>有好幾個 Archicad 版本時，每個版本都要裝。沒裝 Tapir 的執行個體，<code>list_archicad_instances</code> 會標示出來。</p>
+<h2 id="3-mcp-client">3. 設定 MCP client</h2>
+<h3 id="claude-desktop">Claude Desktop</h3>
+<p>設定檔位置：</p>
+<ul>
+<li>Windows：<code>%APPDATA%\Claude\claude_desktop_config.json</code></li>
+<li>macOS：<code>~/Library/Application Support/Claude/claude_desktop_config.json</code></li>
+</ul>
+<p>在 <code>mcpServers</code> 裡加入下面這段，保留原本已有的 server：</p>
+<pre><code class="language-json">{
+  &quot;mcpServers&quot;: {
+    &quot;archicad-study&quot;: {
+      &quot;command&quot;: &quot;uvx&quot;,
+      &quot;args&quot;: [&quot;--from&quot;, &quot;git+https://github.com/Archwiz-boss/ARCHICAD_MCP&quot;, &quot;archicad-study-mcp&quot;]
+    }
+  }
+}
+</code></pre>
+<p>存檔後完全結束 Claude Desktop 再開。Microsoft Store 版的 Claude Desktop 不讀上面那個 <code>%APPDATA%</code> 路徑，設定方式請看該版本的說明。</p>
+<h3 id="claude-code">Claude Code</h3>
+<p>在要使用的資料夾執行：</p>
+<pre><code class="language-bash">claude mcp add archicad-study -- uvx --from git+https://github.com/Archwiz-boss/ARCHICAD_MCP archicad-study-mcp
+</code></pre>
+<p>或把上面 Claude Desktop 那段 <code>mcpServers</code> 寫進專案的 <code>.mcp.json</code>。</p>
+<h3 id="client">其他 client</h3>
+<p>支援標準 <code>mcpServers</code> 設定的 client，用同樣的 <code>command</code> 與 <code>args</code> 即可。設定檔位置依各 client 的說明。</p>
+<h3 id="_1">從原始碼執行（開發用）</h3>
+<pre><code class="language-bash">git clone https://github.com/Archwiz-boss/ARCHICAD_MCP
+cd ARCHICAD_MCP
+uv sync
+</code></pre>
+<p>client 的指令改成：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>設定</th>
+<th>Windows</th>
+<th>macOS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>command</td>
+<td><code>&lt;repo&gt;\.venv\Scripts\python.exe</code></td>
+<td><code>&lt;repo&gt;/.venv/bin/python</code></td>
+</tr>
+<tr>
+<td>args</td>
+<td><code>-m</code>, <code>archicad_study_mcp.server</code></td>
+<td><code>-m</code>, <code>archicad_study_mcp.server</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>&lt;repo&gt;</code> 換成 clone 下來的絕對路徑。改了程式碼要在 client 裡重新啟動 server。</p>
+<h2 id="4">4. 確認連線</h2>
+<p>開著 Archicad，問 AI：</p>
+<blockquote>
+<p>列出目前開著的 Archicad 專案</p>
+</blockquote>
+<p>AI 會呼叫 <code>list_archicad_instances</code>，回傳每個執行個體的 port、Archicad 版本、Tapir 版本、專案名稱與支援狀態。開了好幾個專案時，之後的要求請指明 port 或專案名稱。</p>
+<h2 id="5-tapir-archicad-mcp">5. 和 tapir-archicad-mcp 一起用</h2>
+<p><a href="https://github.com/SzamosiMate/tapir-archicad-MCP">tapir-archicad-mcp</a> 把 Tapir 的全部指令開放給 AI，適合探索和一次性的操作。本 repo 提供的是有固定步驟、預覽與驗證的工作流程工具。兩個 server 可以同時裝在同一個 client 裡；要做本 repo 有對應 skill 的工作時，優先用本 repo 的工具。</p>
+<h2 id="6">6. 疑難排解</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>狀況</th>
+<th>處理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>client 找不到 <code>uv</code> 或 <code>uvx</code></td>
+<td>安裝 uv 後重開 client。圖形介面程式的 PATH 可能和終端機不同，必要時在設定裡寫 <code>uvx</code> 的絕對路徑。</td>
+</tr>
+<tr>
+<td>找不到任何 Archicad</td>
+<td>確認 Archicad 開著、專案已開啟、Tapir 已載入。</td>
+</tr>
+<tr>
+<td>有 Archicad 但標示沒有 Tapir 或版本太舊</td>
+<td>為該 Archicad 版本安裝或更新 Tapir 3.0.0 以上。</td>
+</tr>
+<tr>
+<td>大量查詢後突然找不到 Archicad</td>
+<td>上游曾觀察到 Tapir 在短時間大量請求後停止回應。停止重試，關閉 client 裡的 server，等幾分鐘再試；不要把它當成某個功能做不到。見 <a href="p/tool-capability-boundary.html">principles/tool-capability-boundary.md</a> A11。</td>
+</tr>
+<tr>
+<td>repo 還是私人時 <code>uvx --from git+https://…</code> 失敗</td>
+<td>私人 repo 需要本機的 git 有權限，或改用「從原始碼執行」。</td>
+</tr>
+<tr>
+<td>寫入工具回報部分失敗</td>
+<td>樓層鎖定、Teamwork 未保留、熱連結內的元素不能寫，會列在 skipped。這是預期行為。</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="7">7. 安全提醒</h2>
+<ul>
+<li>讀取工具會把專案名稱與模型資料送給你的 AI client。</li>
+<li>寫入工具一律先預覽，經你確認才寫。仍建議第一次使用時在專案副本上試。</li>
+</ul></div></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-010 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

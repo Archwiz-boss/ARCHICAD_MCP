@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BIM_MCP_study Skill → Archicad 對照盤點 · ARCHICAD_MCP</title>
+<meta name="description" content="2026-12-21 · 基準：BIM_MCP_study main 的 70 支 skill、Tapir 3.0.0（846 個指令）、Archicad 官方 JSON API（73 個指令，取自 multiconn_archicad 0.11.2）。">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="install.html">安裝</a><a href="domain.html">Domain</a><a href="skills.html">Skills</a><a href="tools.html">Tools</a><a href="principles.html">原則</a><a href="mapping.html" aria-current="page">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="install.html">安裝</a><a href="domain.html">Domain</a><a href="skills.html">Skills</a><a href="tools.html">Tools</a><a href="principles.html">原則</a><a href="mapping.html" aria-current="page">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b></b><i>A-020</i></span><span>GUIDE｜說明</span></p>
+<h1>BIM_MCP_study Skill → Archicad 對照盤點</h1>
+<p class="lead">2026-12-21 · 基準：BIM_MCP_study main 的 70 支 skill、Tapir 3.0.0（846 個指令）、Archicad 官方 JSON API（73 個指令，取自 multiconn_archicad 0.11.2）。</p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.2.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-020</b></div>
+<div class="tb-row"><span>圖名</span><b>BIM_MCP_study Skill → Archicad 對照盤點</b></div>
+<div class="tb-row"><span>階段</span><b>Skill 轉譯對照</b></div>
+<div class="tb-split"><span>Domain</span><b>7</b><span>Skill</span><b>7</b><span>Tool</span><b>13</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap single"><div class="doc"><p>2026-12-21 · 基準：BIM_MCP_study <code>main</code> 的 70 支 skill、Tapir 3.0.0（846 個指令）、Archicad 官方 JSON API（73 個指令，取自 <code>multiconn_archicad</code> 0.11.2）。</p>
+<p>分級沿用 BIM_MCP_study 的 <a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-portability-matrix.md"><code>domain/archicad-portability-matrix.md</code></a>：</p>
+<ul>
+<li><strong>A 可直接共用</strong>：處理知識、文件或資料，不碰模型物件。</li>
+<li><strong>B 需要 adapter</strong>：方法可共用，工具、識別碼、單位要轉譯。B 不等於已支援。</li>
+<li><strong>C 綁定 Revit</strong>：沒有獨立的 Archicad 設計前不轉。</li>
+</ul>
+<p>「上游狀態」欄是 BIM_MCP_study 已有的判斷或實機證據；標 <em>新分級</em> 的是本次首次分級，尚未經上游確認。</p>
+<p><strong>Tapir 指令名稱只代表「有對應入口」，不代表行為已驗證。</strong> Tapir 有 92 個指令的說明提到版本限制，每支工具都要在 AC25–29 分別確認。</p>
+<h2 id="6-020">第一批（6 支，0.2.0 已實作，僅離線測試）</h2>
+<p>挑選原則：已有上游實機證據或方法簡單、以唯讀為主、Tapir 有直接入口、對台灣事務所日常有用、能當後續工作流的地基。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th style="text-align: right;">順序</th>
+<th>Skill</th>
+<th style="text-align: center;">分級</th>
+<th>Archicad 路線</th>
+<th>預定工具</th>
+<th style="text-align: center;">寫入</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td><code>element-query</code></td>
+<td style="text-align: center;">B</td>
+<td><code>GetElementsByType</code>、<code>GetPropertyValuesOfElements</code>、<code>GetAllProperties</code>；探索→對齊→擷取三階段照搬</td>
+<td><code>find_elements</code>、<code>get_element_table</code>、<code>list_properties</code></td>
+<td style="text-align: center;">否</td>
+</tr>
+<tr>
+<td style="text-align: right;">2</td>
+<td><code>floor-level-ordering</code></td>
+<td style="text-align: center;">A</td>
+<td>Story 名稱正規化與排序（<code>GetStoryInfo</code>），純演算法</td>
+<td><code>get_stories</code>（含排序鍵）</td>
+<td style="text-align: center;">否</td>
+</tr>
+<tr>
+<td style="text-align: right;">3</td>
+<td><code>room-numbering</code></td>
+<td style="text-align: center;">B</td>
+<td>Room → Zone、Level → Story；<code>IsEditable</code> 過濾 → dry-run → <code>SetPropertyValuesOfElements</code> → 逐筆 <code>executionResults</code> + read-back</td>
+<td><code>preview_zone_numbering</code>、<code>apply_zone_numbering</code></td>
+<td style="text-align: center;">是，需預覽確認</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td><code>wall-orientation-check</code></td>
+<td style="text-align: center;">B</td>
+<td>Zone 的 <code>wallParts</code> 關係（<code>GetRelationsOfElements</code>，可批次），只產出「候選」</td>
+<td><code>check_wall_orientation</code></td>
+<td style="text-align: center;">否</td>
+</tr>
+<tr>
+<td style="text-align: right;">5</td>
+<td><code>element-coloring</code></td>
+<td style="text-align: center;">B</td>
+<td><code>HighlightElements</code> 暫態高亮；property 值分組前先處理格式化字串的單位陷阱</td>
+<td><code>highlight_elements_by_value</code>、<code>clear_highlight</code></td>
+<td style="text-align: center;">否（暫態）</td>
+</tr>
+<tr>
+<td style="text-align: right;">6</td>
+<td><code>model-consistency-checks</code></td>
+<td style="text-align: center;">B <em>新分級</em></td>
+<td>門窗編號重複（<code>GetPropertyValuesOfElements</code>）、Zone 面積定義不一致（計算面積 vs 被測量面積）</td>
+<td><code>check_duplicate_marks</code>、<code>check_zone_area_definitions</code></td>
+<td style="text-align: center;">否</td>
+</tr>
+</tbody>
+</table></div>
+<p>實作補充：Zone 編號的預覽直接用 Tapir 3.0 <code>SetPropertyValuesOfElements</code> 內建的 <code>dryRun</code>，不另外模擬；牆內外判定用 <code>GetRelationsOfElements</code> 每批 50 個 Zone 取 <code>wallParts</code>。</p>
+<p>第 3 支是第一批唯一的寫入工具，用來把「預覽 → 確認 → 寫入 → read-back」這條路先做成共用元件，之後的寫入工具都沿用。</p>
+<h2 id="_1">第二批候選</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Skill</th>
+<th style="text-align: center;">分級</th>
+<th>Archicad 路線</th>
+<th>為何延後</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>detect-clashes</code></td>
+<td style="text-align: center;">B</td>
+<td><code>GetCollisions</code>（<code>settings</code> 三欄必填）</td>
+<td>上游已知 Hotlink 不回 GUID 歸屬，需先設計排除規則</td>
+</tr>
+<tr>
+<td><code>quantity-takeoff-excel</code></td>
+<td style="text-align: center;">B</td>
+<td>Zone 屬性 + <code>wallParts</code> 證據鏈</td>
+<td>上游停在 approximate mapping，Zone 面積定義要先統一（第一批第 6 支會先抓出來）</td>
+</tr>
+<tr>
+<td><code>partition-takeoff</code>、<code>threshold-opening-takeoff</code>、<code>scaffold-takeoff</code></td>
+<td style="text-align: center;">B</td>
+<td>牆、門窗與 Zone 關係</td>
+<td>依賴 quantity-takeoff 的共用證據鏈</td>
+</tr>
+<tr>
+<td><code>building-compliance</code>、<code>fire-safety-check</code>、<code>smoke-exhaust</code>、<code>parking-check</code></td>
+<td style="text-align: center;">B</td>
+<td>法規公式共用，模型資料走 Zone／Opening 屬性</td>
+<td>先有第一批的查詢與上色才做得動；Zone 面積不得當送審依據</td>
+</tr>
+<tr>
+<td><code>batch-room-height</code></td>
+<td style="text-align: center;">B</td>
+<td>Zone 高度屬性 / <code>ModifyZones</code></td>
+<td>寫入，等共用寫入元件穩定</td>
+</tr>
+<tr>
+<td><code>sheet-management</code>、<code>viewport-arrangement</code></td>
+<td style="text-align: center;">B</td>
+<td>Tapir 3.0 新增 <code>CreateLayout</code>、<code>CreateDrawings</code>、<code>ChangeDrawingLink</code></td>
+<td>Layout Book 語意與 Revit 不同，需另寫 domain</td>
+</tr>
+<tr>
+<td><code>auto-dimension</code></td>
+<td style="text-align: center;">B</td>
+<td><code>CreateAssociativeDimensions</code>、<code>CreateWallThicknessDimensions</code></td>
+<td>標註見證點要重新設計</td>
+</tr>
+<tr>
+<td><code>wall-section-batch</code></td>
+<td style="text-align: center;">B</td>
+<td><code>CreateSections</code></td>
+<td>同上</td>
+</tr>
+<tr>
+<td><code>text-note-batch</code></td>
+<td style="text-align: center;">B</td>
+<td><code>ModifyTexts</code>、<code>MeasureTexts</code></td>
+<td>價值中等</td>
+</tr>
+<tr>
+<td><code>GM_query</code>、<code>GM_inject</code></td>
+<td style="text-align: center;">B <em>新分級</em></td>
+<td>綠建材共享參數 → Property；材料 → Building Material / Surface</td>
+<td>台灣在地價值高，但 GM 資料流要先拆出不綁 Revit 的部分</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="70">全部 70 支</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Skill</th>
+<th style="text-align: center;">分級</th>
+<th>上游狀態</th>
+<th>Archicad 對應入口／說明</th>
+<th style="text-align: center;">批次</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>element-query</code></td>
+<td style="text-align: center;">B</td>
+<td>pilot，verified</td>
+<td>見第一批</td>
+<td style="text-align: center;">1</td>
+</tr>
+<tr>
+<td><code>floor-level-ordering</code></td>
+<td style="text-align: center;">A</td>
+<td><em>新分級</em></td>
+<td>見第一批</td>
+<td style="text-align: center;">1</td>
+</tr>
+<tr>
+<td><code>room-numbering</code></td>
+<td style="text-align: center;">B</td>
+<td>pilot，verified</td>
+<td>見第一批</td>
+<td style="text-align: center;">1</td>
+</tr>
+<tr>
+<td><code>wall-orientation-check</code></td>
+<td style="text-align: center;">B</td>
+<td>建議升 pilot（94.6% 覆蓋）</td>
+<td>見第一批</td>
+<td style="text-align: center;">1</td>
+</tr>
+<tr>
+<td><code>element-coloring</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate，維持降級為 Highlight</td>
+<td>見第一批</td>
+<td style="text-align: center;">1</td>
+</tr>
+<tr>
+<td><code>model-consistency-checks</code></td>
+<td style="text-align: center;">B</td>
+<td><em>新分級</em></td>
+<td>見第一批；牆貼附樓板、群組偏移兩項延後</td>
+<td style="text-align: center;">1</td>
+</tr>
+<tr>
+<td><code>detect-clashes</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td><code>GetCollisions</code></td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td><code>quantity-takeoff-excel</code></td>
+<td style="text-align: center;">B</td>
+<td>pilot，approximate mapping</td>
+<td>Zone + <code>wallParts</code></td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td><code>partition-takeoff</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td>牆高、門窗宿主關係</td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td><code>threshold-opening-takeoff</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td>Opening 與 Zone 關係</td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td><code>scaffold-takeoff</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td>Zone 周長、高度</td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td><code>building-compliance</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td>Zone 面積、Opening</td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td><code>fire-safety-check</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td>屬性 + 上色</td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td><code>smoke-exhaust</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td>Opening 有效面積</td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td><code>parking-check</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td>Object / Zone、淨高</td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td><code>batch-room-height</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td><code>ModifyZones</code></td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td><code>sheet-management</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td><code>CreateLayout</code></td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td><code>viewport-arrangement</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td><code>CreateDrawings</code>、<code>GetDrawingContentBoxes</code></td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td><code>auto-dimension</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td><code>CreateAssociativeDimensions</code></td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td><code>wall-section-batch</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td><code>CreateSections</code></td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td><code>text-note-batch</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td><code>ModifyTexts</code></td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td><code>GM_query</code></td>
+<td style="text-align: center;">B</td>
+<td><em>新分級</em></td>
+<td>Property 讀取</td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td><code>GM_inject</code></td>
+<td style="text-align: center;">B</td>
+<td><em>新分級</em></td>
+<td><code>CreatePropertyDefinitions</code>、<code>SetPropertyValuesOfElements</code></td>
+<td style="text-align: center;">2</td>
+</tr>
+<tr>
+<td><code>smoke-detector-check</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td>Object 與 Zone 關係、覆蓋半徑</td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td><code>tall-partition-index</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td>牆頂、Story、Slab 關係</td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td><code>walking-egress-review</code></td>
+<td style="text-align: center;">B</td>
+<td><em>新分級</em></td>
+<td>需路徑幾何，Archicad 無直接入口，工作量大</td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td><code>batch-material</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td><code>CreateBuildingMaterials</code>、<code>CreateSurfaces</code></td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td><code>family-inventory-cleanup</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td>Library Part、<code>GetLibraries</code>；與 Family 無 1:1</td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td><code>finish-schedule-governance</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td>Zone / Property / Attribute</td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td><code>curtain-wall</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td><code>CreateCurtainWalls</code>、<code>RecreateCurtainWalls</code></td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td><code>facade-generation</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td><code>CreateMorphs</code>、<code>CreateShells</code></td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td><code>ifc-structural-sync</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td><code>GetIFCPropertiesOfElements</code>、<code>CreateBeams</code>、<code>CreateColumns</code></td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td><code>beam-slab-alignment</code></td>
+<td style="text-align: center;">B</td>
+<td><em>新分級</em></td>
+<td>梁頂與樓板底，需讀幾何與寫入偏移</td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td><code>mep-settings-curation</code></td>
+<td style="text-align: center;">B</td>
+<td><em>新分級</em></td>
+<td><code>GetMEPPreferenceTables</code>、<code>ModifyMEPPreferenceTables</code></td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td><code>cad-floor-grid-align</code></td>
+<td style="text-align: center;">B</td>
+<td><em>新分級</em></td>
+<td><code>CreateHotlinkInstances</code>、<code>CreateGridElements</code>、<code>CreateSlabs</code></td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td><code>qa-review</code></td>
+<td style="text-align: center;">B</td>
+<td>candidate</td>
+<td>框架共用，逐項路由到第一、二批工具</td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td><code>GM_import</code></td>
+<td style="text-align: center;">A</td>
+<td><em>新分級</em></td>
+<td>規劃報告，不碰模型</td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td><code>GM_set</code></td>
+<td style="text-align: center;">A</td>
+<td><em>新分級</em></td>
+<td>資料比對</td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td><code>GM_update</code></td>
+<td style="text-align: center;">A</td>
+<td><em>新分級</em></td>
+<td>外部資料更新</td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td><code>GM_web</code>、<code>GM_kanban</code></td>
+<td style="text-align: center;">A</td>
+<td><em>新分級</em></td>
+<td>開啟本機網頁，綁 Windows</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>revit-excel-workbook-update</code></td>
+<td style="text-align: center;">A</td>
+<td><em>新分級</em></td>
+<td>workbook 端方法共用，資料來源換成 Archicad 工具</td>
+<td style="text-align: center;">3</td>
+</tr>
+<tr>
+<td><code>claude-md-sync</code></td>
+<td style="text-align: center;">A</td>
+<td>可共用</td>
+<td>repo 文件一致性</td>
+<td style="text-align: center;">工具</td>
+</tr>
+<tr>
+<td><code>domain-diagram</code></td>
+<td style="text-align: center;">A</td>
+<td>可共用</td>
+<td>domain 流程圖</td>
+<td style="text-align: center;">工具</td>
+</tr>
+<tr>
+<td><code>hj-pr-proposal</code></td>
+<td style="text-align: center;">A</td>
+<td>可共用</td>
+<td>PR 草案</td>
+<td style="text-align: center;">工具</td>
+</tr>
+<tr>
+<td><code>loop-up</code></td>
+<td style="text-align: center;">A</td>
+<td><em>新分級</em></td>
+<td>多模型迴圈流程</td>
+<td style="text-align: center;">工具</td>
+</tr>
+<tr>
+<td><code>archicad-skill-adapter</code></td>
+<td style="text-align: center;">—</td>
+<td>infrastructure</td>
+<td>本 repo 的工具本身就是 adapter，不需另轉</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>view-category-visibility</code></td>
+<td style="text-align: center;">C→B?</td>
+<td>backend-specific</td>
+<td>Tapir 3.0 有 <code>CreateLayerCombinations</code>、Graphic Override 規則，可能翻案，需另寫 domain</td>
+<td style="text-align: center;">評估</td>
+</tr>
+<tr>
+<td><code>excel-to-legend</code></td>
+<td style="text-align: center;">C→B?</td>
+<td>backend-specific</td>
+<td>可用 <code>CreateWorksheets</code> + <code>CreateTexts</code> + <code>CreateLines</code> 重建，需另寫 domain</td>
+<td style="text-align: center;">評估</td>
+</tr>
+<tr>
+<td><code>dwg-column-import</code>、<code>dwg-beam-import</code></td>
+<td style="text-align: center;">C→B?</td>
+<td>backend-specific</td>
+<td>解析 DWG 的部分共用，建立改走 <code>CreateColumns</code>、<code>CreateBeams</code></td>
+<td style="text-align: center;">評估</td>
+</tr>
+<tr>
+<td><code>align-views-on-sheets</code></td>
+<td style="text-align: center;">C</td>
+<td>backend-specific</td>
+<td>ScopeBox / TitleBlock</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>batch-apply-view-template</code></td>
+<td style="text-align: center;">C</td>
+<td>backend-specific</td>
+<td>View Template 無 1:1</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>copy-detail-items</code></td>
+<td style="text-align: center;">C</td>
+<td>backend-specific</td>
+<td></td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>copy-sheets-cross-project</code></td>
+<td style="text-align: center;">C</td>
+<td>backend-specific</td>
+<td></td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>dedup-detail-elements</code></td>
+<td style="text-align: center;">C</td>
+<td>backend-specific</td>
+<td></td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>dependent-view-crop</code></td>
+<td style="text-align: center;">C</td>
+<td>backend-specific</td>
+<td></td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>detail-component-sync</code></td>
+<td style="text-align: center;">C</td>
+<td>backend-specific</td>
+<td></td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>floor-plan-from-template</code></td>
+<td style="text-align: center;">C</td>
+<td>backend-specific</td>
+<td></td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>scale-drafting-width</code></td>
+<td style="text-align: center;">C</td>
+<td>backend-specific</td>
+<td></td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>stair-hidden-line</code></td>
+<td style="text-align: center;">C</td>
+<td>backend-specific</td>
+<td></td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>unjoin-geometry</code></td>
+<td style="text-align: center;">C</td>
+<td>backend-specific</td>
+<td></td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>matchline-automation</code></td>
+<td style="text-align: center;">C</td>
+<td><em>新分級</em></td>
+<td>Archicad 無對應的從屬視圖機制</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>fill-pattern-conversion</code></td>
+<td style="text-align: center;">C</td>
+<td><em>新分級</em></td>
+<td>Revit 填充樣式專屬</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>rc-filled-region</code></td>
+<td style="text-align: center;">C</td>
+<td><em>新分級</em></td>
+<td>Archicad 由 Building Material 原生處理剖面填充</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>set-project-units</code></td>
+<td style="text-align: center;">C</td>
+<td><em>新分級</em></td>
+<td>JSON API 與 Tapir 都沒有改專案單位的入口</td>
+<td style="text-align: center;">—</td>
+</tr>
+<tr>
+<td><code>build-revit</code>、<code>deploy-addon</code>、<code>core-reload-dev</code>、<code>dll-to-mcp-tool</code></td>
+<td style="text-align: center;">C</td>
+<td>backend-specific</td>
+<td>Revit 建置與開發</td>
+<td style="text-align: center;">—</td>
+</tr>
+</tbody>
+</table></div>
+<p>合計 70 支：第一批 6、第二批 17、第三批 17、共用工具類 4、評估 4（<code>view-category-visibility</code>、<code>excel-to-legend</code>、兩支 DWG）、不轉 22（含 <code>archicad-skill-adapter</code>、<code>GM_web</code>、<code>GM_kanban</code>）。</p>
+<h2 id="_2">驗證計畫</h2>
+<p>每支工具完成時：</p>
+<ol>
+<li>離線測試：用 fake gateway 覆蓋正常、空結果、錯誤與部分失敗。</li>
+<li>實機：先在 AC28 Windows 跑 skill 內的驗收案例，再抽測 AC25、AC29 與 macOS，結果記進 <a href="versions.html">version-support.md</a>。</li>
+<li>寫入工具另驗：鎖定樓層（<code>IsEditable</code> 過濾）、per-element 失敗、read-back 不一致。</li>
+</ol></div></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-020 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

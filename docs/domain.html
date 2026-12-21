@@ -4,29 +4,47 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Domain 方法 · ARCHICAD_MCP</title>
+<meta name="description" content="建築作業的方法正本。AI 執行工作流前先讀對應條目；skill 與 domain 衝突時以 domain 為準。">
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
-<header><div class="wrap"><a class="brand" href="index.html">ARCHICAD_MCP</a><nav><a href="index.html">首頁</a><a href="domain.html" class="here">Domain 方法</a><a href="skills.html">Skills</a><a href="tools.html">Tools</a><a href="principles.html">原則</a></nav></div></header>
-<main class="wrap">
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="install.html">安裝</a><a href="domain.html" aria-current="page">Domain</a><a href="skills.html">Skills</a><a href="tools.html">Tools</a><a href="principles.html">原則</a><a href="mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="install.html">安裝</a><a href="domain.html" aria-current="page">Domain</a><a href="skills.html">Skills</a><a href="tools.html">Tools</a><a href="principles.html">原則</a><a href="mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>01</b><i>A-100</i></span><span>DOMAIN｜方法正本</span></p>
 <h1>Domain 方法</h1>
 <p class="lead">建築作業的方法正本。AI 執行工作流前先讀對應條目；skill 與 domain 衝突時以 domain 為準。</p>
-<h2>轉譯基礎</h2><div class="grid">
-<article class="card"><h3><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/archicad-terminology-map.md">Revit → Archicad 名詞與資料對照</a></h3><div class="badges"><span class="badge status-draft">draft</span><span class="badge ver-offline">offline</span></div><p>Revit 名詞對應到 Archicad 的說法、資料由哪一套系統擁有、數值的單位基準，以及 Zone 面積能用在哪裡。把 Revit 的 Skill 或需求轉成 Archicad 做法、或要讀 Archicad 數值做計算時讀這份。</p></article>
+<label class="search"><span class="mono">FILTER</span><input type="search" placeholder="輸入關鍵字篩選，例如 zone、樓層、寫入" oninput="var q=this.value.trim().toLowerCase();document.querySelectorAll('[data-search]').forEach(function(e){e.hidden=q&&e.dataset.search.indexOf(q)<0})"></label>
 </div>
-<h2>查詢與樓層</h2><div class="grid">
-<article class="card"><h3><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/element-query.md">元素查詢（Element Query）</a></h3><div class="badges"><span class="badge status-draft">draft</span><span class="badge ver-offline">offline</span></div><p>Archicad 元素查詢三階段協議（探索 → 對齊 → 擷取）：先找屬性、再確認範圍、最後分頁讀值。使用者要依類型、樓層、選取或屬性查元素、列表或統計時讀這份。</p></article>
-<article class="card"><h3><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/floor-level-ordering.md">樓層排序通則（Archicad Story）</a></h3><div class="badges"><span class="badge status-draft">draft</span><span class="badge ver-offline">offline</span></div><p>Archicad Story 名稱的棟別判別、樓層記號解析與排序通則（基礎 FN/BS → 地下 → 地上與夾層 → 屋突 → 未解析），並核對名稱順序與 Archicad story index 是否一致。報表依樓層排列、10F 排在 2F 前面、判別 B-1F 與 B1F 時使用。</p></article>
-</div>
-<h2>寫入</h2><div class="grid">
-<article class="card"><h3><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/zone-numbering.md">Zone 重新編號</a></h3><div class="badges"><span class="badge status-draft">draft</span><span class="badge ver-offline">offline</span></div><p>Archicad Zone 重新編號 SOP：指定樓層與起始號碼，依圖面位置由上到下、由左到右排序，先 dry-run 預覽再寫入，並以 IsEditable 過濾與逐筆 read-back 兩道關卡防止假成功。使用者要房間／區域重新編號時讀這份。</p></article>
-</div>
-<h2>檢核與視覺化</h2><div class="grid">
-<article class="card"><h3><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/wall-interior-exterior-candidates.md">牆的內外候選判定</a></h3><div class="badges"><span class="badge status-draft">draft</span><span class="badge ver-offline">offline</span></div><p>以 Zone 邊界關係判定 Archicad 牆的內牆／外牆候選：被兩個以上 Zone 界定為內牆候選、一個為外牆候選、沒有 Zone 界定另列。只產出候選、不翻轉牆。檢查牆內外側、外牆清單時讀這份。</p></article>
-<article class="card"><h3><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/element-highlight-by-value.md">依屬性值高亮</a></h3><div class="badges"><span class="badge status-draft">draft</span><span class="badge ver-offline">offline</span></div><p>依屬性值把 Archicad 元素暫時高亮上色：以 SI 單位分組、固定色盤、空值與讀取錯誤各自上色，回傳圖例。Revit 的 graphic override 上色在 Archicad 降級為暫時 Highlight，不改模型。參數上色、視覺化標記時讀這份。</p></article>
-<article class="card"><h3><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/model-consistency-archicad.md">模型一致性檢查（第一批）</a></h3><div class="badges"><span class="badge status-draft">draft</span><span class="badge ver-offline">offline</span></div><p>Archicad 模型一致性唯讀檢查（第一批）：同類型門窗編號重複、Zone 兩種面積定義不一致。只報告不修改。模型稽核、門窗編號重複、面積定義不一致時讀這份。</p></article>
-</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.2.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-100</b></div>
+<div class="tb-row"><span>圖名</span><b>Domain 方法</b></div>
+<div class="tb-row"><span>階段</span><b>7 份</b></div>
+<div class="tb-split"><span>Domain</span><b>7</b><span>Skill</span><b>7</b><span>Tool</span><b>13</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section>
+<section class="block"><h2 class="sec"><span class="mono">01</span>轉譯基礎</h2><div class="grid"><article class="card" data-search="revit → archicad 名詞與資料對照 revit 名詞對應到 archicad 的說法、資料由哪一套系統擁有、數值的單位基準，以及 zone 面積能用在哪裡。把 revit 的 skill 或需求轉成 archicad 做法、或要讀 archicad 數值做計算時讀這份。 "><p class="card-meta"><span class="mono">A-101</span><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></p><h3><a href="d/archicad-terminology-map.html">Revit → Archicad 名詞與資料對照</a></h3><p>Revit 名詞對應到 Archicad 的說法、資料由哪一套系統擁有、數值的單位基準，以及 Zone 面積能用在哪裡。把 Revit 的 Skill 或需求轉成 Archicad 做法、或要讀 Archicad 數值做計算時讀這份。</p></article></div></section>
+<section class="block"><h2 class="sec"><span class="mono">02</span>查詢與樓層</h2><div class="grid"><article class="card" data-search="元素查詢（element query） archicad 元素查詢三階段協議（探索 → 對齊 → 擷取）：先找屬性、再確認範圍、最後分頁讀值。使用者要依類型、樓層、選取或屬性查元素、列表或統計時讀這份。 "><p class="card-meta"><span class="mono">A-102</span><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></p><h3><a href="d/element-query.html">元素查詢（Element Query）</a></h3><p>Archicad 元素查詢三階段協議（探索 → 對齊 → 擷取）：先找屬性、再確認範圍、最後分頁讀值。使用者要依類型、樓層、選取或屬性查元素、列表或統計時讀這份。</p></article><article class="card" data-search="樓層排序通則（archicad story） archicad story 名稱的棟別判別、樓層記號解析與排序通則（基礎 fn/bs → 地下 → 地上與夾層 → 屋突 → 未解析），並核對名稱順序與 archicad story index 是否一致。報表依樓層排列、10f 排在 2f 前面、判別 b-1f 與 b1f 時使用。 "><p class="card-meta"><span class="mono">A-103</span><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></p><h3><a href="d/floor-level-ordering.html">樓層排序通則（Archicad Story）</a></h3><p>Archicad Story 名稱的棟別判別、樓層記號解析與排序通則（基礎 FN/BS → 地下 → 地上與夾層 → 屋突 → 未解析），並核對名稱順序與 Archicad story index 是否一致。報表依樓層排列、10F 排在 2F 前面、判別 B-1F 與 B1F 時使用。</p></article></div></section>
+<section class="block"><h2 class="sec"><span class="mono">03</span>寫入</h2><div class="grid"><article class="card" data-search="zone 重新編號 archicad zone 重新編號 sop：指定樓層與起始號碼，依圖面位置由上到下、由左到右排序，先 dry-run 預覽再寫入，並以 iseditable 過濾與逐筆 read-back 兩道關卡防止假成功。使用者要房間／區域重新編號時讀這份。 "><p class="card-meta"><span class="mono">A-104</span><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></p><h3><a href="d/zone-numbering.html">Zone 重新編號</a></h3><p>Archicad Zone 重新編號 SOP：指定樓層與起始號碼，依圖面位置由上到下、由左到右排序，先 dry-run 預覽再寫入，並以 IsEditable 過濾與逐筆 read-back 兩道關卡防止假成功。使用者要房間／區域重新編號時讀這份。</p></article></div></section>
+<section class="block"><h2 class="sec"><span class="mono">04</span>檢核與視覺化</h2><div class="grid"><article class="card" data-search="牆的內外候選判定 以 zone 邊界關係判定 archicad 牆的內牆／外牆候選：被兩個以上 zone 界定為內牆候選、一個為外牆候選、沒有 zone 界定另列。只產出候選、不翻轉牆。檢查牆內外側、外牆清單時讀這份。 "><p class="card-meta"><span class="mono">A-105</span><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></p><h3><a href="d/wall-interior-exterior-candidates.html">牆的內外候選判定</a></h3><p>以 Zone 邊界關係判定 Archicad 牆的內牆／外牆候選：被兩個以上 Zone 界定為內牆候選、一個為外牆候選、沒有 Zone 界定另列。只產出候選、不翻轉牆。檢查牆內外側、外牆清單時讀這份。</p></article><article class="card" data-search="依屬性值高亮 依屬性值把 archicad 元素暫時高亮上色：以 si 單位分組、固定色盤、空值與讀取錯誤各自上色，回傳圖例。revit 的 graphic override 上色在 archicad 降級為暫時 highlight，不改模型。參數上色、視覺化標記時讀這份。 "><p class="card-meta"><span class="mono">A-106</span><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></p><h3><a href="d/element-highlight-by-value.html">依屬性值高亮</a></h3><p>依屬性值把 Archicad 元素暫時高亮上色：以 SI 單位分組、固定色盤、空值與讀取錯誤各自上色，回傳圖例。Revit 的 graphic override 上色在 Archicad 降級為暫時 Highlight，不改模型。參數上色、視覺化標記時讀這份。</p></article><article class="card" data-search="模型一致性檢查（第一批） archicad 模型一致性唯讀檢查（第一批）：同類型門窗編號重複、zone 兩種面積定義不一致。只報告不修改。模型稽核、門窗編號重複、面積定義不一致時讀這份。 "><p class="card-meta"><span class="mono">A-107</span><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></p><h3><a href="d/model-consistency-archicad.html">模型一致性檢查（第一批）</a></h3><p>Archicad 模型一致性唯讀檢查（第一批）：同類型門窗編號重複、Zone 兩種面積定義不一致。只報告不修改。模型稽核、門窗編號重複、面積定義不一致時讀這份。</p></article></div></section>
 </main>
-<footer><div class="wrap">本頁由 <code>scripts/gen_site.py</code> 從原始檔產生，請勿手改。 · <a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/">原始碼</a></div></footer>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-100 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
 </body>
 </html>

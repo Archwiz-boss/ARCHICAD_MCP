@@ -17,7 +17,7 @@ description: "ARCHICAD_MCP 提交與發布前的檢查清單：測試、OKF、�
 
 ## 每次 commit
 
-- [ ] `uv run --with pytest --with pyyaml pytest -q` 全部通過
+- [ ] `uv run --with pytest --with pyyaml --with markdown==3.7 pytest -q` 全部通過
 - [ ] `uv run --with pyyaml python scripts/validate_okf.py` 0 errors
 - [ ] `python3 scripts/check_public_safety.py` 0 findings（本機要有 `.private-terms.txt`）
 - [ ] 新增工具已登記 `tools/registry.py`，並寫進 README 工具表與對應 skill

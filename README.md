@@ -71,14 +71,17 @@ MCP client 設定（以 Claude Code 的 `.mcp.json` 為例）：
 
 ## 知識站
 
-`docs/index.html` 起的網站列出所有 domain、skill、tool 與原則，全部由 `python scripts/gen_site.py` 從原始檔產生，CI 會檢查頁面是否過期。repo 改為公開後，在 GitHub Pages 選 `main` 分支的 `/docs` 資料夾即可上線。
+repo 就是知識站的資料庫。`scripts/gen_site.py` 從 domain、skill、原則、`docs/*.md` 說明、server 註冊的工具、版本矩陣與 CHANGELOG 產生 `docs/` 底下的網頁，每份文件都有自己的頁面，視覺風格延續 archwiz.net 的圖紙語彙。
+
+- 改了 repo 內容，在本機執行 `python scripts/gen_site.py` 重新產生；CI 會檢查頁面是否過期或多出沒有來源的頁面。
+- 推上 `main` 後，`.github/workflows/pages.yml` 會重新產生網站並發布到 GitHub Pages。repo 公開後，到 Settings → Pages 把 Source 設為 **GitHub Actions** 即可上線。
 
 ## 開發
 
 ```bash
-uv run --with pytest --with pyyaml pytest -q
+uv run --with pytest --with pyyaml --with markdown==3.7 pytest -q
 uv run --with pyyaml python scripts/validate_okf.py
-uv run --with pyyaml python scripts/gen_site.py --check
+uv run --with pyyaml --with markdown==3.7 python scripts/gen_site.py --check
 python3 scripts/check_public_safety.py
 ```
 

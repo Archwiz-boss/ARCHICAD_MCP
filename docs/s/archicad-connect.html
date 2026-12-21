@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>archicad-connect · ARCHICAD_MCP</title>
+<meta name="description" content="Finds running Archicad instances, checks their Archicad and Tapir versions against the support matrix, and picks the port for the rest of the session. Use at the start of any Archicad task, or when the user asks which projects are open, which Archicad version is running, or why tools cannot connect. 連線, 開著的專案, Archicad 版本, Tapir 版本, port.">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../skills.html">← Skill</a> / <span class="mono">A-201</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>01</b><i>A-201</i></span><span>Skill｜Setup</span></p>
+<h1>archicad-connect</h1>
+<p class="lead">Finds running Archicad instances, checks their Archicad and Tapir versions against the support matrix, and picks the port for the rest of the session. Use at the start of any Archicad task, or when the user asks which projects are open, which Archicad version is running, or why tools cannot connect. 連線, 開著的專案, Archicad 版本, Tapir 版本, port.<br><span class="tags"><span class="tag st-draft">draft 草稿</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.2.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-201</b></div>
+<div class="tb-row"><span>圖名</span><b>archicad-connect</b></div>
+<div class="tb-row"><span>階段</span><b>Skill</b></div>
+<div class="tb-split"><span>Domain</span><b>7</b><span>Skill</span><b>7</b><span>Tool</span><b>13</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><h2 id="steps">Steps</h2>
+<ol>
+<li>Call <code>list_archicad_instances</code>.</li>
+<li>If <code>ready_count</code> is 0:
+   - <code>problem: missing_tapir</code> → tell the user to install Tapir 3.0.0+ from https://github.com/ENZYME-APD/tapir-archicad-automation (the installer matches their Archicad version) and restart Archicad.
+   - <code>problem: unresponsive...</code> → ask the user to close modal dialogs in Archicad and retry.
+   - No rows at all → Archicad is not running or its JSON API port (19723–19743) is blocked.</li>
+<li>If more than one instance is ready, ask the user which project to use; never guess. Pass that <code>port</code> to every later tool.</li>
+<li>Report <code>support</code> and <code>verification</code> for the chosen instance. If <code>verification</code> is <code>offline</code>, say that this Archicad version has not been verified live yet.</li>
+<li>If <code>tapir_warning</code> is present, relay it.</li>
+</ol>
+<h2 id="acceptance-for-live-verification">Acceptance (for live verification)</h2>
+<ul>
+<li>Version and Tapir version shown match Archicad's About dialog and the Tapir palette.</li>
+<li>With Tapir removed, the instance shows <code>missing_tapir</code>.</li>
+<li>With two projects open, both ports appear and the skill asks which one to use.</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/archicad-connect/SKILL.md">.claude/skills/archicad-connect/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#list_archicad_instances">list_archicad_instances</a></td></tr><tr><th>出處</th><td><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a><br><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/docs/version-support.md">ARCHICAD_MCP 版本支援</a></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-201 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

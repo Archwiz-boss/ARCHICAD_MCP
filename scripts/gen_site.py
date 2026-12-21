@@ -1,204 +1,698 @@
 #!/usr/bin/env python3
-"""Generate the knowledge site (docs/*.html) from the repository's sources.
+"""Generate the knowledge site (docs/) from the repository's sources.
+
+The repository is the database; the site is a view of it.
 
 Sources of truth:
-  domain/*.md, principles/*.md, .claude/skills/*/SKILL.md  (OKF frontmatter + index.md order)
+  domain/*.md, principles/*.md, .claude/skills/*/SKILL.md  (OKF frontmatter, index.md order)
+  docs/*.md guides listed in GUIDES                          (rendered as pages)
   registered MCP tools                                       (build_server().list_tools())
-  versions.py                                                (version matrix)
+  versions.py, CHANGELOG.md, pyproject version               (matrix, updates, version)
 
 Never hand-edit the generated pages. `--check` exits 1 when a page differs
-from what the sources produce (used by tests and CI).
+from what the sources produce, or when a generated page has no source any more.
 """
 
 from __future__ import annotations
 
 import asyncio
 import html
+import posixpath
 import re
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 
+import markdown
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs"
-REPO = "https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/"
+REPO_URL = "https://github.com/Archwiz-boss/ARCHICAD_MCP"
+BLOB = REPO_URL + "/blob/main/"
 sys.path.insert(0, str(ROOT / "src"))
 
-PAGES = [
-    ("index.html", "首頁"),
-    ("domain.html", "Domain 方法"),
+GENERATED_DIRS = ("d", "s", "p")
+LINK = re.compile(r"^\s*\*\s*\[[^\]]+\]\(([^)]+)\)")
+HEAD = re.compile(r"^#\s+(.+)$")
+H1 = re.compile(r"^#\s+.+\n+", re.M)
+
+# Guides rendered from docs/*.md: (source, page, sheet, short title)
+GUIDES = [
+    ("docs/install.md", "install.html", "A-010", "安裝與設定"),
+    ("docs/skill-mapping.md", "mapping.html", "A-020", "Skill 轉譯對照"),
+    ("docs/version-support.md", "versions.html", "A-030", "版本支援"),
+    ("docs/contributing-upstream.md", "contributing.html", "A-040", "回貢獻上游"),
+]
+NAV = [
+    ("install.html", "安裝"),
+    ("domain.html", "Domain"),
     ("skills.html", "Skills"),
     ("tools.html", "Tools"),
     ("principles.html", "原則"),
+    ("mapping.html", "轉譯對照"),
 ]
-LINK = re.compile(r"^\s*\*\s*\[[^\]]+\]\(([^)]+)\)")
-HEAD = re.compile(r"^#\s+(.+)$")
+ACCESS_LABEL = {"read": "唯讀", "visual": "暫態視覺", "write": "寫入"}
+STATUS_LABEL = {"draft": "draft 草稿", "stable": "stable", "deprecated": "deprecated"}
+VER_LABEL = {"offline": "離線測試", "live-windows": "實機 Windows", "live-macos": "實機 macOS",
+             "live-both": "實機 Win＋Mac"}
 
 
 def esc(s) -> str:
     return html.escape("" if s is None else str(s), quote=True)
 
 
-def frontmatter(p: Path) -> dict:
-    t = p.read_text(encoding="utf-8")
-    end = t.split("\n").index("---", 1)
-    return yaml.safe_load("\n".join(t.split("\n")[1:end])) or {}
+# ---------------------------------------------------------------- sources
+
+@dataclass
+class Concept:
+    kind: str            # domain | skill | principle
+    src: Path
+    fm: dict
+    body: str
+    page: str            # e.g. d/zone-numbering.html
+    sheet: str
+    section: str
+    tools: list[str] = field(default_factory=list)
+
+    @property
+    def title(self) -> str:
+        return self.fm.get("name") if self.kind == "skill" else self.fm.get("title")
+
+    @property
+    def rel(self) -> str:
+        return self.src.relative_to(ROOT).as_posix()
 
 
-def bundle(root: Path) -> list[tuple[str, list[tuple[Path, dict]]]]:
-    """Sections in index.md order: [(heading, [(path, frontmatter)])]."""
-    sections: list[tuple[str, list]] = []
+def split_frontmatter(p: Path) -> tuple[dict, str]:
+    lines = p.read_text(encoding="utf-8").split("\n")
+    end = lines.index("---", 1)
+    return yaml.safe_load("\n".join(lines[1:end])) or {}, "\n".join(lines[end + 1:])
+
+
+def bundle(kind: str, root: Path, prefix: str, sheet_base: int) -> list[Concept]:
+    out: list[Concept] = []
+    section = ""
     for line in (root / "index.md").read_text(encoding="utf-8").splitlines():
         if m := HEAD.match(line):
-            sections.append((m.group(1).strip(), []))
-        elif (m := LINK.match(line)) and sections:
+            section = m.group(1).strip()
+        elif m := LINK.match(line):
             p = (root / m.group(1)).resolve()
-            sections[-1][1].append((p, frontmatter(p)))
-    return sections
+            fm, body = split_frontmatter(p)
+            slug = p.parent.name if kind == "skill" else p.stem
+            n = sheet_base + len(out) + 1
+            out.append(Concept(kind, p, fm, body, f"{prefix}/{slug}.html", f"A-{n:03d}", section))
+    return out
 
 
-def badge(text: str, kind: str) -> str:
-    return f'<span class="badge {esc(kind)}">{esc(text)}</span>'
+def load_tools():
+    from archicad_study_mcp.server import build_server
+    from archicad_study_mcp.tools.registry import TOOL_POLICY
+
+    tools = sorted(asyncio.run(build_server(lambda: None).list_tools()), key=lambda t: t.name)
+    return tools, TOOL_POLICY
 
 
-def card(title, desc, href, badges, extra="") -> str:
-    return (f'<article class="card"><h3><a href="{esc(href)}">{esc(title)}</a></h3>'
-            f'<div class="badges">{"".join(badges)}</div><p>{esc(desc)}</p>{extra}</article>')
+def changelog(limit: int = 3) -> list[tuple[str, list[str]]]:
+    out: list[tuple[str, list[str]]] = []
+    for line in (ROOT / "CHANGELOG.md").read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            if len(out) == limit:
+                break
+            out.append((line[3:].strip(), []))
+        elif line.startswith("- ") and out:
+            out[-1][1].append(line[2:].strip())
+    return out
 
 
-def layout(fname: str, title: str, body: str) -> str:
-    nav = "".join(f'<a href="{f}"{" class=\"here\"" if f == fname else ""}>{esc(t)}</a>' for f, t in PAGES)
+def project_version() -> str:
+    m = re.search(r'^version\s*=\s*"([^"]+)"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M)
+    return m.group(1) if m else "?"
+
+
+@dataclass
+class Site:
+    domain: list[Concept]
+    skills: list[Concept]
+    principles: list[Concept]
+    tools: list
+    policy: dict
+    version: str
+
+    @property
+    def concepts(self) -> list[Concept]:
+        return self.domain + self.skills + self.principles
+
+    def page_for_source(self, rel: str) -> str | None:
+        for c in self.concepts:
+            if c.rel == rel:
+                return c.page
+        for src, page, _, _ in GUIDES:
+            if src == rel:
+                return page
+        return {"README.md": None}.get(rel)
+
+
+def load() -> Site:
+    tools, policy = load_tools()
+    site = Site(
+        bundle("domain", ROOT / "domain", "d", 100),
+        bundle("skill", ROOT / ".claude" / "skills", "s", 200),
+        bundle("principle", ROOT / "principles", "p", 400),
+        tools, policy, project_version(),
+    )
+    names = [t.name for t in tools]
+    for c in site.skills:
+        c.tools = [n for n in names if re.search(rf"\b{re.escape(n)}\b", c.body)]
+    return site
+
+
+# ---------------------------------------------------------------- markdown
+
+MD_EXT = ["tables", "fenced_code", "footnotes", "toc", "sane_lists"]
+HREF = re.compile(r'href="([^"#:]+?)(#[^"]*)?"')
+CODE_PATH = re.compile(r"<code>((?:domain|principles|docs|\.claude/skills)/[\w./-]+\.md|[\w-]+/SKILL\.md|[\w-]+\.md)</code>")
+
+
+def md_to_html(text: str, src_rel: str, page: str, site: Site) -> str:
+    body = markdown.markdown(H1.sub("", text, count=1), extensions=MD_EXT,
+                             extension_configs={"toc": {"permalink": False}})
+    src_dir = posixpath.dirname(src_rel)
+    up = "../" * page.count("/")
+
+    def target(rel: str) -> str:
+        page_ = site.page_for_source(rel)
+        return up + page_ if page_ else BLOB + rel
+
+    def fix(m: re.Match) -> str:
+        path, frag = m.group(1), m.group(2) or ""
+        rel = posixpath.normpath(posixpath.join(src_dir, path))
+        if rel.startswith(".."):
+            return m.group(0)
+        return f'href="{esc(target(rel))}{frag}"'
+
+    def code_link(m: re.Match) -> str:
+        raw = m.group(1)
+        if raw.startswith(("domain/", "principles/", "docs/", ".claude/")):
+            rel = raw
+        elif raw.endswith("/SKILL.md"):
+            rel = ".claude/skills/" + raw
+        else:
+            rel = posixpath.join(src_dir, raw)
+        if (ROOT / rel).exists():
+            return f'<a href="{esc(target(rel))}"><code>{raw}</code></a>'
+        return m.group(0)
+
+    body = HREF.sub(fix, body)
+    body = CODE_PATH.sub(code_link, body)
+    return body.replace("<table>", '<div class="table"><table>').replace("</table>", "</table></div>")
+
+
+# ---------------------------------------------------------------- layout
+
+def marker(num: str, sheet: str) -> str:
+    return f'<span class="marker"><b>{esc(num)}</b><i>{esc(sheet)}</i></span>'
+
+
+def titleblock(sheet: str, name: str, stage: str, site: Site) -> str:
+    from archicad_study_mcp.versions import VERIFICATION
+
+    verified = sum(1 for v in VERIFICATION.values() if v != "offline")
+    total = len(VERIFICATION)
+    pct = round(100 * verified / total) if total else 0
+    return f"""<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP {esc(site.version)}</span></div>
+<div class="tb-row"><span>圖號</span><b>{esc(sheet)}</b></div>
+<div class="tb-row"><span>圖名</span><b>{esc(name)}</b></div>
+<div class="tb-row"><span>階段</span><b>{esc(stage)}</b></div>
+<div class="tb-split"><span>Domain</span><b>{len(site.domain)}</b><span>Skill</span><b>{len(site.skills)}</b><span>Tool</span><b>{len(site.tools)}</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:{pct}%"></i></span><em>實機驗證 {verified}/{total}</em></div>
+</aside>"""
+
+
+def layout(page: str, title: str, sheet: str, body: str, site: Site, *, desc: str = "") -> str:
+    up = "../" * page.count("/")
+    links = "".join(
+        f'<a href="{up}{href}"{" aria-current=\"page\"" if href == page else ""}>{esc(label)}</a>'
+        for href, label in NAV)
+    xs = "".join(f"<span>{i}</span>" for i in range(1, 9))
+    ys = "".join(f"<span>{c}</span>" for c in "ABCDE")
     return f"""<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)} · ARCHICAD_MCP</title>
-<link rel="stylesheet" href="site.css">
+<meta name="description" content="{esc(desc or title)}">
+<link rel="stylesheet" href="{up}site.css">
 </head>
 <body>
-<header><div class="wrap"><a class="brand" href="index.html">ARCHICAD_MCP</a><nav>{nav}</nav></div></header>
-<main class="wrap">
-<h1>{esc(title)}</h1>
+<div class="ruler-x" aria-hidden="true">{xs}</div><div class="ruler-y" aria-hidden="true">{ys}</div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="{up}index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links">{links}</nav>
+<a class="cta" href="{REPO_URL}">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav>{links}<a href="{REPO_URL}">GitHub</a></nav></details>
+</header>
+<main id="main">
 {body}
 </main>
-<footer><div class="wrap">本頁由 <code>scripts/gen_site.py</code> 從原始檔產生，請勿手改。 · <a href="{REPO}">原始碼</a></div></footer>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 {esc(sheet)} · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="{REPO_URL}">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
 </body>
 </html>
 """
 
 
-def concept_badges(fm: dict) -> list[str]:
-    b = [badge(fm.get("status", "stable"), "status-" + str(fm.get("status", "stable")))]
-    ver = (fm.get("metadata") or {}).get("verification")
+def sheet_head(num: str, sheet: str, eyebrow: str, title: str, lead: str, site: Site, stage: str,
+               extra: str = "") -> str:
+    return f"""<section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow">{marker(num, sheet)}<span>{esc(eyebrow)}</span></p>
+<h1>{esc(title)}</h1>
+<p class="lead">{lead}</p>
+{extra}
+</div>
+{titleblock(sheet, title, stage, site)}
+</section>"""
+
+
+def tag(text: str, kind: str) -> str:
+    return f'<span class="tag {esc(kind)}">{esc(text)}</span>'
+
+
+def concept_tags(c: Concept) -> str:
+    st = str(c.fm.get("status", "draft"))
+    tags = [tag(STATUS_LABEL.get(st, st), "st-" + st)]
+    ver = (c.fm.get("metadata") or {}).get("verification")
     if ver:
-        b.append(badge(ver, "ver-" + ver))
-    return b
+        tags.append(tag(VER_LABEL.get(ver, ver), "ver-" + ver))
+    return "".join(tags)
 
 
-def concept_page(root: Path, fname: str, title: str, intro: str, label=lambda p, fm: fm.get("title")) -> str:
-    parts = [f'<p class="lead">{intro}</p>']
-    for heading, items in bundle(root):
-        parts.append(f"<h2>{esc(heading)}</h2><div class=\"grid\">")
-        for p, fm in items:
-            href = REPO + p.relative_to(ROOT).as_posix()
-            parts.append(card(label(p, fm), fm.get("description"), href, concept_badges(fm)))
-        parts.append("</div>")
-    return layout(fname, title, "\n".join(parts))
+def concept_card(c: Concept, up: str = "") -> str:
+    extra = ""
+    if c.tools:
+        extra = '<p class="uses">' + " ".join(f'<a class="mono" href="{up}tools.html#{t}">{t}</a>' for t in c.tools) + "</p>"
+    words = " ".join([str(c.title), str(c.fm.get("description", "")), " ".join(c.tools)])
+    return (f'<article class="card" data-search="{esc(words.lower())}">'
+            f'<p class="card-meta"><span class="mono">{esc(c.sheet)}</span>{concept_tags(c)}</p>'
+            f'<h3><a href="{up}{c.page}">{esc(c.title)}</a></h3>'
+            f'<p>{esc(c.fm.get("description"))}</p>{extra}</article>')
 
 
-def tools_page() -> str:
-    from archicad_study_mcp.server import build_server
-    from archicad_study_mcp.tools.registry import TOOL_POLICY
-
-    tools = asyncio.run(build_server(lambda: None).list_tools())
-    counts = {a: sum(1 for v in TOOL_POLICY.values() if v == a) for a in ("read", "visual", "write")}
-    parts = [f'<p class="lead">目前註冊 {len(tools)} 支工具：read {counts["read"]}、visual {counts["visual"]}、'
-             f'write {counts["write"]}。write 工具一律先預覽、經使用者確認才執行。</p><div class="grid">']
-    for t in sorted(tools, key=lambda t: t.name):
-        acc = TOOL_POLICY[t.name]
-        params = ", ".join(sorted((t.input_schema or {}).get("properties", {}).keys()))
-        extra = f'<p class="mono">{esc(t.name)}({esc(params)})</p>'
-        parts.append(card(t.title or t.name, (t.description or "").split("\n\n")[0], "#" + t.name,
-                          [badge(acc, "acc-" + acc)], extra).replace('<article class="card">', f'<article class="card" id="{esc(t.name)}">', 1))
-    parts.append("</div>")
-    return layout("tools.html", "Tools", "\n".join(parts))
+SEARCH = """<label class="search"><span class="mono">FILTER</span><input type="search" placeholder="輸入關鍵字篩選，例如 zone、樓層、寫入" oninput="var q=this.value.trim().toLowerCase();document.querySelectorAll('[data-search]').forEach(function(e){e.hidden=q&&e.dataset.search.indexOf(q)<0})"></label>"""
 
 
-def index_page() -> str:
+# ---------------------------------------------------------------- pages
+
+def list_page(page: str, num: str, sheet: str, eyebrow: str, title: str, lead: str,
+              items: list[Concept], site: Site) -> str:
+    parts = [sheet_head(num, sheet, eyebrow, title, lead, site, f"{len(items)} 份", SEARCH)]
+    sections: dict[str, list[Concept]] = {}
+    for c in items:
+        sections.setdefault(c.section, []).append(c)
+    for i, (sec, cs) in enumerate(sections.items(), 1):
+        parts.append(f'<section class="block"><h2 class="sec"><span class="mono">{i:02d}</span>{esc(sec)}</h2>'
+                     f'<div class="grid">{"".join(concept_card(c) for c in cs)}</div></section>')
+    return layout(page, title, sheet, "\n".join(parts), site, desc=lead)
+
+
+def concept_page(c: Concept, site: Site, kind_label: str, list_page_: str) -> str:
+    up = "../"
+    fm = c.fm
+    meta = fm.get("metadata") or {}
+    rows = [("來源檔", f'<a class="mono" href="{BLOB}{esc(c.rel)}">{esc(c.rel)}</a>')]
+    if meta.get("archicad_versions"):
+        rows.append(("Archicad", esc("、".join(str(v) for v in meta["archicad_versions"]))))
+    gen = fm.get("generated") or {}
+    if gen:
+        rows.append(("產生", esc(f'{gen.get("by", "")} · {str(gen.get("at", ""))[:10]}')))
+    if fm.get("verified"):
+        rows.append(("確認", esc("；".join(f'{v.get("by")} {str(v.get("at"))[:10]}' for v in fm["verified"]))))
+    if c.tools:
+        rows.append(("使用工具", " ".join(f'<a class="mono" href="{up}tools.html#{t}">{t}</a>' for t in c.tools)))
+    if c.kind == "domain":
+        users = [s for s in site.skills if c.src.name in s.body]
+        if users:
+            rows.append(("被這些 skill 引用", " ".join(f'<a href="{up}{s.page}">{esc(s.title)}</a>' for s in users)))
+    if fm.get("sources"):
+        rows.append(("出處", "<br>".join(f'<a href="{esc(s.get("resource"))}">{esc(s.get("title") or s.get("resource"))}</a>'
+                                         for s in fm["sources"])))
+    if meta.get("tags"):
+        rows.append(("標籤", " ".join(tag(t, "plain") for t in meta["tags"])))
+    info = "".join(f"<tr><th>{k}</th><td>{v}</td></tr>" for k, v in rows)
+    lead = f'{esc(fm.get("description"))}<br><span class="tags">{concept_tags(c)}</span>'
+    back = f'<p class="crumb"><a href="{up}{list_page_}">← {esc(kind_label)}</a> / <span class="mono">{esc(c.sheet)}</span></p>'
+    body = (back + sheet_head(c.sheet[-2:], c.sheet, f"{kind_label}｜{c.section}", str(c.title), lead, site, kind_label)
+            + f'<section class="doc-wrap"><div class="doc">{md_to_html(c.body, c.rel, c.page, site)}</div>'
+            + f'<aside class="doc-info"><div class="table"><table class="info">{info}</table></div></aside></section>')
+    return layout(c.page, str(c.title), c.sheet, body, site, desc=str(fm.get("description", "")))
+
+
+def tools_page(site: Site) -> str:
+    counts = {a: sum(1 for v in site.policy.values() if v == a) for a in ACCESS_LABEL}
+    lead = (f"目前註冊 {len(site.tools)} 支工具：唯讀 {counts['read']}、暫態視覺 {counts['visual']}、寫入 {counts['write']}。"
+            "寫入工具一律先預覽、經使用者確認才執行。卡片內容直接取自 server 註冊的說明。")
+    used_by: dict[str, list[Concept]] = {}
+    for s in site.skills:
+        for t in s.tools:
+            used_by.setdefault(t, []).append(s)
+    cards = []
+    for t in site.tools:
+        acc = site.policy[t.name]
+        schema = t.input_schema or {}
+        req = set(schema.get("required", []))
+        params = "".join(
+            f'<li><code>{esc(k)}</code>{"<em>必填</em>" if k in req else ""}'
+            f'<span>{esc(v.get("type") or ("/".join(x.get("type", "") for x in v.get("anyOf", []))))}</span></li>'
+            for k, v in schema.get("properties", {}).items())
+        desc = "".join(f"<p>{esc(p)}</p>" for p in (t.description or "").split("\n\n") if p.strip())
+        skills = " ".join(f'<a href="{s.page}">{esc(s.title)}</a>' for s in used_by.get(t.name, []))
+        words = f"{t.name} {t.title} {acc} {ACCESS_LABEL[acc]} {t.description}".lower()
+        cards.append(
+            f'<article class="card tool" id="{esc(t.name)}" data-search="{esc(words)}">'
+            f'<p class="card-meta">{tag(ACCESS_LABEL[acc], "acc-" + acc)}<span class="mono">{esc(acc)}</span></p>'
+            f'<h3 class="mono">{esc(t.name)}</h3><p class="sub">{esc(t.title)}</p>{desc}'
+            + (f'<ul class="params">{params}</ul>' if params else "")
+            + (f'<p class="uses">Skill：{skills}</p>' if skills else "") + "</article>")
+    body = (sheet_head("03", "A-300", "TOOLS｜執行層", "Tools", lead, site, f"{len(site.tools)} 支", SEARCH)
+            + f'<section class="block"><div class="grid wide">{"".join(cards)}</div></section>')
+    return layout("tools.html", "Tools", "A-300", body, site, desc=lead)
+
+
+def guide_page(src: str, page: str, sheet: str, short: str, site: Site) -> str:
+    text = (ROOT / src).read_text(encoding="utf-8")
+    m = re.search(r"^#\s+(.+)$", text, re.M)
+    title = m.group(1).strip() if m else short
+    first = next((ln for ln in H1.sub("", text, count=1).split("\n\n") if ln.strip() and not ln.startswith(("|", "#", "```"))), "")
+    lead = esc(re.sub(r"[`*]|\[([^\]]+)\]\([^)]+\)", r"\1", first.strip()))
+    body = (sheet_head("", sheet, "GUIDE｜說明", title, lead, site, short)
+            + f'<section class="doc-wrap single"><div class="doc">{md_to_html(text, src, page, site)}</div></section>')
+    return layout(page, title, sheet, body, site, desc=lead)
+
+
+def index_page(site: Site) -> str:
     from archicad_study_mcp.versions import MIN_TAPIR_VERSION, SUPPORTED_ARCHICAD_VERSIONS, VERIFICATION
 
-    def count(root):
-        return sum(len(items) for _, items in bundle(root))
-
-    rows = "".join(f"<tr><td>Archicad {v}</td><td>{badge(VERIFICATION[v], 'ver-' + VERIFICATION[v])}</td></tr>"
-                   for v in SUPPORTED_ARCHICAD_VERSIONS)
-    body = f"""<p class="lead">讓 AI 透過 MCP 在 Archicad 25–29 完成具體的建築工作流。三層結構沿用 BIM_MCP_study：domain 定義方法，skill 編排工具，tool 只做一件事。</p>
-<div class="grid stats">
-<a class="stat" href="domain.html"><b>{count(ROOT / "domain")}</b><span>Domain 方法</span></a>
-<a class="stat" href="skills.html"><b>{count(ROOT / ".claude" / "skills")}</b><span>Skills</span></a>
-<a class="stat" href="tools.html"><b>{len(__import__("archicad_study_mcp.tools.registry", fromlist=["x"]).TOOL_POLICY)}</b><span>Tools</span></a>
-<a class="stat" href="principles.html"><b>{count(ROOT / "principles")}</b><span>原則</span></a>
+    vers = f"{SUPPORTED_ARCHICAD_VERSIONS[0]}–{SUPPORTED_ARCHICAD_VERSIONS[-1]}"
+    hero = f"""<section class="hero">
+<div class="hero-text">
+<p class="eyebrow mono">ARCHICAD × MCP｜工作流程 × 方法</p>
+<h1>讓 AI，走進 Archicad 的流程。</h1>
+<p class="lead">用自然語言查詢、檢核、整理 Archicad 模型。這個站放的是 ARCHICAD_MCP 的安裝步驟、方法（Domain）、工作流程（Skill）、工具（Tool）與原則，全部由 repo 的原始檔自動產生。</p>
+<p class="actions"><a class="btn dark" href="install.html">安裝並完成第一次查詢</a><a class="btn" href="domain.html">依任務找方法</a></p>
+<dl class="facts"><div><dt>支援版本</dt><dd>Archicad {vers} · Windows／macOS</dd></div><div><dt>依賴</dt><dd>Tapir Add-On {esc(MIN_TAPIR_VERSION)} 以上</dd></div><div><dt>授權</dt><dd>MIT · 方法可回貢獻 BIM_MCP_study</dd></div></dl>
 </div>
-<h2>版本驗證</h2>
-<p>最低 Tapir 版本 {esc(MIN_TAPIR_VERSION)}。<code>offline</code> 代表只跑過離線測試，不代表該版本可用。</p>
-<table><thead><tr><th>版本</th><th>驗證等級</th></tr></thead><tbody>{rows}</tbody></table>
-<h2>格式</h2>
-<p>domain、skills、principles 三個目錄都是 <a href="https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md">Open Knowledge Format v0.3</a> bundle，同時保留 BIM_MCP_study 的欄位，可直接回貢獻 BIM_MCP_study 或 HJPLUS 台灣建築師知識庫。</p>
+{titleblock("A-000", "首頁 · 知識站", "0 總覽", site)}
+</section>"""
+
+    steps = [
+        ("1 · 認識", "先看懂三層分工", "Domain 定方法、Skill 編排流程、Tool 實際動 Archicad。", "#layers"),
+        ("2 · 安裝", "裝 Tapir 與 MCP server", "Windows／macOS、Claude Desktop、Claude Code 的設定。", "install.html"),
+        ("3 · 第一次成功", "做一次唯讀查詢", "問 AI「列出目前開著的 Archicad 專案」，不會改動模型。", "install.html#4"),
+        ("4 · 找方法", "依任務找 Domain 與 Skill", "編號、樓層、內外牆、上色、一致性檢查……先找方法，再找流程。", "domain.html"),
+        ("5 · 貢獻", "把方法送回上游", "domain 檔案可直接回貢獻 BIM_MCP_study。", "contributing.html"),
+        ("卡住了", "疑難排解", "找不到 Archicad、沒有 Tapir、寫入部分失敗，從症狀找入口。", "install.html#6"),
+    ]
+    step_cards = "".join(f'<a class="card step" href="{h}"><p class="card-meta mono">{esc(a)}</p><h3>{esc(b)}</h3><p>{esc(c)}</p></a>'
+                         for a, b, c, h in steps)
+
+    layers = [
+        ("Domain", len(site.domain), "domain.html", "A-100", "方法正本：SOP、判斷規則、邊界。skill 與 domain 衝突時以 domain 為準。"),
+        ("Skill", len(site.skills), "skills.html", "A-200", "AI 工作流：先呼叫哪些工具、在哪裡停下來等你確認。"),
+        ("Tool", len(site.tools), "tools.html", "A-300", "實際對 Archicad 呼叫的 MCP 工具，分唯讀、暫態視覺、寫入三級。"),
+    ]
+    layer_cards = "".join(f'<a class="card layer" href="{h}"><p class="card-meta mono">{s}</p><b class="num">{n}</b><h3>{esc(t)}</h3><p>{esc(d)}</p></a>'
+                          for t, n, h, s, d in layers)
+
+    refs = [
+        ("安裝與排錯", [("install.html", "deploy", "安裝與設定", "Tapir、uv、各 MCP client 的設定與疑難排解。"),
+                    ("versions.html", "versions", "版本支援", "Archicad 25–29 各版本的驗證等級與證據。")]),
+        ("理解設計理由", [("principles.html", "principles", "原則", f"{len(site.principles)} 份：原則總覽、能力邊界、session 防呆、正反教材。"),
+                     ("d/archicad-terminology-map.html", "terminology", "Revit → Archicad 名詞對照", "名詞、資料歸屬、單位基準、Zone 面積邊界。")]),
+        ("找方法、流程與工具", [("domain.html", "domain", f"{len(site.domain)} Domain", "由 repo 內 domain/*.md 產生的方法索引。"),
+                        ("skills.html", "skills", f"{len(site.skills)} Skills", "AI 工作流索引，列出每支 skill 用到的工具。"),
+                        ("tools.html", "tools", f"{len(site.tools)} Tools", "由 server 註冊資料產生，標示哪些會改動模型。")]),
+        ("轉譯與貢獻", [("mapping.html", "mapping", "BIM_MCP 70 支 skill 對照", "A／B／C 分級、批次規劃與驗證計畫。"),
+                   ("contributing.html", "contribute", "回貢獻上游", "把 Archicad 的方法送回 BIM_MCP_study 的流程。")]),
+    ]
+    ref_html = ""
+    for g, items in refs:
+        ref_html += f'<div class="ref-group"><h3 class="mono">{esc(g)}</h3>' + "".join(
+            f'<a class="ref" href="{h}"><span class="mono">{esc(k)}</span><b>{esc(t)}</b><em>{esc(d)}</em></a>' for h, k, t, d in items) + "</div>"
+
+    matrix = "".join(f'<tr><td class="mono">Archicad {v}</td><td>{tag(VER_LABEL.get(lv, lv), "ver-" + lv)}</td></tr>'
+                     for v, lv in VERIFICATION.items())
+    updates = "".join(
+        f'<article class="update"><p class="mono">{esc(head)}</p><ul>{"".join(f"<li>{esc(re.sub(r"`([^`]+)`", r"\\1", it))}</li>" for it in items)}</ul></article>'
+        for head, items in changelog())
+
+    def sec(num: str, sheet: str, title: str, inner: str, sid: str = "") -> str:
+        idattr = f' id="{sid}"' if sid else ""
+        return (f'<section class="block"{idattr}><p class="eyebrow">{marker(num, sheet)}<span>SECTION {num}</span></p>'
+                f'<h2>{esc(title)}</h2>{inner}</section>')
+
+    body = "\n".join([
+        hero,
+        sec("01", "A-001", "你現在要做什麼", f'<div class="grid">{step_cards}</div>'),
+        sec("02", "A-002", "三層分工：方法、流程、工具", f'<div class="grid three">{layer_cards}</div>', "layers"),
+        sec("03", "A-003", "依用途找頁面", f'<div class="refs">{ref_html}</div>'),
+        sec("04", "A-004", "版本與驗證", '<div class="split"><div class="table"><table class="matrix">' + matrix
+            + '</table></div><p class="note">所有版本目前只通過離線測試。實機驗證後才會更新等級，證據記在<a href="versions.html">版本支援</a>。'
+              '標題欄的進度條就是實機驗證的版本數。</p></div>'),
+        sec("05", "A-005", "更新紀錄", f'<div class="updates">{updates}</div><p class="note">完整紀錄見 <a href="{BLOB}CHANGELOG.md">CHANGELOG.md</a>。</p>'),
+    ])
+    return layout("index.html", "ARCHICAD_MCP 知識站", "A-000", body, site,
+                  desc="ARCHICAD_MCP：讓 AI 在 Archicad 25–29 執行建築工作流程的方法、流程與工具索引。")
+
+
+# ---------------------------------------------------------------- css
+
+CSS = """/* Generated by scripts/gen_site.py — do not edit. Visual language follows archwiz.net. */
+:root{--paper:#e8e5de;--paper-2:#dedad2;--paper-3:#f2f0eb;--ink:#1d1f20;--ink-2:#4a4d4f;--ink-3:#7c7e7d;
+--line:rgba(29,31,32,.13);--line-2:rgba(29,31,32,.28);--oxide:#9e5a42;--slate:#262d31;
+--sans:"GlowSans TC","PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;
+--mono:"Cascadia Mono","SFMono-Regular",Menlo,Consolas,ui-monospace,monospace;
+--frame:14px;--nav-h:60px;--gutter:clamp(20px,4.2vw,72px);--max:1240px}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--nav-h) + 24px)}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.8 var(--sans);letter-spacing:.015em;-webkit-font-smoothing:antialiased;
+background-image:linear-gradient(rgba(29,31,32,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(29,31,32,.045) 1px,transparent 1px);background-size:96px 96px;background-attachment:fixed}
+a{color:inherit}
+.mono,code,pre{font-family:var(--mono)}
+code{font-size:.86em;background:var(--paper-2);padding:1px 5px;overflow-wrap:anywhere}
+pre{background:var(--slate);color:#e8e5de;padding:16px 18px;overflow:auto;font-size:.85rem;line-height:1.6}
+pre code{background:none;padding:0;color:inherit}
+.skip{position:absolute;left:-999px}.skip:focus{left:24px;top:70px;z-index:50;background:var(--ink);color:var(--paper);padding:8px 12px}
+/* drawing frame */
+.frame{position:fixed;inset:var(--nav-h) var(--frame) var(--frame) var(--frame);border:1px solid var(--line-2);border-top-color:var(--ink);pointer-events:none;z-index:1}
+.ruler-x{position:fixed;top:0;left:var(--frame);right:var(--frame);display:flex;justify-content:space-around;font:10px var(--mono);color:var(--ink-3);z-index:21;pointer-events:none}
+.ruler-y{position:fixed;left:0;top:var(--nav-h);bottom:var(--frame);width:var(--frame);display:flex;flex-direction:column;justify-content:space-around;align-items:center;font:10px var(--mono);color:var(--ink-3);z-index:2;pointer-events:none}
+/* nav */
+.nav{position:sticky;top:0;z-index:20;height:var(--nav-h);display:flex;align-items:center;gap:24px;padding:0 calc(var(--gutter) + var(--frame));background:var(--paper)}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none;white-space:nowrap}
+.aw{display:grid;place-items:center;width:28px;height:28px;border:1px solid var(--ink);font:700 10px var(--mono);letter-spacing:.04em}
+.wordmark{font-weight:700;letter-spacing:.12em;font-size:15px}
+.logo small{font-size:11px;color:var(--ink-2);letter-spacing:.1em}
+.links{display:flex;gap:22px;margin-left:auto;font-size:14px}
+.links a{text-decoration:none;position:relative;padding:4px 0}
+.links a[aria-current]::after,.links a:hover::after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:1px;background:var(--oxide)}
+.cta{background:var(--ink);color:var(--paper);text-decoration:none;padding:9px 14px;font-size:14px}
+.menu{display:none}
+/* layout */
+main{position:relative;z-index:3;max-width:var(--max);margin:0 auto;padding:0 calc(var(--gutter) + var(--frame)) 40px}
+.eyebrow{display:flex;align-items:center;gap:14px;font:12px var(--mono);letter-spacing:.12em;color:var(--ink-2);margin:0 0 14px}
+.marker{display:inline-grid;place-items:center;width:46px;height:46px;border:1px solid var(--ink);border-radius:50%;background:var(--paper-3);line-height:1.1;flex:none}
+.marker b{font:600 13px var(--mono);border-bottom:1px solid var(--ink);padding:0 4px 2px}
+.marker i{font:normal 8px var(--mono);color:var(--ink-2)}
+h1{font-weight:800;font-size:clamp(34px,5.2vw,62px);line-height:1.18;letter-spacing:.01em;margin:0 0 18px}
+h2{font-size:clamp(24px,3vw,34px);line-height:1.3;margin:0 0 22px}
+h3{font-size:17px;margin:0 0 6px;line-height:1.45}
+.lead{color:var(--ink-2);font-size:17px;max-width:640px;margin:0 0 24px}
+.hero,.sheet-head{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:40px;align-items:end;padding:80px 0 44px;border-bottom:1px solid var(--line-2)}
+.sheet-head{padding-top:48px}.sheet-head h1{font-size:clamp(30px,4.2vw,48px)}
+.actions{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 34px}
+.btn{display:inline-block;padding:13px 24px;border:1px solid var(--ink);text-decoration:none;background:var(--paper-3)}
+.btn.dark{background:var(--ink);color:var(--paper)}
+.btn:hover{border-color:var(--oxide)}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin:0;padding-top:16px;border-top:1px solid var(--line-2)}
+.facts dt{font:12px var(--mono);color:var(--ink-3)}.facts dd{margin:4px 0 0;font-size:14px}
+/* title block */
+.titleblock{background:var(--paper-3);border:1px solid var(--ink);font-size:13px;align-self:end}
+.tb-head{display:flex;justify-content:space-between;background:var(--ink);color:var(--paper);font:11px var(--mono);letter-spacing:.12em;padding:6px 10px}
+.tb-row{display:grid;grid-template-columns:58px 1fr;border-top:1px solid var(--line-2)}
+.tb-row span,.tb-split span{font-size:11px;color:var(--ink-3);padding:6px 10px;border-right:1px solid var(--line-2)}
+.tb-row b{font-weight:500;padding:6px 10px;overflow-wrap:anywhere}
+.tb-split{display:grid;grid-template-columns:auto 1fr auto 1fr auto 1fr;border-top:1px solid var(--line-2)}
+.tb-split b{font:500 13px var(--mono);padding:6px 8px;text-align:right;border-right:1px solid var(--line-2)}.tb-split b:last-child{border-right:0}
+.tb-bar{display:flex;align-items:center;gap:10px;padding:9px 10px;border-top:1px solid var(--line-2)}
+.bar{flex:1;height:2px;background:var(--line-2)}.bar i{display:block;height:2px;background:var(--oxide);min-width:4px}
+.tb-bar em{font:normal 11px var(--mono);color:var(--ink-2)}
+/* blocks & cards */
+.block{padding:56px 0 8px}
+.sec{display:flex;gap:14px;align-items:baseline;font-size:22px;border-bottom:1px solid var(--line-2);padding-bottom:10px}
+.sec .mono{font-size:13px;color:var(--oxide)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grid.wide{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))}
+.card{position:relative;display:block;background:var(--paper-3);border:1px solid var(--line-2);padding:18px 20px;text-decoration:none;color:inherit}
+.card::before{content:"";position:absolute;left:-1px;top:-1px;width:10px;height:10px;border-left:1px solid var(--ink);border-top:1px solid var(--ink)}
+a.card:hover,.card:hover{border-color:var(--ink)}
+.card h3 a{text-decoration:none}.card h3 a:hover{color:var(--oxide)}
+.card p{margin:6px 0 0;color:var(--ink-2);font-size:14px}
+.card-meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px!important;font-size:12px!important;color:var(--ink-3)!important}
+.step .card-meta{color:var(--oxide)!important;letter-spacing:.08em}
+.layer .num{display:block;font:600 44px/1 var(--mono);margin:4px 0 10px}
+.uses{font-size:12px!important}.uses a{margin-right:8px;color:var(--oxide)}
+.sub{font-weight:600;color:var(--ink)!important}
+.tool h3{font-size:15px;overflow-wrap:anywhere}
+.params{list-style:none;margin:12px 0 0;padding:10px 0 0;border-top:1px dashed var(--line-2);font-size:13px}
+.params li{display:flex;gap:8px;align-items:baseline;padding:2px 0}.params em{font-style:normal;font-size:11px;color:var(--oxide)}
+.params span{margin-left:auto;font:12px var(--mono);color:var(--ink-3)}
+.tag{display:inline-block;font:11px var(--mono);padding:1px 7px;border:1px solid var(--line-2);color:var(--ink-2);background:var(--paper)}
+.tag.acc-write{background:var(--oxide);border-color:var(--oxide);color:var(--paper-3)}
+.tag.acc-visual{border-color:var(--oxide);color:var(--oxide)}
+.tag.ver-offline,.tag.st-draft{border-style:dashed}
+.tag.ver-live-windows,.tag.ver-live-macos,.tag.ver-live-both,.tag.st-stable{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.tag.st-deprecated{text-decoration:line-through}
+.tags{display:inline-flex;gap:8px;margin-top:10px}
+.search{display:flex;align-items:center;gap:12px;max-width:520px;border:1px solid var(--ink);background:var(--paper-3);padding:0 0 0 12px}
+.search span{font-size:11px;color:var(--ink-3);letter-spacing:.12em}
+.search input{flex:1;border:0;background:transparent;font:15px var(--sans);padding:11px 12px 11px 0;outline:none;color:var(--ink)}
+/* refs, matrix, updates */
+.refs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 40px}
+.ref-group h3{font-size:12px;letter-spacing:.12em;color:var(--ink-3);border-bottom:1px solid var(--ink);padding-bottom:8px;margin-bottom:0}
+.ref{display:grid;grid-template-columns:96px 1fr;gap:2px 16px;padding:12px 0;border-bottom:1px solid var(--line-2);text-decoration:none}
+.ref span{grid-row:span 2;font-size:12px;color:var(--oxide);padding-top:3px}.ref em{font-style:normal;font-size:13px;color:var(--ink-2)}
+.ref:hover b{color:var(--oxide)}
+.split{display:grid;grid-template-columns:minmax(0,420px) 1fr;gap:40px;align-items:start}
+.note{color:var(--ink-2);font-size:14px}
+.updates{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.update{border-top:2px solid var(--ink);padding-top:10px}.update .mono{font-size:13px;color:var(--oxide);margin:0}
+.update ul{margin:8px 0 0;padding-left:18px;font-size:14px;color:var(--ink-2)}
+.table{overflow-x:auto;margin:0 0 20px}
+table{border-collapse:collapse;width:100%;font-size:14px;background:var(--paper-3)}
+th,td{border:1px solid var(--line-2);padding:7px 12px;text-align:left;vertical-align:top}
+th{background:var(--paper-2);font-weight:600;white-space:nowrap}
+/* documents */
+.crumb{margin:28px 0 0;font-size:13px;color:var(--ink-3)}.crumb a{text-decoration:none}
+.doc-wrap{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:48px;padding-top:40px;align-items:start}
+.doc-wrap.single{grid-template-columns:minmax(0,860px)}
+.doc{max-width:820px;font-size:16px}
+.doc h2{font-size:24px;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid var(--line-2)}
+.doc h3{font-size:18px;margin:30px 0 10px}
+.doc a{color:var(--oxide)}
+.doc blockquote{margin:16px 0;padding:4px 18px;border-left:2px solid var(--oxide);background:var(--paper-3)}
+.doc li{margin:4px 0}
+.doc-info{position:sticky;top:calc(var(--nav-h) + 24px)}
+.info th{width:96px;font-size:12px;white-space:normal}.info td{font-size:13px;overflow-wrap:anywhere}.info .tag{margin:2px 2px 0 0}
+.footnote{font-size:13px;color:var(--ink-2);border-top:1px solid var(--line-2);margin-top:40px}
+/* footer */
+.foot{position:relative;z-index:3;margin:48px calc(var(--frame) + 1px) calc(var(--frame) + 1px);background:var(--ink);color:var(--paper)}
+.foot-inner{max-width:var(--max);margin:0 auto;padding:30px calc(var(--gutter))}
+.foot p{margin:4px 0;font-size:13px;color:#b9b6ae}.foot b{color:var(--paper);letter-spacing:.1em}
+.foot code{background:#33393d;color:var(--paper)}
+.foot a{color:var(--paper)}
+[hidden]{display:none!important}
+@media (max-width:980px){
+.hero,.sheet-head,.doc-wrap,.split{grid-template-columns:1fr}
+.titleblock{max-width:420px}
+.doc-info{position:static}
+.grid.three,.refs{grid-template-columns:1fr}
+}
+@media (max-width:760px){
+:root{--frame:0px;--nav-h:56px;--gutter:18px}
+body{font-size:15.5px;background-size:64px 64px}
+.frame,.ruler-x,.ruler-y{display:none}
+.nav{padding:0 16px;border-bottom:1px solid var(--line-2)}
+.links,.nav>.cta{display:none}
+.menu{display:block;margin-left:auto}
+.menu summary{list-style:none;display:grid;gap:5px;width:40px;height:40px;place-content:center;border:1px solid var(--line-2);cursor:pointer}
+.menu summary::-webkit-details-marker{display:none}
+.menu summary span{width:16px;height:1px;background:currentColor}
+.menu nav{position:fixed;top:var(--nav-h);left:0;right:0;display:flex;flex-direction:column;background:var(--paper);border-bottom:1px solid var(--line-2);padding:6px 18px 18px}
+.menu nav a{padding:13px 0;border-bottom:1px solid var(--line);text-decoration:none}
+.hero{padding-top:36px}.facts{grid-template-columns:1fr}
+.grid,.grid.wide{grid-template-columns:1fr}
+.ref{grid-template-columns:1fr}.ref span{grid-row:auto}
+.foot{margin:32px 0 0}
+}
 """
-    return layout("index.html", "ARCHICAD_MCP 知識站", body)
 
 
-CSS = """:root{--bg:#fafaf7;--fg:#1d1d1b;--muted:#5f5f58;--card:#fff;--line:#e4e2da;--accent:#0b6e4f}
-@media (prefers-color-scheme:dark){:root{--bg:#141413;--fg:#ecebe6;--muted:#a3a29b;--card:#1d1d1b;--line:#33332f;--accent:#5cc29a}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-apple-system,"Noto Sans TC","Microsoft JhengHei",sans-serif}
-.wrap{max-width:1080px;margin:0 auto;padding:0 20px}a{color:var(--accent)}
-header{border-bottom:1px solid var(--line);background:var(--card)}header .wrap{display:flex;gap:24px;align-items:center;min-height:56px;flex-wrap:wrap}
-.brand{font-weight:700;text-decoration:none;color:var(--fg)}nav a{margin-right:16px;text-decoration:none;color:var(--muted)}nav a.here{color:var(--fg);font-weight:600}
-h1{margin:32px 0 8px}h2{margin:32px 0 12px;font-size:1.2rem}.lead{color:var(--muted);max-width:760px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}.card h3{margin:0 0 6px;font-size:1rem}.card p{margin:6px 0 0;color:var(--muted);font-size:.92rem}
-.badges{display:flex;gap:6px;flex-wrap:wrap}.badge{font-size:.75rem;padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
-.badge.acc-write,.badge.status-deprecated{border-color:#c0392b;color:#c0392b}.badge.acc-visual{border-color:#b7791f;color:#b7791f}
-.badge.ver-live-windows,.badge.ver-live-macos,.badge.ver-live-both,.badge.status-stable{border-color:var(--accent);color:var(--accent)}
-.mono{overflow-wrap:anywhere}.stats{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
-.mono,code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85rem}
-.stats .stat{display:block;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;text-decoration:none;color:var(--fg)}.stat b{display:block;font-size:2rem}.stat span{color:var(--muted)}
-table{border-collapse:collapse}td,th{border-bottom:1px solid var(--line);padding:6px 14px 6px 0;text-align:left}
-footer{margin-top:48px;border-top:1px solid var(--line);padding:16px 0;color:var(--muted);font-size:.85rem}
-"""
-
+# ---------------------------------------------------------------- build
 
 def render() -> dict[str, str]:
-    return {
-        "index.html": index_page(),
-        "domain.html": concept_page(ROOT / "domain", "domain.html", "Domain 方法",
-                                    "建築作業的方法正本。AI 執行工作流前先讀對應條目；skill 與 domain 衝突時以 domain 為準。"),
-        "skills.html": concept_page(ROOT / ".claude" / "skills", "skills.html", "Skills",
-                                    "AI 工作流：先呼叫哪些工具、在哪裡停下來等使用者確認。", label=lambda p, fm: fm.get("name")),
-        "tools.html": tools_page(),
-        "principles.html": concept_page(ROOT / "principles", "principles.html", "原則",
-                                        "本專案的原則、撰寫標準、工具能力邊界與正反教材。上游理念文件以連結引用。"),
+    site = load()
+    pages: dict[str, str] = {
+        "index.html": index_page(site),
+        "domain.html": list_page("domain.html", "01", "A-100", "DOMAIN｜方法正本", "Domain 方法",
+                                 "建築作業的方法正本。AI 執行工作流前先讀對應條目；skill 與 domain 衝突時以 domain 為準。",
+                                 site.domain, site),
+        "skills.html": list_page("skills.html", "02", "A-200", "SKILL｜AI 工作流", "Skills",
+                                 "AI 工作流：先呼叫哪些工具、在哪裡停下來等你確認。卡片下方列出這支 skill 用到的工具。",
+                                 site.skills, site),
+        "tools.html": tools_page(site),
+        "principles.html": list_page("principles.html", "04", "A-400", "PRINCIPLE｜治理", "原則",
+                                     "本專案的原則、撰寫標準、工具能力邊界、session 防呆與正反教材。上游理念文件以連結引用。",
+                                     site.principles, site),
         "site.css": CSS,
         ".nojekyll": "",
     }
+    for c in site.domain:
+        pages[c.page] = concept_page(c, site, "Domain", "domain.html")
+    for c in site.skills:
+        pages[c.page] = concept_page(c, site, "Skill", "skills.html")
+    for c in site.principles:
+        pages[c.page] = concept_page(c, site, "原則", "principles.html")
+    for src, page, sheet, short in GUIDES:
+        pages[page] = guide_page(src, page, sheet, short, site)
+    return pages
+
+
+def orphans(pages: dict[str, str]) -> list[str]:
+    found = []
+    for d in GENERATED_DIRS:
+        for p in sorted((OUT / d).glob("*.html")) if (OUT / d).exists() else []:
+            rel = p.relative_to(OUT).as_posix()
+            if rel not in pages:
+                found.append(rel)
+    return found
 
 
 def main() -> int:
     check = "--check" in sys.argv
+    pages = render()
     stale = []
-    for name, content in render().items():
+    for name, content in pages.items():
         path = OUT / name
         if check:
             if not path.exists() or path.read_text(encoding="utf-8") != content:
                 stale.append(name)
         else:
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding="utf-8")
-    if check and stale:
-        print("stale site pages (run python scripts/gen_site.py):", ", ".join(stale))
-        return 1
-    print("site up to date" if check else f"wrote {len(render())} files to docs/")
+    extra = orphans(pages)
+    if check:
+        if stale or extra:
+            if stale:
+                print("stale site pages (run python scripts/gen_site.py):", ", ".join(stale))
+            if extra:
+                print("generated pages without a source (run python scripts/gen_site.py):", ", ".join(extra))
+            return 1
+        print("site up to date")
+        return 0
+    for rel in extra:
+        (OUT / rel).unlink()
+    print(f"wrote {len(pages)} files to docs/" + (f", removed {len(extra)}" if extra else ""))
     return 0
 
 

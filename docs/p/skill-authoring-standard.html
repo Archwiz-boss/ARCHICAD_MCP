@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skill 撰寫標準（ARCHICAD_MCP） · ARCHICAD_MCP</title>
+<meta name="description" content="ARCHICAD_MCP 的 skill 寫法：description、本體結構、與 domain 的關係、OKF 欄位與驗收段落。新增或修改 .claude/skills 下的 skill 時讀。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../principles.html">← 原則</a> / <span class="mono">A-402</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>02</b><i>A-402</i></span><span>原則｜撰寫與邊界</span></p>
+<h1>Skill 撰寫標準（ARCHICAD_MCP）</h1>
+<p class="lead">ARCHICAD_MCP 的 skill 寫法：description、本體結構、與 domain 的關係、OKF 欄位與驗收段落。新增或修改 .claude/skills 下的 skill 時讀。<br><span class="tags"><span class="tag st-draft">draft 草稿</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.2.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-402</b></div>
+<div class="tb-row"><span>圖名</span><b>Skill 撰寫標準（ARCHICAD_MCP）</b></div>
+<div class="tb-row"><span>階段</span><b>原則</b></div>
+<div class="tb-split"><span>Domain</span><b>7</b><span>Skill</span><b>7</b><span>Tool</span><b>13</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><p>以上游的 Skill 編寫規範[^bim-skill-standard]為基礎，以下只列本 repo 的規則與差異。</p>
+<h2 id="frontmatter">Frontmatter</h2>
+<ul>
+<li><code>name</code>：小寫英數與單一連字號，與資料夾同名。</li>
+<li><code>description</code>：第三人稱動詞開頭，寫「做什麼」和「何時用」，附中英文觸發詞，1024 字元內。</li>
+<li><strong>description 不列工具名稱</strong>（工具改名時 description 會劣化；工具放本體）。這點與上游一致。</li>
+<li>OKF 欄位：<code>type: Skill</code>、<code>status</code>、<code>generated</code>、<code>sources</code>（至少指向對應的 domain 條目）。</li>
+</ul>
+<h2 id="_1">本體結構</h2>
+<ol>
+<li>一句話指出方法來源：<code>Method: domain/&lt;entry&gt;.md</code>。</li>
+<li><code>## Steps</code>：編號步驟，第一步取得 port（<code>archicad-connect</code>），寫入類步驟明寫「使用者確認後才」。</li>
+<li><code>## Rules</code> 或 <code>## Never</code>：只放會出錯的規則，不重述 domain。</li>
+<li><code>## Acceptance</code>（新工具必備）：實機驗收要看什麼，作為 <a href="../versions.html"><code>docs/version-support.md</code></a> 的檢查項目。</li>
+</ol>
+<h2 id="domain">與 domain 的分工</h2>
+<ul>
+<li>方法、公式、例外、邊界寫在 domain；skill 只寫工具順序與停止條件。</li>
+<li>skill 用英文為主，保留台灣在地用語作觸發詞；domain 以繁體中文為主。</li>
+</ul>
+<h2 id="_2">檢查清單</h2>
+<ul>
+<li>[ ] <code>name</code> 與資料夾同名，已列入 <a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/index.md"><code>.claude/skills/index.md</code></a>，<a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/log.md"><code>log.md</code></a> 有紀錄</li>
+<li>[ ] description 無工具名稱、有觸發詞</li>
+<li>[ ] 第一步取得 port；寫入步驟有確認關卡</li>
+<li>[ ] 指向的 domain 條目存在</li>
+<li>[ ] <code>python3 scripts/validate_okf.py</code> 通過</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/skill-authoring-standard.md">principles/skill-authoring-standard.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/skill-authoring-standard.md">BIM_MCP_study Skill 編寫規範 v1.0</a><br><a href="https://agentskills.io/specification">Agent Skills specification</a></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-402 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

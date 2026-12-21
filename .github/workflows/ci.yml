@@ -8,10 +8,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv run --python 3.13 --with pytest --with pyyaml pytest -q
+      - run: uv run --python 3.13 --with pytest --with pyyaml --with markdown==3.7 pytest -q
       - name: OKF v0.3 bundles
         run: uv run --python 3.13 --with pyyaml python scripts/validate_okf.py
       - name: Knowledge site is up to date
-        run: uv run --python 3.13 --with pyyaml python scripts/gen_site.py --check
+        run: uv run --python 3.13 --with pyyaml --with markdown==3.7 python scripts/gen_site.py --check
       - name: Public-safety scan (generic patterns)
         run: python3 scripts/check_public_safety.py

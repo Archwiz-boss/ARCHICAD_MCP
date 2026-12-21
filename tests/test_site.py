@@ -1,27 +1,55 @@
 import importlib.util
+import sys
 from pathlib import Path
+
+import pytest
+
+pytest.importorskip("markdown")
 
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("gen_site", ROOT / "scripts" / "gen_site.py")
 gen_site = importlib.util.module_from_spec(spec)
+sys.modules["gen_site"] = gen_site
 spec.loader.exec_module(gen_site)
 
 
-def test_site_pages_match_sources():
-    for name, content in gen_site.render().items():
+@pytest.fixture(scope="module")
+def pages():
+    return gen_site.render()
+
+
+def test_site_pages_match_sources(pages):
+    for name, content in pages.items():
         path = ROOT / "docs" / name
         assert path.exists(), f"{name} missing; run python scripts/gen_site.py"
         assert path.read_text(encoding="utf-8") == content, f"{name} is stale; run python scripts/gen_site.py"
+    assert gen_site.orphans(pages) == [], "generated pages without a source; run python scripts/gen_site.py"
 
 
-def test_every_tool_and_concept_has_a_card():
+def test_every_tool_and_concept_has_a_card_and_a_page(pages):
     from archicad_study_mcp.tools.registry import TOOL_POLICY
 
-    pages = gen_site.render()
     for name in TOOL_POLICY:
         assert f'id="{name}"' in pages["tools.html"]
-    for root, page in ((ROOT / "domain", "domain.html"), (ROOT / "principles", "principles.html")):
+    for root, listing, prefix in ((ROOT / "domain", "domain.html", "d"), (ROOT / "principles", "principles.html", "p")):
         for p in root.glob("*.md"):
             if p.name in ("index.md", "log.md", "README.md"):
                 continue
-            assert p.relative_to(ROOT).as_posix() in pages[page], p
+            page = f"{prefix}/{p.stem}.html"
+            assert page in pages, p
+            assert f'href="{page}"' in pages[listing], p
+    for p in (ROOT / ".claude" / "skills").glob("*/SKILL.md"):
+        page = f"s/{p.parent.name}.html"
+        assert page in pages and f'href="{page}"' in pages["skills.html"], p
+
+
+def test_internal_links_resolve(pages):
+    import posixpath
+    import re
+
+    for name, content in pages.items():
+        if not name.endswith(".html"):
+            continue
+        for href in re.findall(r'href="([^"#:]+)(?:#[^"]*)?"', content):
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(name), href))
+            assert target in pages, f"{name} links to missing {href}"

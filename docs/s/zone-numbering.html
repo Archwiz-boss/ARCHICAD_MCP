@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>zone-numbering · ARCHICAD_MCP</title>
+<meta name="description" content="Renumbers the Zones of one Archicad story top-to-bottom then left-to-right from a start number, with a Tapir dry-run preview, user confirmation, editable-only writes and read-back verification. Use when the user asks to renumber rooms or zones, e.g. &quot;renumber 1F from 101&quot; or &quot;B1F 從 B134 開始&quot;. 房間編號, 區域編號, 重新排序, renumber zones, room numbering.">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../skills.html">← Skill</a> / <span class="mono">A-204</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>04</b><i>A-204</i></span><span>Skill｜Write</span></p>
+<h1>zone-numbering</h1>
+<p class="lead">Renumbers the Zones of one Archicad story top-to-bottom then left-to-right from a start number, with a Tapir dry-run preview, user confirmation, editable-only writes and read-back verification. Use when the user asks to renumber rooms or zones, e.g. &quot;renumber 1F from 101&quot; or &quot;B1F 從 B134 開始&quot;. 房間編號, 區域編號, 重新排序, renumber zones, room numbering.<br><span class="tags"><span class="tag st-draft">draft 草稿</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.2.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-204</b></div>
+<div class="tb-row"><span>圖名</span><b>zone-numbering</b></div>
+<div class="tb-row"><span>階段</span><b>Skill</b></div>
+<div class="tb-split"><span>Domain</span><b>7</b><span>Skill</span><b>7</b><span>Tool</span><b>13</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><p>Method: <a href="../d/zone-numbering.html"><code>domain/zone-numbering.md</code></a>. Read it first; it defines the two mandatory write gates.</p>
+<h2 id="steps">Steps</h2>
+<ol>
+<li><code>archicad-connect</code> → <code>port</code>. Confirm the story with <code>get_stories</code> if the name is unusual.</li>
+<li><code>preview_zone_numbering(port, story, start_number)</code>; default <code>y_tolerance_m</code> is 3.</li>
+<li>Show the user: resolved story, count, number range, the ordered list (name, old → new), <code>skipped</code> with reasons, <code>conflicts</code>, <code>dry_run_failures</code>.</li>
+<li>If <code>conflicts</code> or <code>dry_run_failures</code> are non-empty, stop and ask how to resolve. Do not apply.</li>
+<li>Ask for explicit confirmation. State that the batch write is not atomic and can be undone in Archicad.</li>
+<li>After confirmation only: <code>apply_zone_numbering(port, story, start_number, plan_token)</code> with the same arguments.</li>
+<li>Report <code>success</code>. If false, list <code>write_failed</code> and <code>read_back_mismatch</code> element by element. Never claim success from the call returning.</li>
+</ol>
+<h2 id="never">Never</h2>
+<ul>
+<li>Apply without a preview the user saw in this conversation.</li>
+<li>Retry apply with a new preview silently after a token mismatch; show the new preview first.</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/zone-numbering/SKILL.md">.claude/skills/zone-numbering/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#apply_zone_numbering">apply_zone_numbering</a> <a class="mono" href="../tools.html#get_stories">get_stories</a> <a class="mono" href="../tools.html#preview_zone_numbering">preview_zone_numbering</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/zone-numbering.md">ARCHICAD_MCP domain/zone-numbering.md</a></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-204 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

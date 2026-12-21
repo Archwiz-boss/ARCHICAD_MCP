@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zone 重新編號 · ARCHICAD_MCP</title>
+<meta name="description" content="Archicad Zone 重新編號 SOP：指定樓層與起始號碼，依圖面位置由上到下、由左到右排序，先 dry-run 預覽再寫入，並以 IsEditable 過濾與逐筆 read-back 兩道關卡防止假成功。使用者要房間／區域重新編號時讀這份。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-104</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>04</b><i>A-104</i></span><span>Domain｜寫入</span></p>
+<h1>Zone 重新編號</h1>
+<p class="lead">Archicad Zone 重新編號 SOP：指定樓層與起始號碼，依圖面位置由上到下、由左到右排序，先 dry-run 預覽再寫入，並以 IsEditable 過濾與逐筆 read-back 兩道關卡防止假成功。使用者要房間／區域重新編號時讀這份。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.2.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-104</b></div>
+<div class="tb-row"><span>圖名</span><b>Zone 重新編號</b></div>
+<div class="tb-row"><span>階段</span><b>Domain</b></div>
+<div class="tb-split"><span>Domain</span><b>7</b><span>Skill</span><b>7</b><span>Tool</span><b>13</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照</h2>
+<p>Revit Room → Archicad Zone；Level → Story；房號 → Zone 號碼屬性（預設內建屬性 <code>Zone_ZoneNumber</code>，可改用使用者指定的屬性）。</p>
+<h2 id="_2">輸入</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>參數</th>
+<th>來源</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>樓層</td>
+<td>使用者指定</td>
+<td>index、名稱或可唯一對應的別名，規則見 <a href="../d/floor-level-ordering.html"><code>floor-level-ordering.md</code></a></td>
+</tr>
+<tr>
+<td>起始號碼</td>
+<td>使用者指定</td>
+<td>必須以數字結尾；前綴與位數保留，例如 <code>B098</code> → <code>B098, B099, B100</code></td>
+</tr>
+<tr>
+<td>Y 容差</td>
+<td>預設 3 m</td>
+<td>中心點 Y 差在容差內視為同一列</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="_3">排序</h2>
+<ol>
+<li>取該樓層所有 Zone（以元素歸屬 story 判斷）。</li>
+<li>位置用 Zone 多邊形的面積形心；沒有多邊形時用參考點或 Zone 戳記位置；都沒有就列入 skipped。</li>
+<li>Y 由大到小（圖面上方往下），容差內為同一列；同列內 X 由小到大。</li>
+<li>從起始號碼連續遞增。</li>
+</ol>
+<h2 id="_4">兩道強制關卡</h2>
+<ol>
+<li><strong>寫入前</strong>：只處理通過 <code>IsEditable</code> 過濾的 Zone。鎖定樓層、Teamwork 未保留、熱連結內的 Zone 會掉出過濾，列為 skipped，<strong>不得硬寫</strong>。屬性本身的「可編輯」不代表元素現在能寫。</li>
+<li><strong>寫入後</strong>：逐筆檢查 <code>executionResults</code>（失敗只出現在逐筆結果，整體呼叫不會報錯），並且<strong>一定要 read-back</strong>。實測曾出現「全部批次回報成功、實際一筆都沒改」。</li>
+</ol>
+<h2 id="_5">流程</h2>
+<ol>
+<li><strong>預覽</strong>（<code>preview_zone_numbering</code>）：用 Tapir 的 <code>dryRun</code>，不改模型。檢查：
+   - 解析出的樓層是否正確、數量與號碼範圍是否合理、順序是否由上到下由左到右；
+   - <code>skipped</code> 是否可接受；
+   - <code>conflicts</code> 必須為空（新號碼已被其他樓層或未處理的 Zone 使用）；
+   - <code>dry_run_failures</code> 必須為空。</li>
+<li><strong>給使用者確認</strong>預覽結果。</li>
+<li><strong>寫入</strong>（<code>apply_zone_numbering</code>）：帶預覽回傳的 <code>plan_token</code>。模型在預覽後有變動時 token 不符，必須重新預覽。</li>
+<li><strong>驗證</strong>：<code>success</code> 為真才算完成；有 <code>write_failed</code> 或 <code>read_back_mismatch</code> 要逐筆回報。</li>
+</ol>
+<h2 id="_6">限制</h2>
+<ul>
+<li>批次寫入沒有交易保證，無法假設全有或全無。寫入前要先告知使用者；結果不要時用 Archicad 的復原。</li>
+<li>同名屬性可能互為鏡像（例如不同群組的「區域號碼」指向同一份資料），換屬性前先用讀取確認。</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/zone-numbering.md">domain/zone-numbering.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/zone-numbering.html">zone-numbering</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/room-numbering-workflow.md">BIM_MCP_study 房間重新編號 SOP（Revit 版）</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md">BIM_MCP_study Archicad 轉譯邊界 第 3 節 E</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">zone</span> <span class="tag plain">numbering</span> <span class="tag plain">區域編號</span> <span class="tag plain">房間編號</span> <span class="tag plain">dry-run</span> <span class="tag plain">read-back</span></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-104 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>回貢獻到 BIM_MCP_study · ARCHICAD_MCP</title>
+<meta name="description" content="BIM_MCP_study 已經有 Archicad opt-in 的架構（domain/archicad-.md 與 archicad-skill-adapter skill）。本 repo 的成果可以這樣送回去：">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="install.html">安裝</a><a href="domain.html">Domain</a><a href="skills.html">Skills</a><a href="tools.html">Tools</a><a href="principles.html">原則</a><a href="mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="install.html">安裝</a><a href="domain.html">Domain</a><a href="skills.html">Skills</a><a href="tools.html">Tools</a><a href="principles.html">原則</a><a href="mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b></b><i>A-040</i></span><span>GUIDE｜說明</span></p>
+<h1>回貢獻到 BIM_MCP_study</h1>
+<p class="lead">BIM_MCP_study 已經有 Archicad opt-in 的架構（domain/archicad-.md 與 archicad-skill-adapter skill）。本 repo 的成果可以這樣送回去：</p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.2.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-040</b></div>
+<div class="tb-row"><span>圖名</span><b>回貢獻到 BIM_MCP_study</b></div>
+<div class="tb-row"><span>階段</span><b>回貢獻上游</b></div>
+<div class="tb-split"><span>Domain</span><b>7</b><span>Skill</span><b>7</b><span>Tool</span><b>13</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap single"><div class="doc"><p>BIM_MCP_study 已經有 Archicad opt-in 的架構（<code>domain/archicad-*.md</code> 與 <code>archicad-skill-adapter</code> skill）。本 repo 的成果可以這樣送回去：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>本 repo 的內容</th>
+<th>在 BIM_MCP_study 的位置</th>
+<th>注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>跨平台的作業方法</td>
+<td><code>domain/*.md</code></td>
+<td>方法本身不綁 Archicad 時才送；frontmatter 照 <code>domain/frontmatter-standard.md</code></td>
+</tr>
+<tr>
+<td>Archicad 專屬方法</td>
+<td><code>domain/archicad-*.md</code></td>
+<td>更新 <code>archicad-portability-matrix.md</code> 的驗證狀態</td>
+</tr>
+<tr>
+<td>Revit→Archicad 對照</td>
+<td><code>archicad-skill-adapter</code> 的 references</td>
+<td>名詞、單位、能力落差</td>
+</tr>
+<tr>
+<td>工具本身</td>
+<td>不送</td>
+<td>BIM_MCP_study 的工具層是 Revit add-in，本 repo 的工具以依賴方式提供</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="_1">流程</h2>
+<ol>
+<li>在本 repo 完成並實機驗證（見 <a href="versions.html"><code>docs/version-support.md</code></a>）。</li>
+<li>在 BIM_MCP_study 的 fork 開 branch，只放上表中的文件。</li>
+<li>在 BIM_MCP_study 執行它的 QA/QC（<code>scripts/verify-qaqc.ps1 -SkipBuild -SkipDeploy</code>），domain 數量有變時同步它要求的計數。</li>
+<li>送 PR 時說明驗證所用的 Archicad 版本與作業系統。</li>
+</ol>
+<p>domain 檔內不要寫本 repo 的路徑，才能原樣搬過去。</p></div></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-040 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

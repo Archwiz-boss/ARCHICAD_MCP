@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anti-Lessons（Archicad） · ARCHICAD_MCP</title>
+<meta name="description" content="負面教材：Archicad 工作流中「看起來對、其實不能用」的資料與結果長什麼樣、怎麼識破。append-only，去識別化。看到可疑的綠燈或漂亮的數字時讀。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../principles.html">← 原則</a> / <span class="mono">A-407</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>07</b><i>A-407</i></span><span>原則｜品質</span></p>
+<h1>Anti-Lessons（Archicad）</h1>
+<p class="lead">負面教材：Archicad 工作流中「看起來對、其實不能用」的資料與結果長什麼樣、怎麼識破。append-only，去識別化。看到可疑的綠燈或漂亮的數字時讀。<br><span class="tags"><span class="tag st-draft">draft 草稿</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.2.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-407</b></div>
+<div class="tb-row"><span>圖名</span><b>Anti-Lessons（Archicad）</b></div>
+<div class="tb-row"><span>階段</span><b>原則</b></div>
+<div class="tb-split"><span>Domain</span><b>7</b><span>Skill</span><b>7</b><span>Tool</span><b>13</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><p>鏡像 <a href="../p/lessons.html">lessons</a>：那邊記正確規則，這裡記錯誤本身的長相。Append-only，所有條目去識別化。格式比照上游[^bim-anti-lessons]。</p>
+<h2 id="an-001-11">[AN-001] 「五個批次全部成功、耗時 1.1 秒」</h2>
+<p><strong>長相</strong>：寫入工具回報每批都成功、速度很快。<strong>真相</strong>：目標樓層鎖定，一筆都沒寫進去[^bim-adapter-boundary]。<strong>識破</strong>：快得不合理就懷疑；看逐筆結果；read-back。</p>
+<h2 id="an-002">[AN-002] 兩個不同的面積被顯示成同一個數字</h2>
+<p><strong>長相</strong>：分組後某一組數量特別多。<strong>真相</strong>：格式化字串只保留兩位小數，不同數值被併成同一組。<strong>識破</strong>：分組或比較前改用 SI 單位讀值。</p>
+<h2 id="an-003-946">[AN-003] 覆蓋率 94.6% 的牆內外判定</h2>
+<p><strong>長相</strong>：絕大多數牆都有判定。<strong>真相</strong>：剩下 5.4% 是「沒有 Zone 界定」，不是外牆。把它們算進外牆，外牆清單就會多出一批假外牆。<strong>識破</strong>：三類分開報；看「無判定」的牆位在哪裡（通常是沒放 Zone 的區域）。</p>
+<h2 id="an-004-mcp">[AN-004] 「MCP 連得上」</h2>
+<p><strong>長相</strong>：列得出專案、讀得到元素，看起來整條路都通了。<strong>真相</strong>：只證明連線可用，不證明任何工作流跑對過。<strong>識破</strong>：驗證等級只看逐支工具的實機驗收紀錄。</p>
+<h2 id="an-005">[AN-005] 選取為空時回傳全案</h2>
+<p><strong>長相</strong>：使用者說「查我選的牆」，結果列出整個專案的牆。<strong>真相</strong>：工具在選取為空時默默擴大範圍。<strong>識破</strong>：選取範圍的查詢必須回報 scope；空選取應回傳 0 並說明。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/anti-lessons.md">principles/anti-lessons.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/anti-lessons.md">BIM_MCP_study Anti-Lessons</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md">BIM_MCP_study Archicad 轉譯邊界（AC28 實測）</a></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-407 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

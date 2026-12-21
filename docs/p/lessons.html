@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lessons Learned（Archicad） · ARCHICAD_MCP</title>
+<meta name="description" content="做對的規則：Archicad 工作流中已確認有效的做法，append-only。設計新工具或除錯前讀，實機驗證後補新條目。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../principles.html">← 原則</a> / <span class="mono">A-406</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>06</b><i>A-406</i></span><span>原則｜品質</span></p>
+<h1>Lessons Learned（Archicad）</h1>
+<p class="lead">做對的規則：Archicad 工作流中已確認有效的做法，append-only。設計新工具或除錯前讀，實機驗證後補新條目。<br><span class="tags"><span class="tag st-draft">draft 草稿</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.2.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-406</b></div>
+<div class="tb-row"><span>圖名</span><b>Lessons Learned（Archicad）</b></div>
+<div class="tb-row"><span>階段</span><b>原則</b></div>
+<div class="tb-split"><span>Domain</span><b>7</b><span>Skill</span><b>7</b><span>Tool</span><b>13</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><p>Append-only，不修改既有條目。格式比照上游[^bim-lessons]。前三條來自上游 AC28 實測[^bim-adapter-boundary]；第四條起是本 repo 建置時的決定，尚待實機確認。</p>
+<h2 id="al-001">[AL-001] 寫入要過兩道關卡</h2>
+<p>寫入前 <code>IsEditable</code> 過濾、寫入後逐筆 <code>executionResults</code> 加 read-back。兩道都要，任何一道單獨都會放過「假成功」。</p>
+<h2 id="al-002">[AL-002] 批次關係優先於逐筆幾何</h2>
+<p>需要「誰圍著誰」時，先找能批次回傳關係的指令（<code>GetRelationsOfElements</code>），不要逐一呼叫重幾何指令。</p>
+<h2 id="al-003">[AL-003] 同名屬性先證明是鏡像再互換</h2>
+<p>不同群組的同名屬性（例如兩個「區域號碼」）可能指向同一份資料，也可能不是。用讀取比對確認後才互換使用。</p>
+<h2 id="al-004-dryrun">[AL-004] 預覽要用原生 dryRun，不要自己模擬（待實機確認）</h2>
+<p>Tapir 3.0 的 dryRun 會做真實寫入的所有檢查並回傳每筆的舊值與新值。自己模擬只能檢查到我們想得到的條件。</p>
+<h2 id="al-005-plan-token">[AL-005] 預覽與寫入之間用 plan token 綁定（待實機確認）</h2>
+<p>寫入時重算計畫並比對雜湊，模型在預覽後被改動就拒絕。使用者確認的內容與實際寫入的內容必須是同一份。</p>
+<h2 id="al-006">[AL-006] 錯誤逐格保留，不轉成空值（待實機確認）</h2>
+<p>表格輸出把讀不到的格子保留為 <code>{"error": ...}</code>。空值、錯誤、零是三種不同的狀態，統計時分開計數。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/lessons.md">principles/lessons.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/lessons.md">BIM_MCP_study Lessons Learned</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md">BIM_MCP_study Archicad 轉譯邊界（AC28 實測）</a></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-406 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

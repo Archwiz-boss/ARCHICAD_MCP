@@ -52,9 +52,9 @@ If a skill and a domain file disagree on method, the domain file wins.
 ## Checks before finishing a change
 
 ```bash
-uv run --with pytest --with pyyaml pytest -q
+uv run --with pytest --with pyyaml --with markdown==3.7 pytest -q
 uv run --with pyyaml python scripts/validate_okf.py
-uv run --with pyyaml python scripts/gen_site.py --check   # regenerate with: python scripts/gen_site.py
+uv run --with pyyaml --with markdown==3.7 python scripts/gen_site.py --check   # regenerate with: python scripts/gen_site.py
 python3 scripts/check_public_safety.py
 ```
 
