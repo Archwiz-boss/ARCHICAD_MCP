@@ -49,7 +49,7 @@
 |---|---|---|---|
 | 3a 檢討 | `smoke-detector-check`、`tall-partition-index`、`finish-schedule-governance`、`qa-review` | `check_detectors_by_zone`、`find_tall_walls`、`check_finish_codes`、`preview_finish_code_remap`、`apply_finish_code_remap`、`get_model_summary` | 0.8.0 已實作，僅離線測試；梁下距離、區格未檢查 |
 | 3b 屬性與圖庫 | `batch-material`、`family-inventory-cleanup`、`mep-settings-curation` | `get_library_part_usage`、`get_unused_attributes`、`list_building_materials`、`get_mep_preference_tables` | 0.9.0 已實作，僅離線測試；全部唯讀，刪除與改表留給 Archicad 對話框，白模改走圖形取代 |
-| 3c 結構與對位 | `beam-slab-alignment`、`ifc-structural-sync`、`cad-floor-grid-align` | 待定 | 未開始 |
+| 3c 結構與對位 | `beam-slab-alignment`、`ifc-structural-sync`、`cad-floor-grid-align` | `preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`find_ifc_structural_candidates`、`get_grids`、`preview_create_grids`、`apply_create_grids` | 0.10.0 已實作，僅離線測試；IFC 候選改建原生、讀 DWG 內容不做 |
 | 3d 綠建材 | `GM_query`、`GM_inject`、`GM_import`、`GM_set`、`GM_update` | 待定 | 未開始 |
 | 3e 幾何與路徑 | `curtain-wall`、`facade-generation`、`walking-egress-review` | 待定 | 未開始 |
 | 3f 其餘 | `revit-excel-workbook-update`、共用工具類 4 支、評估 4 支 | 待定 | 未開始 |

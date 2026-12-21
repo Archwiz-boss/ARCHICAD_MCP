@@ -47,6 +47,12 @@ license: MIT
 * [batch-material](batch-material/SKILL.md) - Building material list and white-model guidance
 * [mep-settings-curation](mep-settings-curation/SKILL.md) - MEP preference table sizes
 
+# Structure and setting out
+
+* [beam-slab-alignment](beam-slab-alignment/SKILL.md) - Beam levels to slab undersides with calibration
+* [ifc-structural-sync](ifc-structural-sync/SKILL.md) - Structural IFC type review and non-native candidates
+* [cad-floor-grid-align](cad-floor-grid-align/SKILL.md) - Read grids and create an orthogonal grid
+
 # Sheets and documentation
 
 * [sheet-management](sheet-management/SKILL.md) - Layout Book inventory, sheet number checks, view lists

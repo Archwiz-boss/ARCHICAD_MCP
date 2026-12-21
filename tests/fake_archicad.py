@@ -43,9 +43,9 @@ class FakeArchicad:
         if builtin:
             self.builtins[builtin] = guid
 
-    def add_element(self, guid, etype, floor=0, details=None, props=None, editable=True, eid=None, hotlink=None):
+    def add_element(self, guid, etype, floor=0, details=None, props=None, editable=True, eid=None, hotlink=None, ifc=""):
         self.elements[guid] = {"type": etype, "floorIndex": floor, "details": details or {}, "props": props or {},
-                               "editable": editable, "id": eid or "", "hotlink": hotlink}
+                               "editable": editable, "id": eid or "", "hotlink": hotlink, "ifc": ifc}
 
     # -- gateway API --
     def discover(self):
@@ -174,6 +174,31 @@ class FakeArchicad:
 
     def _t_ModifyZones(self, p):
         return self._modify(p["zonesWithDetails"], ["height", "name", "numberStr"])
+
+    def _t_ModifyBeams(self, p):
+        return self._modify(p["beamsWithDetails"], ["level"])
+
+    def _t_GetIFCTypeOfElements(self, p):
+        return {"elementIFCTypes": [{"elementId": i["elementId"], "ifcType": self.elements[i["elementId"]["guid"]]
+                                     .get("ifc", ""), "typeObjectIFCType": ""} for i in p["elements"]]}
+
+    def _t_GetGridElements(self, p):
+        return {"gridElements": getattr(self, "grids", [])}
+
+    def _t_CreateGridElements(self, p):
+        self.writes.append({"CreateGridElements": p})
+        self.grids = getattr(self, "grids", [])
+        out = []
+        for d in p["gridElements"]:
+            gid = self._new()
+            b, e = d["begCoordinate"], d["endCoordinate"]
+            import math
+            if not self.silently_drop_writes:
+                self.grids.append({"elementId": {"guid": gid}, "floorIndex": d.get("floorIndex", 0), "pos": b,
+                                   "angle": math.atan2(e["y"] - b["y"], e["x"] - b["x"]),
+                                   "length": math.hypot(e["x"] - b["x"], e["y"] - b["y"]), "libraryPartName": "Grid"})
+            out.append({"elementId": {"guid": gid}})
+        return {"elements": out}
 
     def _t_ModifyTexts(self, p):
         return self._modify(p["textsWithDetails"], ["text", "position"])

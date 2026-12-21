@@ -26,11 +26,11 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.9.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.10.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-020</b></div>
 <div class="tb-row"><span>圖名</span><b>BIM_MCP_study Skill → Archicad 對照盤點</b></div>
 <div class="tb-row"><span>階段</span><b>Skill 轉譯對照</b></div>
-<div class="tb-split"><span>Domain</span><b>26</b><span>Skill</span><b>29</b><span>Tool</span><b>41</b></div>
+<div class="tb-split"><span>Domain</span><b>29</b><span>Skill</span><b>32</b><span>Tool</span><b>47</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
 </section><section class="doc-wrap single"><div class="doc"><p>2026-12-21 · 基準：BIM_MCP_study <code>main</code> 的 70 支 skill、Tapir 3.0.0（846 個指令）、Archicad 官方 JSON API（73 個指令，取自 <code>multiconn_archicad</code> 0.11.2）。</p>
@@ -179,8 +179,8 @@
 <tr>
 <td>3c 結構與對位</td>
 <td><code>beam-slab-alignment</code>、<code>ifc-structural-sync</code>、<code>cad-floor-grid-align</code></td>
-<td>待定</td>
-<td>未開始</td>
+<td><code>preview_beam_slab_alignment</code>、<code>apply_beam_slab_alignment</code>、<code>find_ifc_structural_candidates</code>、<code>get_grids</code>、<code>preview_create_grids</code>、<code>apply_create_grids</code></td>
+<td>0.10.0 已實作，僅離線測試；IFC 候選改建原生、讀 DWG 內容不做</td>
 </tr>
 <tr>
 <td>3d 綠建材</td>

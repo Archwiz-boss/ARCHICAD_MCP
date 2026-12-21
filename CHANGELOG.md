@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.10.0 — 2026-12-21
+
+Batch 3c, structure and setting out (offline-tested only):
+
+- `preview_beam_slab_alignment` / `apply_beam_slab_alignment`: straight horizontal beams moved so the top meets the slab underside found at the midpoint (anchor-point aware, holes excluded, max gap); ModifyBeams with level read-back.
+- `find_ifc_structural_candidates`: tool × structural IFC type counts and elements exported as a structural type that are not the matching native tool.
+- `get_grids`, `preview_create_grids` / `apply_create_grids`: grid elements read back; orthogonal grid from bay spacings with optional label parameter.
+- Domain entries beam-slab-alignment-archicad, ifc-structural-review-archicad, grid-setout-archicad; skills beam-slab-alignment, ifc-structural-sync, cad-floor-grid-align.
+
 ## 0.9.0 — 2026-12-21
 
 Batch 3b, attributes and library (offline-tested only; all read-only):

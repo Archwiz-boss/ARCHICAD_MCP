@@ -54,6 +54,12 @@ TOOL_POLICY: dict[str, Access] = {
     "get_unused_attributes": "read",
     "list_building_materials": "read",
     "get_mep_preference_tables": "read",
+    "preview_beam_slab_alignment": "read",
+    "apply_beam_slab_alignment": "write",
+    "find_ifc_structural_candidates": "read",
+    "get_grids": "read",
+    "preview_create_grids": "read",
+    "apply_create_grids": "write",
 }
 
 

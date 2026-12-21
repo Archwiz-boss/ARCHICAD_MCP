@@ -2,7 +2,7 @@
 
 讓 AI 透過 MCP 在 Archicad 裡完成具體的建築工作流。本專案是 [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) 的 Archicad 對應版：同樣用「domain SOP + skill + 具名工具」三層，把建築師的作業方法交給 AI 執行。
 
-> **狀態：0.9.0 開發中。** 第一批 6 個、第二批 15 個、第三批 3a–3b 的 7 個工作流（共 41 支工具）已完成並通過離線測試，尚未在實機 Archicad 上驗證。每個 Archicad 版本的實機驗證狀態見 [docs/version-support.md](docs/version-support.md)，標示 `offline` 的版本只跑過離線測試。
+> **狀態：0.10.0 開發中。** 第一批 6 個、第二批 15 個、第三批 3a–3c 的 10 個工作流（共 47 支工具）已完成並通過離線測試，尚未在實機 Archicad 上驗證。每個 Archicad 版本的實機驗證狀態見 [docs/version-support.md](docs/version-support.md)，標示 `offline` 的版本只跑過離線測試。
 
 ## 架構
 
@@ -94,6 +94,12 @@ MCP client 設定（以 Claude Code 的 `.mcp.json` 為例）：
 | `get_unused_attributes` | read | 各類屬性的總數、使用數與未使用清單 | `family-inventory-cleanup` |
 | `list_building_materials` | read | 建築材料的編號、剖切材質與填充、優先序、物理性質 | `batch-material` |
 | `get_mep_preference_tables` | read | MEP 尺寸偏好表的尺寸、重複與無效列 | `mep-settings-curation` |
+| `preview_beam_slab_alignment` | read | 預覽梁頂貼齊樓板底的新舊高度 | `beam-slab-alignment` |
+| `apply_beam_slab_alignment` | **write** | 依確認過的預覽改梁高度並讀回 | `beam-slab-alignment` |
+| `find_ifc_structural_candidates` | read | 工具與結構 IFC 類型對應、非原生候選 | `ifc-structural-sync` |
+| `get_grids` | read | 軸線位置、角度、長度 | `cad-floor-grid-align` |
+| `preview_create_grids` | read | 依跨距預覽正交軸網 | `cad-floor-grid-align` |
+| `apply_create_grids` | **write** | 依確認過的預覽建立軸線並讀回 | `cad-floor-grid-align` |
 
 寫入工具都要先預覽、經使用者確認後才執行。所有工具目前只通過離線測試，實機驗證進度見 [docs/version-support.md](docs/version-support.md)。
 
@@ -117,7 +123,7 @@ AI 開發規則見 [CLAUDE.md](CLAUDE.md)。BIM_MCP_study 70 支 skill 的轉譯
 
 ## English
 
-ARCHICAD_MCP is the Archicad counterpart of BIM_MCP_study: domain SOPs, AI skills and named MCP tools for Archicad 25–29, built on the official JSON API and the Tapir Add-On via `multiconn_archicad`. Status: 0.9.0, 28 workflows (41 tools), offline-tested only.
+ARCHICAD_MCP is the Archicad counterpart of BIM_MCP_study: domain SOPs, AI skills and named MCP tools for Archicad 25–29, built on the official JSON API and the Tapir Add-On via `multiconn_archicad`. Status: 0.10.0, 31 workflows (47 tools), offline-tested only.
 
 ## License
 

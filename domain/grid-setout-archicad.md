@@ -1,0 +1,49 @@
+---
+type: Knowledge Entry
+title: "軸線讀取與建立（Archicad）"
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: bim-cad-grid
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/.claude/skills/cad-floor-grid-align/SKILL.md
+    title: "BIM_MCP_study cad-floor-grid-align skill（Revit 版）"
+  - id: tapir
+    resource: https://github.com/ENZYME-APD/tapir-archicad-automation
+    title: "Tapir Add-On for Archicad"
+name: grid-setout-archicad
+description: "讀取 Archicad 軸線工具放置的軸線，並依跨距（公尺）與原點建立正交軸網：先預覽每條軸線位置與編號，確認後建立，再讀回核對。使用者要建立或檢查軸線、柱線時讀這份。"
+metadata:
+  version: "1.0"
+  created: "2026-12-21"
+  updated: "2026-12-21"
+  archicad_versions: [25, 26, 27, 28, 29]
+  verification: offline
+  related: [beam-slab-alignment-archicad.md]
+  tags: [軸線, grid, 柱線, setting out]
+---
+
+# 軸線讀取與建立（Archicad）
+
+## 對照與範圍
+
+Revit 版從 CAD 圖層讀軸線再建立。Archicad 的 JSON API 與 Tapir 讀不到 DWG 內容，所以這一版改為：使用者給跨距（可由 CAD 圖量出），工具建立正交軸網。CAD 熱連結的放置與對位仍在 Archicad 內手動完成。
+
+## 輸入
+
+| 參數 | 說明 |
+|---|---|
+| x_spacings_m | 由左到右各跨的寬度，產生 n+1 條直向軸線 |
+| y_spacings_m | 由下到上各跨的寬度，產生 n+1 條橫向軸線 |
+| 原點、延伸長度 | 軸線兩端各超出外圍軸線多少 |
+| 編號 | 預設直向 1、2、3…，橫向 A、B、C… |
+| label_parameter | 軸線符號的 GDL 文字參數名稱；不給就不寫編號 |
+
+## 流程
+
+1. 先讀取既有軸線，避免重複建立。
+2. 預覽每條軸線的起訖點與編號。
+3. 確認後建立，讀回每條軸線的起點比對。
+
+## 待實機確認
+
+軸線符號的編號參數名稱依圖庫版本可能不同，實機驗證時要先查出來再寫入。

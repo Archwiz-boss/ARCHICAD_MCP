@@ -45,6 +45,12 @@ license: MIT
 * [建築材料檢視（Archicad）](building-material-review-archicad.md) - 材料清單與白模的 Archicad 做法
 * [MEP 尺寸偏好表盤點（Archicad）](mep-preference-tables-archicad.md) - 管線、風管、線架尺寸表
 
+# 結構與對位
+
+* [梁頂貼齊樓板底（Archicad）](beam-slab-alignment-archicad.md) - 錨點換算、找樓板、校準後批次
+* [IFC 結構元件檢查（Archicad）](ifc-structural-review-archicad.md) - 工具與 IFC 類型對應、非原生候選
+* [軸線讀取與建立（Archicad）](grid-setout-archicad.md) - 依跨距建立正交軸網
+
 # 圖紙與出圖
 
 * [圖冊盤點與圖號檢查（Archicad）](layout-book-archicad.md) - 子集、圖紙、母圖，重複與缺漏圖號，視圖清單
