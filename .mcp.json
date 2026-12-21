@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "archicad-study": {
+      "command": "uv",
+      "args": ["run", "archicad-study-mcp"]
+    }
+  }
+}

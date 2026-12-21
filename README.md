@@ -1,0 +1,71 @@
+# ARCHICAD_MCP
+
+讓 AI 透過 MCP 在 Archicad 裡完成具體的建築工作流。本專案是 [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) 的 Archicad 對應版：同樣用「domain SOP + skill + 具名工具」三層，把建築師的作業方法交給 AI 執行。
+
+> **狀態：0.1.0 骨架。** 目前只有連線與版本檢查工具，工作流工具陸續加入。每個 Archicad 版本的實機驗證狀態見 [docs/version-support.md](docs/version-support.md)，標示 `offline` 的版本只跑過離線測試。
+
+## 架構
+
+```text
+AI Client (Claude Code / Claude Desktop / Codex / Gemini CLI / VS Code)
+  -> stdio
+archicad-study-mcp (Python, 本 repo)
+  -> multiconn_archicad
+  -> Archicad 官方 JSON API + Tapir Add-On
+  -> Archicad 25–29 (Windows / macOS)
+```
+
+| 層 | 位置 | 用途 |
+|---|---|---|
+| Domain | `domain/*.md` | 建築作業 SOP、法規、算式。人和 AI 都讀，以繁體中文為主 |
+| Skill | `.claude/skills/*/SKILL.md` | AI 工作流：先呼叫哪些工具、怎麼核對 |
+| Tool | `src/archicad_study_mcp/tools/` | 具名 MCP 工具，每支都在 `tools/registry.py` 登記讀寫等級 |
+
+和 [tapir-archicad-MCP](https://github.com/SzamosiMate/tapir-archicad-MCP) 的分工：那邊是通用指令引擎（AI 自己從 Tapir 指令中挑），本專案是工作流層（每支工具對應一個建築作業）。兩者可以在同一個 MCP client 裡並行使用。
+
+## 安裝
+
+需求：
+
+1. Archicad 25–29，並開啟要處理的專案
+2. [Tapir Add-On](https://github.com/ENZYME-APD/tapir-archicad-automation)（3.0.0 以上，安裝程式會自動對應 Archicad 版本）
+3. [uv](https://docs.astral.sh/uv/getting-started/installation/)
+
+MCP client 設定（以 Claude Code 的 `.mcp.json` 為例）：
+
+```json
+{
+  "mcpServers": {
+    "archicad-study": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/Archwiz-boss/ARCHICAD_MCP", "archicad-study-mcp"]
+    }
+  }
+}
+```
+
+開啟 Archicad 後問 AI：「列出目前開著的 Archicad 專案」。
+
+## 目前的工具
+
+| 工具 | 等級 | 用途 |
+|---|---|---|
+| `list_archicad_instances` | read | 列出執行中的 Archicad、版本、Tapir 版本、專案名稱與支援狀態 |
+| `get_version_support` | read | 支援的 Archicad 版本、最低 Tapir 版本、各版本驗證進度 |
+
+## 開發
+
+```bash
+uv run --with pytest pytest -q
+python3 scripts/check_public_safety.py
+```
+
+AI 開發規則見 [CLAUDE.md](CLAUDE.md)。想把 Archicad 的成果回貢獻到 BIM_MCP_study，見 [docs/contributing-upstream.md](docs/contributing-upstream.md)。
+
+## English
+
+ARCHICAD_MCP is the Archicad counterpart of BIM_MCP_study: domain SOPs, AI skills and named MCP tools for Archicad 25–29, built on the official JSON API and the Tapir Add-On via `multiconn_archicad`. Status: 0.1.0 skeleton.
+
+## License
+
+MIT

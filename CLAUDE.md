@@ -1,0 +1,52 @@
+# CLAUDE.md
+
+Canonical AI instruction file for ARCHICAD_MCP. `AGENTS.md` redirects here. Human onboarding lives in `README.md`.
+
+## Project overview
+
+An MCP stdio server (`src/archicad_study_mcp/`) plus domain SOPs (`domain/`) and skills (`.claude/skills/`) that let an AI run architectural workflows in Archicad 25–29. All Archicad access goes through `multiconn_archicad` (official JSON API + Tapir Add-On).
+
+This repository is **public-bound**. It is the open workflow layer. It must work with only Archicad + Tapir installed; it must not require, describe or contain any private add-on, private product, client data or internal system.
+
+## Public-safety rules (highest priority)
+
+- Never write client names, project codes, internal hostnames, personal paths, e-mail addresses or private product internals into any tracked file.
+- Run `python3 scripts/check_public_safety.py` before every commit. Keep private terms in the untracked `.private-terms.txt`; never commit that file and never echo its contents.
+- When delegating to a subagent, restate these rules in the delegation message. Constraints do not propagate on their own.
+
+## Architecture rules
+
+- Tools never import `multiconn_archicad` directly; they go through `connection.ArchicadGateway`. Tests inject a fake gateway.
+- Every tool is declared in `tools/registry.py::TOOL_POLICY` with access `read` / `visual` / `write`. The server refuses to start otherwise. Annotations (`readOnlyHint`, `destructiveHint`) are derived from that policy, never hand-set.
+- Write tools must offer a preview (dry-run) mode and must not be called without the user's confirmation of that preview.
+- Version support lives only in `versions.py`. A version is `offline` until verified on a live Archicad; never upgrade a verification level without live evidence recorded in `docs/version-support.md`.
+- One MCP server, one entry point. Add capabilities as tool modules, not new servers.
+
+## Tool call data honesty
+
+Every concrete datum in an answer (GUIDs, element names, counts, areas, lengths) must trace to a tool response in the current turn. If Archicad is not connected, say so and give generic guidance only.
+
+## Domain vs skill
+
+| Layer | Location | Language |
+|---|---|---|
+| Domain | `domain/*.md` | Traditional Chinese first, bilingual terms allowed; frontmatter per `domain/README.md` |
+| Skill | `.claude/skills/*/SKILL.md` | English preferred, keep local terms |
+| AI constitution | `CLAUDE.md` | English |
+| Human docs | `README.md`, `docs/` | Traditional Chinese |
+
+If a skill and a domain file disagree on method, the domain file wins.
+
+## Upstream relationships
+
+- `tapir-archicad-mcp` / `multiconn_archicad` (MIT): dependencies. Fix upstream bugs by PR to them, not by vendoring.
+- `BIM_MCP_study`: domain files written here can be contributed back; see `docs/contributing-upstream.md`. Keep domain files free of repo-specific paths so they port cleanly.
+
+## Checks before finishing a change
+
+```bash
+uv run --with pytest pytest -q
+python3 scripts/check_public_safety.py
+```
+
+Append meaningful changes to `CHANGELOG.md`.

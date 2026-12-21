@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+# Local-only denylist for scripts/check_public_safety.py. Never commit it.
+.private-terms.txt
+# Personal vault, if any
+vault/
