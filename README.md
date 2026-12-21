@@ -60,7 +60,7 @@ uv run --with pytest pytest -q
 python3 scripts/check_public_safety.py
 ```
 
-AI 開發規則見 [CLAUDE.md](CLAUDE.md)。想把 Archicad 的成果回貢獻到 BIM_MCP_study，見 [docs/contributing-upstream.md](docs/contributing-upstream.md)。
+AI 開發規則見 [CLAUDE.md](CLAUDE.md)。BIM_MCP_study 70 支 skill 的轉譯對照與批次規劃見 [docs/skill-mapping.md](docs/skill-mapping.md)。想把 Archicad 的成果回貢獻到 BIM_MCP_study，見 [docs/contributing-upstream.md](docs/contributing-upstream.md)。
 
 ## English
 

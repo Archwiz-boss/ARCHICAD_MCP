@@ -1,0 +1,123 @@
+# BIM_MCP_study Skill → Archicad 對照盤點
+
+2026-12-21 · 基準：BIM_MCP_study `main` 的 70 支 skill、Tapir 3.0.0（846 個指令）、Archicad 官方 JSON API（73 個指令，取自 `multiconn_archicad` 0.11.2）。
+
+分級沿用 BIM_MCP_study 的 [`domain/archicad-portability-matrix.md`](https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-portability-matrix.md)：
+
+- **A 可直接共用**：處理知識、文件或資料，不碰模型物件。
+- **B 需要 adapter**：方法可共用，工具、識別碼、單位要轉譯。B 不等於已支援。
+- **C 綁定 Revit**：沒有獨立的 Archicad 設計前不轉。
+
+「上游狀態」欄是 BIM_MCP_study 已有的判斷或實機證據；標 *新分級* 的是本次首次分級，尚未經上游確認。
+
+**Tapir 指令名稱只代表「有對應入口」，不代表行為已驗證。** Tapir 有 92 個指令的說明提到版本限制，每支工具都要在 AC25–29 分別確認。
+
+## 第一批（建議 6 支）
+
+挑選原則：已有上游實機證據或方法簡單、以唯讀為主、Tapir 有直接入口、對台灣事務所日常有用、能當後續工作流的地基。
+
+| 順序 | Skill | 分級 | Archicad 路線 | 預定工具 | 寫入 |
+|---:|---|:-:|---|---|:-:|
+| 1 | `element-query` | B | `GetElementsByType`、`GetPropertyValuesOfElements`、`GetAllProperties`；探索→對齊→擷取三階段照搬 | `find_elements`、`get_element_table`、`list_properties` | 否 |
+| 2 | `floor-level-ordering` | A | Story 名稱正規化與排序（`GetStoryInfo`），純演算法 | `get_stories`（含排序鍵） | 否 |
+| 3 | `room-numbering` | B | Room → Zone、Level → Story；`IsEditable` 過濾 → dry-run → `SetPropertyValuesOfElements` → 逐筆 `executionResults` + read-back | `preview_zone_numbering`、`apply_zone_numbering` | 是，需預覽確認 |
+| 4 | `wall-orientation-check` | B | Zone 的 `wallParts` 關係（`GetRelationsOfElements`，可批次），只產出「候選」 | `check_wall_orientation` | 否 |
+| 5 | `element-coloring` | B | `HighlightElements` 暫態高亮；property 值分組前先處理格式化字串的單位陷阱 | `highlight_elements_by_value`、`clear_highlight` | 否（暫態） |
+| 6 | `model-consistency-checks` | B *新分級* | 門窗編號重複（`GetPropertyValuesOfElements`）、Zone 面積定義不一致（計算面積 vs 被測量面積） | `check_duplicate_marks`、`check_zone_area_definitions` | 否 |
+
+第 3 支是第一批唯一的寫入工具，用來把「預覽 → 確認 → 寫入 → read-back」這條路先做成共用元件，之後的寫入工具都沿用。
+
+## 第二批候選
+
+| Skill | 分級 | Archicad 路線 | 為何延後 |
+|---|:-:|---|---|
+| `detect-clashes` | B | `GetCollisions`（`settings` 三欄必填） | 上游已知 Hotlink 不回 GUID 歸屬，需先設計排除規則 |
+| `quantity-takeoff-excel` | B | Zone 屬性 + `wallParts` 證據鏈 | 上游停在 approximate mapping，Zone 面積定義要先統一（第一批第 6 支會先抓出來） |
+| `partition-takeoff`、`threshold-opening-takeoff`、`scaffold-takeoff` | B | 牆、門窗與 Zone 關係 | 依賴 quantity-takeoff 的共用證據鏈 |
+| `building-compliance`、`fire-safety-check`、`smoke-exhaust`、`parking-check` | B | 法規公式共用，模型資料走 Zone／Opening 屬性 | 先有第一批的查詢與上色才做得動；Zone 面積不得當送審依據 |
+| `batch-room-height` | B | Zone 高度屬性 / `ModifyZones` | 寫入，等共用寫入元件穩定 |
+| `sheet-management`、`viewport-arrangement` | B | Tapir 3.0 新增 `CreateLayout`、`CreateDrawings`、`ChangeDrawingLink` | Layout Book 語意與 Revit 不同，需另寫 domain |
+| `auto-dimension` | B | `CreateAssociativeDimensions`、`CreateWallThicknessDimensions` | 標註見證點要重新設計 |
+| `wall-section-batch` | B | `CreateSections` | 同上 |
+| `text-note-batch` | B | `ModifyTexts`、`MeasureTexts` | 價值中等 |
+| `GM_query`、`GM_inject` | B *新分級* | 綠建材共享參數 → Property；材料 → Building Material / Surface | 台灣在地價值高，但 GM 資料流要先拆出不綁 Revit 的部分 |
+
+## 全部 70 支
+
+| Skill | 分級 | 上游狀態 | Archicad 對應入口／說明 | 批次 |
+|---|:-:|---|---|:-:|
+| `element-query` | B | pilot，verified | 見第一批 | 1 |
+| `floor-level-ordering` | A | *新分級* | 見第一批 | 1 |
+| `room-numbering` | B | pilot，verified | 見第一批 | 1 |
+| `wall-orientation-check` | B | 建議升 pilot（94.6% 覆蓋） | 見第一批 | 1 |
+| `element-coloring` | B | candidate，維持降級為 Highlight | 見第一批 | 1 |
+| `model-consistency-checks` | B | *新分級* | 見第一批；牆貼附樓板、群組偏移兩項延後 | 1 |
+| `detect-clashes` | B | candidate | `GetCollisions` | 2 |
+| `quantity-takeoff-excel` | B | pilot，approximate mapping | Zone + `wallParts` | 2 |
+| `partition-takeoff` | B | candidate | 牆高、門窗宿主關係 | 2 |
+| `threshold-opening-takeoff` | B | candidate | Opening 與 Zone 關係 | 2 |
+| `scaffold-takeoff` | B | candidate | Zone 周長、高度 | 2 |
+| `building-compliance` | B | candidate | Zone 面積、Opening | 2 |
+| `fire-safety-check` | B | candidate | 屬性 + 上色 | 2 |
+| `smoke-exhaust` | B | candidate | Opening 有效面積 | 2 |
+| `parking-check` | B | candidate | Object / Zone、淨高 | 2 |
+| `batch-room-height` | B | candidate | `ModifyZones` | 2 |
+| `sheet-management` | B | candidate | `CreateLayout` | 2 |
+| `viewport-arrangement` | B | candidate | `CreateDrawings`、`GetDrawingContentBoxes` | 2 |
+| `auto-dimension` | B | candidate | `CreateAssociativeDimensions` | 2 |
+| `wall-section-batch` | B | candidate | `CreateSections` | 2 |
+| `text-note-batch` | B | candidate | `ModifyTexts` | 2 |
+| `GM_query` | B | *新分級* | Property 讀取 | 2 |
+| `GM_inject` | B | *新分級* | `CreatePropertyDefinitions`、`SetPropertyValuesOfElements` | 2 |
+| `smoke-detector-check` | B | candidate | Object 與 Zone 關係、覆蓋半徑 | 3 |
+| `tall-partition-index` | B | candidate | 牆頂、Story、Slab 關係 | 3 |
+| `walking-egress-review` | B | *新分級* | 需路徑幾何，Archicad 無直接入口，工作量大 | 3 |
+| `batch-material` | B | candidate | `CreateBuildingMaterials`、`CreateSurfaces` | 3 |
+| `family-inventory-cleanup` | B | candidate | Library Part、`GetLibraries`；與 Family 無 1:1 | 3 |
+| `finish-schedule-governance` | B | candidate | Zone / Property / Attribute | 3 |
+| `curtain-wall` | B | candidate | `CreateCurtainWalls`、`RecreateCurtainWalls` | 3 |
+| `facade-generation` | B | candidate | `CreateMorphs`、`CreateShells` | 3 |
+| `ifc-structural-sync` | B | candidate | `GetIFCPropertiesOfElements`、`CreateBeams`、`CreateColumns` | 3 |
+| `beam-slab-alignment` | B | *新分級* | 梁頂與樓板底，需讀幾何與寫入偏移 | 3 |
+| `mep-settings-curation` | B | *新分級* | `GetMEPPreferenceTables`、`ModifyMEPPreferenceTables` | 3 |
+| `cad-floor-grid-align` | B | *新分級* | `CreateHotlinkInstances`、`CreateGridElements`、`CreateSlabs` | 3 |
+| `qa-review` | B | candidate | 框架共用，逐項路由到第一、二批工具 | 3 |
+| `GM_import` | A | *新分級* | 規劃報告，不碰模型 | 3 |
+| `GM_set` | A | *新分級* | 資料比對 | 3 |
+| `GM_update` | A | *新分級* | 外部資料更新 | 3 |
+| `GM_web`、`GM_kanban` | A | *新分級* | 開啟本機網頁，綁 Windows | — |
+| `revit-excel-workbook-update` | A | *新分級* | workbook 端方法共用，資料來源換成 Archicad 工具 | 3 |
+| `claude-md-sync` | A | 可共用 | repo 文件一致性 | 工具 |
+| `domain-diagram` | A | 可共用 | domain 流程圖 | 工具 |
+| `hj-pr-proposal` | A | 可共用 | PR 草案 | 工具 |
+| `loop-up` | A | *新分級* | 多模型迴圈流程 | 工具 |
+| `archicad-skill-adapter` | — | infrastructure | 本 repo 的工具本身就是 adapter，不需另轉 | — |
+| `view-category-visibility` | C→B? | backend-specific | Tapir 3.0 有 `CreateLayerCombinations`、Graphic Override 規則，可能翻案，需另寫 domain | 評估 |
+| `excel-to-legend` | C→B? | backend-specific | 可用 `CreateWorksheets` + `CreateTexts` + `CreateLines` 重建，需另寫 domain | 評估 |
+| `dwg-column-import`、`dwg-beam-import` | C→B? | backend-specific | 解析 DWG 的部分共用，建立改走 `CreateColumns`、`CreateBeams` | 評估 |
+| `align-views-on-sheets` | C | backend-specific | ScopeBox / TitleBlock | — |
+| `batch-apply-view-template` | C | backend-specific | View Template 無 1:1 | — |
+| `copy-detail-items` | C | backend-specific | | — |
+| `copy-sheets-cross-project` | C | backend-specific | | — |
+| `dedup-detail-elements` | C | backend-specific | | — |
+| `dependent-view-crop` | C | backend-specific | | — |
+| `detail-component-sync` | C | backend-specific | | — |
+| `floor-plan-from-template` | C | backend-specific | | — |
+| `scale-drafting-width` | C | backend-specific | | — |
+| `stair-hidden-line` | C | backend-specific | | — |
+| `unjoin-geometry` | C | backend-specific | | — |
+| `matchline-automation` | C | *新分級* | Archicad 無對應的從屬視圖機制 | — |
+| `fill-pattern-conversion` | C | *新分級* | Revit 填充樣式專屬 | — |
+| `rc-filled-region` | C | *新分級* | Archicad 由 Building Material 原生處理剖面填充 | — |
+| `set-project-units` | C | *新分級* | JSON API 與 Tapir 都沒有改專案單位的入口 | — |
+| `build-revit`、`deploy-addon`、`core-reload-dev`、`dll-to-mcp-tool` | C | backend-specific | Revit 建置與開發 | — |
+
+合計 70 支：第一批 6、第二批 17、第三批 17、共用工具類 4、評估 4（`view-category-visibility`、`excel-to-legend`、兩支 DWG）、不轉 22（含 `archicad-skill-adapter`、`GM_web`、`GM_kanban`）。
+
+## 驗證計畫
+
+每支工具完成時：
+
+1. 離線測試：用 fake gateway 覆蓋正常、空結果、錯誤與部分失敗。
+2. 實機：先在 AC28 Windows 跑 skill 內的驗收案例，再抽測 AC25、AC29 與 macOS，結果記進 [version-support.md](version-support.md)。
+3. 寫入工具另驗：鎖定樓層（`IsEditable` 過濾）、per-element 失敗、read-back 不一致。
