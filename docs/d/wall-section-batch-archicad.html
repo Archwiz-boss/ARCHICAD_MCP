@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>牆面開口剖面批次建立（Archicad） · ARCHICAD_MCP</title>
+<meta name="description" content="為一層樓有開口（門窗、套管）的直牆批次建立剖面：平行模式每道牆一個朝向牆面的剖面，垂直模式每個開口一個橫切剖面。先預覽座標與命名，確認後建立，再到專案對應表核對。使用者要批次建立套管剖面、牆面剖面時讀這份。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-115</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>15</b><i>A-115</i></span><span>Domain｜圖紙與出圖</span></p>
+<h1>牆面開口剖面批次建立（Archicad）</h1>
+<p class="lead">為一層樓有開口（門窗、套管）的直牆批次建立剖面：平行模式每道牆一個朝向牆面的剖面，垂直模式每個開口一個橫切剖面。先預覽座標與命名，確認後建立，再到專案對應表核對。使用者要批次建立套管剖面、牆面剖面時讀這份。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.7.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-115</b></div>
+<div class="tb-row"><span>圖名</span><b>牆面開口剖面批次建立（Archicad）</b></div>
+<div class="tb-row"><span>階段</span><b>Domain</b></div>
+<div class="tb-split"><span>Domain</span><b>19</b><span>Skill</span><b>22</b><span>Tool</span><b>31</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><h2 id="_1">範圍</h2>
+<ul>
+<li>一次一層樓；只處理<strong>有宿主開口</strong>的牆，可用開口元件名稱關鍵字（例如「套管」）或指定牆 GUID 縮小範圍。</li>
+<li>只處理直牆。弧牆、梯形以外的多邊形牆、熱連結內的牆列為 skipped。</li>
+</ul>
+<h2 id="_2">命名</h2>
+<p>先問使用者前綴與起始號碼，預設 <code>WS-01</code> 起。排序依牆的 Element ID，再依開口沿牆的位置。專案對應表已有同名剖面就列為名稱衝突，<strong>有衝突不寫入</strong>。</p>
+<h2 id="_3">幾何</h2>
+<p>以牆的參考線為準：起點 B、單位方向 u、長度 L、厚度 t；左法向 n = (−u.y, u.x)。剖面看向剖面線（起點→終點）的左側。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>模式</th>
+<th>剖面線</th>
+<th>深度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>平行（預設）</td>
+<td>參考線右側距離 d = offset + t，自 B − u·margin 到 B + u·(L + margin)</td>
+<td>d + t + margin</td>
+</tr>
+<tr>
+<td>垂直</td>
+<td>通過開口中心 C = B + u·centerOffset，自 C − n·(t + margin) 到 C + n·(t + margin)</td>
+<td>開口寬 / 2 + margin</td>
+</tr>
+</tbody>
+</table></div>
+<p>平行模式多退一個牆厚，是因為參考線可能在牆的任一側或中心，這樣不論哪一種都在牆外。</p>
+<h2 id="_4">關卡</h2>
+<ul>
+<li><code>CreateSections</code> 沒有 dryRun；預覽由讀取算出，附 plan_token。</li>
+<li>寫入後逐筆檢查回傳，並到專案對應表確認每個剖面名稱都出現；沒出現的列為 read_back_missing。</li>
+</ul>
+<h2 id="_5">不做</h2>
+<ul>
+<li>不把剖面放上圖紙（用 <a href="../d/drawing-placement-archicad.html"><code>drawing-placement-archicad.md</code></a>）。</li>
+<li>不設定剖面的垂直範圍、標記樣式；沿用 Archicad 剖面工具的預設值。</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/wall-section-batch-archicad.md">domain/wall-section-batch-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/wall-section-batch.html">wall-section-batch</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/.claude/skills/wall-section-batch/SKILL.md">BIM_MCP_study wall-section-batch skill（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad（CreateSections、GetDetailsOfElements）</a></td></tr><tr><th>標籤</th><td><span class="tag plain">section</span> <span class="tag plain">剖面</span> <span class="tag plain">套管</span> <span class="tag plain">開口</span> <span class="tag plain">wall</span> <span class="tag plain">batch</span></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-115 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

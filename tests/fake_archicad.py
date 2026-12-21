@@ -24,6 +24,11 @@ class FakeArchicad:
         self.collision_calls: list[dict] = []
         self.ignore_dry_run = False
         self.silently_drop_writes = False
+        self.trees: dict[str, dict] = {"PublicViewMap": {"children": []}, "ProjectMap": {"children": []},
+                                       "LayoutBook": {"children": []}}
+        self.databases: dict[str, str] = {}  # navigator item guid -> database guid
+        self.content_boxes: dict[str, dict] = {}
+        self._n = 10_000
 
     # -- builders --
     def add_story(self, index, name, level=0.0):
@@ -172,6 +177,65 @@ class FakeArchicad:
 
     def _t_ModifyTexts(self, p):
         return self._modify(p["textsWithDetails"], ["text", "position"])
+
+    # -- navigator / creation --
+    def add_nav(self, map_id, item_type, name, ui_id="", parent=None, guid=None):
+        guid = guid or self._new()
+        node = {"navigatorItemId": {"guid": guid}, "type": item_type, "name": name, "uiId": ui_id, "prefix": "",
+                "customUiId": False, "customName": False, "isIndependent": False}
+        holder = parent if parent is not None else self.trees[map_id]
+        holder.setdefault("children", []).append({"navigatorItem": node})
+        return node
+
+    def _new(self):
+        self._n += 1
+        return g(self._n)
+
+    def _t_GetNavigatorItemTree(self, p):
+        return {"navigatorItemTree": self.trees[p["navigatorMapId"]]}
+
+    def _t_GetDatabaseIdFromNavigatorItemId(self, p):
+        out = []
+        for it in p["navigatorItemIds"]:
+            db = self.databases.get(it["navigatorItemId"]["guid"])
+            out.append({"databaseId": {"guid": db}} if db else {"error": {"code": -1, "message": "no db"}})
+        return {"databases": out}
+
+    def _created(self, etype, extra=None):
+        gid = self._new()
+        if not self.silently_drop_writes:
+            self.add_element(gid, etype, 0, extra or {})
+        return {"elementId": {"guid": gid}}
+
+    def _t_CreateDrawings(self, p):
+        self.writes.append({"CreateDrawings": p})
+        out = []
+        for d in p["drawingsData"]:
+            r = self._created("Drawing", {"position": d["position"]})
+            pos = d["position"]
+            self.content_boxes[r["elementId"]["guid"]] = {"xMin": pos["x"], "yMin": pos["y"],
+                                                          "xMax": pos["x"] + 0.25, "yMax": pos["y"] + 0.15}
+            out.append(r)
+        return {"elements": out}
+
+    def _t_GetDrawingContentBoxes(self, p):
+        return {"contentBoxes": [{"contentBox": self.content_boxes[i["elementId"]["guid"]]}
+                                 if i["elementId"]["guid"] in self.content_boxes else
+                                 {"error": {"code": -1, "message": "no box"}} for i in p["elements"]]}
+
+    def _t_CreateSections(self, p):
+        self.writes.append({"CreateSections": p})
+        out = []
+        for d in p["sectionsData"]:
+            out.append(self._created("Section", d))
+            if not self.silently_drop_writes:
+                self.add_nav("ProjectMap", "SectionItem", d["name"], d["name"])
+        return {"elements": out}
+
+    def _t_CreateWallThicknessDimensions(self, p):
+        self.writes.append({"CreateWallThicknessDimensions": p})
+        return {"elements": [self._created("Dimension", d) if self.elements.get(d["wallId"]["guid"]) else
+                             {"error": {"code": -1, "message": "no wall"}} for d in p["dimensionsData"]]}
 
     def _t_HighlightElements(self, p):
         self.highlight_calls.append(p)

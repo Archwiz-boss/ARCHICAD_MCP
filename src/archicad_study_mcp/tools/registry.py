@@ -36,6 +36,14 @@ TOOL_POLICY: dict[str, Access] = {
     "apply_zone_heights": "write",
     "preview_text_edits": "read",
     "apply_text_edits": "write",
+    "get_layout_book": "read",
+    "list_views": "read",
+    "preview_place_views": "read",
+    "apply_place_views": "write",
+    "preview_wall_sections": "read",
+    "apply_wall_sections": "write",
+    "preview_wall_thickness_dimensions": "read",
+    "apply_wall_thickness_dimensions": "write",
 }
 
 

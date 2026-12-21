@@ -65,7 +65,8 @@ def _openings_on_story(gw, port, idx: int) -> tuple[dict[str, dict], int]:
             out[gid] = {"guid": gid, "type": etype, "id": rows[gid].get("id"),
                         "libpart": (d.get("libPart") or {}).get("name"),
                         "owner": ((d.get("ownerElementId") or {}).get("guid")),
-                        "width_m": d.get("width"), "height_m": d.get("height")}
+                        "width_m": d.get("width"), "height_m": d.get("height"),
+                        "center_offset_m": d.get("centerOffset")}
     return out, bad
 
 

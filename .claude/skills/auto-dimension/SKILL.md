@@ -1,0 +1,29 @@
+---
+type: Skill
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: domain-wall-thickness-dimension-archicad
+    resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/wall-thickness-dimension-archicad.md
+    title: "ARCHICAD_MCP domain/wall-thickness-dimension-archicad.md"
+name: auto-dimension
+description: Adds associative wall-thickness dimensions in batch to the straight walls of one Archicad story (or chosen walls), one per wall at a ratio along its reference line, optionally from a Dimension favorite, with a computed preview, a one-wall trial, confirmation and read-back. Use for 自動標註, 牆厚標註, 批次標尺寸, auto dimension, wall thickness dimension.
+---
+
+# Auto dimension - wall thickness (Archicad)
+
+Method: `domain/wall-thickness-dimension-archicad.md`. Only wall-thickness dimensions are supported in this version.
+
+## Steps
+
+1. `archicad-connect` → `port`; resolve the story.
+2. `preview_wall_thickness_dimensions(port, story, wall_guids, position_ratio)`; show walls, positions and `skipped`.
+3. Until live verification is recorded, first run a trial on one wall: preview and apply with `wall_guids=[one GUID]`, and ask the user to check the dimension's position in Archicad.
+4. Ask for explicit confirmation of the full batch; repeating adds a second dimension per wall.
+5. After confirmation only: `apply_wall_thickness_dimensions(...)` with the same arguments plus `plan_token` (and `favorite_name` if the user named one).
+6. Report `created`, `write_failed` and `read_back_mismatch`.
+
+## Never
+
+- Offer room clear-width or grid chain dimensions; they are not implemented.
+- Apply without a preview the user saw.

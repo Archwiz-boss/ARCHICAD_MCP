@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>圖冊盤點與圖號檢查（Archicad） · ARCHICAD_MCP</title>
+<meta name="description" content="讀取 Archicad 圖冊（Layout Book）的子集、圖紙與母圖，找出重複圖號與沒有圖號的圖紙，並列出可放上圖紙的視圖清單。使用者要盤點圖紙、檢查圖號、找視圖時讀這份。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-113</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>13</b><i>A-113</i></span><span>Domain｜圖紙與出圖</span></p>
+<h1>圖冊盤點與圖號檢查（Archicad）</h1>
+<p class="lead">讀取 Archicad 圖冊（Layout Book）的子集、圖紙與母圖，找出重複圖號與沒有圖號的圖紙，並列出可放上圖紙的視圖清單。使用者要盤點圖紙、檢查圖號、找視圖時讀這份。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.7.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-113</b></div>
+<div class="tb-row"><span>圖名</span><b>圖冊盤點與圖號檢查（Archicad）</b></div>
+<div class="tb-row"><span>階段</span><b>Domain</b></div>
+<div class="tb-split"><span>Domain</span><b>19</b><span>Skill</span><b>22</b><span>Tool</span><b>31</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Revit</th>
+<th>Archicad</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sheet</td>
+<td>圖紙（Layout），位於圖冊（Layout Book）</td>
+</tr>
+<tr>
+<td>Sheet Number</td>
+<td>圖冊上名稱旁的 ID（navigator 的 uiId）</td>
+</tr>
+<tr>
+<td>Titleblock</td>
+<td>母圖（Master Layout）</td>
+</tr>
+<tr>
+<td>圖紙分組參數</td>
+<td>子集（Subset）</td>
+</tr>
+<tr>
+<td>View</td>
+<td>視圖對應表（View Map）中的視圖，或專案對應表（Project Map）中的視點</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="_2">方法</h2>
+<ol>
+<li>以 <code>GetNavigatorItemTree</code> 讀取圖冊，依導覽器順序展開。</li>
+<li>圖紙（LayoutItem）記錄 ID、名稱、所屬子集路徑；子集（SubSetItem）與母圖分開列出。</li>
+<li><strong>重複圖號</strong>：同一個 ID 出現在兩張以上圖紙。Archicad 的自動編號一般不會重複，重複多半來自自訂編號，交使用者確認，不自動改號。</li>
+<li><strong>沒有圖號</strong>：ID 為空的圖紙，通常是設成不納入編號的封面或目錄。列出即可，不視為錯誤。</li>
+<li>視圖清單：預設讀視圖對應表（出圖用的已存視圖），也可改讀專案對應表；可用關鍵字篩 ID、名稱或資料夾。</li>
+</ol>
+<h2 id="_3">標示方式</h2>
+<p>圖紙與視圖一律以「ID 名稱」標示，例如 <code>A-101 一層平面圖</code>。放置工具也接受這個格式；只給 ID 或只給名稱時，若對到不只一個就要求使用者改用完整標示。</p>
+<h2 id="_4">不做</h2>
+<ul>
+<li>不改圖號、不重新排序圖冊（Revit 版的「自動修正圖號衝突」、「語義化重新排序」不在這一批）。</li>
+<li>不讀母圖上的圖框欄位。</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/layout-book-archicad.md">domain/layout-book-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/sheet-management.html">sheet-management</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/sheet-viewport-management.md">BIM_MCP_study 圖紙與視埠管理（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad（GetNavigatorItemTree）</a></td></tr><tr><th>標籤</th><td><span class="tag plain">layout</span> <span class="tag plain">圖冊</span> <span class="tag plain">圖紙</span> <span class="tag plain">圖號</span> <span class="tag plain">sheet</span> <span class="tag plain">navigator</span></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-113 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

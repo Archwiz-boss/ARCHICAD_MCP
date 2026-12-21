@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-21
+* **Creation**: Batch 2e: sheet-management, viewport-arrangement, wall-section-batch, auto-dimension.
 * **Creation**: Batch 2d: batch-room-height, text-note-batch.
 * **Creation**: Batch 2c: building-compliance, smoke-exhaust, parking-check, fire-safety-check.
 * **Creation**: Batch 2b: quantity-takeoff, partition-takeoff, scaffold-takeoff.

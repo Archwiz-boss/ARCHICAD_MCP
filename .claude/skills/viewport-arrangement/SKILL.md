@@ -1,0 +1,30 @@
+---
+type: Skill
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: domain-drawing-placement-archicad
+    resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/drawing-placement-archicad.md
+    title: "ARCHICAD_MCP domain/drawing-placement-archicad.md"
+name: viewport-arrangement
+description: Places a list of Archicad views on one layout in a grid (row by row from the top-left, cell sizes in paper metres) with a computed preview, user confirmation, read-back and an overlap check from drawing content boxes. Use for 放到圖紙, 排列視埠, 視圖上圖, place views on layout, viewport arrangement.
+---
+
+# Viewport arrangement (Archicad)
+
+Method: `domain/drawing-placement-archicad.md`.
+
+## Steps
+
+1. `archicad-connect` → `port`; get exact labels with `get_layout_book` and `list_views` (skill `sheet-management`).
+2. Agree the order of views, `columns`, cell size and origin (paper metres; 0.3 = 300 mm).
+3. `preview_place_views(port, layout, views, columns, cell_width_m, cell_height_m, origin_x_m, origin_y_m)`.
+4. Show the grid: each view with its cell and lower-left position. Remind that a view already on the layout gets a second drawing.
+5. Ask for explicit confirmation; the write is not atomic.
+6. After confirmation only: `apply_place_views(...)` with the same arguments plus `plan_token`.
+7. Report `created`, `write_failed`, `read_back_mismatch` and `overlaps`. If overlaps exist, propose a larger cell and re-run on a fresh layout or after undo. If `content_boxes_read` is 0, say overlaps could not be checked (Archicad 26 or older).
+
+## Never
+
+- Apply without a preview the user saw in this conversation.
+- Claim the layout is tidy when overlaps were not checked.

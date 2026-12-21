@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.7.0 — 2026-12-21
+
+Batch 2e, layouts and documentation (offline-tested only); completes batch 2 except the deferred GM pair:
+
+- `get_layout_book`, `list_views`: Layout Book subsets, layouts with shown IDs, masters, duplicate and missing sheet numbers; views from the View Map or Project Map with keyword filter.
+- `preview_place_views` / `apply_place_views`: views placed on one layout in a grid (paper metres) via CreateDrawings; read-back and overlap check from drawing content boxes (Archicad 27+).
+- `preview_wall_sections` / `apply_wall_sections`: sections for straight walls hosting openings, parallel per wall or perpendicular per opening, keyword filter on opening library parts, name-conflict refusal, Project Map read-back.
+- `preview_wall_thickness_dimensions` / `apply_wall_thickness_dimensions`: one associative wall-thickness dimension per straight wall, optional Dimension favorite; referencePoint/direction semantics still to be confirmed live.
+- Domain entries layout-book-archicad, drawing-placement-archicad, wall-section-batch-archicad, wall-thickness-dimension-archicad; skills sheet-management, viewport-arrangement, wall-section-batch, auto-dimension.
+
 ## 0.6.0 — 2026-12-21
 
 Batch 2d, guarded writes (offline-tested only):

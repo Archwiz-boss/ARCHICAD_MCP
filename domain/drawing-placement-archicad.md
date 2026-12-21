@@ -1,0 +1,60 @@
+---
+type: Knowledge Entry
+title: "視圖放上圖紙與排列（Archicad）"
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: bim-sheet
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/sheet-viewport-management.md
+    title: "BIM_MCP_study 圖紙與視埠管理（Revit 版）"
+  - id: bim-auto-layout
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/auto-sheet-layout.md
+    title: "BIM_MCP_study 自動排版（Revit 版）"
+  - id: tapir
+    resource: https://github.com/ENZYME-APD/tapir-archicad-automation
+    title: "Tapir Add-On for Archicad（CreateDrawings、GetDrawingContentBoxes）"
+name: drawing-placement-archicad
+description: "把一組視圖依格狀排列放上一張 Archicad 圖紙：先預覽每個視圖的格位與座標，確認後建立圖面（Drawing），再讀回並以內容範圍檢查重疊。使用者要把視圖放上圖紙、排列視埠時讀這份。"
+metadata:
+  version: "1.0"
+  created: "2026-12-21"
+  updated: "2026-12-21"
+  archicad_versions: [25, 26, 27, 28, 29]
+  verification: offline
+  related: [layout-book-archicad.md]
+  tags: [drawing, viewport, 視埠, 排版, layout, 圖紙]
+---
+
+# 視圖放上圖紙與排列（Archicad）
+
+## 對照
+
+Revit Viewport → Archicad 圖面（Drawing 元件），放在圖紙的資料庫中，來源是導覽器上的一個視圖。
+
+## 輸入
+
+| 參數 | 說明 |
+|---|---|
+| layout | 目標圖紙，標示方式見 `layout-book-archicad.md` |
+| views | 依排列順序給的視圖標示 |
+| columns | 每列幾格，預設 2 |
+| cell_width_m、cell_height_m | 每格大小，**圖紙上的公尺**（0.3 = 300 mm） |
+| origin_x_m、origin_y_m | 左下角起點，圖紙座標 |
+| scale | 選填；相對來源視圖的縮放 |
+
+## 排列規則
+
+1. 由左上往右、再往下排，第 n 個視圖在第 `n // columns` 列、第 `n % columns` 格。
+2. 位置是圖面的**左下角**：`x = origin_x + 格 × cell_width`，`y = origin_y + (總列數 − 1 − 列) × cell_height`。
+3. 圖面大小要放上去之後才知道，所以預覽只能給格位。寫入後用 `GetDrawingContentBoxes` 讀回每個圖面的內容範圍，兩兩比對是否重疊；重疊就回報，請使用者加大格子重排。這個指令要 Archicad 27 以上，舊版只回報「內容範圍無法讀取」，不判斷重疊。
+
+## 關卡
+
+- `CreateDrawings` 沒有 dryRun；預覽由導覽器讀取算出，附 plan_token，導覽器變了就拒絕寫入。
+- 同一個視圖重複放置會產生第二個圖面；預覽提醒，不自動判斷。
+- 寫入後逐筆確認新元件存在且類型為 Drawing。
+
+## 不做
+
+- 不搬移既有圖面、不改圖面標題樣式。
+- 不做 Revit 版的裝箱（bin packing）自動排版；格狀排列是可預期、可重現的替代方案。

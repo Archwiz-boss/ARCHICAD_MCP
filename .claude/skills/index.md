@@ -34,6 +34,13 @@ license: MIT
 * [parking-check](parking-check/SKILL.md) - Parking space counts and minimum sizes
 * [fire-safety-check](fire-safety-check/SKILL.md) - Fire-rating colour review and exterior openings
 
+# Sheets and documentation
+
+* [sheet-management](sheet-management/SKILL.md) - Layout Book inventory, sheet number checks, view lists
+* [viewport-arrangement](viewport-arrangement/SKILL.md) - Place views on a layout in a grid with overlap check
+* [wall-section-batch](wall-section-batch/SKILL.md) - Sections per wall or per opening with name checks
+* [auto-dimension](auto-dimension/SKILL.md) - Associative wall-thickness dimensions in batch
+
 # Takeoff
 
 * [quantity-takeoff](quantity-takeoff/SKILL.md) - Zone-based baseboard, wall finish, room table and volume
