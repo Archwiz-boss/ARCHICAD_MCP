@@ -18,7 +18,7 @@ dependencies = [
 archicad-study-mcp = "archicad_study_mcp.server:main"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "pyyaml>=6"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/archicad_study_mcp"]

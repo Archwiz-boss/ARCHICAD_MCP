@@ -1,4 +1,11 @@
 ---
+type: Skill
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: domain-model-consistency-archicad
+    resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/model-consistency-archicad.md
+    title: "ARCHICAD_MCP domain/model-consistency-archicad.md"
 name: model-consistency-checks
 description: Runs read-only consistency checks on an Archicad model - duplicate door/window marks within each type and Zones whose two area definitions disagree - and reports findings with unreadable values kept separate. Use when the user wants a model audit, duplicate mark check, or to know whether zone areas can be summed. 模型一致性, 門窗編號重複, 面積定義不一致, duplicate mark, model audit.
 ---

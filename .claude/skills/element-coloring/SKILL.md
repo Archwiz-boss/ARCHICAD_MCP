@@ -1,4 +1,11 @@
 ---
+type: Skill
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: domain-element-highlight-by-value
+    resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/element-highlight-by-value.md
+    title: "ARCHICAD_MCP domain/element-highlight-by-value.md"
 name: element-coloring
 description: Temporarily highlights Archicad elements with one colour per distinct property value and returns the legend; empty and unreadable values get their own colours. Does not change the model. Use when the user wants to colour-code, visualise or highlight elements by a parameter or property. 上色, 顏色標示, 參數上色, highlight, color code.
 ---

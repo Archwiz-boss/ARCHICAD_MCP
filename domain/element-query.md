@@ -1,4 +1,18 @@
 ---
+type: Knowledge Entry
+title: "元素查詢（Element Query）"
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: bim-element-query
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/element-query-workflow.md
+    title: "BIM_MCP_study 元素查詢工作流（Revit 版）"
+  - id: bim-adapter-boundary
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md
+    title: "BIM_MCP_study Archicad 轉譯邊界（AC28 實測）"
+  - id: tapir
+    resource: https://github.com/ENZYME-APD/tapir-archicad-automation
+    title: "Tapir Add-On for Archicad"
 name: element-query
 description: "Archicad 元素查詢三階段協議（探索 → 對齊 → 擷取）：先找屬性、再確認範圍、最後分頁讀值。使用者要依類型、樓層、選取或屬性查元素、列表或統計時讀這份。"
 metadata:
@@ -7,9 +21,6 @@ metadata:
   updated: "2026-12-21"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  references:
-    - "BIM_MCP_study domain/element-query-workflow.md（Revit 版方法）"
-    - "BIM_MCP_study domain/archicad-adapter-boundary.md（Archicad 實測邊界）"
   related: [floor-level-ordering.md]
   tags: [element-query, property, 元素查詢, 屬性, Archicad, Tapir]
 ---

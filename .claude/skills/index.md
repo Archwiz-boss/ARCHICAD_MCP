@@ -1,0 +1,25 @@
+---
+okf_version: "0.3"
+title: ARCHICAD_MCP skills
+description: AI workflow skills that drive the ARCHICAD_MCP tools in Archicad 25–29; each skill follows a domain entry for its method.
+license: MIT
+---
+
+# Setup
+
+* [archicad-connect](archicad-connect/SKILL.md) - Find running Archicad instances, check versions, pick the port
+
+# Query
+
+* [element-query](element-query/SKILL.md) - Three-stage element query with GUID-backed tables
+* [floor-level-ordering](floor-level-ordering/SKILL.md) - Story name parsing and report order
+
+# Write
+
+* [zone-numbering](zone-numbering/SKILL.md) - Renumber zones with dry-run preview, confirmation and read-back
+
+# Checks and visualisation
+
+* [wall-orientation-check](wall-orientation-check/SKILL.md) - Interior/exterior wall candidates from zone boundaries
+* [element-coloring](element-coloring/SKILL.md) - Temporary highlight by property value
+* [model-consistency-checks](model-consistency-checks/SKILL.md) - Duplicate marks and zone area definitions

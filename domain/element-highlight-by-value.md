@@ -1,4 +1,18 @@
 ---
+type: Knowledge Entry
+title: "依屬性值高亮"
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: bim-element-coloring
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/element-coloring-workflow.md
+    title: "BIM_MCP_study 元素上色工作流（Revit 版）"
+  - id: bim-portability-matrix
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-portability-matrix.md
+    title: "BIM_MCP_study Archicad 可攜性矩陣 第 4 節"
+  - id: tapir
+    resource: https://github.com/ENZYME-APD/tapir-archicad-automation
+    title: "Tapir Add-On for Archicad"
 name: element-highlight-by-value
 description: "依屬性值把 Archicad 元素暫時高亮上色：以 SI 單位分組、固定色盤、空值與讀取錯誤各自上色，回傳圖例。Revit 的 graphic override 上色在 Archicad 降級為暫時 Highlight，不改模型。參數上色、視覺化標記時讀這份。"
 metadata:
@@ -7,9 +21,6 @@ metadata:
   updated: "2026-12-21"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  references:
-    - "BIM_MCP_study domain/element-coloring-workflow.md（Revit 版方法）"
-    - "BIM_MCP_study domain/archicad-portability-matrix.md 第 4 節（降級為 Highlight 的判斷）"
   related: [element-query.md]
   tags: [highlight, coloring, 上色, 視覺化, property]
 ---

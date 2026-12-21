@@ -1,0 +1,5 @@
+# Directory Update Log
+
+## 2026-12-21
+* **Update**: All skills carry OKF v0.3 frontmatter (`type: Skill`, `status: draft`, `generated`, `sources`).
+* **Creation**: archicad-connect, element-query, floor-level-ordering, zone-numbering, wall-orientation-check, element-coloring, model-consistency-checks.

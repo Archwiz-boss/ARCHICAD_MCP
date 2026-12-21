@@ -1,4 +1,11 @@
 ---
+type: Skill
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: domain-wall-interior-exterior-candidates
+    resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/wall-interior-exterior-candidates.md
+    title: "ARCHICAD_MCP domain/wall-interior-exterior-candidates.md"
 name: wall-orientation-check
 description: Classifies the walls of an Archicad story as interior or exterior candidates from Zone boundary relations, reporting walls no Zone borders separately. Read-only. Use when the user wants to check wall interior/exterior sides, list exterior walls, or audit wall orientation. 牆方向, 內外牆, 外牆清單, wall orientation, exterior wall.
 ---

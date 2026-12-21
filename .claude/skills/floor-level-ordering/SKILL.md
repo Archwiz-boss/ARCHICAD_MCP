@@ -1,4 +1,11 @@
 ---
+type: Skill
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: domain-floor-level-ordering
+    resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/floor-level-ordering.md
+    title: "ARCHICAD_MCP domain/floor-level-ordering.md"
 name: floor-level-ordering
 description: Reads Archicad stories, parses their names (building prefix, basement, above-ground, mezzanine, roof) and returns the report order, flagging unresolved names and stories whose name order disagrees with Archicad's story order. Use when output must be ordered by floor, when a story name must be resolved (B1F vs B-1F), or before any per-floor report. 樓層排序, 樓層正規化, B1F, B-1F, RF, 夾層, story order.
 ---

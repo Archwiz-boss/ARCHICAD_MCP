@@ -1,4 +1,14 @@
 ---
+type: Skill
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: tapir
+    resource: https://github.com/ENZYME-APD/tapir-archicad-automation
+    title: "Tapir Add-On for Archicad"
+  - id: version-support
+    resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/docs/version-support.md
+    title: "ARCHICAD_MCP 版本支援"
 name: archicad-connect
 description: Finds running Archicad instances, checks their Archicad and Tapir versions against the support matrix, and picks the port for the rest of the session. Use at the start of any Archicad task, or when the user asks which projects are open, which Archicad version is running, or why tools cannot connect. 連線, 開著的專案, Archicad 版本, Tapir 版本, port.
 ---

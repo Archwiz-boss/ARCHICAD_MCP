@@ -1,4 +1,12 @@
 ---
+type: Knowledge Entry
+title: "樓層排序通則（Archicad Story）"
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: bim-floor-level-ordering
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/floor-level-ordering.md
+    title: "BIM_MCP_study 樓層排序通則 v1.0"
 name: floor-level-ordering
 description: "Archicad Story 名稱的棟別判別、樓層記號解析與排序通則（基礎 FN/BS → 地下 → 地上與夾層 → 屋突 → 未解析），並核對名稱順序與 Archicad story index 是否一致。報表依樓層排列、10F 排在 2F 前面、判別 B-1F 與 B1F 時使用。"
 metadata:
@@ -7,8 +15,6 @@ metadata:
   updated: "2026-12-21"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  references:
-    - "BIM_MCP_study domain/floor-level-ordering.md v1.0（解析規則原文，MIT）"
   related: [zone-numbering.md]
   tags: [樓層, 排序, story, 棟別, B1F, RF, 夾層, FN, floor-order]
 ---

@@ -1,4 +1,18 @@
 ---
+type: Knowledge Entry
+title: "Zone 重新編號"
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: bim-room-numbering
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/room-numbering-workflow.md
+    title: "BIM_MCP_study 房間重新編號 SOP（Revit 版）"
+  - id: bim-adapter-boundary
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md
+    title: "BIM_MCP_study Archicad 轉譯邊界 第 3 節 E"
+  - id: tapir
+    resource: https://github.com/ENZYME-APD/tapir-archicad-automation
+    title: "Tapir Add-On for Archicad"
 name: zone-numbering
 description: "Archicad Zone 重新編號 SOP：指定樓層與起始號碼，依圖面位置由上到下、由左到右排序，先 dry-run 預覽再寫入，並以 IsEditable 過濾與逐筆 read-back 兩道關卡防止假成功。使用者要房間／區域重新編號時讀這份。"
 metadata:
@@ -7,9 +21,6 @@ metadata:
   updated: "2026-12-21"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  references:
-    - "BIM_MCP_study domain/room-numbering-workflow.md（Revit 版方法）"
-    - "BIM_MCP_study domain/archicad-adapter-boundary.md 第 3 節 E（寫入兩道關卡，AC28 實測）"
   related: [floor-level-ordering.md, element-query.md]
   tags: [zone, numbering, 區域編號, 房間編號, dry-run, read-back]
 ---

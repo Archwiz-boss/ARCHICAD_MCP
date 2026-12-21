@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- domain/ and .claude/skills/ are OKF v0.3 bundles (index.md, log.md, OKF frontmatter alongside BIM_MCP_study keys); `scripts/validate_okf.py` in CI.
+
 ## 0.2.0 — 2026-12-21
 
 First batch of workflows ported from BIM_MCP_study (offline-tested only, not yet live-verified):

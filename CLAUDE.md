@@ -37,6 +37,8 @@ Every concrete datum in an answer (GUIDs, element names, counts, areas, lengths)
 
 If a skill and a domain file disagree on method, the domain file wins.
 
+Both `domain/` and `.claude/skills/` are OKF v0.3 bundles (see `domain/README.md`). Every concept carries OKF keys (`type`, `status`, `generated`, `sources`, and `title` for domain entries) plus the BIM_MCP_study keys (`name`, `description`, `metadata`). Adding or removing a concept means updating that bundle's `index.md` and `log.md`. Never write `verified` without live or human evidence; AI-written content gets `generated`, not `verified`.
+
 ## Upstream relationships
 
 - `tapir-archicad-mcp` / `multiconn_archicad` (MIT): dependencies. Fix upstream bugs by PR to them, not by vendoring.
@@ -45,7 +47,8 @@ If a skill and a domain file disagree on method, the domain file wins.
 ## Checks before finishing a change
 
 ```bash
-uv run --with pytest pytest -q
+uv run --with pytest --with pyyaml pytest -q
+uv run --with pyyaml python scripts/validate_okf.py
 python3 scripts/check_public_safety.py
 ```
 

@@ -1,4 +1,18 @@
 ---
+type: Knowledge Entry
+title: "牆的內外候選判定"
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: bim-wall-check
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/wall-check.md
+    title: "BIM_MCP_study 牆方向檢查（Revit 版）"
+  - id: bim-adapter-boundary
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md
+    title: "BIM_MCP_study Archicad 轉譯邊界 第 3 節 C"
+  - id: tapir
+    resource: https://github.com/ENZYME-APD/tapir-archicad-automation
+    title: "Tapir Add-On for Archicad"
 name: wall-interior-exterior-candidates
 description: "以 Zone 邊界關係判定 Archicad 牆的內牆／外牆候選：被兩個以上 Zone 界定為內牆候選、一個為外牆候選、沒有 Zone 界定另列。只產出候選、不翻轉牆。檢查牆內外側、外牆清單時讀這份。"
 metadata:
@@ -7,9 +21,6 @@ metadata:
   updated: "2026-12-21"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  references:
-    - "BIM_MCP_study domain/wall-check.md（Revit 版方法：Exterior 側不應有房間）"
-    - "BIM_MCP_study domain/archicad-adapter-boundary.md 第 3 節 C（AC28 實測：105 Zone／280 牆，覆蓋率 94.6%）"
   related: [element-query.md]
   tags: [wall, orientation, 內外牆, zone, wallParts]
 ---

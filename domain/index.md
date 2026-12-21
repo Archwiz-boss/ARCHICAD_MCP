@@ -1,0 +1,21 @@
+---
+okf_version: "0.3"
+title: ARCHICAD_MCP 建築作業方法
+description: Archicad 25–29 的建築作業 SOP、檢核步驟與 Revit→Archicad 轉譯邊界；AI 執行 ARCHICAD_MCP 工作流前先讀對應條目。
+license: MIT
+---
+
+# 查詢與樓層
+
+* [元素查詢（Element Query）](element-query.md) - Archicad 元素查詢三階段協議（探索 → 對齊 → 擷取）
+* [樓層排序通則（Archicad Story）](floor-level-ordering.md) - Story 名稱的棟別判別、樓層記號解析與排序
+
+# 寫入
+
+* [Zone 重新編號](zone-numbering.md) - 依位置排序、dry-run 預覽、IsEditable 過濾與 read-back 兩道關卡
+
+# 檢核與視覺化
+
+* [牆的內外候選判定](wall-interior-exterior-candidates.md) - 以 Zone 邊界關係判定內牆／外牆候選
+* [依屬性值高亮](element-highlight-by-value.md) - 以 SI 單位分組的暫時高亮與圖例
+* [模型一致性檢查（第一批）](model-consistency-archicad.md) - 門窗編號重複、Zone 面積定義不一致

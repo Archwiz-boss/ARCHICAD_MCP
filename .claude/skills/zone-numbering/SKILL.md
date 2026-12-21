@@ -1,4 +1,11 @@
 ---
+type: Skill
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: domain-zone-numbering
+    resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/zone-numbering.md
+    title: "ARCHICAD_MCP domain/zone-numbering.md"
 name: zone-numbering
 description: Renumbers the Zones of one Archicad story top-to-bottom then left-to-right from a start number, with a Tapir dry-run preview, user confirmation, editable-only writes and read-back verification. Use when the user asks to renumber rooms or zones, e.g. "renumber 1F from 101" or "B1F 從 B134 開始". 房間編號, 區域編號, 重新排序, renumber zones, room numbering.
 ---

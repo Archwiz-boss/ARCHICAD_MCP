@@ -17,7 +17,7 @@ archicad-study-mcp (Python, 本 repo)
 
 | 層 | 位置 | 用途 |
 |---|---|---|
-| Domain | `domain/*.md` | 建築作業 SOP、法規、算式。人和 AI 都讀，以繁體中文為主 |
+| Domain | `domain/*.md` | 建築作業 SOP、法規、算式。人和 AI 都讀，以繁體中文為主；OKF v0.3 格式 |
 | Skill | `.claude/skills/*/SKILL.md` | AI 工作流：先呼叫哪些工具、怎麼核對 |
 | Tool | `src/archicad_study_mcp/tools/` | 具名 MCP 工具，每支都在 `tools/registry.py` 登記讀寫等級 |
 
@@ -69,7 +69,8 @@ MCP client 設定（以 Claude Code 的 `.mcp.json` 為例）：
 ## 開發
 
 ```bash
-uv run --with pytest pytest -q
+uv run --with pytest --with pyyaml pytest -q
+uv run --with pyyaml python scripts/validate_okf.py
 python3 scripts/check_public_safety.py
 ```
 

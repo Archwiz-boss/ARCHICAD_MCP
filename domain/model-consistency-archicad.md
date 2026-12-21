@@ -1,4 +1,15 @@
 ---
+type: Knowledge Entry
+title: "模型一致性檢查（第一批）"
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: bim-model-consistency
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/.claude/skills/model-consistency-checks/SKILL.md
+    title: "BIM_MCP_study 模型一致性檢查 skill（Revit 版）"
+  - id: bim-terminology-map
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-terminology-map.md
+    title: "BIM_MCP_study Archicad 名詞對照 第 4 節"
 name: model-consistency-archicad
 description: "Archicad 模型一致性唯讀檢查（第一批）：同類型門窗編號重複、Zone 兩種面積定義不一致。只報告不修改。模型稽核、門窗編號重複、面積定義不一致時讀這份。"
 metadata:
@@ -7,9 +18,6 @@ metadata:
   updated: "2026-12-21"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  references:
-    - "BIM_MCP_study .claude/skills/model-consistency-checks（Revit 版範圍）"
-    - "BIM_MCP_study domain/archicad-terminology-map.md 第 4 節（Zone 面積定義實測）"
   related: [element-query.md]
   tags: [consistency, 一致性, 門窗編號, 重複, zone area]
 ---

@@ -1,4 +1,11 @@
 ---
+type: Skill
+status: draft
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+sources:
+  - id: domain-element-query
+    resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/element-query.md
+    title: "ARCHICAD_MCP domain/element-query.md"
 name: element-query
 description: Queries Archicad elements in three stages (explore properties, align scope, extract values) and returns GUID-backed tables. Use when the user wants to find, list, filter or count Archicad elements by type, story, selection or property. 查詢, 篩選, 元素屬性, 列表, 統計, find elements, property query.
 ---
