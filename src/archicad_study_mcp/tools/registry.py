@@ -44,6 +44,12 @@ TOOL_POLICY: dict[str, Access] = {
     "apply_wall_sections": "write",
     "preview_wall_thickness_dimensions": "read",
     "apply_wall_thickness_dimensions": "write",
+    "check_detectors_by_zone": "read",
+    "find_tall_walls": "read",
+    "check_finish_codes": "read",
+    "preview_finish_code_remap": "read",
+    "apply_finish_code_remap": "write",
+    "get_model_summary": "read",
 }
 
 

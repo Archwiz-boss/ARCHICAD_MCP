@@ -84,3 +84,27 @@ def wall_length(details: dict) -> float | None:
     chord = math.hypot(float(e["x"]) - float(b["x"]), float(e["y"]) - float(b["y"]))
     ang = details.get("arcAngle") or 0.0
     return arc_length(chord, float(ang))
+
+
+def point_in_ring(x: float, y: float, outline: list[dict]) -> bool:
+    """Even-odd test on the straight-edged outline (arcs ignored)."""
+    pts = _pts(outline)
+    inside = False
+    for i in range(len(pts)):
+        (x1, y1), (x2, y2) = pts[i], pts[(i + 1) % len(pts)]
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
+
+
+def distance_to_ring(x: float, y: float, outline: list[dict]) -> float:
+    """Shortest distance from a point to the straight edges of an outline (arcs treated as chords)."""
+    pts = _pts(outline)
+    best = math.inf
+    for i in range(len(pts)):
+        (x1, y1), (x2, y2) = pts[i], pts[(i + 1) % len(pts)]
+        dx, dy = x2 - x1, y2 - y1
+        ll = dx * dx + dy * dy
+        t = 0.0 if ll == 0 else max(0.0, min(1.0, ((x - x1) * dx + (y - y1) * dy) / ll))
+        best = min(best, math.hypot(x - (x1 + t * dx), y - (y1 + t * dy)))
+    return best

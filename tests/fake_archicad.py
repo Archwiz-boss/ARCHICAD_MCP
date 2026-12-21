@@ -237,6 +237,12 @@ class FakeArchicad:
         return {"elements": [self._created("Dimension", d) if self.elements.get(d["wallId"]["guid"]) else
                              {"error": {"code": -1, "message": "no wall"}} for d in p["dimensionsData"]]}
 
+    def _t_GetModelSummary(self, p):
+        from collections import Counter
+        c = Counter(e["type"] for e in self.elements.values())
+        return {"elementCount": len(self.elements), "byType": [{"elementType": k, "count": v} for k, v in c.items()],
+                "byStory": [], "byLayer": [], "byRenovationStatus": []}
+
     def _t_HighlightElements(self, p):
         self.highlight_calls.append(p)
         assert len(p["elements"]) == len(p["highlightedColors"])

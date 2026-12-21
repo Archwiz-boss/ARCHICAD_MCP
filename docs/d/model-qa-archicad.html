@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模型品質總檢（Archicad） · ARCHICAD_MCP</title>
+<meta name="description" content="模型品質總檢的流程：先看元件數量概況，再依項目路由到已有的檢查工具（門窗編號、Zone 面積、圖號、牆內外、碰撞、粉刷代碼），最後彙整成一份待處理清單。使用者要做模型 QA、出圖前檢查時讀這份。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-116</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>16</b><i>A-116</i></span><span>Domain｜檢討與品質</span></p>
+<h1>模型品質總檢（Archicad）</h1>
+<p class="lead">模型品質總檢的流程：先看元件數量概況，再依項目路由到已有的檢查工具（門窗編號、Zone 面積、圖號、牆內外、碰撞、粉刷代碼），最後彙整成一份待處理清單。使用者要做模型 QA、出圖前檢查時讀這份。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.8.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-116</b></div>
+<div class="tb-row"><span>圖名</span><b>模型品質總檢（Archicad）</b></div>
+<div class="tb-row"><span>階段</span><b>Domain</b></div>
+<div class="tb-split"><span>Domain</span><b>23</b><span>Skill</span><b>26</b><span>Tool</span><b>37</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><h2 id="_1">流程</h2>
+<ol>
+<li><strong>概況</strong>：<code>get_model_summary</code> 看各類元件、各樓層、各圖層的數量，先抓明顯異常（某層沒有 Zone、某圖層異常多）。</li>
+<li><strong>逐項檢查</strong>，依使用者選的項目：</li>
+</ol>
+<div class="table"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>工具</th>
+<th>方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>門窗編號重複</td>
+<td><code>check_duplicate_marks</code></td>
+<td><a href="../d/model-consistency-archicad.html"><code>model-consistency-archicad.md</code></a></td>
+</tr>
+<tr>
+<td>Zone 面積定義不一致</td>
+<td><code>check_zone_area_definitions</code></td>
+<td>同上</td>
+</tr>
+<tr>
+<td>圖號重複與缺漏</td>
+<td><code>get_layout_book</code></td>
+<td><a href="../d/layout-book-archicad.html"><code>layout-book-archicad.md</code></a></td>
+</tr>
+<tr>
+<td>牆內外候選</td>
+<td><code>check_wall_orientation</code></td>
+<td><a href="../d/wall-interior-exterior-candidates.html"><code>wall-interior-exterior-candidates.md</code></a></td>
+</tr>
+<tr>
+<td>碰撞</td>
+<td><code>check_collisions</code></td>
+<td><a href="../d/clash-detection-archicad.html"><code>clash-detection-archicad.md</code></a></td>
+</tr>
+<tr>
+<td>粉刷代碼</td>
+<td><code>check_finish_codes</code></td>
+<td><a href="../d/finish-code-governance-archicad.html"><code>finish-code-governance-archicad.md</code></a></td>
+</tr>
+</tbody>
+</table></div>
+<ol start="3">
+<li><strong>彙整</strong>：每項列出發現數與前幾筆 GUID；讀不到的資料另列，不算通過。</li>
+</ol>
+<h2 id="_2">原則</h2>
+<ul>
+<li>總檢只彙整，不修改模型；要修正時回到各項的寫入流程。</li>
+<li>沒跑的項目要寫「未檢查」，不能省略。</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/model-qa-archicad.md">domain/model-qa-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/qa-review.html">qa-review</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/.claude/skills/qa-review/SKILL.md">BIM_MCP_study qa-review skill（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">QA</span> <span class="tag plain">品質檢查</span> <span class="tag plain">model review</span> <span class="tag plain">總檢</span></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-116 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>粉刷材料代碼治理（Archicad） · ARCHICAD_MCP</title>
+<meta name="description" content="檢查 Zone 屬性中的粉刷材料代碼（F/B/W/C 等）：每個字首用了哪些代碼、跳號、各代碼用在幾個 Zone、格式錯誤與缺漏；必要時以預覽、確認、讀回的方式批次改代碼。使用者要整理粉刷明細、材料編號時讀這份。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-115</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>15</b><i>A-115</i></span><span>Domain｜檢討與品質</span></p>
+<h1>粉刷材料代碼治理（Archicad）</h1>
+<p class="lead">檢查 Zone 屬性中的粉刷材料代碼（F/B/W/C 等）：每個字首用了哪些代碼、跳號、各代碼用在幾個 Zone、格式錯誤與缺漏；必要時以預覽、確認、讀回的方式批次改代碼。使用者要整理粉刷明細、材料編號時讀這份。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.8.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-115</b></div>
+<div class="tb-row"><span>圖名</span><b>粉刷材料代碼治理（Archicad）</b></div>
+<div class="tb-row"><span>階段</span><b>Domain</b></div>
+<div class="tb-split"><span>Domain</span><b>23</b><span>Skill</span><b>26</b><span>Tool</span><b>37</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照</h2>
+<p>Revit 房間的粉刷參數 → Archicad Zone 的屬性（使用者自訂，例如「粉刷/地坪」、「粉刷/踢腳」、「粉刷/牆面」、「粉刷/天花」）。材料表族群在 Archicad 沒有對應，本方法只處理 Zone 上的代碼。</p>
+<h2 id="_2">代碼格式</h2>
+<p><code>&lt;英文字首&gt;&lt;數字&gt;</code>，允許中間有 <code>-</code>、<code>_</code> 或空白，例如 <code>F01</code>、<code>W-12</code>。一個屬性值可放多個代碼，以逗號、斜線、分號、頓號或空白分隔。比對時 <code>W-01</code> 與 <code>W01</code> 視為同一個代碼 W01。</p>
+<h2 id="_3">檢查</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>已用代碼</td>
+<td>依字首分組列出</td>
+</tr>
+<tr>
+<td>跳號</td>
+<td>字首內最小到最大號之間沒用到的號碼；跳號不一定是錯，交使用者判斷</td>
+</tr>
+<tr>
+<td>使用數</td>
+<td>每個代碼用在幾個 Zone，只用一次的代碼常是打錯</td>
+</tr>
+<tr>
+<td>格式錯誤</td>
+<td>不符合代碼格式的值，例如直接寫材料名稱</td>
+</tr>
+<tr>
+<td>缺漏</td>
+<td>屬性值為空的 Zone</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="_4">改代碼</h2>
+<ol>
+<li>使用者給對照表，例如 <code>{"F03": "F02"}</code>；只換完整代碼，<code>F031</code> 不會被 <code>F03</code> 換到。</li>
+<li>預覽使用 Tapir 的 dryRun，並只處理可編輯的 Zone。</li>
+<li>寫入後讀回逐筆比對。</li>
+<li>材料表、圖例等其他地方的代碼不會跟著改，要提醒使用者。</li>
+</ol></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/finish-code-governance-archicad.md">domain/finish-code-governance-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/finish-schedule-governance.html">finish-schedule-governance</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/finish-schedule-governance.md">BIM_MCP_study 粉刷明細與材料代碼治理（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">粉刷</span> <span class="tag plain">材料代碼</span> <span class="tag plain">finish schedule</span> <span class="tag plain">zone</span> <span class="tag plain">property</span></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-115 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

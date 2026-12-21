@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.8.0 — 2026-12-21
+
+Batch 3a, reviews (offline-tested only):
+
+- `check_detectors_by_zone`: detectors (library-part keywords) inside each zone polygon, count required by a user-supplied coverage area, boundary and air-outlet distance flags; pending status only.
+- `find_tall_walls`: walls at or above a height threshold with Element ID / property keyword filter and zone exclusions, with the zones they bound.
+- `check_finish_codes`, `preview_finish_code_remap` / `apply_finish_code_remap`: finish codes in zone properties (gaps, usage, malformed, missing) and whole-code remap with Tapir dryRun and read-back.
+- `get_model_summary`: element counts by type, story and layer for QA overviews.
+- Domain entries smoke-detector-check-archicad, tall-partition-index-archicad, finish-code-governance-archicad, model-qa-archicad; skills smoke-detector-check, tall-partition-index, finish-schedule-governance, qa-review.
+
 ## 0.7.0 — 2026-12-21
 
 Batch 2e, layouts and documentation (offline-tested only); completes batch 2 except the deferred GM pair:

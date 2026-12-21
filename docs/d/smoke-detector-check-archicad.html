@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>偵煙探測器設置檢討資料（Archicad） · ARCHICAD_MCP</title>
+<meta name="description" content="逐 Zone 統計偵煙探測器數量、依探測面積推算應設數量，並標出離邊界或出風口太近的探測器；輸出一律待核驗。使用者要檢討偵煙探測器設置時讀這份。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-113</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>13</b><i>A-113</i></span><span>Domain｜檢討與品質</span></p>
+<h1>偵煙探測器設置檢討資料（Archicad）</h1>
+<p class="lead">逐 Zone 統計偵煙探測器數量、依探測面積推算應設數量，並標出離邊界或出風口太近的探測器；輸出一律待核驗。使用者要檢討偵煙探測器設置時讀這份。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.8.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-113</b></div>
+<div class="tb-row"><span>圖名</span><b>偵煙探測器設置檢討資料（Archicad）</b></div>
+<div class="tb-row"><span>階段</span><b>Domain</b></div>
+<div class="tb-split"><span>Domain</span><b>23</b><span>Skill</span><b>26</b><span>Tool</span><b>37</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照</h2>
+<p>Revit 的探測器族群 → Archicad 圖庫物件（Object），以元件名稱關鍵字辨識（預設「偵煙」、「探測器」、detector）；出風口同樣以關鍵字辨識。Revit Room → Zone。</p>
+<h2 id="_2">方法</h2>
+<ol>
+<li>讀取該層 Zone 多邊形與物件的放置點（origin）。</li>
+<li>探測器放置點落在 Zone 多邊形內（扣除挖空）即屬於該 Zone；不在任何 Zone 內的另外列出。</li>
+<li><strong>探測面積</strong>：應設數量 = ceil(Zone 面積 ÷ 每個探測器的探測面積)。探測面積依探測器種類與天花板高度由法規決定，<strong>一律由使用者提供</strong>，工具不預設。</li>
+<li><strong>距邊界</strong>：探測器到 Zone 邊界的最短距離小於設定值（預設 0.6 m）就標出。Zone 邊界代表牆面，不含梁。</li>
+<li><strong>距出風口</strong>：到最近出風口的水平距離小於設定值（預設 1.5 m）就標出。</li>
+<li>預設值只是常見的檢討值，使用前請以現行法規確認。</li>
+</ol>
+<h2 id="_3">不檢查</h2>
+<ul>
+<li>梁下距離、區格劃分（需要梁與天花板幾何）。</li>
+<li>天花板安裝高度。</li>
+<li>任何「合格／不合格」結論；輸出狀態一律為待核驗。</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/smoke-detector-check-archicad.md">domain/smoke-detector-check-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/smoke-detector-check.html">smoke-detector-check</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/smoke-detector-check.md">BIM_MCP_study 偵煙探測器設置檢討（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">消防</span> <span class="tag plain">偵煙</span> <span class="tag plain">探測器</span> <span class="tag plain">smoke detector</span> <span class="tag plain">pending</span></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-113 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

@@ -2,7 +2,7 @@
 
 讓 AI 透過 MCP 在 Archicad 裡完成具體的建築工作流。本專案是 [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) 的 Archicad 對應版：同樣用「domain SOP + skill + 具名工具」三層，把建築師的作業方法交給 AI 執行。
 
-> **狀態：0.7.0 開發中。** 第一批 6 個工作流與第二批 15 個工作流（共 31 支工具）已完成並通過離線測試，尚未在實機 Archicad 上驗證。每個 Archicad 版本的實機驗證狀態見 [docs/version-support.md](docs/version-support.md)，標示 `offline` 的版本只跑過離線測試。
+> **狀態：0.8.0 開發中。** 第一批 6 個、第二批 15 個、第三批 3a 的 4 個工作流（共 37 支工具）已完成並通過離線測試，尚未在實機 Archicad 上驗證。每個 Archicad 版本的實機驗證狀態見 [docs/version-support.md](docs/version-support.md)，標示 `offline` 的版本只跑過離線測試。
 
 ## 架構
 
@@ -84,6 +84,12 @@ MCP client 設定（以 Claude Code 的 `.mcp.json` 為例）：
 | `apply_wall_sections` | **write** | 依確認過的預覽建立剖面，到專案對應表核對 | `wall-section-batch` |
 | `preview_wall_thickness_dimensions` | read | 預覽每道直牆的牆厚尺寸位置 | `auto-dimension` |
 | `apply_wall_thickness_dimensions` | **write** | 依確認過的預覽建立牆厚尺寸並讀回 | `auto-dimension` |
+| `check_detectors_by_zone` | read | 逐 Zone 偵煙探測器數量、探測面積推算、距邊界與出風口（待核驗） | `smoke-detector-check` |
+| `find_tall_walls` | read | 高於門檻的牆、關鍵字篩選、排除 Zone、相鄰 Zone | `tall-partition-index` |
+| `check_finish_codes` | read | Zone 屬性中的粉刷代碼：跳號、使用數、格式錯誤、缺漏 | `finish-schedule-governance` |
+| `preview_finish_code_remap` | read | 粉刷代碼改號預覽（Tapir dryRun） | `finish-schedule-governance` |
+| `apply_finish_code_remap` | **write** | 依確認過的預覽改代碼並讀回 | `finish-schedule-governance` |
+| `get_model_summary` | read | 依類型、樓層、圖層的元件數量概況 | `qa-review` |
 
 寫入工具都要先預覽、經使用者確認後才執行。所有工具目前只通過離線測試，實機驗證進度見 [docs/version-support.md](docs/version-support.md)。
 
@@ -107,7 +113,7 @@ AI 開發規則見 [CLAUDE.md](CLAUDE.md)。BIM_MCP_study 70 支 skill 的轉譯
 
 ## English
 
-ARCHICAD_MCP is the Archicad counterpart of BIM_MCP_study: domain SOPs, AI skills and named MCP tools for Archicad 25–29, built on the official JSON API and the Tapir Add-On via `multiconn_archicad`. Status: 0.7.0, 21 workflows (31 tools), offline-tested only.
+ARCHICAD_MCP is the Archicad counterpart of BIM_MCP_study: domain SOPs, AI skills and named MCP tools for Archicad 25–29, built on the official JSON API and the Tapir Add-On via `multiconn_archicad`. Status: 0.8.0, 25 workflows (37 tools), offline-tested only.
 
 ## License
 

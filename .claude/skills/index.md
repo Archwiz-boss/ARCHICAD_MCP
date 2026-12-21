@@ -34,6 +34,13 @@ license: MIT
 * [parking-check](parking-check/SKILL.md) - Parking space counts and minimum sizes
 * [fire-safety-check](fire-safety-check/SKILL.md) - Fire-rating colour review and exterior openings
 
+# Reviews
+
+* [smoke-detector-check](smoke-detector-check/SKILL.md) - Detector counts and spacing per zone, pending data
+* [tall-partition-index](tall-partition-index/SKILL.md) - Walls above a height threshold and their zones
+* [finish-schedule-governance](finish-schedule-governance/SKILL.md) - Finish code audit and guarded remap
+* [qa-review](qa-review/SKILL.md) - Overview plus selected checks, findings list
+
 # Sheets and documentation
 
 * [sheet-management](sheet-management/SKILL.md) - Layout Book inventory, sheet number checks, view lists

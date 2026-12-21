@@ -41,6 +41,19 @@
 | 2d 寫入與資料 | `batch-room-height`、`text-note-batch`（`GM_query`、`GM_inject` 延後） | `preview_zone_heights`、`apply_zone_heights`、`preview_text_edits`、`apply_text_edits` | 0.6.0 已實作，僅離線測試；GM 兩支等綠建材資料流設計（不綁 Revit 的 TABC 資料來源與 Property 對應）定案後再做 |
 | 2e 圖紙 | `sheet-management`、`viewport-arrangement`、`auto-dimension`、`wall-section-batch` | `get_layout_book`、`list_views`、`preview_place_views`、`apply_place_views`、`preview_wall_sections`、`apply_wall_sections`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions` | 0.7.0 已實作，僅離線測試；圖號改號與重排、裝箱排版、淨寬與軸線串接尺寸不在範圍內 |
 
+## 第三批分小批（2026-12-21 起）
+
+使用者決定所有批次做完再進行實機驗證。
+
+| 小批 | Skill | 工具 | 狀態 |
+|---|---|---|---|
+| 3a 檢討 | `smoke-detector-check`、`tall-partition-index`、`finish-schedule-governance`、`qa-review` | `check_detectors_by_zone`、`find_tall_walls`、`check_finish_codes`、`preview_finish_code_remap`、`apply_finish_code_remap`、`get_model_summary` | 0.8.0 已實作，僅離線測試；梁下距離、區格未檢查 |
+| 3b 屬性與圖庫 | `batch-material`、`family-inventory-cleanup`、`mep-settings-curation` | 待定 | 未開始 |
+| 3c 結構與對位 | `beam-slab-alignment`、`ifc-structural-sync`、`cad-floor-grid-align` | 待定 | 未開始 |
+| 3d 綠建材 | `GM_query`、`GM_inject`、`GM_import`、`GM_set`、`GM_update` | 待定 | 未開始 |
+| 3e 幾何與路徑 | `curtain-wall`、`facade-generation`、`walking-egress-review` | 待定 | 未開始 |
+| 3f 其餘 | `revit-excel-workbook-update`、共用工具類 4 支、評估 4 支 | 待定 | 未開始 |
+
 2a 補充：Tapir 3.0 的 `GetDetailsOfElements` 有 `hotlinkId`，可以直接判斷元件是否來自熱連結，所以上游擔心的「熱連結歸屬」改成預設排除、使用者要求才納入。門窗兩側的 Zone 取自 `GetRelationsOfElements` 的 `openingRelations`。
 
 ## 第二批候選

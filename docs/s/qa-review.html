@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>qa-review · ARCHICAD_MCP</title>
+<meta name="description" content="Runs an Archicad model QA review - an element-count overview, then the checks the user picks (duplicate marks, zone area definitions, sheet numbers, wall orientation, clashes, finish codes), summarised as a findings list with unchecked items stated. Read-only. Use for QA, 品質檢查, 模型檢核, 出圖前檢查, model review.">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../skills.html">← Skill</a> / <span class="mono">A-218</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>18</b><i>A-218</i></span><span>Skill｜Reviews</span></p>
+<h1>qa-review</h1>
+<p class="lead">Runs an Archicad model QA review - an element-count overview, then the checks the user picks (duplicate marks, zone area definitions, sheet numbers, wall orientation, clashes, finish codes), summarised as a findings list with unchecked items stated. Read-only. Use for QA, 品質檢查, 模型檢核, 出圖前檢查, model review.<br><span class="tags"><span class="tag st-draft">draft 草稿</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.8.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-218</b></div>
+<div class="tb-row"><span>圖名</span><b>qa-review</b></div>
+<div class="tb-row"><span>階段</span><b>Skill</b></div>
+<div class="tb-split"><span>Domain</span><b>23</b><span>Skill</span><b>26</b><span>Tool</span><b>37</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><p>Method: <a href="../d/model-qa-archicad.html"><code>domain/model-qa-archicad.md</code></a>.</p>
+<h2 id="steps">Steps</h2>
+<ol>
+<li><code>archicad-connect</code> → <code>port</code>.</li>
+<li><code>get_model_summary(port)</code> for the overview; point out obvious anomalies.</li>
+<li>Ask which checks to run (default: duplicate marks, zone area definitions, sheet numbers).</li>
+<li>Run each chosen tool as listed in the domain table, per story where the tool needs one.</li>
+<li>Summarise: per check, the number of findings, the first GUIDs, unreadable counts; mark unrun checks as "not checked".</li>
+</ol>
+<h2 id="never">Never</h2>
+<ul>
+<li>Report a check as passed when it was not run or its data was unreadable.</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/qa-review/SKILL.md">.claude/skills/qa-review/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#get_model_summary">get_model_summary</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/model-qa-archicad.md">ARCHICAD_MCP domain/model-qa-archicad.md</a></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-218 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>
