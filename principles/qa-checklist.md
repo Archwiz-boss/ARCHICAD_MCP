@@ -22,7 +22,7 @@ description: "ARCHICAD_MCP 提交與發布前的檢查清單：測試、OKF、�
 - [ ] `python3 scripts/check_public_safety.py` 0 findings（本機要有 `.private-terms.txt`）
 - [ ] 新增工具已登記 `tools/registry.py`，並寫進 README 工具表與對應 skill
 - [ ] 新增 domain／skill／principle 已列入該目錄的 `index.md` 與 `log.md`
-- [ ] 知識站頁面已重新產生且與原始檔一致（知識站上線後）
+- [ ] 知識站已重新產生：`python scripts/gen_site.py`，`--check` 通過
 - [ ] `CHANGELOG.md` 已記錄
 
 ## 發布版本

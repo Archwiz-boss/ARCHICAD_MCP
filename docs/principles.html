@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原則 · ARCHICAD_MCP</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header><div class="wrap"><a class="brand" href="index.html">ARCHICAD_MCP</a><nav><a href="index.html">首頁</a><a href="domain.html">Domain 方法</a><a href="skills.html">Skills</a><a href="tools.html">Tools</a><a href="principles.html" class="here">原則</a></nav></div></header>
+<main class="wrap">
+<h1>原則</h1>
+<p class="lead">本專案的原則、撰寫標準、工具能力邊界與正反教材。上游理念文件以連結引用。</p>
+<h2>原則</h2><div class="grid">
+<article class="card"><h3><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/archicad-mcp-principles.md">ARCHICAD_MCP 原則</a></h3><div class="badges"><span class="badge status-draft">draft</span></div><p>ARCHICAD_MCP 的核心原則：繼承 BIM_MCP_study 的哪些原則、補上哪些 Archicad 特有原則。設計新工具、新 skill 或判斷能不能宣稱支援時先讀。</p></article>
+</div>
+<h2>撰寫與邊界</h2><div class="grid">
+<article class="card"><h3><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/skill-authoring-standard.md">Skill 撰寫標準（ARCHICAD_MCP）</a></h3><div class="badges"><span class="badge status-draft">draft</span></div><p>ARCHICAD_MCP 的 skill 寫法：description、本體結構、與 domain 的關係、OKF 欄位與驗收段落。新增或修改 .claude/skills 下的 skill 時讀。</p></article>
+<article class="card"><h3><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/tool-capability-boundary.md">工具能力邊界（Archicad）</a></h3><div class="badges"><span class="badge status-draft">draft</span></div><p>Archicad 官方 JSON API 與 Tapir 能做與不能做的事、已知陷阱與降級方式。判斷一個需求在 Archicad 做不做得到、或工具結果看起來怪怪的時候讀。</p></article>
+<article class="card"><h3><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/session-context-guard.md">Session 防呆：狀態重新錨定（Archicad）</a></h3><div class="badges"><span class="badge status-draft">draft</span></div><p>每次操作 Archicad 前要重新確認的狀態：port、專案、樓層、選取、屬性 GUID。多專案同開、跨輪對話、寫入前讀這份。</p></article>
+</div>
+<h2>品質</h2><div class="grid">
+<article class="card"><h3><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/qa-checklist.md">QA 清單（ARCHICAD_MCP）</a></h3><div class="badges"><span class="badge status-draft">draft</span></div><p>ARCHICAD_MCP 提交與發布前的檢查清單：測試、OKF、公開安全、索引一致、版本證據與實機驗收。commit、發 release、改成公開前讀。</p></article>
+<article class="card"><h3><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/lessons.md">Lessons Learned（Archicad）</a></h3><div class="badges"><span class="badge status-draft">draft</span></div><p>做對的規則：Archicad 工作流中已確認有效的做法，append-only。設計新工具或除錯前讀，實機驗證後補新條目。</p></article>
+<article class="card"><h3><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/anti-lessons.md">Anti-Lessons（Archicad）</a></h3><div class="badges"><span class="badge status-draft">draft</span></div><p>負面教材：Archicad 工作流中「看起來對、其實不能用」的資料與結果長什麼樣、怎麼識破。append-only，去識別化。看到可疑的綠燈或漂亮的數字時讀。</p></article>
+</div>
+</main>
+<footer><div class="wrap">本頁由 <code>scripts/gen_site.py</code> 從原始檔產生，請勿手改。 · <a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/">原始碼</a></div></footer>
+</body>
+</html>

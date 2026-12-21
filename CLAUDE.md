@@ -54,7 +54,10 @@ If a skill and a domain file disagree on method, the domain file wins.
 ```bash
 uv run --with pytest --with pyyaml pytest -q
 uv run --with pyyaml python scripts/validate_okf.py
+uv run --with pyyaml python scripts/gen_site.py --check   # regenerate with: python scripts/gen_site.py
 python3 scripts/check_public_safety.py
 ```
+
+The knowledge site (`docs/*.html`) is generated; never hand-edit it.
 
 Append meaningful changes to `CHANGELOG.md`.

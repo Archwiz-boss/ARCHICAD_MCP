@@ -67,11 +67,16 @@ MCP client 設定（以 Claude Code 的 `.mcp.json` 為例）：
 
 寫入工具都要先預覽、經使用者確認後才執行。所有工具目前只通過離線測試，實機驗證進度見 [docs/version-support.md](docs/version-support.md)。
 
+## 知識站
+
+`docs/index.html` 起的網站列出所有 domain、skill、tool 與原則，全部由 `python scripts/gen_site.py` 從原始檔產生，CI 會檢查頁面是否過期。repo 改為公開後，在 GitHub Pages 選 `main` 分支的 `/docs` 資料夾即可上線。
+
 ## 開發
 
 ```bash
 uv run --with pytest --with pyyaml pytest -q
 uv run --with pyyaml python scripts/validate_okf.py
+uv run --with pyyaml python scripts/gen_site.py --check
 python3 scripts/check_public_safety.py
 ```
 
