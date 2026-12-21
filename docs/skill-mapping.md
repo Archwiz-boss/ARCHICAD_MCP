@@ -12,7 +12,7 @@
 
 **Tapir 指令名稱只代表「有對應入口」，不代表行為已驗證。** Tapir 有 92 個指令的說明提到版本限制，每支工具都要在 AC25–29 分別確認。
 
-## 第一批（建議 6 支）
+## 第一批（6 支，0.2.0 已實作，僅離線測試）
 
 挑選原則：已有上游實機證據或方法簡單、以唯讀為主、Tapir 有直接入口、對台灣事務所日常有用、能當後續工作流的地基。
 
@@ -24,6 +24,8 @@
 | 4 | `wall-orientation-check` | B | Zone 的 `wallParts` 關係（`GetRelationsOfElements`，可批次），只產出「候選」 | `check_wall_orientation` | 否 |
 | 5 | `element-coloring` | B | `HighlightElements` 暫態高亮；property 值分組前先處理格式化字串的單位陷阱 | `highlight_elements_by_value`、`clear_highlight` | 否（暫態） |
 | 6 | `model-consistency-checks` | B *新分級* | 門窗編號重複（`GetPropertyValuesOfElements`）、Zone 面積定義不一致（計算面積 vs 被測量面積） | `check_duplicate_marks`、`check_zone_area_definitions` | 否 |
+
+實作補充：Zone 編號的預覽直接用 Tapir 3.0 `SetPropertyValuesOfElements` 內建的 `dryRun`，不另外模擬；牆內外判定用 `GetRelationsOfElements` 每批 50 個 Zone 取 `wallParts`。
 
 第 3 支是第一批唯一的寫入工具，用來把「預覽 → 確認 → 寫入 → read-back」這條路先做成共用元件，之後的寫入工具都沿用。
 

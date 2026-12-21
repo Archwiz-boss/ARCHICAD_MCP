@@ -1,0 +1,121 @@
+"""element-query: explore -> align -> extract. Method: domain/element-query.md."""
+
+from __future__ import annotations
+
+from typing import Any, Callable
+
+from archicad_study_mcp.archicad import common as ac
+from archicad_study_mcp.connection import ArchicadGateway
+from archicad_study_mcp.tools.base import add_tools
+
+MAX_ROWS = 200
+FILTERS = {"IsEditable", "IsVisibleByLayer", "IsVisibleByRenovation", "IsVisibleByStructureDisplay", "IsVisibleIn3D",
+           "OnActualFloor", "OnActualLayout", "InMyWorkspace", "IsIndependent", "InCroppedView", "HasAccessRight",
+           "IsOverriddenByRenovation", "IncludeSubElemObjects"}
+
+
+def list_properties_impl(gw: ArchicadGateway, port: int, search: str = "", offset: int = 0, limit: int = 50) -> dict:
+    props = ac.all_properties(gw, port)
+    s = search.strip().lower()
+    hits = [p for p in props if not s or s in (p.get("propertyName") or "").lower()
+            or s in (p.get("propertyGroupName") or "").lower()]
+    limit = max(1, min(limit, MAX_ROWS))
+    page = hits[offset : offset + limit]
+    return {
+        "total": len(hits),
+        "offset": offset,
+        "next_offset": offset + len(page) if offset + len(page) < len(hits) else None,
+        "properties": [{
+            "ref": f"{p.get('propertyGroupName')}/{p.get('propertyName')}",
+            "guid": p["propertyId"]["guid"],
+            "type": p.get("propertyType"),
+            "value_type": p.get("propertyValueType"),
+            "measure": p.get("propertyMeasureType"),
+            "editable": p.get("propertyIsEditable"),
+            "expression_based": p.get("isExpressionBased"),
+        } for p in page],
+    }
+
+
+def _story_index_set(gw: ArchicadGateway, port: int, guids: list[str]) -> list[float | None]:
+    rows = ac.details_of(gw, port, guids, ["floorIndex"])
+    return [None if "error" in r else r.get("floorIndex") for r in rows]
+
+
+def find_elements_impl(gw: ArchicadGateway, port: int, element_type: str, filters: list[str] | None = None,
+                       story_index: int | None = None, selection_only: bool = False,
+                       offset: int = 0, limit: int = 100) -> dict:
+    bad = set(filters or []) - FILTERS
+    if bad:
+        raise ac.ArchicadDataError(f"Unknown filters {sorted(bad)}. Allowed: {sorted(FILTERS)}")
+    guids = ac.elements_by_type(gw, port, element_type, filters)
+    scope = "project"
+    if selection_only:
+        sel = set(ac.selected_elements(gw, port))
+        if not sel:
+            return {"scope": "selection", "total": 0, "elements": [], "note": "Nothing is selected; not widening to the whole project."}
+        guids = [g for g in guids if g in sel]
+        scope = "selection"
+    unavailable = 0
+    if story_index is not None:
+        idx = _story_index_set(gw, port, guids)
+        unavailable = sum(1 for i in idx if i is None)
+        guids = [g for g, i in zip(guids, idx) if i is not None and int(i) == story_index]
+    limit = max(1, min(limit, MAX_ROWS))
+    page = guids[offset : offset + limit]
+    return {
+        "scope": scope,
+        "element_type": element_type,
+        "filters": filters or [],
+        "story_index": story_index,
+        "total": len(guids),
+        "unavailable_count": unavailable,
+        "offset": offset,
+        "next_offset": offset + len(page) if offset + len(page) < len(guids) else None,
+        "elements": page,
+    }
+
+
+def get_element_table_impl(gw: ArchicadGateway, port: int, guids: list[str], properties: list[str],
+                           si_units: bool = True) -> dict:
+    if not guids:
+        return {"columns": [], "rows": [], "note": "No elements given."}
+    if len(guids) > MAX_ROWS:
+        raise ac.ArchicadDataError(f"At most {MAX_ROWS} elements per call; page with find_elements offset/limit.")
+    cache: dict = {}
+    resolved = [ac.resolve_property(gw, port, p, cache) for p in properties]
+    values = ac.property_values(gw, port, guids, [r["guid"] for r in resolved], si_units)
+    columns = [r["ref"] for r in resolved]
+    rows = []
+    for g, cells in zip(guids, values):
+        row: dict[str, Any] = {"guid": g}
+        for col, cell in zip(columns, cells):
+            row[col] = cell.get("value") if "value" in cell else {"error": cell["error"]}
+        rows.append(row)
+    return {"columns": columns, "si_units": si_units, "rows": rows,
+            "note": "Errors are kept per cell; an error is not an empty value."}
+
+
+def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
+    def list_properties(port: int, search: str = "", offset: int = 0, limit: int = 50) -> dict:
+        """Search the project's property definitions by name or group (step 1 'explore' of element-query).
+        Returns 'ref' strings (group/name) and GUIDs to pass to get_element_table."""
+        return list_properties_impl(gateway_provider(), port, search, offset, limit)
+
+    def find_elements(port: int, element_type: str, filters: list[str] | None = None, story_index: int | None = None,
+                      selection_only: bool = False, offset: int = 0, limit: int = 100) -> dict:
+        """List element GUIDs of one Archicad element type (Wall, Slab, Zone, Door, Window, Object, Column, Beam...).
+        Optional Tapir filters (AND), a story index (from get_stories), or only the current selection.
+        An empty selection returns nothing; it never widens to the whole project."""
+        return find_elements_impl(gateway_provider(), port, element_type, filters, story_index, selection_only, offset, limit)
+
+    def get_element_table(port: int, element_guids: list[str], properties: list[str], si_units: bool = True) -> dict:
+        """Read property values for up to 200 elements. properties: GUIDs, 'BuiltIn:<name>' or '<group>/<name>'
+        from list_properties. si_units=True returns locale-independent SI numbers (recommended for maths)."""
+        return get_element_table_impl(gateway_provider(), port, element_guids, properties, si_units)
+
+    return add_tools(server, [
+        (list_properties, "List Properties"),
+        (find_elements, "Find Elements"),
+        (get_element_table, "Get Element Property Table"),
+    ])

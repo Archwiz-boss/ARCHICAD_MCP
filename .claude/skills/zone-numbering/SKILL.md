@@ -1,0 +1,23 @@
+---
+name: zone-numbering
+description: Renumbers the Zones of one Archicad story top-to-bottom then left-to-right from a start number, with a Tapir dry-run preview, user confirmation, editable-only writes and read-back verification. Use when the user asks to renumber rooms or zones, e.g. "renumber 1F from 101" or "B1F 從 B134 開始". 房間編號, 區域編號, 重新排序, renumber zones, room numbering.
+---
+
+# Zone numbering (Archicad)
+
+Method: `domain/zone-numbering.md`. Read it first; it defines the two mandatory write gates.
+
+## Steps
+
+1. `archicad-connect` → `port`. Confirm the story with `get_stories` if the name is unusual.
+2. `preview_zone_numbering(port, story, start_number)`; default `y_tolerance_m` is 3.
+3. Show the user: resolved story, count, number range, the ordered list (name, old → new), `skipped` with reasons, `conflicts`, `dry_run_failures`.
+4. If `conflicts` or `dry_run_failures` are non-empty, stop and ask how to resolve. Do not apply.
+5. Ask for explicit confirmation. State that the batch write is not atomic and can be undone in Archicad.
+6. After confirmation only: `apply_zone_numbering(port, story, start_number, plan_token)` with the same arguments.
+7. Report `success`. If false, list `write_failed` and `read_back_mismatch` element by element. Never claim success from the call returning.
+
+## Never
+
+- Apply without a preview the user saw in this conversation.
+- Retry apply with a new preview silently after a token mismatch; show the new preview first.

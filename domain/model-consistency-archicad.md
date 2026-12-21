@@ -1,0 +1,39 @@
+---
+name: model-consistency-archicad
+description: "Archicad 模型一致性唯讀檢查（第一批）：同類型門窗編號重複、Zone 兩種面積定義不一致。只報告不修改。模型稽核、門窗編號重複、面積定義不一致時讀這份。"
+metadata:
+  version: "1.0"
+  created: "2026-12-21"
+  updated: "2026-12-21"
+  archicad_versions: [25, 26, 27, 28, 29]
+  verification: offline
+  references:
+    - "BIM_MCP_study .claude/skills/model-consistency-checks（Revit 版範圍）"
+    - "BIM_MCP_study domain/archicad-terminology-map.md 第 4 節（Zone 面積定義實測）"
+  related: [element-query.md]
+  tags: [consistency, 一致性, 門窗編號, 重複, zone area]
+---
+
+# 模型一致性檢查（第一批）
+
+## 1. 門窗編號重複
+
+- 預設檢查 Door、Window，屬性預設為元素 ID（內建 `General_ElementID`），可改用專案自訂的編號屬性。
+- **只比對同一類型內**：門與窗同號不報。
+- 以原始字串比對（去頭尾空白），不轉 SI。
+- 空編號、讀取錯誤分開列出，不算重複。
+
+## 2. Zone 面積定義不一致
+
+- 比對每個 Zone 的兩個面積屬性（預設「計算面積」與「被測量的面積」），差異超過容差（預設 0.01 m²）即列出。
+- AC28 實測一個專案中 42 個 Zone 有 36 個不一致（例如 49.95 對 53.34）。這代表**建模時沒有統一總面積或淨面積**，任何面積加總都缺少共同依據。
+- 預設的內建屬性名稱尚未在實機確認；名稱不被接受時，用 `list_properties` 找出屬性後改傳 GUID。
+
+## 邊界
+
+- 只報告，不修改。
+- **Zone 面積不得作為建照送審的面積依據**，只能用於初期量體檢核。
+
+## 尚未納入（後續批次）
+
+牆未貼附樓板、同類群組偏移不一致、車位重疊。

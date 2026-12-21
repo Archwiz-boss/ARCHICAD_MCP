@@ -5,10 +5,8 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any, Callable
 
-from mcp.types import ToolAnnotations
-
 from archicad_study_mcp.connection import ArchicadGateway
-from archicad_study_mcp.tools.registry import annotations_for
+from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.versions import (
     MIN_TAPIR_VERSION,
     SUPPORTED_ARCHICAD_VERSIONS,
@@ -61,14 +59,7 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         and how far each version has been verified."""
         return get_version_support_impl()
 
-    for fn, title in (
+    return add_tools(server, [
         (list_archicad_instances, "List Archicad Instances"),
         (get_version_support, "Get Version Support Matrix"),
-    ):
-        server.add_tool(
-            fn,
-            name=fn.__name__,
-            title=title,
-            annotations=ToolAnnotations(**annotations_for(fn.__name__), openWorldHint=False),
-        )
-    return [list_archicad_instances.__name__, get_version_support.__name__]
+    ])

@@ -2,7 +2,7 @@
 
 讓 AI 透過 MCP 在 Archicad 裡完成具體的建築工作流。本專案是 [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) 的 Archicad 對應版：同樣用「domain SOP + skill + 具名工具」三層，把建築師的作業方法交給 AI 執行。
 
-> **狀態：0.1.0 骨架。** 目前只有連線與版本檢查工具，工作流工具陸續加入。每個 Archicad 版本的實機驗證狀態見 [docs/version-support.md](docs/version-support.md)，標示 `offline` 的版本只跑過離線測試。
+> **狀態：0.2.0 開發中。** 第一批 6 個工作流（13 支工具）已完成並通過離線測試，尚未在實機 Archicad 上驗證。每個 Archicad 版本的實機驗證狀態見 [docs/version-support.md](docs/version-support.md)，標示 `offline` 的版本只跑過離線測試。
 
 ## 架構
 
@@ -48,10 +48,23 @@ MCP client 設定（以 Claude Code 的 `.mcp.json` 為例）：
 
 ## 目前的工具
 
-| 工具 | 等級 | 用途 |
-|---|---|---|
-| `list_archicad_instances` | read | 列出執行中的 Archicad、版本、Tapir 版本、專案名稱與支援狀態 |
-| `get_version_support` | read | 支援的 Archicad 版本、最低 Tapir 版本、各版本驗證進度 |
+| 工具 | 等級 | 用途 | Skill |
+|---|---|---|---|
+| `list_archicad_instances` | read | 列出執行中的 Archicad、版本、Tapir 版本、專案名稱與支援狀態 | `archicad-connect` |
+| `get_version_support` | read | 支援的 Archicad 版本、最低 Tapir 版本、各版本驗證進度 | `archicad-connect` |
+| `list_properties` | read | 依關鍵字找屬性定義 | `element-query` |
+| `find_elements` | read | 依類型、filter、樓層或選取列出元素 GUID | `element-query` |
+| `get_element_table` | read | 讀取元素屬性值（SI 單位，錯誤逐格保留） | `element-query` |
+| `get_stories` | read | 樓層清單與命名解析、報表順序 | `floor-level-ordering` |
+| `preview_zone_numbering` | read | Zone 重新編號預覽（Tapir dryRun，不改模型） | `zone-numbering` |
+| `apply_zone_numbering` | **write** | 依確認過的預覽寫入，逐筆檢查並讀回核對 | `zone-numbering` |
+| `check_wall_orientation` | read | 依 Zone 邊界判定內牆／外牆候選 | `wall-orientation-check` |
+| `highlight_elements_by_value` | visual | 依屬性值暫時高亮，回傳圖例 | `element-coloring` |
+| `clear_highlight` | visual | 清除高亮 | `element-coloring` |
+| `check_duplicate_marks` | read | 同類型門窗編號重複 | `model-consistency-checks` |
+| `check_zone_area_definitions` | read | Zone 兩種面積定義不一致 | `model-consistency-checks` |
+
+寫入工具都要先預覽、經使用者確認後才執行。所有工具目前只通過離線測試，實機驗證進度見 [docs/version-support.md](docs/version-support.md)。
 
 ## 開發
 
@@ -64,7 +77,7 @@ AI 開發規則見 [CLAUDE.md](CLAUDE.md)。BIM_MCP_study 70 支 skill 的轉譯
 
 ## English
 
-ARCHICAD_MCP is the Archicad counterpart of BIM_MCP_study: domain SOPs, AI skills and named MCP tools for Archicad 25–29, built on the official JSON API and the Tapir Add-On via `multiconn_archicad`. Status: 0.1.0 skeleton.
+ARCHICAD_MCP is the Archicad counterpart of BIM_MCP_study: domain SOPs, AI skills and named MCP tools for Archicad 25–29, built on the official JSON API and the Tapir Add-On via `multiconn_archicad`. Status: 0.2.0, first batch of 6 workflows (13 tools), offline-tested only.
 
 ## License
 

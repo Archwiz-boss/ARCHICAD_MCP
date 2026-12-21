@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0 — 2026-12-21
+
+First batch of workflows ported from BIM_MCP_study (offline-tested only, not yet live-verified):
+
+- element-query: `list_properties`, `find_elements`, `get_element_table` (SI units, per-cell errors, no widening of empty selection).
+- floor-level-ordering: `get_stories` with name parsing and story-order consistency flag.
+- zone-numbering: `preview_zone_numbering` (Tapir dryRun) and `apply_zone_numbering` (plan token, IsEditable gate, per-element results, read-back).
+- wall-orientation-check: `check_wall_orientation` from Zone wallParts.
+- element-coloring: `highlight_elements_by_value`, `clear_highlight`.
+- model-consistency-checks: `check_duplicate_marks`, `check_zone_area_definitions`.
+- Six domain files and six skills; in-memory fake Archicad for tests (53 tests).
+
 ## 0.1.0 — 2026-12-21
 
 - Skeleton: MCP server on `multiconn_archicad`, gateway abstraction, tool policy registry.

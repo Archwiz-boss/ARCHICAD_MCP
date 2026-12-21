@@ -15,6 +15,17 @@ Access = Literal["read", "visual", "write"]
 TOOL_POLICY: dict[str, Access] = {
     "list_archicad_instances": "read",
     "get_version_support": "read",
+    "list_properties": "read",
+    "find_elements": "read",
+    "get_element_table": "read",
+    "get_stories": "read",
+    "preview_zone_numbering": "read",
+    "apply_zone_numbering": "write",
+    "check_wall_orientation": "read",
+    "highlight_elements_by_value": "visual",
+    "clear_highlight": "visual",
+    "check_duplicate_marks": "read",
+    "check_zone_area_definitions": "read",
 }
 
 

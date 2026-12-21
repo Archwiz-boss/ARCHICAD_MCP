@@ -1,0 +1,20 @@
+---
+name: model-consistency-checks
+description: Runs read-only consistency checks on an Archicad model - duplicate door/window marks within each type and Zones whose two area definitions disagree - and reports findings with unreadable values kept separate. Use when the user wants a model audit, duplicate mark check, or to know whether zone areas can be summed. 模型一致性, 門窗編號重複, 面積定義不一致, duplicate mark, model audit.
+---
+
+# Model consistency checks (Archicad, batch 1)
+
+Method: `domain/model-consistency-archicad.md`.
+
+## Steps
+
+1. `archicad-connect` → `port`.
+2. `check_duplicate_marks(port)` (defaults: Door + Window, Element ID). Use another `mark_property` if the office numbers doors in a custom property.
+3. `check_zone_area_definitions(port)`. If it fails on the default built-in names, use `list_properties(port, search="面積")` (or "Area") and pass the two property GUIDs.
+4. Report duplicates (mark, count, GUIDs), empty marks, inconsistent zones with both values, and unreadable items separately.
+
+## Rules
+
+- Read-only. Offer `element-coloring` to visualise findings; do not fix anything automatically.
+- If zone areas disagree, say the model needs one area definition before any area summary, and that zone areas are never a permit basis.
