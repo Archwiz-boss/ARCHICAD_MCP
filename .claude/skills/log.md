@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-22
+* **Creation**: guarded-batch-write.
+
 ## 2026-12-21
 * **Creation**: Batch 3f: view-category-visibility, excel-to-legend, dwg-column-import, dwg-beam-import, excel-workbook-update.
 * **Creation**: Batch 3e: curtain-wall, facade-generation, walking-egress-review.

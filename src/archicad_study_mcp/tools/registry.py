@@ -2,7 +2,7 @@
 
 access:
   read   - reads model data only
-  visual - transient selection / highlight, no model data change
+  visual - transient: selection, highlight, or a trial run Archicad rolls back; no model data is kept
   write  - changes the Archicad model (must go through a preview first)
 """
 
@@ -82,6 +82,8 @@ TOOL_POLICY: dict[str, Access] = {
     "apply_create_columns": "write",
     "preview_create_beams": "read",
     "apply_create_beams": "write",
+    "preview_command_batch": "visual",
+    "apply_command_batch": "write",
 }
 
 

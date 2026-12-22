@@ -265,6 +265,38 @@ class FakeArchicad:
         self.writes.append({"CreateBeams": p})
         return {"elements": [self._created("Beam", d) for d in p["beamsData"]]}
 
+    def _t_DeleteElements(self, p):
+        out = []
+        for i in p["elements"]:
+            ok = self.elements[i["elementId"]["guid"]]["editable"]
+            if ok:
+                del self.elements[i["elementId"]["guid"]]
+            out.append({"success": True} if ok else {"success": False, "error": {"code": -1, "message": "locked"}})
+        return {"executionResults": out}
+
+    def _t_ExecuteCommands(self, p):
+        self.batches = getattr(self, "batches", []) + [p]
+        dry = bool(p.get("dryRun")) and not self.ignore_dry_run
+        saved, results, failure = copy.deepcopy(self.elements), [], None
+        for i, c in enumerate(p["commands"]):
+            res = getattr(self, "_t_" + c["command"])(c.get("parameters") or {})
+            results.append({"command": c["command"], "response": res})
+            bad = [r for r in res.get("executionResults", []) + res.get("elements", [])
+                   if r.get("success") is False or "error" in r]
+            if bad:
+                failure = {"commandIndex": i, "command": c["command"], "message": bad[0]["error"]["message"]}
+                break
+        out = {"success": failure is None, "results": results}
+        if dry or failure:
+            if not getattr(self, "broken_rollback", False):
+                self.elements = saved
+            out["rolledBack"] = True
+        if failure:
+            out["failure"] = failure
+        if dry:
+            out["dryRun"] = True
+        return out
+
     def _t_ModifyTexts(self, p):
         return self._modify(p["textsWithDetails"], ["text", "position"])
 

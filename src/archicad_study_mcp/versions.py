@@ -24,6 +24,47 @@ MIN_TAPIR_VERSION = "3.0.0"
 VerificationLevel = Literal["offline", "live-windows", "live-macos", "live-both"]
 VERIFICATION: dict[int, VerificationLevel] = {v: "offline" for v in SUPPORTED_ARCHICAD_VERSIONS}
 
+# Lowest Archicad version of the Tapir commands this server uses, for commands that need more than
+# Archicad 25. Source: the command documentation shipped with multiconn_archicad 0.11.2. The gateway
+# enforces it for every call, so a tool cannot reach an unavailable command.
+COMMAND_MIN_ARCHICAD: dict[str, int] = {
+    "GetRelationsOfElements": 26,
+    "GetGridElements": 26,
+    "CreateGridElements": 26,
+    "GetUnusedAttributes": 27,
+    "GetDrawingContentBoxes": 27,
+    "GetMEPPreferenceTables": 28,
+}
+
+# The same requirement seen from the tools, for get_version_support and the docs. Tools not listed work with
+# every supported version as far as the documentation says. tests/test_versions.py derives this from the code.
+TOOL_MIN_ARCHICAD: dict[str, int] = {
+    "check_wall_orientation": 26,
+    "count_openings_by_zone": 26,
+    "get_zone_takeoff": 26,
+    "get_exterior_openings_by_zone": 26,
+    "find_tall_walls": 26,
+    "get_grids": 26,
+    "preview_create_grids": 26,
+    "apply_create_grids": 26,
+    "check_walking_distance": 26,
+    "get_unused_attributes": 27,
+    "get_mep_preference_tables": 28,
+}
+
+
+class ArchicadVersionError(RuntimeError):
+    """The running Archicad is too old for a command."""
+
+
+def require_command_version(command: str, archicad_version: int | None) -> None:
+    """Raise if the command needs a newer Archicad. An unreadable version is let through to Archicad."""
+    need = COMMAND_MIN_ARCHICAD.get(command)
+    if need is not None and archicad_version is not None and archicad_version < need:
+        raise ArchicadVersionError(
+            f"This needs Archicad {need} or later (Tapir command {command}); "
+            f"the connected Archicad is {archicad_version}. Nothing was changed by this command.")
+
 
 @dataclass(frozen=True)
 class VersionCheck:

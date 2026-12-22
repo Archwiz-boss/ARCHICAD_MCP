@@ -11,6 +11,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from archicad_study_mcp.versions import require_command_version
+
 log = logging.getLogger(__name__)
 
 
@@ -85,7 +87,9 @@ class MultiConnGateway:
             raise LookupError(f"Port {port} is not an active Archicad connection. Call list_archicad_instances first.")
 
     def tapir(self, port: int, command: str, parameters: dict | None = None) -> dict[str, Any]:
-        return self._header(port).core.post_tapir_command(command, parameters)
+        header = self._header(port)
+        require_command_version(command, getattr(header.product_info, "version", None))
+        return header.core.post_tapir_command(command, parameters)
 
     def official(self, port: int, command: str, parameters: dict | None = None) -> dict[str, Any]:
         return self._header(port).core.post_command(command, parameters)

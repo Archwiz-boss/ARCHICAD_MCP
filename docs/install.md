@@ -88,6 +88,8 @@ AI 會呼叫 `list_archicad_instances`，回傳每個執行個體的 port、Arch
 
 [tapir-archicad-mcp](https://github.com/SzamosiMate/tapir-archicad-MCP) 把 Tapir 的全部指令開放給 AI，適合探索和一次性的操作。本 repo 提供的是有固定步驟、預覽與驗證的工作流程工具。兩個 server 可以同時裝在同一個 client 裡；要做本 repo 有對應 skill 的工作時，優先用本 repo 的工具。
 
+沒有專用工具的寫入，請用本 repo 的 `preview_command_batch` 與 `apply_command_batch`：Archicad 先試跑並還原，你確認後才寫入。tapir-archicad-mcp 的執行工具沒有強制預覽，用它寫入前請先在 client 裡開啟逐次核准。
+
 ## 6. 疑難排解
 
 | 狀況 | 處理 |

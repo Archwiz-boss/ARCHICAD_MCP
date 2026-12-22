@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>批次寫入閘門（Archicad） · ARCHICAD_MCP</title>
+<meta name="description" content="沒有專用工具可用時，把一批 Tapir 寫入指令先在 Archicad 內試跑並還原，使用者確認後再以單一復原步驟寫入、讀回核對。使用者要做專用工具以外的批次建立、修改、移動或刪除時讀這份。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-107</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>07</b><i>A-107</i></span><span>Domain｜寫入</span></p>
+<h1>批次寫入閘門（Archicad）</h1>
+<p class="lead">沒有專用工具可用時，把一批 Tapir 寫入指令先在 Archicad 內試跑並還原，使用者確認後再以單一復原步驟寫入、讀回核對。使用者要做專用工具以外的批次建立、修改、移動或刪除時讀這份。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.14.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-107</b></div>
+<div class="tb-row"><span>圖名</span><b>批次寫入閘門（Archicad）</b></div>
+<div class="tb-row"><span>階段</span><b>Domain</b></div>
+<div class="tb-split"><span>Domain</span><b>38</b><span>Skill</span><b>43</b><span>Tool</span><b>71</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><h2 id="_1">何時用</h2>
+<p>先找專用工具。專用工具會檢查建築作業的規則（排序、對位、單位、命名），批次閘門只保證「先試跑、確認後才寫」。讀取與探索可以搭配 tapir-archicad-mcp 查指令與參數格式。</p>
+<h2 id="_2">方法</h2>
+<ol>
+<li>以 Tapir 原本的格式列出指令，一批最多 50 個。只接受 Tapir 允許進批次的 56 種：元件的建立、修改、移動、刪除，以及圖層、屬性、分類。</li>
+<li>試跑：Archicad 真的執行整批，再全部還原。工具隨後重新讀取相關元件，確認模型和試跑前相同。</li>
+<li>給使用者看：指令、涉及的元件、屬性的舊值與新值、試跑的回應。試跑回應中的新 GUID 已經不存在，不能拿來用。</li>
+<li>使用者確認後寫入。指令或相關元件在預覽後有任何改變，就要重新預覽。</li>
+<li>讀回：新元件存在、刪除的元件已消失、屬性值相符。讀回和之前相同的元件會另外列出，請使用者在 Archicad 查看。</li>
+</ol>
+<h2 id="_3">規則</h2>
+<ul>
+<li>刪除要使用者明確核准，不能用一般的「好」代替；核准前要說明刪除的是哪些元件。</li>
+<li>熱連結元件不寫，請到來源檔修改。</li>
+<li>任一指令失敗，整批還原，不會留下做到一半的結果。</li>
+<li>寫入後是一個復原步驟，在 Archicad 按 Ctrl+Z 可以整批退回。</li>
+</ul>
+<h2 id="_4">限制</h2>
+<ul>
+<li>試跑不是純讀取。Archicad 會短暫執行再還原，請在使用者沒有正在編輯時執行。</li>
+<li>Tapir 說明中，還原只在 Archicad 27 與 29 測過；其他版本第一次使用時請在專案副本上試。</li>
+<li>刪除自動 Zone 的邊界但沒有一起刪除該 Zone 時，Archicad 可能跳出對話框並停住，要有人按掉才會繼續。</li>
+<li>建立門窗時，目前視窗必須是平面圖。</li>
+<li>屬性以外的欄位（例如牆高、位置）不逐一比對要求值，只回報元件讀回有沒有改變。</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/guarded-batch-write-archicad.md">domain/guarded-batch-write-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-6 · 2026-12-22</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/guarded-batch-write.html">guarded-batch-write</a></td></tr><tr><th>出處</th><td><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a><br><a href="https://pypi.org/project/multiconn-archicad/0.11.2/">multiconn_archicad 0.11.2 的 ExecuteCommands 說明</a></td></tr><tr><th>標籤</th><td><span class="tag plain">批次寫入</span> <span class="tag plain">ExecuteCommands</span> <span class="tag plain">dryRun</span> <span class="tag plain">預覽</span> <span class="tag plain">復原</span></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-107 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

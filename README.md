@@ -2,7 +2,7 @@
 
 讓 AI 透過 MCP 在 Archicad 裡完成具體的建築工作流。本專案是 [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) 的 Archicad 對應版：同樣用「domain SOP + skill + 具名工具」三層，把建築師的作業方法交給 AI 執行。
 
-> **狀態：0.13.0，所有批次完成。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（共 69 支工具）已完成並通過離線測試，尚未在實機 Archicad 上驗證。每個 Archicad 版本的實機驗證狀態見 [docs/version-support.md](docs/version-support.md)，標示 `offline` 的版本只跑過離線測試。
+> **狀態：0.14.0，所有批次完成。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（加上批次寫入閘門，共 71 支工具）已完成並通過離線測試，尚未在實機 Archicad 上驗證。每個 Archicad 版本的實機驗證狀態見 [docs/version-support.md](docs/version-support.md)，標示 `offline` 的版本只跑過離線測試。
 
 ## 架構
 
@@ -122,6 +122,8 @@ MCP client 設定（以 Claude Code 的 `.mcp.json` 為例）：
 | `apply_create_columns` | **write** | 依確認過的預覽建立柱 | `dwg-column-import` |
 | `preview_create_beams` | read | 預覽建立梁 | `dwg-beam-import` |
 | `apply_create_beams` | **write** | 依確認過的預覽建立梁 | `dwg-beam-import` |
+| `preview_command_batch` | visual | 批次寫入試跑：Archicad 執行後還原，列出舊值、新值與回應 | `guarded-batch-write` |
+| `apply_command_batch` | **write** | 依確認過的預覽以單一復原步驟寫入並讀回，刪除需明確核准 | `guarded-batch-write` |
 
 寫入工具都要先預覽、經使用者確認後才執行。所有工具目前只通過離線測試，實機驗證進度見 [docs/version-support.md](docs/version-support.md)。
 
@@ -145,7 +147,7 @@ AI 開發規則見 [CLAUDE.md](CLAUDE.md)。BIM_MCP_study 70 支 skill 的轉譯
 
 ## English
 
-ARCHICAD_MCP is the Archicad counterpart of BIM_MCP_study: domain SOPs, AI skills and named MCP tools for Archicad 25–29, built on the official JSON API and the Tapir Add-On via `multiconn_archicad`. Status: 0.13.0, 41 workflows (69 tools), offline-tested only.
+ARCHICAD_MCP is the Archicad counterpart of BIM_MCP_study: domain SOPs, AI skills and named MCP tools for Archicad 25–29, built on the official JSON API and the Tapir Add-On via `multiconn_archicad`. Status: 0.14.0, 42 workflows (71 tools), offline-tested only.
 
 ## License
 

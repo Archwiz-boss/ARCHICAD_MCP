@@ -1,6 +1,10 @@
+import pytest
+
 from archicad_study_mcp.versions import (
     SUPPORTED_ARCHICAD_VERSIONS,
+    TOOL_MIN_ARCHICAD,
     VERIFICATION,
+    ArchicadVersionError,
     check_archicad_version,
     tapir_meets_minimum,
 )
@@ -28,3 +32,44 @@ def test_tapir_minimum():
     assert tapir_meets_minimum("3.1.2") is True
     assert tapir_meets_minimum("2.2.0") is False
     assert tapir_meets_minimum(None) is None
+
+
+def test_tool_requirements_match_the_code():
+    from tool_versions import derive
+
+    assert TOOL_MIN_ARCHICAD == derive()
+
+
+def test_command_too_new_is_refused_before_it_is_sent():
+    from types import SimpleNamespace
+
+    from archicad_study_mcp.connection import MultiConnGateway
+
+    sent = []
+    core = SimpleNamespace(post_tapir_command=lambda c, p: sent.append(c) or {})
+
+    def gateway(version):
+        gw = MultiConnGateway.__new__(MultiConnGateway)
+        gw._header = lambda port: SimpleNamespace(core=core, product_info=SimpleNamespace(version=version))
+        return gw
+
+    with pytest.raises(ArchicadVersionError, match="needs Archicad 26 or later.*connected Archicad is 25"):
+        gateway(25).tapir(1, "GetRelationsOfElements", {})
+    assert sent == []
+    gateway(26).tapir(1, "GetRelationsOfElements", {})
+    gateway(25).tapir(1, "GetStories", {})
+    gateway(None).tapir(1, "GetRelationsOfElements", {})
+    assert sent == ["GetRelationsOfElements", "GetStories", "GetRelationsOfElements"]
+
+
+def test_instances_list_unavailable_tools():
+    from types import SimpleNamespace
+
+    from archicad_study_mcp.connection import InstanceInfo
+    from archicad_study_mcp.tools.instances import list_archicad_instances_impl
+
+    infos = [InstanceInfo(port=v, ready=True, archicad_version=v, tapir_version="3.0.0") for v in (25, 27, 28)]
+    rows = list_archicad_instances_impl(SimpleNamespace(discover=lambda: infos))["instances"]
+    assert set(rows[0]["unavailable_tools"]) == set(TOOL_MIN_ARCHICAD)
+    assert rows[1]["unavailable_tools"] == {"get_mep_preference_tables": "needs Archicad 28+"}
+    assert rows[2]["unavailable_tools"] == {}

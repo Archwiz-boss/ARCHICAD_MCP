@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-22
+* **Creation**: 批次寫入閘門：以 ExecuteCommands 試跑、確認、寫入與讀回。
+
 ## 2026-12-21
 * **Creation**: 第三批 3f：圖層顯示控制、表格匯入為工作圖、DXF 柱梁翻模、以 Archicad 數量回寫既有 Excel。
 * **Creation**: 第三批 3e：帷幕牆面板排列、立面板件陣列、避難步行距離檢討資料。

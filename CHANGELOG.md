@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.14.0 — 2026-12-22
+
+Version checks and a guarded batch write (offline-tested only):
+
+- The gateway refuses Tapir commands that the connected Archicad is too old for, before sending them, and names the version needed. `list_archicad_instances` lists the tools unavailable on each running version; a test derives the per-tool requirement from the code.
+- `preview_command_batch` / `apply_command_batch`: any of the 56 commands Tapir's ExecuteCommands accepts, trial-run and rolled back first, then applied as one undo step with a plan_token and read-back. Deletions need explicit approval.
+- Domain entry and skill guarded-batch-write.
+
 ## 0.13.0 — 2026-12-21
 
 - 文件：`docs/skill-mapping.md` 全表批次欄更新，所有批次完成；README 狀態改為完成。

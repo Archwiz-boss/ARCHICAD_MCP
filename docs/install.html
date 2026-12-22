@@ -26,11 +26,11 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.13.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.14.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-010</b></div>
 <div class="tb-row"><span>圖名</span><b>安裝與設定</b></div>
 <div class="tb-row"><span>階段</span><b>安裝與設定</b></div>
-<div class="tb-split"><span>Domain</span><b>37</b><span>Skill</span><b>42</b><span>Tool</span><b>69</b></div>
+<div class="tb-split"><span>Domain</span><b>38</b><span>Skill</span><b>43</b><span>Tool</span><b>71</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
 </section><section class="doc-wrap single"><div class="doc"><p>這份說明帶你從零開始，讓 AI 透過 ARCHICAD_MCP 讀寫 Archicad。Windows 和 macOS 步驟相同，只有設定檔位置不同。</p>
@@ -135,6 +135,7 @@ uv sync
 <p>AI 會呼叫 <code>list_archicad_instances</code>，回傳每個執行個體的 port、Archicad 版本、Tapir 版本、專案名稱與支援狀態。開了好幾個專案時，之後的要求請指明 port 或專案名稱。</p>
 <h2 id="5-tapir-archicad-mcp">5. 和 tapir-archicad-mcp 一起用</h2>
 <p><a href="https://github.com/SzamosiMate/tapir-archicad-MCP">tapir-archicad-mcp</a> 把 Tapir 的全部指令開放給 AI，適合探索和一次性的操作。本 repo 提供的是有固定步驟、預覽與驗證的工作流程工具。兩個 server 可以同時裝在同一個 client 裡；要做本 repo 有對應 skill 的工作時，優先用本 repo 的工具。</p>
+<p>沒有專用工具的寫入，請用本 repo 的 <code>preview_command_batch</code> 與 <code>apply_command_batch</code>：Archicad 先試跑並還原，你確認後才寫入。tapir-archicad-mcp 的執行工具沒有強制預覽，用它寫入前請先在 client 裡開啟逐次核准。</p>
 <h2 id="6">6. 疑難排解</h2>
 <div class="table"><table>
 <thead>

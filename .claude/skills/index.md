@@ -64,6 +64,10 @@ license: MIT
 * [facade-generation](facade-generation/SKILL.md) - Box panel grid on a wall face
 * [walking-egress-review](walking-egress-review/SKILL.md) - Grid-path walking distance to exits, pending data
 
+# General writes
+
+* [guarded-batch-write](guarded-batch-write/SKILL.md) - Trial-run, confirm and apply a batch of Tapir write commands
+
 # Visibility, tables and import
 
 * [view-category-visibility](view-category-visibility/SKILL.md) - Hide or show layers by keyword

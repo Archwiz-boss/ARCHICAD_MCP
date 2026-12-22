@@ -10,6 +10,7 @@ from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.versions import (
     MIN_TAPIR_VERSION,
     SUPPORTED_ARCHICAD_VERSIONS,
+    TOOL_MIN_ARCHICAD,
     VERIFICATION,
     check_archicad_version,
     tapir_meets_minimum,
@@ -25,6 +26,9 @@ def list_archicad_instances_impl(gateway: ArchicadGateway) -> dict[str, Any]:
         row["support"] = vc.status
         row["verification"] = vc.verification
         row["support_message"] = vc.message
+        if vc.status == "supported":
+            row["unavailable_tools"] = {t: f"needs Archicad {v}+" for t, v in sorted(TOOL_MIN_ARCHICAD.items())
+                                        if info.archicad_version < v}
         ok = tapir_meets_minimum(info.tapir_version)
         if ok is False:
             row["tapir_warning"] = (
@@ -44,6 +48,7 @@ def get_version_support_impl() -> dict[str, Any]:
         "archicad_versions": list(SUPPORTED_ARCHICAD_VERSIONS),
         "min_tapir_version": MIN_TAPIR_VERSION,
         "verification": {str(k): v for k, v in VERIFICATION.items()},
+        "tools_needing_newer_archicad": dict(sorted(TOOL_MIN_ARCHICAD.items())),
         "note": "'offline' means only unit tests ran for that version; it is not a live-verified claim.",
     }
 

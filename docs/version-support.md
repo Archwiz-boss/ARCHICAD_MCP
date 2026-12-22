@@ -12,6 +12,18 @@
 
 最低 Tapir 版本：3.0.0。Tapir 官方為 Archicad 25–29 的 Windows 與 macOS 都提供 Add-On。
 
+## 需要較新版本的工具
+
+依 multiconn_archicad 0.11.2 的指令說明整理，正本是 `versions.py` 的 `TOOL_MIN_ARCHICAD`。在較舊的 Archicad 上呼叫這些工具，會直接告知需要哪一版，不會送出指令。`list_archicad_instances` 也會列出目前版本不能用的工具。
+
+| 最低版本 | 工具 |
+|---|---|
+| 26 | `check_wall_orientation`、`count_openings_by_zone`、`get_zone_takeoff`、`get_exterior_openings_by_zone`、`find_tall_walls`、`check_walking_distance`、`get_grids`、`preview_create_grids`、`apply_create_grids` |
+| 27 | `get_unused_attributes` |
+| 28 | `get_mep_preference_tables` |
+
+其他工具依說明可用於 25 以上。`apply_place_views` 的圖面重疊檢查要 27 以上，較舊版本會略過這項檢查。`preview_command_batch` 的還原，Tapir 只註明在 27 與 29 測過。
+
 ## 驗證等級
 
 - `offline`：只跑過離線單元測試，**不代表**該版本可用。
