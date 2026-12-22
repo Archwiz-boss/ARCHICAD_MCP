@@ -16,9 +16,9 @@ sources:
 name: green-material-properties-archicad
 description: "把綠建材標章資料以 Archicad 自訂屬性（沿用 BIM_MCP_study v5 的 64 個 GreenMaterial_* 欄位）寫到元件上，並查詢、彙整與檢查效期；已失效標章未經使用者明確核准不得寫入。使用者要查詢或寫入綠建材資訊時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-22"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [building-material-review-archicad.md, finish-code-governance-archicad.md]
@@ -52,7 +52,8 @@ Archicad 自訂屬性必須指定適用的分類，這要依專案的分類系�
 1. 使用者先選好要寫入的元件（例如用 `find_elements` 找出同一做法的牆）。
 2. 預覽：用 Tapir dryRun，列出要寫的欄位與值、不可編輯而略過的元件，並標出已過期的標章。
 3. **已過期標章**：未經使用者明確核准不得寫入；核准後在回報中明列哪些欄位帶著失效標章。
-4. 寫入後逐筆讀回比對。
+4. 是／否與數字一律轉成文字再寫入（`true`、`0.3`），Tapir 的屬性寫入只收文字（AC28 實測）。
+5. 寫入後逐筆讀回，依型別比對：是／否不分大小寫，數字依畫面顯示的小數位比對。
 
 ## 資料來源
 

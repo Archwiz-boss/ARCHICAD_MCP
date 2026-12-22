@@ -146,9 +146,15 @@ def count_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int
         for z in o["zones"]:
             per_zone[f"{z['number'] or ''} {z['name'] or ''}".strip() or "(unnamed zone)"] += 1
 
+    warnings = ac.layer_warnings(gw, port, {t: [x for x in order if openings[x]["type"] == t] for t in types})
+    if order and not zone_ids:
+        warnings.append("None of the openings has a zone on either side. Check that zones exist and that the wall, door, "
+                        "window and zone layers are shown before using these counts.")
+
     return {
         "story": {"index": idx, "name": st.get("name")} if st else None,
         "opening_types": types,
+        "warnings": warnings,
         "rules": {"exclude_zone_keywords": zone_kw, "exclude_libpart_keywords": lib_kw,
                   "group_by": prop["ref"] if prop else group_by},
         "total_openings": len(order),

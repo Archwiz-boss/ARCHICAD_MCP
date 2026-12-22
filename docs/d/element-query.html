@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-102</b></div>
 <div class="tb-row"><span>圖名</span><b>元素查詢（Element Query）</b></div>
 <div class="tb-row"><span>階段</span><b>Domain</b></div>
@@ -72,7 +72,12 @@
    - 範圍只有三種：全案、指定樓層（<code>story_index</code>，由 <code>get_stories</code> 取得）、目前選取（<code>selection_only</code>）。
    - <strong>選取為空時回傳空結果，不得自動擴大成全案。</strong>
    - Tapir filter 之間是 AND。要寫入前一定加 <code>IsEditable</code>。</li>
-<li><strong>擷取</strong>：<code>get_element_table</code> 每次最多 200 個元素，超過就用 <code>find_elements</code> 的 <code>offset</code>／<code>limit</code> 分頁。</li>
+<li>
+<p><strong>擷取</strong>：<code>get_element_table</code> 每次最多 200 個元素，超過就用 <code>find_elements</code> 的 <code>offset</code>／<code>limit</code> 分頁。</p>
+</li>
+<li>
+<p><strong>視窗</strong>：Archicad 依前景視窗列出元件。前景是剖面時，只會列出剖面看得到的少數元件，而且不報錯（AC28 實測：某層 124 道牆變成 0）。工具只接受平面圖或 3D 視窗在前景。</p>
+</li>
 </ol>
 <h2 id="_3">數值與單位</h2>
 <ul>

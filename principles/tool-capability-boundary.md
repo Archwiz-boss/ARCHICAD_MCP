@@ -19,7 +19,7 @@ description: "Archicad 官方 JSON API 與 Tapir 能做與不能做的事、已�
 
 # 工具能力邊界（Archicad）
 
-編號 A 開頭，與上游 Revit 側的 L 編號[^bim-tool-boundary]區隔。每條標明證據來源；「上游實測」指 BIM_MCP_study 在 AC28 的紀錄[^bim-adapter-boundary]，「規格」指 Tapir 指令說明[^tapir]，尚未在本 repo 實機重現。
+編號 A 開頭，與上游 Revit 側的 L 編號[^bim-tool-boundary]區隔。每條標明證據來源；「上游實測」指 BIM_MCP_study 在 AC28 的紀錄[^bim-adapter-boundary]，「規格」指 Tapir 指令說明[^tapir]，尚未在本 repo 實機重現；「AC28 實測」指本 repo 2026-12-22 在 Archicad 28（Windows）的測試。
 
 ### A1：寫入回報成功不等於有寫入（上游實測）
 
@@ -72,3 +72,19 @@ Tapir 有 92 個指令的說明提到版本限制，例如 Story 的 `ifcId` 在
 ### A13：空結果不等於不存在（上游實測）
 
 property 不適用於某元件時讀回空值，回應中沒有欄位區分「沒有值」和「不適用」；分頁沒走完就下結論，會誤判「專案裡沒有這個屬性」。**處理**：空值不當 0；任何「查不到所以做不到」的結論，要先確認查的系統對（Property、Classification、Attribute、Library Part 參數，見 domain `archicad-terminology-map.md`）、範圍對、清單完整。
+
+### A14：帷幕牆單片面板不能指定類別（AC28 實測）
+
+`ModifyCurtainWallPanels` 在 AC28 對每片面板都回報「Archicad accepted the change but did not apply the panel class」，平面與 3D 視窗結果相同，原因未確定。**處理**：改寫帷幕牆的樣式格，見 domain `curtain-wall-pattern-archicad.md`；這條路線尚未在實機確認。
+
+### A15：元件清單依前景視窗而變（AC28 實測）
+
+`GetElementsByType` 在剖面視窗只列出剖面中的元件，沒有錯誤。平面圖與 3D 視窗正常。圖紙與工作圖未測，工具一併擋下。
+
+### A16：隱藏圖層會清空區域關係（AC28 實測）
+
+`GetRelationsOfElements` 對隱藏圖層上的門窗回傳空的 `openingRelations`。用 `IsVisibleByLayer` 比對後警告。
+
+### A17：屬性寫入只收文字（AC28 實測）
+
+`SetPropertyValuesOfElements` 的值一律是文字，數字與是／否直接送會被拒絕。讀回時是／否為 `True`／`False`，數字依顯示小數位捨入。

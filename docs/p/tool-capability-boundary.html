@@ -26,14 +26,14 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-403</b></div>
 <div class="tb-row"><span>圖名</span><b>工具能力邊界（Archicad）</b></div>
 <div class="tb-row"><span>階段</span><b>原則</b></div>
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><p>編號 A 開頭，與上游 Revit 側的 L 編號[^bim-tool-boundary]區隔。每條標明證據來源；「上游實測」指 BIM_MCP_study 在 AC28 的紀錄[^bim-adapter-boundary]，「規格」指 Tapir 指令說明[^tapir]，尚未在本 repo 實機重現。</p>
+</section><section class="doc-wrap"><div class="doc"><p>編號 A 開頭，與上游 Revit 側的 L 編號[^bim-tool-boundary]區隔。每條標明證據來源；「上游實測」指 BIM_MCP_study 在 AC28 的紀錄[^bim-adapter-boundary]，「規格」指 Tapir 指令說明[^tapir]，尚未在本 repo 實機重現；「AC28 實測」指本 repo 2026-12-22 在 Archicad 28（Windows）的測試。</p>
 <h3 id="a1">A1：寫入回報成功不等於有寫入（上游實測）</h3>
 <p>屬性寫入的失敗只出現在逐筆 <code>executionResults</code>，整體呼叫不報錯。鎖定樓層上 105 個 Zone 回報成功、實際 0 個改動。<strong>處理</strong>：寫入前用 <code>IsEditable</code> 過濾，寫入後逐筆檢查並 read-back。</p>
 <h3 id="a2">A2：屬性「可編輯」≠ 元素現在可寫（上游實測）</h3>
@@ -59,7 +59,15 @@
 <h3 id="a12highlight">A12：Highlight 的線框副作用（規格）</h3>
 <p><code>HighlightElements</code> 可以把 3D 視窗中沒被高亮的元素切成線框，看起來像整個模型壞掉。這是 Tapir 疊加的暫時狀態，Archicad 的 3D 樣式與模型視圖選項裡關不掉。<strong>處理</strong>：本 repo 不開線框；任何會高亮的流程都要在同一次互動告訴使用者用 <code>clear_highlight</code> 清除，或流程結束時自動清除。</p>
 <h3 id="a13">A13：空結果不等於不存在（上游實測）</h3>
-<p>property 不適用於某元件時讀回空值，回應中沒有欄位區分「沒有值」和「不適用」；分頁沒走完就下結論，會誤判「專案裡沒有這個屬性」。<strong>處理</strong>：空值不當 0；任何「查不到所以做不到」的結論，要先確認查的系統對（Property、Classification、Attribute、Library Part 參數，見 domain <code>archicad-terminology-map.md</code>）、範圍對、清單完整。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/tool-capability-boundary.md">principles/tool-capability-boundary.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/tool-capability-boundary.md">BIM_MCP_study MCP 工具能力邊界定義表</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md">BIM_MCP_study Archicad 轉譯邊界（AC28 實測）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr></table></div></aside></section>
+<p>property 不適用於某元件時讀回空值，回應中沒有欄位區分「沒有值」和「不適用」；分頁沒走完就下結論，會誤判「專案裡沒有這個屬性」。<strong>處理</strong>：空值不當 0；任何「查不到所以做不到」的結論，要先確認查的系統對（Property、Classification、Attribute、Library Part 參數，見 domain <code>archicad-terminology-map.md</code>）、範圍對、清單完整。</p>
+<h3 id="a14ac28">A14：帷幕牆單片面板不能指定類別（AC28 實測）</h3>
+<p><code>ModifyCurtainWallPanels</code> 在 AC28 對每片面板都回報「Archicad accepted the change but did not apply the panel class」，平面與 3D 視窗結果相同，原因未確定。<strong>處理</strong>：改寫帷幕牆的樣式格，見 domain <code>curtain-wall-pattern-archicad.md</code>；這條路線尚未在實機確認。</p>
+<h3 id="a15ac28">A15：元件清單依前景視窗而變（AC28 實測）</h3>
+<p><code>GetElementsByType</code> 在剖面視窗只列出剖面中的元件，沒有錯誤。平面圖與 3D 視窗正常。圖紙與工作圖未測，工具一併擋下。</p>
+<h3 id="a16ac28">A16：隱藏圖層會清空區域關係（AC28 實測）</h3>
+<p><code>GetRelationsOfElements</code> 對隱藏圖層上的門窗回傳空的 <code>openingRelations</code>。用 <code>IsVisibleByLayer</code> 比對後警告。</p>
+<h3 id="a17ac28">A17：屬性寫入只收文字（AC28 實測）</h3>
+<p><code>SetPropertyValuesOfElements</code> 的值一律是文字，數字與是／否直接送會被拒絕。讀回時是／否為 <code>True</code>／<code>False</code>，數字依顯示小數位捨入。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/tool-capability-boundary.md">principles/tool-capability-boundary.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/tool-capability-boundary.md">BIM_MCP_study MCP 工具能力邊界定義表</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md">BIM_MCP_study Archicad 轉譯邊界（AC28 實測）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">
 <div class="foot-inner">

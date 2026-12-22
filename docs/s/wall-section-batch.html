@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-240</b></div>
 <div class="tb-row"><span>圖名</span><b>wall-section-batch</b></div>
 <div class="tb-row"><span>階段</span><b>Skill</b></div>
@@ -38,7 +38,7 @@
 <ol>
 <li><code>archicad-connect</code> → <code>port</code>; resolve the story.</li>
 <li>Ask the user first: name prefix and start number, mode (<code>parallel</code> per wall or <code>perpendicular</code> per opening), and whether to limit to openings whose library part contains a keyword (e.g. 套管).</li>
-<li><code>preview_wall_sections(port, story, mode, name_prefix, offset_m, margin_m, opening_keywords, wall_guids, start_number)</code>.</li>
+<li><code>preview_wall_sections(port, story, mode, name_prefix, offset_m, margin_m, opening_keywords, wall_guids, start_number, height_margin_m)</code>.</li>
 <li>Show the list: name, wall, openings covered; <code>skipped</code> with reasons; <code>name_conflicts</code>. If there are conflicts, ask for another prefix or start number and preview again.</li>
 <li>Ask for explicit confirmation; the write is not atomic.</li>
 <li>After confirmation only: <code>apply_wall_sections(...)</code> with the same arguments plus <code>plan_token</code>.</li>

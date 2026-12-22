@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-406</b></div>
 <div class="tb-row"><span>圖名</span><b>Lessons Learned（Archicad）</b></div>
 <div class="tb-row"><span>階段</span><b>原則</b></div>
@@ -45,7 +45,17 @@
 <h2 id="al-005-plan-token">[AL-005] 預覽與寫入之間用 plan token 綁定（待實機確認）</h2>
 <p>寫入時重算計畫並比對雜湊，模型在預覽後被改動就拒絕。使用者確認的內容與實際寫入的內容必須是同一份。</p>
 <h2 id="al-006">[AL-006] 錯誤逐格保留，不轉成空值（待實機確認）</h2>
-<p>表格輸出把讀不到的格子保留為 <code>{"error": ...}</code>。空值、錯誤、零是三種不同的狀態，統計時分開計數。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/lessons.md">principles/lessons.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/lessons.md">BIM_MCP_study Lessons Learned</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md">BIM_MCP_study Archicad 轉譯邊界（AC28 實測）</a></td></tr></table></div></aside></section>
+<p>表格輸出把讀不到的格子保留為 <code>{"error": ...}</code>。空值、錯誤、零是三種不同的狀態，統計時分開計數。</p>
+<h2 id="al-007-ac28">[AL-007] 讀回要比對內容，不只確認存在（AC28 實測）</h2>
+<p>建立元件後，讀回尺寸、斷面種類、位置並和要求比對。元件存在、類型正確，仍可能是另一個尺寸。</p>
+<h2 id="al-008-ac28">[AL-008] 建立斷面時指定建築材料（AC28 實測）</h2>
+<p>柱梁工具的預設可能是複雜輪廓。明確給建築材料，Archicad 才會建立照寬深計算的一般斷面。</p>
+<h2 id="al-009-ac28">[AL-009] 列元件之前先看前景視窗（AC28 實測）</h2>
+<p>Archicad 依前景視窗回傳元件清單。先讀目前視窗，不是平面圖或 3D 就停止並提示，不要回傳不完整的清單。</p>
+<h2 id="al-010-ac28">[AL-010] 建立元件前先切到目標樓層（AC28 實測）</h2>
+<p>在看不見的樓層建立元件，Archicad 可能跳出對話框，之後所有呼叫都會逾時，直到有人按下按鈕。</p>
+<h2 id="al-011">[AL-011] 安全相關的估算要偏向保守</h2>
+<p>近似方法有捨入時，把誤差加在不利的一邊，並用「不可能比直線更短」這種下限寫成測試。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/lessons.md">principles/lessons.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/lessons.md">BIM_MCP_study Lessons Learned</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md">BIM_MCP_study Archicad 轉譯邊界（AC28 實測）</a></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">
 <div class="foot-inner">

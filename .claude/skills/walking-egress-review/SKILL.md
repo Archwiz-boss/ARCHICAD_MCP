@@ -20,7 +20,7 @@ Method: `domain/walking-distance-archicad.md`.
 2. Ask for the limit (depends on the code and occupancy) and confirm stair zone names and any exit door keywords.
 3. `check_walking_distance(port, story, cell_m, limit_m, stair_zone_keywords, exit_door_keywords, exclude_zone_keywords)`.
 4. Present zones by worst distance with the farthest point; list zones over the limit and zones with no path.
-5. State the approximation (grid path, cell size) and the pending status.
+5. Relay `warnings` (hidden layers) before any number. State the approximation (grid path, cell size, `grid_allowance_m` included) and the pending status.
 
 ## Never
 

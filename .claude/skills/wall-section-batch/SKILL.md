@@ -18,7 +18,7 @@ Method: `domain/wall-section-batch-archicad.md`.
 
 1. `archicad-connect` → `port`; resolve the story.
 2. Ask the user first: name prefix and start number, mode (`parallel` per wall or `perpendicular` per opening), and whether to limit to openings whose library part contains a keyword (e.g. 套管).
-3. `preview_wall_sections(port, story, mode, name_prefix, offset_m, margin_m, opening_keywords, wall_guids, start_number)`.
+3. `preview_wall_sections(port, story, mode, name_prefix, offset_m, margin_m, opening_keywords, wall_guids, start_number, height_margin_m)`.
 4. Show the list: name, wall, openings covered; `skipped` with reasons; `name_conflicts`. If there are conflicts, ask for another prefix or start number and preview again.
 5. Ask for explicit confirmation; the write is not atomic.
 6. After confirmation only: `apply_wall_sections(...)` with the same arguments plus `plan_token`.

@@ -20,7 +20,7 @@ Method: `domain/opening-count-by-zone.md`.
 2. Confirm with the user: opening types (default doors), story or whole project, zone exclusion keywords (e.g. 機房, 廁所, 管道間, UPS), library-part exclusion keywords (e.g. 鐵捲門), and grouping. If the project uses its own door number property, find it with `list_properties` and pass it as `group_by`.
 3. `count_openings_by_zone(port, story, opening_types, exclude_zone_keywords, exclude_libpart_keywords, group_by)`.
 4. Open the answer with one sentence stating the active rules, then the `groups` table (group, count, opening width sum).
-5. Report `excluded` (with reasons), `no_zone`, `one_sided`, `no_relation` and `unreadable` counts. Offer the `per_zone` table if useful.
+5. If `warnings` mentions hidden layers, stop and ask the user to show them; do not present the counts. Report `excluded` (with reasons), `no_zone`, `one_sided`, `no_relation` and `unreadable` counts. Offer the `per_zone` table if useful.
 
 ## Rules
 

@@ -1,0 +1,253 @@
+"""Regressions for what the live run on Archicad 28 found (docs/version-support.md). The room is the one that was tested:
+10 x 6 m, 0.2 m walls with the reference line on the outer face, a centred partition at x = 5, one zone on each side."""
+
+import math
+
+import pytest
+
+from archicad_study_mcp.archicad import common as ac
+from archicad_study_mcp.archicad.common import ArchicadDataError
+from archicad_study_mcp.tools import checks, design, dxf, edits, egress, openings, query, review, sheets, takeoff, walls
+from archicad_study_mcp.tools import greenmaterial as gm
+from archicad_study_mcp.tools import structure
+from fake_archicad import FakeArchicad, g
+
+S, E, N, W, P = (g(i) for i in range(1, 6))  # walls: south, east, north, west, partition
+LEFT, RIGHT = g(10), g(11)
+D_IN, D_OUT, WIN1, WIN2 = (g(i) for i in range(20, 24))
+
+
+def rect(x0, y0, x1, y1):
+    return [{"x": x0, "y": y0}, {"x": x1, "y": y0}, {"x": x1, "y": y1}, {"x": x0, "y": y1}, {"x": x0, "y": y0}]
+
+
+@pytest.fixture
+def room():
+    m = FakeArchicad()
+    m.add_story(0, "1F", 0.0)
+    m.add_story(1, "2F", 3.6)
+
+    def wall(guid, x0, y0, x1, y1, ref):
+        m.add_element(guid, "Wall", 0, {
+            "geometryType": "Straight", "begCoordinate": {"x": x0, "y": y0}, "endCoordinate": {"x": x1, "y": y1},
+            "begThickness": 0.2, "height": 3.0, "bottomOffset": 0.0, "referenceLineLocation": ref}, eid=f"W{guid[-1]}")
+
+    wall(S, 0, 0, 10, 0, "Outside")
+    wall(E, 10, 0, 10, 6, "Outside")
+    wall(N, 10, 6, 0, 6, "Outside")
+    wall(W, 0, 6, 0, 0, "Outside")
+    wall(P, 5, 0.2, 5, 5.8, "Center")
+    m.boxes3d = {S: {"xMin": 0, "xMax": 10, "yMin": 0, "yMax": 0.2, "zMin": 0, "zMax": 3}}
+
+    def opening(guid, etype, owner, c, w, h):
+        m.add_element(guid, etype, 0, {"libPart": {"name": etype}, "ownerElementId": {"guid": owner}, "width": w,
+                                       "height": h, "centerOffset": c, "sillHeight": 0.0})
+
+    opening(D_IN, "Door", P, 0.8, 0.9, 2.1)
+    opening(D_OUT, "Door", S, 8.0, 1.0, 2.1)
+    opening(WIN1, "Window", N, 2.5, 1.5, 1.2)
+    opening(WIN2, "Window", N, 7.5, 1.5, 1.2)
+    zone = lambda num, name, poly: {"numberStr": num, "name": name, "height": 3.0, "polygonOutline": poly}
+    m.add_element(LEFT, "Zone", 0, zone("1", "辦公室", rect(0.2, 0.2, 4.9, 5.8)))
+    m.add_element(RIGHT, "Zone", 0, zone("2", "會議室", rect(5.1, 0.2, 9.8, 5.8)))
+    part = lambda w, a, b: {"elementId": {"guid": w}, "begDistance": a, "endDistance": b}
+    zr = lambda *parts: {"zoneRelations": {"elementsGroupedByType": [], "wallParts": list(parts), "beamParts": [],
+                                           "curtainWallSegmentParts": []}}
+    both = lambda a, b=None: {"openingRelations": {"fromRoom": {"guid": a}} | ({"toRoom": {"guid": b}} if b else {})}
+    m.relations.update({
+        LEFT: zr(part(S, 0.2, 4.9), part(P, 0, 5.6), part(N, 5.1, 9.8), part(W, 0.2, 5.8)),
+        RIGHT: zr(part(S, 5.1, 9.8), part(E, 0.2, 5.8), part(N, 0.2, 4.9), part(P, 0, 5.6)),
+        D_IN: both(LEFT, RIGHT), D_OUT: both(RIGHT), WIN1: both(RIGHT), WIN2: both(LEFT)})
+    m.attributes = {"BuildingMaterial": [{"attributeId": {"guid": g(700)}, "index": 1, "name": "鋼筋混凝土"}]}
+    return m
+
+
+COLS = [{"x": 0, "y": 0, "width": 0.4, "depth": 0.6}, {"x": 3, "y": 0, "width": 0.5, "depth": 0.5, "round": True}]
+
+
+# ---- 1. columns: a profile in the tool default ignores width and depth
+
+def test_columns_need_a_section_and_get_the_size_asked_for(room):
+    room.profile_tool_default = True
+    with pytest.raises(ArchicadDataError, match="building_material"):
+        dxf.preview_create_columns_impl(room, 1, "2F", COLS, 3.0)
+    with pytest.raises(ArchicadDataError, match="not found"):
+        dxf.preview_create_columns_impl(room, 1, "2F", COLS, 3.0, building_material="木")
+    p = dxf.preview_create_columns_impl(room, 1, "2F", COLS, 3.0, building_material="鋼筋混凝土")
+    out = dxf.apply_create_columns_impl(room, 1, "2F", COLS, 3.0, p["plan_token"], building_material="鋼筋混凝土")
+    assert out["success"] and out["read_back_mismatch"] == []
+    assert room.shown_story == 1  # the target story is shown before anything is created
+
+
+def test_wrong_column_size_is_not_success(room):
+    room.profile_tool_default = True
+    p = dxf.preview_create_columns_impl(room, 1, "1F", COLS, 3.0, favorite_name="輪廓柱")
+    out = dxf.apply_create_columns_impl(room, 1, "1F", COLS, 3.0, p["plan_token"], favorite_name="輪廓柱")
+    assert not out["success"] and out["created"] == 2 and out["mismatch_count"] == 2
+    diff = out["read_back_mismatch"][0]["differences"]
+    assert diff["width_m"] == {"asked": 0.4, "read_back": 0.207} and diff["depth_m"]["read_back"] == 2.98
+    assert "round" in out["read_back_mismatch"][1]["differences"]
+
+
+def test_wrong_beam_size_is_not_success(room):
+    room.profile_tool_default = True
+    beams = [{"start": {"x": 0, "y": 0}, "end": {"x": 6, "y": 0}}]
+    p = dxf.preview_create_beams_impl(room, 1, "1F", beams, 3.0, 0.4, 0.7)
+    assert not dxf.apply_create_beams_impl(room, 1, "1F", beams, 3.0, 0.4, 0.7, p["plan_token"])["success"]
+    p = dxf.preview_create_beams_impl(room, 1, "1F", beams, 3.0, 0.4, 0.7, building_material="鋼筋混凝土")
+    assert dxf.apply_create_beams_impl(room, 1, "1F", beams, 3.0, 0.4, 0.7, p["plan_token"],
+                                       building_material="鋼筋混凝土")["success"]
+
+
+# ---- 2. a section in front lists only part of the model
+
+@pytest.mark.parametrize("window", ["Section", "Layout", "Worksheet"])
+def test_queries_refuse_a_window_that_shows_part_of_the_model(room, window):
+    room.window = window
+    for call in (lambda: query.find_elements_impl(room, 1, "Wall"),
+                 lambda: walls.check_wall_orientation_impl(room, 1, "1F"),
+                 lambda: takeoff.get_zone_takeoff_impl(room, 1, "1F"),
+                 lambda: sheets.preview_wall_sections_impl(room, 1, "1F"),
+                 lambda: checks.get_model_summary_impl(room, 1),
+                 lambda: structure.get_grids_impl(room, 1)):
+        with pytest.raises(ArchicadDataError, match=f"in front in Archicad is {window}"):
+            call()
+    room.window = "3DModel"
+    assert query.find_elements_impl(room, 1, "Wall")["total"] == 5
+
+
+def test_text_edits_without_a_story_follow_the_window(room):
+    room.window = "Worksheet"
+    assert edits.preview_text_edits_impl(room, 1, "A", "B")["window"] == "Worksheet"
+    with pytest.raises(ArchicadDataError, match="Worksheet"):
+        edits.preview_text_edits_impl(room, 1, "A", "B", story="1F")
+
+
+def test_empty_plan_is_not_a_success(room):
+    from archicad_study_mcp.tools.base import add_tools
+
+    for e in (D_IN, D_OUT, WIN1, WIN2):
+        del room.elements[e]
+    p = sheets.preview_wall_sections_impl(room, 1, "1F")
+    with pytest.raises(ArchicadDataError, match="plan is empty"):
+        sheets.apply_wall_sections_impl(room, 1, "1F", p["plan_token"])
+
+    class Server:
+        def add_tool(self, fn, **kw):
+            self.fn = fn
+
+    def apply_zone_heights() -> dict:
+        """x"""
+        return {"attempted": 0, "success": True}
+
+    srv = Server()
+    add_tools(srv, [(apply_zone_heights, "x")])
+    assert srv.fn()["success"] is False and srv.fn()["nothing_to_write"]
+
+
+# ---- 3. hidden layers empty the zone relations
+
+def test_hidden_layers_are_reported(room):
+    shown = takeoff.get_zone_takeoff_impl(room, 1, "1F")
+    assert shown["warnings"] == [] and shown["zones_missing_from_totals"] == 0
+    left = next(z for z in shown["zones"] if z["number"] == "1")
+    assert left["baseboard_m"] == pytest.approx(2 * (4.7 + 5.6) - 0.9)
+    assert openings.count_openings_by_zone_impl(room, 1, "1F")["warnings"] == []
+
+    room.hidden = set(room.elements)
+    out = openings.count_openings_by_zone_impl(room, 1, "1F")
+    assert out["included"] == 0 and any("hidden layers" in w for w in out["warnings"])
+    out = takeoff.get_zone_takeoff_impl(room, 1, "1F")
+    assert any("hidden layers" in w for w in out["warnings"])
+    assert all(z["baseboard_m"] is None and z["wall_finish_m2"] is None for z in out["zones"])  # never too large
+    assert out["zones_missing_from_totals"] == 2 and "baseboard_m" not in out["totals"]
+    assert review.get_exterior_openings_by_zone_impl(room, 1, "1F")["warnings"]
+    assert egress  # the walking distance warns through the same helper
+    assert ac.layer_warnings(room, 1, {"Door": [D_IN, D_OUT]})[0].startswith("2 of 2 Door")
+
+
+def test_opening_beyond_the_zone_does_not_empty_its_result(room):
+    # D_OUT sits on the right half of the south wall: a missing relation there must not touch the left zone.
+    room.relations[D_OUT] = {"openingRelations": {}}
+    z = {r["number"]: r for r in takeoff.get_zone_takeoff_impl(room, 1, "1F")["zones"]}
+    assert z["1"]["baseboard_m"] is not None and z["2"]["baseboard_m"] is None
+    assert [o["guid"] for o in z["2"]["openings_without_relation"]] == [D_OUT]
+
+
+# ---- 4. walking distance must not be shorter than the straight line
+
+@pytest.mark.parametrize("cell", [0.1, 0.2, 0.25, 0.4])
+def test_walking_distance_is_never_below_the_straight_line(room, cell):
+    out = egress.check_walking_distance_impl(room, 1, "1F", cell_m=cell, stair_zone_keywords=["會議"])
+    got = out["zones"][0]["max_walking_m"]
+    # farthest corner of the left room to the near edge of the partition door (y 0.55 to 1.45, on x = 5)
+    straight = math.hypot(5 - 0.2, 5.8 - 1.45)
+    assert straight <= got <= straight * 1.15 + 2 * cell
+
+
+def test_touching_zones_connect_only_through_the_door(room):
+    # Zones drawn to the wall axis touch each other; the path must still go round to the door.
+    room.elements[LEFT]["details"]["polygonOutline"] = rect(0, 0, 5, 6)
+    room.elements[RIGHT]["details"]["polygonOutline"] = rect(5, 0, 10, 6)
+    out = egress.check_walking_distance_impl(room, 1, "1F", stair_zone_keywords=["樓梯"])
+    left = next(z for z in out["zones"] if z["zone"].startswith("1"))
+    # corner (0, 6) -> partition door (5, 1.45) -> outside door (7.5, 0)
+    assert left["max_walking_m"] >= math.hypot(5, 4.55) + math.hypot(2.5, 0.55)
+
+
+# ---- 5. drawings overlap on paper, not in the model
+
+def test_overlap_uses_the_bounds_on_the_layout(room):
+    lay = room.add_nav("LayoutBook", "LayoutItem", "平面圖", "A-1")
+    room.databases[lay["navigatorItemId"]["guid"]] = g(500)
+    room.add_nav("PublicViewMap", "StoryItem", "1F", "1")
+    room.add_nav("PublicViewMap", "StoryItem", "2F", "2")
+    bounds = {"xMin": 0.35, "yMin": 0.02, "xMax": 0.40, "yMax": 0.10}
+    room.add_element(g(600), "Drawing", 0, {"bounds": bounds})
+    room.elements[g(600)]["database"] = g(500)
+    args = (room, 1, "A-1 平面圖", ["1 1F", "2 2F"])
+    p = sheets.preview_place_views_impl(*args, cell_width_m=0.3)
+    out = sheets.apply_place_views_impl(*args, p["plan_token"], cell_width_m=0.3)
+    assert out["overlaps"] == [["2 2F", f"already on the layout: {g(600)}"]]  # not with each other
+    assert out["drawings_already_on_layout"] == 1 and out["size_unreadable"] == []
+
+
+# ---- 6. green material values travel as text
+
+def test_property_values_are_sent_as_text_and_compared_by_type():
+    assert ac.property_text(True) == "true" and ac.property_text(0.3) == "0.3"
+    assert ac.same_property_value(True, "True") and not ac.same_property_value(True, "False")
+    assert ac.same_property_value(0.3, "0.300") and ac.same_property_value(0.3, "0,300")
+    assert ac.same_property_value(0.12345, "0.123") and not ac.same_property_value(0.3, "0.301")
+    assert not ac.same_property_value(0.3, None) and ac.same_property_value("x", "x")
+    assert gm._flag("False") is False and gm._flag("True") is True and gm._flag(None) is None
+
+
+# ---- 7. wall sides
+
+def test_outer_wall_along_two_rooms_is_exterior(room):
+    out = walls.check_wall_orientation_impl(room, 1, "1F")
+    assert out["interior_candidates"] == [P] and set(out["exterior_candidates"]) == {S, E, N, W}
+    assert out["side_not_determined"] == [] and out["warnings"] == []
+
+
+# ---- 8. smaller points
+
+def test_facade_panels_start_at_the_wall_face(room):
+    off = lambda side: design.preview_facade_panels_impl(room, 1, S, 1.0, 1.0, side=side)["face_offset_m"]
+    assert off("right") == 0.02 and off("left") == 0.22  # the body is on the left of the south wall
+    centred = design.preview_facade_panels_impl(room, 1, P, 1.0, 1.0)
+    assert centred["face_offset_m"] == 0.12 and centred["warning"] is None
+    unknown = design.preview_facade_panels_impl(room, 1, N, 1.0, 1.0)
+    assert unknown["face_offset_m"] == 0.22 and "3D box" in unknown["warning"]
+
+
+def test_sections_are_limited_in_height(room):
+    p = sheets.preview_wall_sections_impl(room, 1, "1F", wall_guids=[N])
+    assert (p["plan"][0]["bottom_m"], p["plan"][0]["top_m"]) == (-0.5, 3.5)
+    sheets.apply_wall_sections_impl(room, 1, "1F", p["plan_token"], wall_guids=[N])
+    sent = room.writes[-1]["CreateSections"]["sectionsData"][0]
+    assert sent["details"] == {"verticalRange": "Limited", "relativeToStory": False, "verticalRangeMin": -0.5,
+                               "verticalRangeMax": 3.5}
+    free = sheets.preview_wall_sections_impl(room, 1, "1F", wall_guids=[N], start_number=5, height_margin_m=None)
+    assert "bottom_m" not in free["plan"][0]

@@ -21,8 +21,39 @@ MIN_TAPIR_VERSION = "3.0.0"
 
 # Each Archicad version is verified on real hardware separately. "offline"
 # means only unit tests have run; it is NOT a claim that the version works.
-VerificationLevel = Literal["offline", "live-windows", "live-macos", "live-both"]
-VERIFICATION: dict[int, VerificationLevel] = {v: "offline" for v in SUPPORTED_ARCHICAD_VERSIONS}
+# "partial-windows" means some tools passed on a live Archicad and others did not or changed since: see LIVE_TOOLS.
+VerificationLevel = Literal["offline", "partial-windows", "live-windows", "live-macos", "live-both"]
+VERIFICATION: dict[int, VerificationLevel] = {v: "offline" for v in SUPPORTED_ARCHICAD_VERSIONS} | {
+    28: "partial-windows"}
+
+# Live results per tool (evidence: docs/version-support.md).
+#   passed - results were checked against a known answer, or a write was applied and read back correctly
+#   ran    - the call worked, but its values were not checked independently
+#   retest - it failed, or it passed and its behaviour changed afterwards; treat it as offline-tested
+LiveResult = Literal["passed", "ran", "retest"]
+LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
+    **dict.fromkeys(("list_archicad_instances", "find_elements", "list_layers", "get_wall_takeoff", "check_collisions",
+                     "check_finish_codes", "check_green_material_schema", "read_dxf_layers", "read_dxf_columns",
+                     "read_dxf_beams", "preview_layer_visibility", "apply_layer_visibility", "preview_zone_heights",
+                     "apply_zone_heights", "preview_zone_numbering", "apply_zone_numbering", "preview_finish_code_remap", "apply_finish_code_remap",
+                     "preview_beam_slab_alignment", "apply_beam_slab_alignment", "preview_table_worksheet",
+                     "apply_table_worksheet", "preview_command_batch", "apply_command_batch"), "passed"),
+    **dict.fromkeys(("get_version_support", "get_stories", "list_properties", "get_element_table", "get_model_summary",
+                     "check_duplicate_marks", "check_zone_area_definitions", "check_parking_spaces", "find_tall_walls",
+                     "list_building_materials", "get_unused_attributes", "get_mep_preference_tables",
+                     "get_attribute_folders", "get_classification_tree", "get_profile_preview", "get_layout_book",
+                     "list_views", "get_grids", "find_ifc_structural_candidates", "get_library_part_usage",
+                     "get_zone_contents", "get_curtain_wall_panels", "check_detectors_by_zone",
+                     "highlight_elements_by_value", "clear_highlight"), "ran"),
+    **dict.fromkeys(("check_walking_distance", "check_wall_orientation", "count_openings_by_zone", "get_zone_takeoff",
+                     "get_exterior_openings_by_zone", "get_green_material_info", "preview_green_material_write",
+                     "apply_green_material_write", "preview_place_views", "apply_place_views", "preview_create_columns",
+                     "apply_create_columns", "preview_create_beams", "apply_create_beams", "preview_create_grids",
+                     "apply_create_grids", "preview_wall_sections", "apply_wall_sections",
+                     "preview_wall_thickness_dimensions", "apply_wall_thickness_dimensions", "preview_facade_panels",
+                     "apply_facade_panels", "preview_curtain_panel_pattern", "apply_curtain_panel_pattern",
+                     "preview_text_edits", "apply_text_edits"), "retest"),
+}}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that
 # need more than Archicad 25. Sources: the Tapir command documentation shipped with multiconn_archicad 0.11.2, and
@@ -33,7 +64,6 @@ COMMAND_MIN_ARCHICAD: dict[str, int] = {
     "GetGridElements": 26,
     "CreateGridElements": 26,
     "GetUnusedAttributes": 27,
-    "GetDrawingContentBoxes": 27,
     "GetMEPPreferenceTables": 28,
     "API.GetAttributeFolderStructure": 27,
 }
@@ -83,7 +113,9 @@ def check_archicad_version(version: int | None) -> VersionCheck:
         return VersionCheck(None, "unknown", None, "Archicad version could not be read.")
     if version in SUPPORTED_ARCHICAD_VERSIONS:
         level = VERIFICATION[version]
-        note = "" if level != "offline" else " Not yet verified on a live Archicad; treat results with care."
+        note = {"offline": " Not yet verified on a live Archicad; treat results with care.",
+                "partial-windows": " Only part of the tools passed on a live Archicad (Windows); get_version_support "
+                                   "lists the result per tool."}.get(level, "")
         return VersionCheck(version, "supported", level, f"Archicad {version} is in the support matrix.{note}")
     return VersionCheck(
         version,

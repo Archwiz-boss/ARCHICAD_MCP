@@ -19,7 +19,7 @@ Method: `domain/wall-interior-exterior-candidates.md`.
 1. `archicad-connect` → `port`; resolve the story with `get_stories` if needed.
 2. `check_wall_orientation(port, story)`.
 3. Report counts of interior candidates, exterior candidates, walls with no zone boundary, and `coverage`.
-4. Report `zones_without_relations`, `zones_without_wallparts` and `wall_refs_off_story` if non-zero.
+4. Relay `warnings` and `side_not_determined`. Report `zones_without_relations`, `zones_without_wallparts` and `wall_refs_off_story` if non-zero.
 5. Offer to highlight the groups: call `clear_highlight` first if needed, then explain the user can visually review them (highlight by group needs a property; otherwise list GUIDs).
 
 ## Rules

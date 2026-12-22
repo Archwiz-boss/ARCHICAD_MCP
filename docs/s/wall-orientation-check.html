@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-207</b></div>
 <div class="tb-row"><span>圖名</span><b>wall-orientation-check</b></div>
 <div class="tb-row"><span>階段</span><b>Skill</b></div>
@@ -39,7 +39,7 @@
 <li><code>archicad-connect</code> → <code>port</code>; resolve the story with <code>get_stories</code> if needed.</li>
 <li><code>check_wall_orientation(port, story)</code>.</li>
 <li>Report counts of interior candidates, exterior candidates, walls with no zone boundary, and <code>coverage</code>.</li>
-<li>Report <code>zones_without_relations</code>, <code>zones_without_wallparts</code> and <code>wall_refs_off_story</code> if non-zero.</li>
+<li>Relay <code>warnings</code> and <code>side_not_determined</code>. Report <code>zones_without_relations</code>, <code>zones_without_wallparts</code> and <code>wall_refs_off_story</code> if non-zero.</li>
 <li>Offer to highlight the groups: call <code>clear_highlight</code> first if needed, then explain the user can visually review them (highlight by group needs a property; otherwise list GUIDs).</li>
 </ol>
 <h2 id="rules">Rules</h2>

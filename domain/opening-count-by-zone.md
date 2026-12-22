@@ -13,9 +13,9 @@ sources:
 name: opening-count-by-zone
 description: "依門窗兩側的 Zone 統計門、窗、天窗數量：套用區域與圖庫元件的排除規則後分組計數，供不鏽鋼門檻、機房門檻等算量使用。使用者要門檻數量、門窗統計、房間門數時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-22"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [archicad-terminology-map.md, element-query.md]
@@ -70,3 +70,7 @@ metadata:
 - 排除清單（含原因）、兩側無 Zone 清單、單側數量、讀不到的數量
 
 規則有變更時，在報告開頭用一句話說明目前生效的規則。
+
+## 圖層要顯示
+
+牆、門、窗或區域的圖層隱藏時，Archicad 對門窗回傳空白的區域關係，不會報錯（AC28 實測：同一層 42 樘門，隱藏時計入 0 樘，顯示後 42 樘）。工具會比對圖層顯示狀態並在 `warnings` 提醒；看到提醒就先請使用者顯示圖層再重跑，不可直接使用數字。

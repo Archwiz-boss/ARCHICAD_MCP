@@ -45,6 +45,21 @@ def _relations(gw, port, guids: list[str], key: str) -> dict[str, dict | None]:
     return out
 
 
+def _sides(rel: dict | None) -> list[str]:
+    return [s for s in (((rel or {}).get(k) or {}).get("guid") for k in ("fromRoom", "toRoom")) if s]
+
+
+def _relation_warnings(gw, port, zones: list[str], openings: dict[str, dict], orel: dict) -> list[str]:
+    """Why zone relations may be incomplete for one story: hidden layers, or no opening related to any zone."""
+    groups = {t: [g for g, o in openings.items() if o["type"] == t] for t in ("Door", "Window")}
+    owners = list(dict.fromkeys(o["owner"] for o in openings.values() if o["owner"]))
+    out = ac.layer_warnings(gw, port, {"Zone": zones, "Wall": owners, **groups})
+    if zones and openings and not any(_sides(orel.get(g)) for g in openings):
+        out.append("None of the doors and windows on this story is related to a zone. Show the wall, door, window and "
+                   "zone layers and run it again before using these results.")
+    return out
+
+
 def _opening_area(o: dict) -> tuple[float | None, str]:
     w, h = o.get("width_m"), o.get("height_m")
     if not isinstance(w, (int, float)) or not isinstance(h, (int, float)):
@@ -95,6 +110,11 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
     zrel = _relations(gw, port, zones, "zoneRelations")
     openings, opening_bad = _openings_on_story(gw, port, idx)
     orel = _relations(gw, port, list(openings), "openingRelations")
+    warnings_all = _relation_warnings(gw, port, zones, openings, orel)
+    unrelated: dict[str, list[dict]] = defaultdict(list)  # owner wall -> openings with no zone on either side
+    for oid, o in openings.items():
+        if o["owner"] and not _sides(orel.get(oid)):
+            unrelated[o["owner"]].append(o)
     zone_openings: dict[str, list[str]] = defaultdict(list)
     for oid, rel in orel.items():
         for side in ("fromRoom", "toRoom"):
@@ -123,10 +143,19 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
             warnings.append("no zone relations")
         wall_parts = (rel or {}).get("wallParts") or []
         boundary_walls: dict[str, float] = defaultdict(float)
+        lost: dict[str, dict] = {}
         for wp in wall_parts:
             w = ac.guid_of(wp)
             if w:
-                boundary_walls[w] += abs(float(wp.get("endDistance", 0)) - float(wp.get("begDistance", 0)))
+                lo, hi = sorted((float(wp.get("begDistance", 0)), float(wp.get("endDistance", 0))))
+                boundary_walls[w] += hi - lo
+                for o in unrelated.get(w, []):
+                    c = o["center_offset_m"]
+                    if not isinstance(c, (int, float)) or lo <= c <= hi:
+                        lost[o["guid"]] = o
+        if lost:
+            warnings.append(f"{len(lost)} openings on the bounding walls have no zone relation (hidden layer?); "
+                            "baseboard_m and wall_finish_m2 are left empty because they would be too large")
         if rel is not None and not wall_parts:
             warnings.append("no bounding walls (wallParts empty)")
         on_boundary, off_boundary = [], []
@@ -163,9 +192,10 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
             "boundary_walls": [{"guid": w, "length_m": L} for w, L in boundary_walls.items()],
             "openings_on_boundary": opening_rows,
             "openings_not_on_boundary": [{"guid": o["guid"], "id": o["id"], "owner": o["owner"]} for o in off_boundary],
-            "baseboard_m": perim - door_width,
+            "openings_without_relation": [{"guid": o["guid"], "id": o["id"]} for o in lost.values()],
+            "baseboard_m": None if lost else perim - door_width,
             "baseboard_formula": "perimeter_m − door widths on boundary",
-            "wall_finish_m2": (perim * height - opening_area) if height is not None else None,
+            "wall_finish_m2": (perim * height - opening_area) if height is not None and not lost else None,
             "wall_finish_formula": "perimeter_m × height_m − opening areas on boundary",
             "volume_m3": (poly["area_m2"] * height) if height is not None else None,
             "warnings": warnings,
@@ -181,8 +211,10 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
     return {
         "story": {"index": idx, "name": st.get("name")},
         "units": "SI: m, m², m³; full precision, round only for display",
+        "warnings": warnings_all,
         "zones": rows,
         "totals": dict(totals),
+        "zones_missing_from_totals": sum(1 for r in rows if r["baseboard_m"] is None or r["wall_finish_m2"] is None),
         "excluded": excluded,
         "unreadable": {"zones": zone_bad, "openings": opening_bad},
         "note": ("Perimeter and area come from the zone polygon (arcs included, holes subtracted); compare with "

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.17.0 — 2026-12-22
+
+Fixes for what the first live run on Archicad 28 found. The fixes are offline-tested and await a live retest; `docs/version-support.md` lists the result of every tool.
+
+- Columns and beams: `building_material` sets a plain cross-section. Columns need it or a favorite, because a profile in the tool default ignores width and depth. Section, size and position are read back, and a difference is no longer reported as success.
+- Tools that list elements stop when a section, layout or worksheet is in front, where Archicad returns only part of the model. An empty plan is no longer reported as a successful write.
+- Hidden layers empty Archicad's zone relations: the zone, opening, wall and walking-distance tools now warn, and `get_zone_takeoff` leaves baseboard and wall finish empty instead of too large.
+- `check_walking_distance` ends the path on the door line, adds one cell diagonal, and no longer passes through walls where zones touch, so it errs on the long side.
+- `apply_place_views` judges overlaps from the bounds on the layout and includes the drawings that were already there. This works on Archicad 25 and 26 too.
+- `apply_curtain_panel_pattern` writes the classes into the curtain wall's own pattern, because Archicad 28 refuses a class for a single panel. Walls it cannot handle are refused in the preview.
+- Green material booleans and numbers are sent as text and compared by type; `certified` is a real boolean.
+- `check_wall_orientation` looks at which side of the wall each zone is on, so an outer wall along two rooms is an exterior candidate.
+- Creating columns, beams, grids, sections, dimensions and facade panels first shows the target story, which avoids a dialog that blocks Archicad. Sections are limited to the wall height plus a margin. Facade panels start at the real wall face and take a `layer_index`.
+
 ## 0.16.0 — 2026-12-22
 
 Knowledge-base integration (documents only, no tool changes):

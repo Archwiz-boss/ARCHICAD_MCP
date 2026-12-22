@@ -92,7 +92,7 @@
 | `parking-check` | B | candidate | Object 尺寸；0.5.0（不含淨高） | 2c |
 | `batch-room-height` | B | candidate | `ModifyZones`；0.6.0 `preview/apply_zone_heights` | 2d |
 | `sheet-management` | B | candidate | `CreateLayout`；0.7.0 `get_layout_book` | 2e |
-| `viewport-arrangement` | B | candidate | `CreateDrawings`、`GetDrawingContentBoxes`；0.7.0 `preview/apply_place_views` | 2e |
+| `viewport-arrangement` | B | candidate | `CreateDrawings`、`GetDetailsOfElements`（bounds）；0.7.0 `preview/apply_place_views` | 2e |
 | `auto-dimension` | B | candidate | `CreateAssociativeDimensions`；0.7.0 牆厚標註 | 2e |
 | `wall-section-batch` | B | candidate | `CreateSections`；0.7.0 `preview/apply_wall_sections` | 2e |
 | `text-note-batch` | B | candidate | `ModifyTexts`；0.6.0 `preview/apply_text_edits` | 2d |
@@ -143,7 +143,9 @@
 
 合計 70 支：第一批 6、第二批 17、第三批 17（含沿用上游的 `GM_import`、`GM_set`、`GM_update`）、評估翻案為 B 並於 3f 實作 4、共用工具類 4（上游 repo 流程，不轉）、不轉 22（含 `archicad-skill-adapter`、`GM_web`、`GM_kanban`）。
 
-**2026-12-21 狀態：所有批次完成（0.13.0，69 支工具），全部只跑過離線測試。** 下一步是 AC28 Windows 實機驗證，再抽測其他版本與 macOS。
+**2026-12-21 狀態：所有批次完成（0.13.0，69 支工具），當時全部只跑過離線測試。**
+
+**2026-12-22 狀態：** AC28 Windows 已實測，部分工具通過，問題在 0.17.0 修正並待重測，逐支結果見 [version-support.md](version-support.md)。其他版本與 macOS 還沒有測。
 
 ## 驗證計畫
 

@@ -19,6 +19,6 @@ Method: `domain/dxf-column-beam-import-archicad.md`. To compare a new drawing re
 1. `read_dxf_layers(path)`; pick the column layer and label layer with the user; check the unit.
 2. `read_dxf_columns(path, layer, text_layer)`; show count, size summary, labels found, skipped shapes.
 3. Alignment: compare one column (or a grid crossing from `get_grids`) with the model and agree dx_m, dy_m.
-4. `archicad-connect` → `port`; `preview_create_columns(port, story, columns, height_m, dx_m, dy_m, favorite_name)`.
+4. `archicad-connect` → `port`; ask for the building material (`list_building_materials`) or a Column favorite. `preview_create_columns(port, story, columns, height_m, dx_m, dy_m, favorite_name, building_material)`.
 5. After confirmation: `apply_create_columns(...)` with the same arguments plus `plan_token`.
-6. Report created count; ask before the next batch (another story or column type).
+6. Report created count and every `read_back_mismatch` (asked and actual size); a mismatch is a failure. Say that Archicad now shows the target story; ask before the next batch (another story or column type).

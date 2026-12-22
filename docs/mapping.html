@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-020</b></div>
 <div class="tb-row"><span>圖名</span><b>BIM_MCP_study Skill → Archicad 對照盤點</b></div>
 <div class="tb-row"><span>階段</span><b>Skill 轉譯對照</b></div>
@@ -411,7 +411,7 @@
 <td><code>viewport-arrangement</code></td>
 <td style="text-align: center;">B</td>
 <td>candidate</td>
-<td><code>CreateDrawings</code>、<code>GetDrawingContentBoxes</code>；0.7.0 <code>preview/apply_place_views</code></td>
+<td><code>CreateDrawings</code>、<code>GetDetailsOfElements</code>（bounds）；0.7.0 <code>preview/apply_place_views</code></td>
 <td style="text-align: center;">2e</td>
 </tr>
 <tr>
@@ -746,7 +746,8 @@
 </tbody>
 </table></div>
 <p>合計 70 支：第一批 6、第二批 17、第三批 17（含沿用上游的 <code>GM_import</code>、<code>GM_set</code>、<code>GM_update</code>）、評估翻案為 B 並於 3f 實作 4、共用工具類 4（上游 repo 流程，不轉）、不轉 22（含 <code>archicad-skill-adapter</code>、<code>GM_web</code>、<code>GM_kanban</code>）。</p>
-<p><strong>2026-12-21 狀態：所有批次完成（0.13.0，69 支工具），全部只跑過離線測試。</strong> 下一步是 AC28 Windows 實機驗證，再抽測其他版本與 macOS。</p>
+<p><strong>2026-12-21 狀態：所有批次完成（0.13.0，69 支工具），當時全部只跑過離線測試。</strong></p>
+<p><strong>2026-12-22 狀態：</strong> AC28 Windows 已實測，部分工具通過，問題在 0.17.0 修正並待重測，逐支結果見 <a href="versions.html">version-support.md</a>。其他版本與 macOS 還沒有測。</p>
 <h2 id="_2">驗證計畫</h2>
 <p>每支工具完成時：</p>
 <ol>

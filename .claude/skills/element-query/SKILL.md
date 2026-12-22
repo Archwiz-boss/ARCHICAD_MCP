@@ -26,5 +26,7 @@ Method: `domain/element-query.md`. Read it first.
 
 ## Rules
 
+- If a tool says a section, layout or worksheet is in front, ask the user to bring the floor plan or 3D window forward; never work around it.
+
 - Every GUID, name and number in the answer comes from this turn's tool results.
 - Use `si_units=true` for any maths, grouping or comparison.

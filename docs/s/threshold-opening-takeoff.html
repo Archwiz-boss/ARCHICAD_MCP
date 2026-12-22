@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-245</b></div>
 <div class="tb-row"><span>圖名</span><b>threshold-opening-takeoff</b></div>
 <div class="tb-row"><span>階段</span><b>Skill</b></div>
@@ -40,7 +40,7 @@
 <li>Confirm with the user: opening types (default doors), story or whole project, zone exclusion keywords (e.g. 機房, 廁所, 管道間, UPS), library-part exclusion keywords (e.g. 鐵捲門), and grouping. If the project uses its own door number property, find it with <code>list_properties</code> and pass it as <code>group_by</code>.</li>
 <li><code>count_openings_by_zone(port, story, opening_types, exclude_zone_keywords, exclude_libpart_keywords, group_by)</code>.</li>
 <li>Open the answer with one sentence stating the active rules, then the <code>groups</code> table (group, count, opening width sum).</li>
-<li>Report <code>excluded</code> (with reasons), <code>no_zone</code>, <code>one_sided</code>, <code>no_relation</code> and <code>unreadable</code> counts. Offer the <code>per_zone</code> table if useful.</li>
+<li>If <code>warnings</code> mentions hidden layers, stop and ask the user to show them; do not present the counts. Report <code>excluded</code> (with reasons), <code>no_zone</code>, <code>one_sided</code>, <code>no_relation</code> and <code>unreadable</code> counts. Offer the <code>per_zone</code> table if useful.</li>
 </ol>
 <h2 id="rules">Rules</h2>
 <ul>

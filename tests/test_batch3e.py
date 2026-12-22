@@ -21,9 +21,15 @@ def cw():
             n += 1
             m.add_element(g(n), "CurtainWallPanel", 0, {"centroid": {"x": 0.75 + 1.5 * col, "y": 0, "z": 1 + 2 * row},
                                                         "className": "Glass", "classIndex": 1, "isHidden": False,
-                                                        "segmentIndex": 0, "polygonCoordinates": []})
+                                                        "segmentIndex": 0, "polygonCoordinates": [], "at": (col, row)})
             panels.append(g(n))
     m.add_element(g(1), "CurtainWall", 0, {"referenceLine": [{"x": 0, "y": 0}, {"x": 4.5, "y": 0}],
+                                           "primaryPattern": {"sizes": [1.5], "logic": "BestDivision",
+                                                              "origin": "StartWithPattern", "flexibleIndices": [0]},
+                                           "secondaryPattern": {"sizes": [2.0], "logic": "FixedSizes",
+                                                                "origin": "StartWithPattern", "flexibleIndices": [0]},
+                                           "cells": [{"columnIndex": 0, "rowIndex": 0, "panelClassIndex": 1,
+                                                      "leftFrameClassIndex": 1}],
                                            "panelClasses": [{"classIndex": 1, "className": "Glass", "thickness": 0.02},
                                                             {"classIndex": 2, "className": "Solid", "thickness": 0.1}]},
                   eid="CW1")
@@ -40,11 +46,30 @@ def test_curtain_wall(cw):
     p = design.preview_curtain_panel_pattern_impl(cw, 1, g(1), [["Glass", "Solid"], ["Solid"]])
     assert {(r["row"], r["col"]) for r in p["plan"]} == {(0, 1), (1, 0), (1, 1), (1, 2)} and p["unchanged"] == 2
     res = design.apply_curtain_panel_pattern_impl(cw, 1, g(1), [["Glass", "Solid"], ["Solid"]], p["plan_token"])
-    assert res["success"]
+    assert res["success"] and res["method"] == "whole wall" and not res["grid_changed"]
+    sent = cw.writes[-1]["ModifyCurtainWalls"]
+    assert sent["primaryPattern"] == {"sizes": [1.5] * 3, "logic": "BestDivision", "origin": "StartWithPattern",
+                                      "flexibleIndices": [0, 1, 2]}
+    assert all(c["leftFrameClassIndex"] == 1 for c in sent["cells"]) and len(sent["cells"]) == 6
     assert design.get_curtain_wall_panels_impl(cw, 1, g(1))["grid_top_down"] == [["Glass", "Solid", "Glass"],
                                                                                  ["Solid", "Solid", "Solid"]]
     with pytest.raises(ArchicadDataError, match="not on this curtain wall"):
         design.preview_curtain_panel_pattern_impl(cw, 1, g(1), [["Steel"]])
+
+
+def test_curtain_wall_whole_unit_and_refusals(cw):
+    p = design.preview_curtain_panel_pattern_impl(cw, 1, g(1), [["Solid"]])
+    assert p["method"] == "pattern unit" and p["blocked"] is None and not [k for k in p if k[0] == "_"]
+    assert design.apply_curtain_panel_pattern_impl(cw, 1, g(1), [["Solid"]], p["plan_token"])["success"]
+    assert cw.writes[-1]["ModifyCurtainWalls"]["cells"] == [{"columnIndex": 0, "rowIndex": 0, "panelClassIndex": 2}]
+    cw.silently_drop_writes = True
+    p = design.preview_curtain_panel_pattern_impl(cw, 1, g(1), [["Glass"]])
+    out = design.apply_curtain_panel_pattern_impl(cw, 1, g(1), [["Glass"]], p["plan_token"])
+    assert not out["success"] and len(out["read_back_mismatch"]) == 6
+    del cw.elements[g(1)]["details"]["primaryPattern"]
+    p = design.preview_curtain_panel_pattern_impl(cw, 1, g(1), [["Glass"]])
+    with pytest.raises(ArchicadDataError, match="does not return the pattern"):
+        design.apply_curtain_panel_pattern_impl(cw, 1, g(1), [["Glass"]], p["plan_token"])
 
 
 def test_facade_panels(cw):

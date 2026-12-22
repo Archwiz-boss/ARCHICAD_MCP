@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-145</b></div>
 <div class="tb-row"><span>圖名</span><b>DXF 柱梁翻模（Archicad）</b></div>
 <div class="tb-row"><span>階段</span><b>Domain</b></div>
@@ -46,7 +46,9 @@
 <li><strong>對位</strong>：DXF 原點常與模型不同，先比對一根柱或一條軸線，求出 dx、dy。</li>
 <li><strong>柱</strong>：建在指定樓層標高上，給高度；有柱號就寫入 Element ID。</li>
 <li><strong>梁</strong>：給參考線高度（樓層標高之上）與預設斷面；依大梁、小梁、地梁分批執行。</li>
-<li>預覽附 plan_token；寫入後確認每個新元件存在且類型正確。</li>
+<li><strong>斷面</strong>：指定建築材料，柱梁才會是照尺寸建立的一般斷面。柱梁工具的預設或喜好設定如果是複雜輪廓，Archicad 會忽略寬、深與圓形，卻仍回報成功（AC28 實測）。柱一定要給建築材料或喜好設定。</li>
+<li>建立前先把 Archicad 切到目標樓層，避免「元素在看不見的樓層上被創建」對話框卡住後續指令。</li>
+<li>預覽附 plan_token；寫入後逐一讀回斷面種類、寬、深（高）、是否圓形、高度與位置，任何一項不符就不算成功。</li>
 </ol>
 <h2 id="_4">分批與健檢</h2>
 <p>沿用上游的分步協作：先健檢單位與放樣（數量、尺寸統計、對位），再一批一批建，每批完成後問下一批，不一口氣全建。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/dxf-column-beam-import-archicad.md">domain/dxf-column-beam-import-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/dwg-column-import.html">dwg-column-import</a> <a href="../s/dwg-beam-import.html">dwg-beam-import</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/dwg-column-import.md">BIM_MCP_study DWG 柱匯入（Revit 版）</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/dwg-beam-import.md">BIM_MCP_study DWG 梁翻模（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">DXF</span> <span class="tag plain">DWG</span> <span class="tag plain">翻模</span> <span class="tag plain">柱</span> <span class="tag plain">梁</span> <span class="tag plain">column</span> <span class="tag plain">beam</span></td></tr></table></div></aside></section>

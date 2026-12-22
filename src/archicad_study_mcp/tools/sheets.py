@@ -25,6 +25,7 @@ VIEW_TYPES = {"StoryItem", "SectionItem", "ElevationItem", "InteriorElevationIte
               "ListItem", "TextListItem", "TocItem"}
 MAX_ITEMS = 200
 WRITE_BATCH = 50
+OVERLAP_TOL = 1e-4  # paper metres; touching edges are not an overlap
 NOT_ATOMIC = "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."
 
 
@@ -126,26 +127,23 @@ def build_place_views_plan(gw, port, layout: str, views: list[str], columns: int
             "plan_token": token}
 
 
-def _boxes(gw, port, guids: list[str]) -> list[dict | None]:
-    try:
-        res = gw.tapir(port, "GetDrawingContentBoxes", {"elements": [ac.eid(x) for x in guids]})
-    except LookupError:
-        raise
-    except Exception:  # noqa: BLE001 - GetDrawingContentBoxes needs Archicad 27 or later
-        return [None] * len(guids)
-    out = res.get("contentBoxes") or []
-    if len(out) != len(guids):
-        return [None] * len(guids)
-    return [b.get("contentBox") if isinstance(b, dict) else None for b in out]
+def _bounds(gw, port, guids: list[str]) -> list[dict | None]:
+    """Extent of each drawing on its layout, in paper metres. (GetDrawingContentBoxes answers in model coordinates.)"""
+    out = []
+    for row in ac.details_of(gw, port, guids, ["type", "details"]):
+        b = (row.get("details") or {}).get("bounds")
+        out.append(b if isinstance(b, dict) and {"xMin", "yMin", "xMax", "yMax"} <= set(b) else None)
+    return out
 
 
-def _overlaps(named: list[tuple[str, dict | None]]) -> list[list[str]]:
+def _overlaps(named: list[tuple[str, dict | None]], new: int) -> list[list[str]]:
+    """Overlapping pairs in which at least one drawing is among the first `new` ones."""
     hits = []
-    for i in range(len(named)):
+    for i in range(min(new, len(named))):
         for j in range(i + 1, len(named)):
             a, b = named[i][1], named[j][1]
-            if a and b and a["xMin"] < b["xMax"] and b["xMin"] < a["xMax"] and a["yMin"] < b["yMax"] \
-                    and b["yMin"] < a["yMax"]:
+            if a and b and min(a["xMax"], b["xMax"]) - max(a["xMin"], b["xMin"]) > OVERLAP_TOL \
+                    and min(a["yMax"], b["yMax"]) - max(a["yMin"], b["yMin"]) > OVERLAP_TOL:
                 hits.append([named[i][0], named[j][0]])
     return hits
 
@@ -168,6 +166,7 @@ def apply_place_views_impl(gw, port, layout, views, plan_token_: str, columns=2,
                                origin_y_m, view_map)
     if p["plan_token"] != plan_token_:
         raise ac.ArchicadDataError("The navigator changed since the preview (plan_token differs). Preview again.")
+    before = ac.elements_by_type(gw, port, "Drawing", database=p["layout"]["database_guid"])
     created, failed = [], []
     for part in ac.chunks(p["plan"], WRITE_BATCH):
         data = []
@@ -184,19 +183,20 @@ def apply_place_views_impl(gw, port, layout, views, plan_token_: str, columns=2,
         for r, x in zip(part, out):
             gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
             (created.append((r, gid)) if gid else failed.append({"view": r["view"], "error": ac.error_text(x)}))
-    boxes = _boxes(gw, port, [gid for _, gid in created]) if created else []
+    boxes = _bounds(gw, port, [gid for _, gid in created] + before)
     mismatched = []
     for (r, gid), row in zip(created, ac.details_of(gw, port, [gid for _, gid in created], ["type"])):
         if "error" in row or row.get("type") != "Drawing":
             mismatched.append({"view": r["view"], "guid": gid, "read_back": row.get("type") or "missing"})
-    named = [(r["view"], b) for (r, _), b in zip(created, boxes)]
+    names = [r["view"] for r, _ in created] + [f"already on the layout: {g}" for g in before]
+    unread = [n for n, b in zip(names, boxes) if b is None]
     return {"layout": p["layout"]["label"], "attempted": len(p["plan"]),
             "created": [{"view": r["view"], "drawing_guid": gid} for r, gid in created],
             "write_failed": failed, "read_back_mismatch": mismatched,
-            "overlaps": _overlaps(named),
-            "content_boxes_read": sum(1 for b in boxes if b),
+            "overlaps": _overlaps(list(zip(names, boxes)), len(created)),
+            "drawings_already_on_layout": len(before), "size_unreadable": unread,
             "success": not failed and not mismatched,
-            "note": NOT_ATOMIC + " Overlaps are judged from drawing content boxes (Archicad 27 and later)."}
+            "note": NOT_ATOMIC + " Overlaps are judged from the bounds of the drawings on the layout, including those that were there before."}
 
 
 # ---------------------------------------------------------------- wall sections
@@ -213,11 +213,14 @@ def _pt(x: float, y: float) -> dict:
 
 def build_wall_section_plan(gw, port, story, mode: str = "parallel", name_prefix: str = "WS-",
                             offset_m: float = 0.5, margin_m: float = 0.3, opening_keywords: list[str] | None = None,
-                            wall_guids: list[str] | None = None, start_number: int = 1) -> dict:
+                            wall_guids: list[str] | None = None, start_number: int = 1,
+                            height_margin_m: float | None = 0.5) -> dict:
     if mode not in ("parallel", "perpendicular"):
         raise ac.ArchicadDataError("mode must be 'parallel' or 'perpendicular'.")
     if offset_m <= 0 or margin_m < 0:
         raise ac.ArchicadDataError("offset_m must be > 0 and margin_m >= 0.")
+    if height_margin_m is not None and height_margin_m < 0:
+        raise ac.ArchicadDataError("height_margin_m must be >= 0, or null for an unlimited height.")
     st = resolve_story(gw, port, story)
     idx = int(st["index"])
     walls, rows, bad = _on_story(gw, port, "Wall", idx, ["type", "id", "floorIndex", "details", "hotlinkId"])
@@ -274,39 +277,51 @@ def build_wall_section_plan(gw, port, story, mode: str = "parallel", name_prefix
                                  "start": _pt(cx - nx * half, cy - ny * half),
                                  "end": _pt(cx + nx * half, cy + ny * half),
                                  "depth_m": round((o.get("width_m") or 0.0) / 2 + margin_m, 6)})
+        h, z0 = d.get("height"), float(st.get("level") or 0.0) + float(d.get("bottomOffset") or 0.0)
         for s in sections:
+            if height_margin_m is not None and isinstance(h, (int, float)):
+                s["bottom_m"], s["top_m"] = round(z0 - height_margin_m, 6), round(z0 + h + height_margin_m, 6)
             s["name"] = f"{name_prefix}{n:02d}"
             n += 1
             plan.append(s)
     conflicts = [s["name"] for s in plan if s["name"] in existing]
-    token = plan_token("sections", idx, mode, [(s["name"], s["start"], s["end"], s["depth_m"]) for s in plan])
+    token = plan_token("sections", idx, mode, [(s["name"], s["start"], s["end"], s["depth_m"], s.get("bottom_m"),
+                                                 s.get("top_m")) for s in plan])
     return {"story": {"index": idx, "name": st.get("name")}, "mode": mode, "plan": plan, "skipped": skipped,
             "name_conflicts": conflicts, "unreadable": bad + obad, "plan_token": token}
 
 
 def preview_wall_sections_impl(gw, port, story, mode="parallel", name_prefix="WS-", offset_m=0.5, margin_m=0.3,
-                               opening_keywords=None, wall_guids=None, start_number=1) -> dict:
+                               opening_keywords=None, wall_guids=None, start_number=1, height_margin_m=0.5) -> dict:
     p = build_wall_section_plan(gw, port, story, mode, name_prefix, offset_m, margin_m, opening_keywords,
-                                wall_guids, start_number)
+                                wall_guids, start_number, height_margin_m)
     return p | {"preview_only": True,
                 "note": ("Computed from a read of the model; nothing changed (CreateSections has no dryRun). Each "
                          "section looks to the left of start→end. Parallel lines sit offset_m plus one wall "
-                         "thickness from the reference line so they clear the wall whichever side it is on.")}
+                         "thickness from the reference line so they clear the wall whichever side it is on. "
+                         "bottom_m and top_m limit the height, measured from project zero.")}
 
 
 def apply_wall_sections_impl(gw, port, story, plan_token_: str, mode="parallel", name_prefix="WS-", offset_m=0.5,
-                             margin_m=0.3, opening_keywords=None, wall_guids=None, start_number=1) -> dict:
+                             margin_m=0.3, opening_keywords=None, wall_guids=None, start_number=1,
+                             height_margin_m=0.5) -> dict:
     p = build_wall_section_plan(gw, port, story, mode, name_prefix, offset_m, margin_m, opening_keywords,
-                                wall_guids, start_number)
+                                wall_guids, start_number, height_margin_m)
     if p["plan_token"] != plan_token_:
         raise ac.ArchicadDataError("The model changed since the preview (plan_token differs). Preview again.")
     if p["name_conflicts"]:
         raise ac.ArchicadDataError(f"Section names already exist: {p['name_conflicts'][:10]}. Change name_prefix "
                                    "or start_number.")
+    if not p["plan"]:
+        raise ac.ArchicadDataError("The plan is empty: no straight wall on this story hosts a matching opening. "
+                                   "Nothing was created.")
+    ac.show_story(gw, port, p["story"]["index"])
     created, failed = [], []
     for part in ac.chunks(p["plan"], WRITE_BATCH):
         data = [{"startCoordinate": s["start"], "endCoordinate": s["end"], "depth": s["depth_m"], "name": s["name"],
-                 "floorIndex": p["story"]["index"]} for s in part]
+                 "floorIndex": p["story"]["index"]} |
+                ({"details": {"verticalRange": "Limited", "relativeToStory": False, "verticalRangeMin": s["bottom_m"],
+                              "verticalRangeMax": s["top_m"]}} if "bottom_m" in s else {}) for s in part]
         out = gw.tapir(port, "CreateSections", {"sectionsData": data}).get("elements") or []
         if len(out) != len(part):
             raise ac.ArchicadDataError("CreateSections results not aligned with the input; check the model.")
@@ -368,6 +383,9 @@ def apply_wall_thickness_dimensions_impl(gw, port, story, plan_token_: str, wall
     p = build_wall_dimension_plan(gw, port, story, wall_guids, position_ratio)
     if p["plan_token"] != plan_token_:
         raise ac.ArchicadDataError("The model changed since the preview (plan_token differs). Preview again.")
+    if not p["plan"]:
+        raise ac.ArchicadDataError("The plan is empty: no straight wall to dimension. Nothing was created.")
+    ac.show_story(gw, port, p["story"]["index"])
     created, failed = [], []
     for part in ac.chunks(p["plan"], WRITE_BATCH):
         data = []
@@ -424,21 +442,23 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
 
     def preview_wall_sections(port: int, story: str, mode: str = "parallel", name_prefix: str = "WS-",
                               offset_m: float = 0.5, margin_m: float = 0.3, opening_keywords: list[str] | None = None,
-                              wall_guids: list[str] | None = None, start_number: int = 1) -> dict:
+                              wall_guids: list[str] | None = None, start_number: int = 1,
+                              height_margin_m: float | None = 0.5) -> dict:
         """Preview sections for the straight walls of one story that host openings (optionally only openings whose
         library part matches opening_keywords, or only wall_guids). mode="parallel": one section per wall looking
-        at it; "perpendicular": one section across the wall through each opening. Nothing changes."""
+        at it; "perpendicular": one section across the wall through each opening. The height is
+        limited to the wall plus height_margin_m above and below (null: unlimited). Nothing changes."""
         return preview_wall_sections_impl(gateway_provider(), port, story, mode, name_prefix, offset_m, margin_m,
-                                          opening_keywords, wall_guids, start_number)
+                                          opening_keywords, wall_guids, start_number, height_margin_m)
 
     def apply_wall_sections(port: int, story: str, plan_token: str, mode: str = "parallel",
                             name_prefix: str = "WS-", offset_m: float = 0.5, margin_m: float = 0.3,
                             opening_keywords: list[str] | None = None, wall_guids: list[str] | None = None,
-                            start_number: int = 1) -> dict:
+                            start_number: int = 1, height_margin_m: float | None = 0.5) -> dict:
         """Create the sections previewed by preview_wall_sections. Call only after the user confirmed that preview.
         Refuses on a changed model or existing section names; checks the Project Map afterwards."""
         return apply_wall_sections_impl(gateway_provider(), port, story, plan_token, mode, name_prefix, offset_m,
-                                        margin_m, opening_keywords, wall_guids, start_number)
+                                        margin_m, opening_keywords, wall_guids, start_number, height_margin_m)
 
     def preview_wall_thickness_dimensions(port: int, story: str, wall_guids: list[str] | None = None,
                                           position_ratio: float = 0.5) -> dict:

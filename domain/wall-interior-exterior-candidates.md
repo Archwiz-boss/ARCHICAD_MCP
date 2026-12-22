@@ -16,9 +16,9 @@ sources:
 name: wall-interior-exterior-candidates
 description: "以 Zone 邊界關係判定 Archicad 牆的內牆／外牆候選：被兩個以上 Zone 界定為內牆候選、一個為外牆候選、沒有 Zone 界定另列。只產出候選、不翻轉牆。檢查牆內外側、外牆清單時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-22"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [element-query.md]
@@ -31,10 +31,12 @@ metadata:
 
 1. 取指定樓層的 Zone 與牆（以元素歸屬 story 判斷）。
 2. 對 Zone 批次讀取邊界關係（每批 50 個），取 `wallParts`：哪一段牆構成這個 Zone 的哪一條邊。
-3. 建立「牆 → 界定它的 Zone 集合」反向索引：
-   - 2 個以上 Zone → **內牆候選**
-   - 1 個 Zone → **外牆候選**
+3. 對每一段 `wallParts`，在該段牆的兩側各取幾個點，看哪一側落在 Zone 多邊形內，得到「牆 → 有 Zone 的側」：
+   - 兩側都有 Zone → **內牆候選**
+   - 只有一側有 Zone，不論幾個 → **外牆候選**。一道外牆常跨過好幾個房間，只數 Zone 會誤判成內牆（AC28 實測）。
    - 0 個 → **無 Zone 界定**
+
+弧牆、多邊形牆判斷不出側別時，退回用 Zone 數量判斷，並列在 `side_not_determined`。長牆只有部分長度是內牆時，整道列為內牆候選。
 
 ## 路線選擇
 

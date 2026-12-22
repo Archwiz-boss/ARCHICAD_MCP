@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-239</b></div>
 <div class="tb-row"><span>圖名</span><b>viewport-arrangement</b></div>
 <div class="tb-row"><span>階段</span><b>Skill</b></div>
@@ -42,7 +42,7 @@
 <li>Show the grid: each view with its cell and lower-left position. Remind that a view already on the layout gets a second drawing.</li>
 <li>Ask for explicit confirmation; the write is not atomic.</li>
 <li>After confirmation only: <code>apply_place_views(...)</code> with the same arguments plus <code>plan_token</code>.</li>
-<li>Report <code>created</code>, <code>write_failed</code>, <code>read_back_mismatch</code> and <code>overlaps</code>. If overlaps exist, propose a larger cell and re-run on a fresh layout or after undo. If <code>content_boxes_read</code> is 0, say overlaps could not be checked (Archicad 26 or older).</li>
+<li>Report <code>created</code>, <code>write_failed</code>, <code>read_back_mismatch</code> and <code>overlaps</code>. If overlaps exist, propose a larger cell and re-run on a fresh layout or after undo. Overlaps include drawings that were already on the layout. If <code>size_unreadable</code> lists drawings, say their overlaps could not be checked.</li>
 </ol>
 <h2 id="never">Never</h2>
 <ul>

@@ -12,13 +12,13 @@ sources:
     title: "BIM_MCP_study 自動排版（Revit 版）"
   - id: tapir
     resource: https://github.com/ENZYME-APD/tapir-archicad-automation
-    title: "Tapir Add-On for Archicad（CreateDrawings、GetDrawingContentBoxes）"
+    title: "Tapir Add-On for Archicad（CreateDrawings、GetDetailsOfElements）"
 name: drawing-placement-archicad
 description: "把一組視圖依格狀排列放上一張 Archicad 圖紙：先預覽每個視圖的格位與座標，確認後建立圖面（Drawing），再讀回並以內容範圍檢查重疊。使用者要把視圖放上圖紙、排列視埠時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-22"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [layout-book-archicad.md]
@@ -46,7 +46,7 @@ Revit Viewport → Archicad 圖面（Drawing 元件），放在圖紙的資料�
 
 1. 由左上往右、再往下排，第 n 個視圖在第 `n // columns` 列、第 `n % columns` 格。
 2. 位置是圖面的**左下角**：`x = origin_x + 格 × cell_width`，`y = origin_y + (總列數 − 1 − 列) × cell_height`。
-3. 圖面大小要放上去之後才知道，所以預覽只能給格位。寫入後用 `GetDrawingContentBoxes` 讀回每個圖面的內容範圍，兩兩比對是否重疊；重疊就回報，請使用者加大格子重排。這個指令要 Archicad 27 以上，舊版只回報「內容範圍無法讀取」，不判斷重疊。
+3. 圖面大小要放上去之後才知道，所以預覽只能給格位。寫入後讀回每個圖面在圖紙上的範圍（圖面明細的 `bounds`，單位是圖紙公尺），新圖之間、新圖與圖紙上原有的圖都要比對；重疊就回報，請使用者加大格子重排。`GetDrawingContentBoxes` 回傳的是**模型座標**，不能用來判斷圖紙上的重疊（AC28 實測）。
 
 ## 關卡
 

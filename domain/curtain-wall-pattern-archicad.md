@@ -13,9 +13,9 @@ sources:
 name: curtain-wall-pattern-archicad
 description: "讀取 Archicad 帷幕牆的面板類別與面板網格，依重複的列×欄樣式指定面板類別：先預覽每格的新舊類別，確認後寫入，再讀回。使用者要設計帷幕牆面板排列時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-22"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [facade-panels-archicad.md]
@@ -42,4 +42,17 @@ Revit 的帷幕面板類型 → Archicad 帷幕牆的面板類別（Panel Class�
 
 ## 關卡
 
-`ModifyCurtainWallPanels` 沒有 dryRun；預覽由讀取算出並附 plan_token，帷幕牆變了就拒絕寫入。寫入後讀回每片面板的類別。熱連結內的帷幕牆不處理。
+沒有 dryRun；預覽由讀取算出並附 plan_token，帷幕牆變了就拒絕寫入。熱連結內的帷幕牆不處理。
+
+## 寫入路線
+
+AC28 實測：對單片面板指定類別（`ModifyCurtainWallPanels`）時，Archicad 接受指令但不套用。所以改寫帷幕牆自己的樣式格（`ModifyCurtainWalls` 的 `cells`）：
+
+1. 要求的排列剛好隨現有樣式單元重複時，只改單元內各格的面板類別。
+2. 否則把樣式單元放大成整面牆，欄寬與列高沿用原本的尺寸，再逐格指定類別。
+3. 寫入後 Archicad 會重建框與面板，GUID 可能改變，所以依**位置**讀回類別，並確認網格沒有移動。
+4. 個別手動調整過的框或面板可能遺失，套用前要告訴使用者。
+
+以下情況在預覽就擋下，請使用者在 Archicad 的帷幕牆編輯模式處理：讀不到樣式（例如用等分數量設定）、有斜框、有合併或刪除的格子、多段帷幕牆。
+
+這條寫入路線目前只通過離線測試。

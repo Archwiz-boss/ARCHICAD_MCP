@@ -19,8 +19,8 @@ Method: `domain/facade-panels-archicad.md`.
 1. `archicad-connect` → `port`; get the wall GUID.
 2. If the user brings a photo, agree panel width, height, gap and depth rhythm from it; state the result as numbers.
 3. `preview_facade_panels(port, wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m, bottom_m, top_m)`.
-4. Show grid size, panel count, first panels and which side they face; confirm the side with the user.
-5. After confirmation: `apply_facade_panels(...)` with the same arguments plus `plan_token` (and `favorite_name` if any).
+4. Show grid size, panel count, first panels and which side they face; confirm the side with the user. Relay `warning` if set.
+5. After confirmation: `apply_facade_panels(...)` with the same arguments plus `plan_token` (and `favorite_name` or `layer_index` if any).
 6. Report created count and failures.
 
 ## Never

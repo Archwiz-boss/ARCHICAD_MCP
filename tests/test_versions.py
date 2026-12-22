@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 import pytest
 
 from archicad_study_mcp.versions import (
@@ -25,6 +28,22 @@ def test_offline_versions_say_so():
     vc = check_archicad_version(25)
     if vc.verification == "offline":
         assert "Not yet verified" in vc.message
+
+
+def test_live_results_name_every_tool_once():
+    from archicad_study_mcp.tools.registry import TOOL_POLICY
+    from archicad_study_mcp.versions import LIVE_TOOLS
+
+    for version, tools in LIVE_TOOLS.items():
+        assert VERIFICATION[version] != "offline" and set(tools) == set(TOOL_POLICY)
+        if "retest" in tools.values():
+            assert VERIFICATION[version] == "partial-windows"
+            assert "Only part of the tools" in check_archicad_version(version).message
+        page = (Path(__file__).parents[1] / "docs" / "version-support.md").read_text(encoding="utf-8")
+        section = {"passed": "### 通過", "ran": "### 可執行", "retest": "### 待重測"}
+        for result, head in section.items():
+            text = page.split(head, 1)[1].split("\n### ", 1)[0].split("\n## ", 1)[0]
+            assert set(re.findall(r"`(\w+)`", text)) == {t for t, x in tools.items() if x == result}, result
 
 
 def test_tapir_minimum():

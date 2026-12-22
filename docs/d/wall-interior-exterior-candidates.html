@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-110</b></div>
 <div class="tb-row"><span>圖名</span><b>牆的內外候選判定</b></div>
 <div class="tb-row"><span>階段</span><b>Domain</b></div>
@@ -37,11 +37,12 @@
 <ol>
 <li>取指定樓層的 Zone 與牆（以元素歸屬 story 判斷）。</li>
 <li>對 Zone 批次讀取邊界關係（每批 50 個），取 <code>wallParts</code>：哪一段牆構成這個 Zone 的哪一條邊。</li>
-<li>建立「牆 → 界定它的 Zone 集合」反向索引：
-   - 2 個以上 Zone → <strong>內牆候選</strong>
-   - 1 個 Zone → <strong>外牆候選</strong>
+<li>對每一段 <code>wallParts</code>，在該段牆的兩側各取幾個點，看哪一側落在 Zone 多邊形內，得到「牆 → 有 Zone 的側」：
+   - 兩側都有 Zone → <strong>內牆候選</strong>
+   - 只有一側有 Zone，不論幾個 → <strong>外牆候選</strong>。一道外牆常跨過好幾個房間，只數 Zone 會誤判成內牆（AC28 實測）。
    - 0 個 → <strong>無 Zone 界定</strong></li>
 </ol>
+<p>弧牆、多邊形牆判斷不出側別時，退回用 Zone 數量判斷，並列在 <code>side_not_determined</code>。長牆只有部分長度是內牆時，整道列為內牆候選。</p>
 <h2 id="_2">路線選擇</h2>
 <ul>
 <li>走邊界關係（可批次）。<strong>不要</strong>逐一呼叫 Zone 邊界幾何指令：AC28 實測同一 GUID 首次成功後重複呼叫持續逾時。</li>

@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-229</b></div>
 <div class="tb-row"><span>圖名</span><b>walking-egress-review</b></div>
 <div class="tb-row"><span>階段</span><b>Skill</b></div>
@@ -40,7 +40,7 @@
 <li>Ask for the limit (depends on the code and occupancy) and confirm stair zone names and any exit door keywords.</li>
 <li><code>check_walking_distance(port, story, cell_m, limit_m, stair_zone_keywords, exit_door_keywords, exclude_zone_keywords)</code>.</li>
 <li>Present zones by worst distance with the farthest point; list zones over the limit and zones with no path.</li>
-<li>State the approximation (grid path, cell size) and the pending status.</li>
+<li>Relay <code>warnings</code> (hidden layers) before any number. State the approximation (grid path, cell size, <code>grid_allowance_m</code> included) and the pending status.</li>
 </ol>
 <h2 id="never">Never</h2>
 <ul>

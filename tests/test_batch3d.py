@@ -58,7 +58,7 @@ def test_write_blocks_expired(model):
     out = gm.apply_green_material_write_impl(model, 1, [g(3), g(4)], p["plan_token"], certified=True, slots=slots,
                                              as_of="2026-12-21", allow_expired=True)
     assert out["success"] and out["written_with_expired_licence"]
-    assert model.elements[g(3)]["props"][model.pids["GreenMaterial_Mat1_TVOC"]] == 0.01
+    assert model.elements[g(3)]["props"][model.pids["GreenMaterial_Mat1_TVOC"]] == "0.01"
 
 
 def test_write_validation(model):

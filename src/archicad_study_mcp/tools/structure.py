@@ -159,6 +159,7 @@ def find_ifc_structural_candidates_impl(gw: ArchicadGateway, port: int, ifc_type
 # ---------------------------------------------------------------- grids
 
 def get_grids_impl(gw: ArchicadGateway, port: int) -> dict:
+    ac.require_model_window(gw, port)
     rows = gw.tapir(port, "GetGridElements", {"includeParameters": False}).get("gridElements") or []
     out = []
     for r in rows:
@@ -222,6 +223,8 @@ def apply_create_grids_impl(gw, port, x_spacings_m, y_spacings_m, plan_token_: s
         if label_parameter:
             it["parameters"] = [{"name": label_parameter, "value": r["label"]}]
         data.append(it)
+    if idx is not None:
+        ac.show_story(gw, port, idx)
     out = gw.tapir(port, "CreateGridElements", {"gridElements": data}).get("elements") or []
     if len(out) != len(data):
         raise ac.ArchicadDataError("CreateGridElements results not aligned with the input; check the model.")

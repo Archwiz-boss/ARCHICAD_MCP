@@ -19,6 +19,6 @@ Method: `domain/curtain-wall-pattern-archicad.md`.
 1. `archicad-connect` → `port`; get the curtain wall GUID (selection via `find_elements`).
 2. `get_curtain_wall_panels(port, cw_guid)`; show classes and the current grid.
 3. Agree a pattern with the user (rows from the top, class names or indexes).
-4. `preview_curtain_panel_pattern(port, cw_guid, pattern)`; show the resulting grid and change count.
+4. `preview_curtain_panel_pattern(port, cw_guid, pattern)`; show the resulting grid and change count. If `blocked` is set, give the reason and stop. Tell the user that Archicad rebuilds the frames and panels, so hand-made changes to single ones can be lost.
 5. After confirmation: `apply_curtain_panel_pattern(...)` with the same arguments plus `plan_token`.
-6. Report success and mismatches.
+6. Report success, mismatches and `grid_changed`; if the grid moved, ask the user to undo.

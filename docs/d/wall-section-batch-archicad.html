@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-150</b></div>
 <div class="tb-row"><span>圖名</span><b>牆面開口剖面批次建立（Archicad）</b></div>
 <div class="tb-row"><span>階段</span><b>Domain</b></div>
@@ -64,6 +64,7 @@
 </tbody>
 </table></div>
 <p>平行模式多退一個牆厚，是因為參考線可能在牆的任一側或中心，這樣不論哪一種都在牆外。</p>
+<p>垂直範圍限制在牆底以下與牆頂以上各 <code>height_margin_m</code>（預設 0.5 m），以專案零點為準。不限制時剖面會涵蓋整個模型的高度，放到圖紙上會非常高（AC28 實測）。</p>
 <h2 id="_4">關卡</h2>
 <ul>
 <li><code>CreateSections</code> 沒有 dryRun；預覽由讀取算出，附 plan_token。</li>
@@ -72,7 +73,7 @@
 <h2 id="_5">不做</h2>
 <ul>
 <li>不把剖面放上圖紙（用 <a href="../d/drawing-placement-archicad.html"><code>drawing-placement-archicad.md</code></a>）。</li>
-<li>不設定剖面的垂直範圍、標記樣式；沿用 Archicad 剖面工具的預設值。</li>
+<li>不設定剖面的標記樣式；沿用 Archicad 剖面工具的預設值。</li>
 </ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/wall-section-batch-archicad.md">domain/wall-section-batch-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/wall-section-batch.html">wall-section-batch</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/.claude/skills/wall-section-batch/SKILL.md">BIM_MCP_study wall-section-batch skill（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad（CreateSections、GetDetailsOfElements）</a></td></tr><tr><th>標籤</th><td><span class="tag plain">section</span> <span class="tag plain">剖面</span> <span class="tag plain">套管</span> <span class="tag plain">開口</span> <span class="tag plain">wall</span> <span class="tag plain">batch</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

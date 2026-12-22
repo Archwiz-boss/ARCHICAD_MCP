@@ -21,7 +21,12 @@ def add_tools(server, tools: list[tuple[Callable, str]]) -> list[str]:
         @functools.wraps(fn)
         def wrapper(*args, __fn=fn, **kwargs):
             try:
-                return __fn(*args, **kwargs)
+                out = __fn(*args, **kwargs)
+                if isinstance(out, dict) and out.get("attempted") == 0 and out.get("success"):
+                    # An empty plan is not a successful write.
+                    out |= {"success": False, "nothing_to_write": True,
+                            "note": "Nothing was written: the plan is empty. Check the story, the filters and the preview."}
+                return out
             except ToolError:
                 raise
             except LookupError as e:

@@ -25,8 +25,8 @@ def plan_token(*parts) -> str:
     return hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
-def _editable(gw, port, etype: str) -> set[str]:
-    return set(ac.elements_by_type(gw, port, etype, ["IsEditable"]))
+def _editable(gw, port, etype: str, any_window: bool = False) -> set[str]:
+    return set(ac.elements_by_type(gw, port, etype, ["IsEditable"], any_window))
 
 
 def _results(res: dict, n: int, command: str) -> list[dict]:
@@ -128,8 +128,11 @@ def build_text_plan(gw: ArchicadGateway, port: int, search: str, replace: str | 
         raise ac.ArchicadDataError("Nothing to change: give replace and/or a move.")
     st = resolve_story(gw, port, story) if story is not None else None
     idx = st["index"] if st else None
-    editable = _editable(gw, port, "Text")
-    guids = ac.elements_by_type(gw, port, "Text")
+    # Without a story the texts of the window in front are edited, e.g. a worksheet or a layout.
+    here = story is None
+    window = ac.current_window(gw, port)
+    editable = _editable(gw, port, "Text", here)
+    guids = ac.elements_by_type(gw, port, "Text", any_window=here)
     needle = search if case_sensitive else search.lower()
     plan, skipped = [], []
     for gid, row in zip(guids, ac.details_of(gw, port, guids, ["floorIndex", "details", "hotlinkId"])):
@@ -164,7 +167,8 @@ def build_text_plan(gw: ArchicadGateway, port: int, search: str, replace: str | 
             plan.append(item)
     token = plan_token(port, search, replace, move_dx_m, move_dy_m, idx, case_sensitive,
                        [(p["guid"], p["old_text"], p.get("old_position")) for p in plan])
-    return {"story": {"index": idx, "name": st.get("name")} if st else None, "plan": plan, "skipped": skipped,
+    return {"story": {"index": idx, "name": st.get("name")} if st else None, "window": window, "plan": plan,
+            "skipped": skipped,
             "plan_token": token}
 
 
@@ -173,7 +177,7 @@ def preview_text_edits_impl(gw, port, search, replace=None, move_dx_m=0.0, move_
     p = build_text_plan(gw, port, search, replace, move_dx_m, move_dy_m, story, case_sensitive)
     return p | {"preview_only": True,
                 "note": ("Computed from a read of the model (ModifyTexts has no dryRun); nothing changed. Covers texts "
-                         "in the current database (usually the floor plan). Confirm with the user before applying.")}
+                         "of the window in front (see window). Confirm with the user before applying.")}
 
 
 def apply_text_edits_impl(gw, port, search, plan_token_: str, replace=None, move_dx_m=0.0, move_dy_m=0.0,

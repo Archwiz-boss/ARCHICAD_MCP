@@ -11,7 +11,7 @@
 | [uv](https://docs.astral.sh/uv/getting-started/installation/) | 最新版 | 負責下載並執行本 server；會自動準備 Python 3.12–3.14 |
 | MCP client | — | Claude Desktop、Claude Code、VS Code 等支援 MCP 的 AI 應用程式 |
 
-各 Archicad 版本的實機驗證進度見 [version-support.md](version-support.md)。目前所有版本都還只有離線測試。
+各 Archicad 版本的實機驗證進度見 [version-support.md](version-support.md)。目前只有 Archicad 28（Windows）的部分工具在實機通過，其他版本只有離線測試。
 
 ## 2. 安裝 Tapir
 

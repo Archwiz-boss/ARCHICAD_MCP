@@ -46,9 +46,10 @@ def test_table_worksheet(model):
 def test_create_columns_and_beams(model):
     cols = [{"x": 0, "y": 0, "width": 0.6, "depth": 0.8, "label": "C1"}, {"x": 6, "y": 0, "width": 0.5, "depth": 0.5,
                                                                          "round": True}]
-    p = dxf.preview_create_columns_impl(model, 1, "2F", cols, 3.6, dx_m=1.0)
+    model.attributes["BuildingMaterial"] = [{"attributeId": {"guid": g(700)}, "index": 1, "name": "RC"}]
+    p = dxf.preview_create_columns_impl(model, 1, "2F", cols, 3.6, dx_m=1.0, building_material="RC")
     assert p["plan"][0]["x"] == 1.0 and p["story"]["level_m"] == 3.6
-    out = dxf.apply_create_columns_impl(model, 1, "2F", cols, 3.6, p["plan_token"], dx_m=1.0)
+    out = dxf.apply_create_columns_impl(model, 1, "2F", cols, 3.6, p["plan_token"], dx_m=1.0, building_material="RC")
     assert out["success"] and out["created"] == 2
     sent = model.writes[-1]["CreateColumns"]["columnsData"]
     assert sent[0]["coordinates"] == {"x": 1.0, "y": 0, "z": 3.6} and sent[0]["id"] == "C1" and sent[1]["circleBased"]

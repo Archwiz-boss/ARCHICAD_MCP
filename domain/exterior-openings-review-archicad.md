@@ -16,9 +16,9 @@ sources:
 name: exterior-openings-review-archicad
 description: "從 Archicad 取得各 Zone 的外部門窗證據，供居室採光與排煙有效開口的設計檢討：哪些開口算外部、怎麼判斷、面積與高度帶怎麼算，以及為什麼結果一律是待核驗資料而不是合規結論。使用者要檢討採光、排煙窗、無窗居室時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-22"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [wall-interior-exterior-candidates.md, zone-takeoff-archicad.md, archicad-terminology-map.md]
@@ -71,3 +71,7 @@ BIM_MCP_study 的方法曾使用：住宅居室採光面積不小於樓地板面
 - 每個 Zone：號碼、名稱、面積、外部開口清單（含判斷依據）、開口面積合計、比率、高度帶面積與比率、警告
 - 被略過的內部開口數、讀不到的數量
 - 狀態：待核驗
+
+## 圖層要顯示
+
+牆、門、窗或區域的圖層隱藏時，Archicad 對門窗回傳空白的區域關係，不會報錯（AC28 實測：同一層 42 樘門，隱藏時計入 0 樘，顯示後 42 樘）。工具會比對圖層顯示狀態並在 `warnings` 提醒；看到提醒就先請使用者顯示圖層再重跑，不可直接使用數字。

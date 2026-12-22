@@ -13,9 +13,9 @@ sources:
 name: wall-section-batch-archicad
 description: "為一層樓有開口（門窗、套管）的直牆批次建立剖面：平行模式每道牆一個朝向牆面的剖面，垂直模式每個開口一個橫切剖面。先預覽座標與命名，確認後建立，再到專案對應表核對。使用者要批次建立套管剖面、牆面剖面時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-22"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [partition-takeoff-archicad.md, layout-book-archicad.md]
@@ -44,6 +44,8 @@ metadata:
 
 平行模式多退一個牆厚，是因為參考線可能在牆的任一側或中心，這樣不論哪一種都在牆外。
 
+垂直範圍限制在牆底以下與牆頂以上各 `height_margin_m`（預設 0.5 m），以專案零點為準。不限制時剖面會涵蓋整個模型的高度，放到圖紙上會非常高（AC28 實測）。
+
 ## 關卡
 
 - `CreateSections` 沒有 dryRun；預覽由讀取算出，附 plan_token。
@@ -52,4 +54,4 @@ metadata:
 ## 不做
 
 - 不把剖面放上圖紙（用 `drawing-placement-archicad.md`）。
-- 不設定剖面的垂直範圍、標記樣式；沿用 Archicad 剖面工具的預設值。
+- 不設定剖面的標記樣式；沿用 Archicad 剖面工具的預設值。

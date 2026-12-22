@@ -21,7 +21,7 @@ Method: `domain/zone-takeoff-archicad.md`.
 3. `get_zone_takeoff(port, story, exclude_zone_keywords, area_property)` per story.
 4. Present a per-zone table with number, name, area, perimeter, height and the requested quantity, then totals. Keep full precision in calculations; round only for display.
 5. State the height source ("zone height, not measured ceiling height") and the area definition used.
-6. Report `excluded`, each zone's `warnings`, `openings_not_on_boundary` counts and `unreadable`.
+6. Relay the top-level `warnings` first; if they mention hidden layers, ask the user to show them and rerun. Empty baseboard or wall-finish values are unknown, not zero. Report `excluded`, each zone's `warnings`, `openings_not_on_boundary` counts and `unreadable`.
 
 ## Rules
 

@@ -10,7 +10,7 @@ from archicad_study_mcp.versions import COMMAND_MIN_ARCHICAD
 
 SRC = Path(__file__).parents[1] / "src" / "archicad_study_mcp"
 # Called inside a try block that falls back when the command is missing, so it does not limit the tool.
-OPTIONAL = {"GetDrawingContentBoxes"}
+OPTIONAL: set[str] = set()
 
 
 def _functions():

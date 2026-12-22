@@ -18,6 +18,7 @@ from archicad_study_mcp.tools.stories import resolve_story
 
 UNIT_SCALE = {1: 0.0254, 2: 0.3048, 4: 0.001, 5: 0.01, 6: 1.0}  # $INSUNITS -> metres
 MAX_ITEMS = 2000
+SIZE_TOL = 1e-4
 NOT_ATOMIC = "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."
 
 
@@ -143,12 +144,29 @@ def _shift(p, dx, dy):
     return {"x": round(p["x"] + dx, 6), "y": round(p["y"] + dy, 6)}
 
 
+def _material(gw, port, ref: str | None) -> dict | None:
+    """A building material by exact name or GUID."""
+    if not ref:
+        return None
+    heads = gw.tapir(port, "GetAttributesByType", {"attributeType": "BuildingMaterial"}).get("attributes") or []
+    hits = [h for h in heads if ref in (h.get("name"), h["attributeId"]["guid"])]
+    if len(hits) != 1:
+        raise ac.ArchicadDataError(f"Building material {ref!r} {'is ambiguous' if hits else 'not found'}; use the exact "
+                                   "name from list_building_materials.")
+    return {"guid": hits[0]["attributeId"]["guid"], "name": hits[0].get("name")}
+
+
 def preview_create_columns_impl(gw, port, story, columns: list[dict], height_m: float, dx_m: float = 0.0,
-                                dy_m: float = 0.0, favorite_name: str | None = None) -> dict:
+                                dy_m: float = 0.0, favorite_name: str | None = None,
+                                building_material: str | None = None) -> dict:
     if not columns or len(columns) > MAX_ITEMS:
         raise ac.ArchicadDataError(f"Give 1 to {MAX_ITEMS} columns.")
     if height_m <= 0:
         raise ac.ArchicadDataError("height_m must be > 0.")
+    if not building_material and not favorite_name:
+        raise ac.ArchicadDataError("Name a building_material (from list_building_materials) or a Column favorite. Without "
+                                   "one the column takes the tool default, and a profile there ignores width and depth.")
+    mat = _material(gw, port, building_material)
     idx, lvl, name = _story_level(gw, port, story)
     plan = []
     for c in columns:
@@ -157,16 +175,17 @@ def preview_create_columns_impl(gw, port, story, columns: list[dict], height_m: 
         p = _shift(c, dx_m, dy_m)
         plan.append({"x": p["x"], "y": p["y"], "width": c["width"], "depth": c["depth"], "angle": c.get("angle", 0.0),
                      "round": bool(c.get("round")), "id": c.get("label") or c.get("id")})
-    token = plan_token("cols", idx, height_m, favorite_name, plan)
+    token = plan_token("cols", idx, height_m, favorite_name, mat, plan)
     return {"story": {"index": idx, "name": name, "level_m": lvl}, "count": len(plan), "plan": plan[:60],
-            "height_m": height_m, "plan_token": token, "preview_only": True,
-            "note": "Nothing changed. Columns stand on the story level; check the offset (dx_m, dy_m) aligns the DXF "
+            "height_m": height_m, "building_material": mat, "plan_token": token, "preview_only": True,
+            "note": "Nothing changed. Apply switches Archicad to this story. Columns stand on the story level; check the offset (dx_m, dy_m) aligns the DXF "
                     "with the model grid before applying."}
 
 
 def apply_create_columns_impl(gw, port, story, columns, height_m, plan_token_: str, dx_m=0.0, dy_m=0.0,
-                              favorite_name=None) -> dict:
-    prev = preview_create_columns_impl(gw, port, story, columns, height_m, dx_m, dy_m, favorite_name)
+                              favorite_name=None, building_material=None) -> dict:
+    prev = preview_create_columns_impl(gw, port, story, columns, height_m, dx_m, dy_m, favorite_name,
+                                       building_material)
     if prev["plan_token"] != plan_token_:
         raise ac.ArchicadDataError("Arguments differ from the preview (plan_token differs). Preview again.")
     idx, lvl = prev["story"]["index"], prev["story"]["level_m"]
@@ -180,30 +199,66 @@ def apply_create_columns_impl(gw, port, story, columns, height_m, plan_token_: s
             it["id"] = str(c.get("label") or c.get("id"))
         if favorite_name:
             it["favoriteName"] = favorite_name
+        if prev["building_material"]:
+            it["buildingMaterialId"] = {"guid": prev["building_material"]["guid"]}
         data.append(it)
-    return _create(gw, port, "CreateColumns", "columnsData", data, "Column")
+    return _create(gw, port, "CreateColumns", "columnsData", data, "Column", idx, _column_differences)
+
+
+def _differs(got, want) -> bool:
+    return not isinstance(got, (int, float)) or abs(got - want) > SIZE_TOL
+
+
+def _column_differences(want: dict, d: dict) -> dict:
+    """What Archicad built differently from what was asked, as {field: {asked, read_back}}."""
+    seg = (d.get("segments") or [{}])[0]
+    got = {"section": seg.get("structureType"), "round": seg.get("circleBased"), "width_m": seg.get("width"),
+           "depth_m": seg.get("depth"), "height_m": d.get("height"), "x": (d.get("origin") or {}).get("x"),
+           "y": (d.get("origin") or {}).get("y")}
+    asked = {"section": "Basic", "round": want["circleBased"], "width_m": want["width"], "depth_m": want["depth"],
+             "height_m": want["height"], "x": want["coordinates"]["x"], "y": want["coordinates"]["y"]}
+    return {k: {"asked": v, "read_back": got[k]} for k, v in asked.items()
+            if (got[k] != v if isinstance(v, (str, bool)) else _differs(got[k], v))}
+
+
+def _beam_differences(want: dict, d: dict) -> dict:
+    seg = ((d.get("segments") or [{}])[0].get("geometry")) or {}
+    got = {"section": seg.get("structureType"), "width_m": seg.get("width", d.get("width")),
+           "height_m": seg.get("height", d.get("height")), "reference_line_m": d.get("zCoordinate")}
+    asked = {"section": "Basic", "width_m": want["width"], "height_m": want["height"],
+             "reference_line_m": want["zCoordinate"]}
+    for end, key in (("start", "begCoordinate"), ("end", "endCoordinate")):
+        for ax in ("x", "y"):
+            asked[f"{end}_{ax}"], got[f"{end}_{ax}"] = want[key][ax], (d.get(key) or {}).get(ax)
+    return {k: {"asked": v, "read_back": got[k]} for k, v in asked.items()
+            if (got[k] != v if isinstance(v, str) else _differs(got[k], v))}
 
 
 def preview_create_beams_impl(gw, port, story, beams: list[dict], level_m: float, width_m: float, height_m: float,
-                              dx_m: float = 0.0, dy_m: float = 0.0, favorite_name: str | None = None) -> dict:
+                              dx_m: float = 0.0, dy_m: float = 0.0, favorite_name: str | None = None,
+                              building_material: str | None = None) -> dict:
     if not beams or len(beams) > MAX_ITEMS:
         raise ac.ArchicadDataError(f"Give 1 to {MAX_ITEMS} beams.")
     if width_m <= 0 or height_m <= 0:
         raise ac.ArchicadDataError("Beam width and height must be > 0.")
+    mat = _material(gw, port, building_material)
     idx, lvl, name = _story_level(gw, port, story)
     plan = [{"start": _shift(b["start"], dx_m, dy_m), "end": _shift(b["end"], dx_m, dy_m),
              "width": b.get("width") or width_m, "height": b.get("height") or height_m, "id": b.get("id")}
             for b in beams]
-    token = plan_token("beams", idx, level_m, favorite_name, plan)
+    token = plan_token("beams", idx, level_m, favorite_name, mat, plan)
     return {"story": {"index": idx, "name": name, "level_m": lvl}, "count": len(plan), "plan": plan[:60],
-            "reference_line_m": round(lvl + level_m, 6), "plan_token": token, "preview_only": True,
-            "note": "Nothing changed. level_m is the beam reference line above the story level (with the default top "
+            "reference_line_m": round(lvl + level_m, 6), "building_material": mat, "plan_token": token,
+            "preview_only": True,
+            "note": "Nothing changed. Apply switches Archicad to this story. Without building_material a profile in "
+                    "the Beam tool default or favorite ignores width and height; apply reports that as a mismatch. level_m is the beam reference line above the story level (with the default top "
                     "anchor, the beam top). Batch by type (girders, secondary beams, ground beams) as separate runs."}
 
 
 def apply_create_beams_impl(gw, port, story, beams, level_m, width_m, height_m, plan_token_: str, dx_m=0.0, dy_m=0.0,
-                            favorite_name=None) -> dict:
-    prev = preview_create_beams_impl(gw, port, story, beams, level_m, width_m, height_m, dx_m, dy_m, favorite_name)
+                            favorite_name=None, building_material=None) -> dict:
+    prev = preview_create_beams_impl(gw, port, story, beams, level_m, width_m, height_m, dx_m, dy_m, favorite_name,
+                                     building_material)
     if prev["plan_token"] != plan_token_:
         raise ac.ArchicadDataError("Arguments differ from the preview (plan_token differs). Preview again.")
     idx, z = prev["story"]["index"], prev["reference_line_m"]
@@ -216,23 +271,39 @@ def apply_create_beams_impl(gw, port, story, beams, level_m, width_m, height_m, 
             it["id"] = str(b["id"])
         if favorite_name:
             it["favoriteName"] = favorite_name
+        if prev["building_material"]:
+            it["buildingMaterialId"] = {"guid": prev["building_material"]["guid"]}
         data.append(it)
-    return _create(gw, port, "CreateBeams", "beamsData", data, "Beam")
+    return _create(gw, port, "CreateBeams", "beamsData", data, "Beam", idx, _beam_differences)
 
 
-def _create(gw, port, command, key, data, etype) -> dict:
-    created, failed = [], []
+def _create(gw, port, command, key, data, etype, story_index, differences) -> dict:
+    """Create, then read every element back: that it exists and that it has the size and place that were asked for."""
+    ac.show_story(gw, port, story_index)
+    created, asked, failed = [], [], []
     for part in ac.chunks(data, 200):
         out = gw.tapir(port, command, {key: part}).get("elements") or []
         if len(out) != len(part):
             raise ac.ArchicadDataError(f"{command} results not aligned with the input; check the model.")
-        for n, x in enumerate(out):
+        for want, x in zip(part, out):
             gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
-            (created.append(gid) if gid else failed.append({"item": len(created) + len(failed), "error": ac.error_text(x)}))
-    missing = [g for g, row in zip(created, ac.details_of(gw, port, created, ["type"]))
-               if "error" in row or row.get("type") != etype]
+            if gid:
+                created.append(gid)
+                asked.append(want)
+            else:
+                failed.append({"item": len(created) + len(failed), "error": ac.error_text(x)})
+    missing, mismatched = [], []
+    for gid, want, row in zip(created, asked, ac.details_of(gw, port, created, ["type", "details"])):
+        if "error" in row or row.get("type") != etype:
+            missing.append(gid)
+        elif diff := differences(want, row.get("details") or {}):
+            mismatched.append({"guid": gid, "differences": diff})
+    note = NOT_ATOMIC
+    if mismatched:
+        note = "Some elements do not have the size or place that was asked for (read_back_mismatch). " + note
     return {"attempted": len(data), "created": len(created), "guids": created[:200], "write_failed": failed[:50],
-            "read_back_missing": missing, "success": not failed and not missing, "note": NOT_ATOMIC}
+            "read_back_missing": missing, "read_back_mismatch": mismatched[:50], "mismatch_count": len(mismatched),
+            "success": not failed and not missing and not mismatched, "note": note}
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
@@ -251,34 +322,37 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         return read_dxf_beams_impl(path, layer, unit_scale, min_length_m)
 
     def preview_create_columns(port: int, story: str, columns: list[dict], height_m: float, dx_m: float = 0.0,
-                               dy_m: float = 0.0, favorite_name: str | None = None) -> dict:
+                               dy_m: float = 0.0, favorite_name: str | None = None,
+                               building_material: str | None = None) -> dict:
         """Preview creating columns (from read_dxf_columns) on a story with a height and an alignment offset.
-        Nothing changes; returns a plan_token."""
+        Needs a building_material (name from list_building_materials) or a Column favorite. Nothing changes; returns
+        a plan_token."""
         return preview_create_columns_impl(gateway_provider(), port, story, columns, height_m, dx_m, dy_m,
-                                           favorite_name)
+                                           favorite_name, building_material)
 
     def apply_create_columns(port: int, story: str, columns: list[dict], height_m: float, plan_token: str,
-                             dx_m: float = 0.0, dy_m: float = 0.0, favorite_name: str | None = None) -> dict:
+                             dx_m: float = 0.0, dy_m: float = 0.0, favorite_name: str | None = None,
+                             building_material: str | None = None) -> dict:
         """Create the columns previewed by preview_create_columns. Call only after the user confirmed that preview.
-        Checks the new columns exist."""
+        Switches Archicad to that story, then reads size, shape, height and position back."""
         return apply_create_columns_impl(gateway_provider(), port, story, columns, height_m, plan_token, dx_m, dy_m,
-                                         favorite_name)
+                                         favorite_name, building_material)
 
     def preview_create_beams(port: int, story: str, beams: list[dict], level_m: float, width_m: float,
                              height_m: float, dx_m: float = 0.0, dy_m: float = 0.0,
-                             favorite_name: str | None = None) -> dict:
+                             favorite_name: str | None = None, building_material: str | None = None) -> dict:
         """Preview creating beams (from read_dxf_beams) on a story at level_m above it with a default section.
         Nothing changes; returns a plan_token."""
         return preview_create_beams_impl(gateway_provider(), port, story, beams, level_m, width_m, height_m, dx_m,
-                                         dy_m, favorite_name)
+                                         dy_m, favorite_name, building_material)
 
     def apply_create_beams(port: int, story: str, beams: list[dict], level_m: float, width_m: float, height_m: float,
                            plan_token: str, dx_m: float = 0.0, dy_m: float = 0.0,
-                           favorite_name: str | None = None) -> dict:
+                           favorite_name: str | None = None, building_material: str | None = None) -> dict:
         """Create the beams previewed by preview_create_beams. Call only after the user confirmed that preview.
-        Checks the new beams exist."""
+        Switches Archicad to that story, then reads section size, axis and level back."""
         return apply_create_beams_impl(gateway_provider(), port, story, beams, level_m, width_m, height_m, plan_token,
-                                       dx_m, dy_m, favorite_name)
+                                       dx_m, dy_m, favorite_name, building_material)
 
     return add_tools(server, [
         (read_dxf_layers, "Read DXF Layers"),

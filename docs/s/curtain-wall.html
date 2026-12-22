@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-227</b></div>
 <div class="tb-row"><span>圖名</span><b>curtain-wall</b></div>
 <div class="tb-row"><span>階段</span><b>Skill</b></div>
@@ -39,9 +39,9 @@
 <li><code>archicad-connect</code> → <code>port</code>; get the curtain wall GUID (selection via <code>find_elements</code>).</li>
 <li><code>get_curtain_wall_panels(port, cw_guid)</code>; show classes and the current grid.</li>
 <li>Agree a pattern with the user (rows from the top, class names or indexes).</li>
-<li><code>preview_curtain_panel_pattern(port, cw_guid, pattern)</code>; show the resulting grid and change count.</li>
+<li><code>preview_curtain_panel_pattern(port, cw_guid, pattern)</code>; show the resulting grid and change count. If <code>blocked</code> is set, give the reason and stop. Tell the user that Archicad rebuilds the frames and panels, so hand-made changes to single ones can be lost.</li>
 <li>After confirmation: <code>apply_curtain_panel_pattern(...)</code> with the same arguments plus <code>plan_token</code>.</li>
-<li>Report success and mismatches.</li>
+<li>Report success, mismatches and <code>grid_changed</code>; if the grid moved, ask the user to undo.</li>
 </ol></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/curtain-wall/SKILL.md">.claude/skills/curtain-wall/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#apply_curtain_panel_pattern">apply_curtain_panel_pattern</a> <a class="mono" href="../tools.html#find_elements">find_elements</a> <a class="mono" href="../tools.html#get_curtain_wall_panels">get_curtain_wall_panels</a> <a class="mono" href="../tools.html#preview_curtain_panel_pattern">preview_curtain_panel_pattern</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/curtain-wall-pattern-archicad.md">ARCHICAD_MCP domain/curtain-wall-pattern-archicad.md</a></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

@@ -2,7 +2,7 @@
 
 讓 AI 透過 MCP 在 Archicad 裡完成具體的建築工作流。本專案是 [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) 的 Archicad 對應版：同樣用「domain SOP + skill + 具名工具」三層，把建築師的作業方法交給 AI 執行。
 
-> **狀態：0.16.0，所有批次完成。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（加上批次寫入閘門與官方 API 補充工具，共 75 支工具）已完成並通過離線測試，尚未在實機 Archicad 上驗證。每個 Archicad 版本的實機驗證狀態見 [docs/version-support.md](docs/version-support.md)，標示 `offline` 的版本只跑過離線測試。
+> **狀態：0.17.0，所有批次完成，Archicad 28 部分工具通過實機測試。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（加上批次寫入閘門與官方 API 補充工具，共 75 支工具）已完成並通過離線測試。Archicad 28（Windows）實測後，24 支通過，25 支可以執行但數值未核對，26 支已修正、等待重測。Archicad 25、26、27、29 與 macOS 只跑過離線測試。逐支結果見 [docs/version-support.md](docs/version-support.md)。
 
 ## 架構
 
@@ -79,7 +79,7 @@ MCP client 設定（以 Claude Code 的 `.mcp.json` 為例）：
 | `get_layout_book` | read | 圖冊子集、圖紙與母圖，重複與缺漏圖號 | `sheet-management` |
 | `list_views` | read | 視圖對應表或專案對應表的視圖清單 | `sheet-management`、`viewport-arrangement` |
 | `preview_place_views` | read | 預覽視圖在圖紙上的格狀排列 | `viewport-arrangement` |
-| `apply_place_views` | **write** | 依確認過的預覽建立圖面，讀回並檢查重疊 | `viewport-arrangement` |
+| `apply_place_views` | **write** | 依確認過的預覽建立圖面，讀回並檢查重疊（含圖紙上原有的圖） | `viewport-arrangement` |
 | `preview_wall_sections` | read | 預覽有開口牆的平行或垂直剖面與命名 | `wall-section-batch` |
 | `apply_wall_sections` | **write** | 依確認過的預覽建立剖面，到專案對應表核對 | `wall-section-batch` |
 | `preview_wall_thickness_dimensions` | read | 預覽每道直牆的牆厚尺寸位置 | `auto-dimension` |
@@ -106,7 +106,7 @@ MCP client 設定（以 Claude Code 的 `.mcp.json` 為例）：
 | `apply_green_material_write` | **write** | 依確認過的預覽寫入，過期標章需明確核准，讀回核對 | `GM_inject` |
 | `get_curtain_wall_panels` | read | 帷幕牆面板類別與面板網格 | `curtain-wall` |
 | `preview_curtain_panel_pattern` | read | 預覽依重複樣式指定面板類別 | `curtain-wall` |
-| `apply_curtain_panel_pattern` | **write** | 依確認過的預覽改面板類別並讀回 | `curtain-wall` |
+| `apply_curtain_panel_pattern` | **write** | 依確認過的預覽改帷幕牆樣式中的面板類別並讀回 | `curtain-wall` |
 | `preview_facade_panels` | read | 預覽牆面上的造型板件陣列 | `facade-generation` |
 | `apply_facade_panels` | **write** | 依確認過的預覽建立造型板件 | `facade-generation` |
 | `check_walking_distance` | read | 網格最短路徑估算各 Zone 到出口的步行距離（待核驗） | `walking-egress-review` |
@@ -119,9 +119,9 @@ MCP client 設定（以 Claude Code 的 `.mcp.json` 為例）：
 | `read_dxf_columns` | read | DXF 圖層中的柱外框、尺寸、旋轉與柱號 | `dwg-column-import` |
 | `read_dxf_beams` | read | DXF 圖層中的梁軸線 | `dwg-beam-import` |
 | `preview_create_columns` | read | 預覽建立柱 | `dwg-column-import` |
-| `apply_create_columns` | **write** | 依確認過的預覽建立柱 | `dwg-column-import` |
+| `apply_create_columns` | **write** | 依確認過的預覽建立柱，讀回斷面、高度與位置核對 | `dwg-column-import` |
 | `preview_create_beams` | read | 預覽建立梁 | `dwg-beam-import` |
-| `apply_create_beams` | **write** | 依確認過的預覽建立梁 | `dwg-beam-import` |
+| `apply_create_beams` | **write** | 依確認過的預覽建立梁，讀回斷面與軸線核對 | `dwg-beam-import` |
 | `preview_command_batch` | visual | 批次寫入試跑：Archicad 執行後還原，列出舊值、新值與回應 | `guarded-batch-write` |
 | `apply_command_batch` | **write** | 依確認過的預覽以單一復原步驟寫入並讀回，刪除需明確核准 | `guarded-batch-write` |
 | `get_profile_preview` | read | 複雜輪廓的斷面圖（官方 API） | `project-standards-review` |
@@ -129,7 +129,7 @@ MCP client 設定（以 Claude Code 的 `.mcp.json` 為例）：
 | `get_classification_tree` | read | 分類系統的完整項目與路徑，檢查重複 ID（官方 API） | `project-standards-review` |
 | `get_zone_contents` | read | 每個 Zone 的相關元件依類型計數（官方 API，25 也能用） | `zone-contents` |
 
-寫入工具都要先預覽、經使用者確認後才執行。所有工具目前只通過離線測試，實機驗證進度見 [docs/version-support.md](docs/version-support.md)。
+寫入工具都要先預覽、經使用者確認後才執行。依樓層或類型列出元件的工具，需要平面圖或 3D 視窗在 Archicad 的前景。哪些工具已通過實機測試，見 [docs/version-support.md](docs/version-support.md)。
 
 ## 台灣建築知識庫
 
@@ -160,7 +160,7 @@ AI 開發規則見 [CLAUDE.md](CLAUDE.md)。BIM_MCP_study 70 支 skill 的轉譯
 
 ## English
 
-ARCHICAD_MCP is the Archicad counterpart of BIM_MCP_study: domain SOPs, AI skills and named MCP tools for Archicad 25–29, built on the official JSON API and the Tapir Add-On via `multiconn_archicad`. Status: 0.16.0, 44 workflows (75 tools), offline-tested only.
+ARCHICAD_MCP is the Archicad counterpart of BIM_MCP_study: domain SOPs, AI skills and named MCP tools for Archicad 25–29, built on the official JSON API and the Tapir Add-On via `multiconn_archicad`. Status: 0.17.0, 44 workflows (75 tools). On Archicad 28 for Windows 24 tools passed a live test, 25 ran without their values being checked, and 26 were changed and await a retest; Archicad 25, 26, 27, 29 and macOS are offline-tested only.
 
 ## 致謝
 

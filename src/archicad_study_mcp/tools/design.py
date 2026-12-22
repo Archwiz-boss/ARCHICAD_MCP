@@ -1,5 +1,5 @@
 """Curtain wall panel patterns and facade panels (batch 3e). Methods: domain/curtain-wall-pattern-archicad.md,
-domain/facade-panels-archicad.md. Neither ModifyCurtainWallPanels nor CreateMorphs has a dryRun: previews are computed
+domain/facade-panels-archicad.md. Neither ModifyCurtainWalls nor CreateMorphs has a dryRun: previews are computed
 and bound to a plan_token; apply refuses if the plan changed and reads back."""
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from archicad_study_mcp.tools.edits import _results, plan_token
 
 NOT_ATOMIC = "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."
 MAX_PANELS = 2000
+FACE_GAP_M = 0.02
 
 
 # ---------------------------------------------------------------- curtain wall panels
@@ -70,7 +71,9 @@ def read_curtain_wall(gw, port, cw_guid: str, tol_m: float = 0.05) -> dict:
     classes = [{"index": k.get("classIndex"), "name": k.get("className"), "thickness_m": k.get("thickness")}
                for k in d.get("panelClasses") or []]
     return {"id": row.get("id"), "hotlinked": bool(row.get("hotlinkId")), "classes": classes, "cells": cells,
-            "rows": len(rows), "cols": len(cols)}
+            "rows": len(rows), "cols": len(cols), "segments": len(ref) - 1, "columns_at": cols, "rows_at": rows,
+            "primary": d.get("primaryPattern"), "secondary": d.get("secondaryPattern"),
+            "pattern_cells": d.get("cells")}
 
 
 def get_curtain_wall_panels_impl(gw: ArchicadGateway, port: int, cw_guid: str, tol_m: float = 0.05) -> dict:
@@ -82,6 +85,55 @@ def get_curtain_wall_panels_impl(gw: ArchicadGateway, port: int, cw_guid: str, t
             "cols": cw["cols"], "panels": len(cw["cells"]), "grid_top_down": grid,
             "note": "Rows are numbered from the top, columns from the start of the reference line. Panels of several "
                     "segments share one grid when they line up."}
+
+
+def _pattern_change(cw: dict, target: dict[tuple[int, int], int]) -> dict:
+    """The ModifyCurtainWalls fields that give every panel its target class, or {"blocked": reason}.
+
+    Archicad 28 refuses a class for a single panel (ModifyCurtainWallPanels), so the classes are written into the
+    cells of the wall's own pattern: into the present pattern unit when the request repeats with it, otherwise into one
+    unit that covers the whole wall, made of the same column and row sizes."""
+    prim, sec, base = cw["primary"], cw["secondary"], cw["pattern_cells"]
+    if not prim or not sec or not base:
+        return {"blocked": "Archicad does not return the pattern of this curtain wall (number-of-divisions logic, or no "
+                           "pattern). Set the panel classes in Archicad's curtain wall edit mode."}
+    if any((c.get("crossingFrameType") or "None") != "None" for c in base):
+        return {"blocked": "The pattern has diagonal frames; set the panel classes in Archicad."}
+    if len(target) != cw["rows"] * cw["cols"]:
+        return {"blocked": "Some grid positions have no visible panel (merged, empty or deleted cells); set the panel "
+                           "classes in Archicad."}
+    n_col, n_row = len(prim["sizes"]), len(sec["sizes"])
+    by_cell = {(c["columnIndex"], c["rowIndex"]): c for c in base}
+    unit: dict[tuple[int, int], int] = {}
+    starts = all((p.get("origin") or "StartWithPattern") == "StartWithPattern" for p in (prim, sec))
+    fits = starts and cw["segments"] == 1
+    for (r, c), cls in target.items():
+        key = (c % n_col, (cw["rows"] - 1 - r) % n_row)  # Archicad counts rows from the bottom
+        fits = fits and unit.setdefault(key, cls) == cls
+    if fits:
+        return {"method": "pattern unit", "fields": {"cells": [
+            {"columnIndex": c, "rowIndex": r, "panelClassIndex": cls} for (c, r), cls in sorted(unit.items())]}}
+    if cw["segments"] != 1:
+        return {"blocked": "The curtain wall has several segments and shares one pattern between them; set the panel "
+                           "classes in Archicad."}
+
+    def whole(pattern: dict, count: int) -> dict:
+        n = len(pattern["sizes"])
+        out = {k: v for k, v in pattern.items() if k in ("logic", "origin")}
+        out["sizes"] = [pattern["sizes"][i % n] for i in range(count)]
+        flex = pattern.get("flexibleIndices")
+        if flex:
+            out["flexibleIndices"] = [i for i in range(count) if i % n in flex]
+        return out
+
+    cells = []
+    for r in range(cw["rows"]):
+        for c in range(cw["cols"]):
+            old = by_cell.get((c % n_col, r % n_row), {})
+            cells.append({k: v for k, v in old.items() if k != "rightPanelClassIndex"} |
+                         {"columnIndex": c, "rowIndex": r, "panelClassIndex": target[(cw["rows"] - 1 - r, c)]})
+    return {"method": "whole wall", "fields": {"primaryPattern": whole(prim, cw["cols"]),
+                                               "secondaryPattern": whole(sec, cw["rows"]), "cells": cells}}
 
 
 def build_panel_pattern_plan(gw, port, cw_guid, pattern: list[list[str]], tol_m=0.05) -> dict:
@@ -106,8 +158,10 @@ def build_panel_pattern_plan(gw, port, cw_guid, pattern: list[list[str]], tol_m=
                                            f"{[k['name'] for k in cw['classes']]}.")
         resolved.append(row)
     plan, unchanged = [], 0
+    wanted: dict[tuple[int, int], int] = {}
     for c in sorted(cw["cells"], key=lambda c: (c["row"], c["col"])):
         target = resolved[c["row"] % len(resolved)][c["col"] % len(resolved[c["row"] % len(resolved)])]
+        wanted[(c["row"], c["col"])] = target
         if target == c["class_index"]:
             unchanged += 1
             continue
@@ -116,38 +170,70 @@ def build_panel_pattern_plan(gw, port, cw_guid, pattern: list[list[str]], tol_m=
     names = {k["index"]: k["name"] for k in cw["classes"]}
     for p in plan:
         p["new_class"] = names.get(p["new_class_index"])
-    token = plan_token("cw", cw_guid, [(p["guid"], p["new_class_index"]) for p in plan])
+    change = _pattern_change(cw, wanted) if plan else {}
+    token = plan_token("cw", cw_guid, [(p["guid"], p["new_class_index"]) for p in plan], change)
     return {"curtain_wall": cw["id"] or cw_guid, "rows": cw["rows"], "cols": cw["cols"], "plan": plan,
-            "unchanged": unchanged, "plan_token": token}
+            "unchanged": unchanged, "method": change.get("method"), "blocked": change.get("blocked"),
+            "plan_token": token, "_cw": cw, "_wanted": wanted, "_fields": change.get("fields")}
 
 
 def preview_curtain_panel_pattern_impl(gw, port, cw_guid, pattern, tol_m=0.05) -> dict:
-    p = build_panel_pattern_plan(gw, port, cw_guid, pattern, tol_m)
-    return p | {"preview_only": True, "note": "Nothing changed. The pattern repeats over rows (from the top) and "
-                                              "columns (from the reference line start)."}
+    p = {k: v for k, v in build_panel_pattern_plan(gw, port, cw_guid, pattern, tol_m).items() if k[0] != "_"}
+    return p | {"preview_only": True,
+                "note": "Nothing changed. The pattern repeats over rows (from the top) and columns (from the reference "
+                        "line start). Classes are written into the curtain wall's own pattern: Archicad rebuilds its "
+                        "frames and panels, so hand-made changes to single frames or panels can be lost. Method 'whole "
+                        "wall' also makes the pattern unit as large as the wall. If blocked is set, apply is refused."}
 
 
 def apply_curtain_panel_pattern_impl(gw, port, cw_guid, pattern, plan_token_: str, tol_m=0.05) -> dict:
     p = build_panel_pattern_plan(gw, port, cw_guid, pattern, tol_m)
     if p["plan_token"] != plan_token_:
         raise ac.ArchicadDataError("The curtain wall changed since the preview (plan_token differs). Preview again.")
-    failed = []
-    for part in ac.chunks(p["plan"], 200):
-        res = gw.tapir(port, "ModifyCurtainWallPanels", {"panelsWithDetails": [
-            {"panelId": {"guid": r["guid"]}, "classIndex": r["new_class_index"]} for r in part]})
-        for r, x in zip(part, _results(res, len(part), "ModifyCurtainWallPanels")):
-            if not x.get("success"):
-                failed.append({"row": r["row"], "col": r["col"], "error": ac.error_text(x)})
-    ids = [r["guid"] for r in p["plan"]]
-    mismatched = [{"row": r["row"], "col": r["col"], "expected": r["new_class"],
-                   "read_back": (row.get("details") or {}).get("className")}
-                  for r, row in zip(p["plan"], ac.details_of(gw, port, ids, ["details"]))
-                  if (row.get("details") or {}).get("classIndex") != r["new_class_index"]]
-    return {"curtain_wall": p["curtain_wall"], "attempted": len(ids), "write_failed": failed,
-            "read_back_mismatch": mismatched, "success": not failed and not mismatched, "note": NOT_ATOMIC}
+    if p["blocked"]:
+        raise ac.ArchicadDataError(p["blocked"] + " Nothing was changed.")
+    name = p["curtain_wall"]
+    if not p["plan"]:
+        return {"curtain_wall": name, "attempted": 0, "success": True, "note": NOT_ATOMIC}
+    res = _results(gw.tapir(port, "ModifyCurtainWalls", {"curtainWallsWithDetails": [
+        {"elementId": {"guid": cw_guid}} | p["_fields"]]}), 1, "ModifyCurtainWalls")[0]
+    failed = [] if res.get("success") else [ac.error_text(res) or "ModifyCurtainWalls failed"]
+    # Archicad rebuilds the panels, so read them back by position, not by GUID.
+    before, now = p["_cw"], read_curtain_wall(gw, port, cw_guid, tol_m)
+    names = {k["index"]: k["name"] for k in now["classes"]}
+    moved = [(now["rows"], now["cols"]) != (before["rows"], before["cols"])]
+    if not moved[0]:
+        moved += [abs(a - b) > tol_m for k in ("columns_at", "rows_at") for a, b in zip(before[k], now[k])]
+    got = {(c["row"], c["col"]): c["class_index"] for c in now["cells"]}
+    mismatched = [{"row": r, "col": c, "expected": names.get(cls), "read_back": names.get(got.get((r, c)))}
+                  for (r, c), cls in p["_wanted"].items() if got.get((r, c)) != cls]
+    return {"curtain_wall": name, "attempted": len(p["plan"]), "method": p["method"], "write_failed": failed,
+            "read_back_mismatch": mismatched, "grid_changed": any(moved),
+            "success": not failed and not mismatched and not any(moved),
+            "note": ("The panel grid moved; undo in Archicad (Ctrl+Z). " if any(moved) else "") + NOT_ATOMIC}
 
 
 # ---------------------------------------------------------------- facade panels (morph boxes on a wall face)
+
+def _wall_centre_offset(gw, port, wall_guid: str, d: dict) -> tuple[float | None, str | None]:
+    """Signed distance from the reference line to the middle of the wall body, positive on the left of start → end.
+    The reference line can be on either face or inside the wall; the centre of the wall's 3D box shows which."""
+    t = float(d.get("begThickness") or 0.0)
+    if d.get("referenceLineLocation") == "Center" and not d.get("offset"):
+        return 0.0, None
+    rows = gw.tapir(port, "Get3DBoundingBoxes", {"elements": [ac.eid(wall_guid)]}).get("boundingBoxes3D") or [{}]
+    box = rows[0].get("boundingBox3D") if isinstance(rows[0], dict) else None
+    if not box:
+        return None, "The wall has no 3D box (hidden layer?), so the side of its body is unknown"
+    b, e = d["begCoordinate"], d["endCoordinate"]
+    ln = math.hypot(e["x"] - b["x"], e["y"] - b["y"])
+    cx, cy = (box["xMin"] + box["xMax"]) / 2 - b["x"], (box["yMin"] + box["yMax"]) / 2 - b["y"]
+    off = (cy * (e["x"] - b["x"]) - cx * (e["y"] - b["y"])) / ln
+    # Trimmed corners shift the box a little; the plain cases are the two faces and the middle.
+    near = min((-t / 2, 0.0, t / 2), key=lambda v: abs(v - off))
+    off = near if abs(near - off) < 0.1 * t else off
+    return (off, None) if abs(off) <= t else (None, "The 3D box of the wall does not match its reference line")
+
 
 def build_facade_plan(gw, port, wall_guid: str, panel_width_m: float, panel_height_m: float, gap_m: float = 0.0,
                       depths_m: list[float] | None = None, side: str = "right", face_offset_m: float | None = None,
@@ -170,7 +256,14 @@ def build_facade_plan(gw, port, wall_guid: str, panel_width_m: float, panel_heig
     ux, uy = (e["x"] - b["x"]) / ln, (e["y"] - b["y"]) / ln
     sgn = -1.0 if side == "right" else 1.0
     nx, ny = -uy * sgn, ux * sgn  # outward normal on the chosen side
-    off = face_offset_m if face_offset_m is not None else t + 0.02
+    warning = None
+    if face_offset_m is not None:
+        off = face_offset_m
+    else:
+        centre, warning = _wall_centre_offset(gw, port, wall_guid, d)
+        off = round((t if centre is None else t / 2 + centre * sgn) + FACE_GAP_M, 6)
+        if warning:
+            warning += f"; panels start {off} m from the reference line. Check the preview or give face_offset_m."
     levels = {int(s["index"]): float(s.get("level") or 0.0) for s in ac.stories(gw, port)}
     z0 = levels.get(int(row.get("floorIndex", 0)), 0.0) + float(d.get("bottomOffset") or 0.0)
     height = (top_m if top_m is not None else float(d.get("height") or 0.0)) - bottom_m
@@ -196,7 +289,7 @@ def build_facade_plan(gw, port, wall_guid: str, panel_width_m: float, panel_heig
     axes = {"xAxis": {"x": ux, "y": uy, "z": 0.0}, "yAxis": {"x": nx, "y": ny, "z": 0.0}, "zAxis": {"x": 0, "y": 0, "z": 1}}
     token = plan_token("facade", wall_guid, axes, [(p["base"], p["size"]) for p in plan])
     return {"wall": row.get("id") or wall_guid, "grid": {"rows": nrow, "cols": ncol}, "side": side,
-            "face_offset_m": off, "axes": axes, "plan": plan, "plan_token": token}
+            "face_offset_m": off, "warning": warning, "story_index": int(row.get("floorIndex", 0)), "axes": axes, "plan": plan, "plan_token": token}
 
 
 def preview_facade_panels_impl(gw, port, wall_guid, panel_width_m, panel_height_m, gap_m=0.0, depths_m=None,
@@ -206,16 +299,17 @@ def preview_facade_panels_impl(gw, port, wall_guid, panel_width_m, panel_height_
     shown = p["plan"][:60]
     return p | {"plan": shown, "panel_count": len(p["plan"]), "preview_only": True,
                 "note": ("Nothing changed. Panels are box morphs centred along the wall, offset from the reference "
-                         "line by face_offset_m on the chosen side; depths repeat in order. Openings are not cut.")}
+                         "line by face_offset_m on the chosen side (default: the wall face on that side plus 0.02 m); depths repeat in order. Openings are not cut.")}
 
 
 def apply_facade_panels_impl(gw, port, wall_guid, panel_width_m, panel_height_m, plan_token_: str, gap_m=0.0,
                              depths_m=None, side="right", face_offset_m=None, bottom_m=0.0, top_m=None,
-                             favorite_name: str | None = None) -> dict:
+                             favorite_name: str | None = None, layer_index: int | None = None) -> dict:
     p = build_facade_plan(gw, port, wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m,
                           bottom_m, top_m)
     if p["plan_token"] != plan_token_:
         raise ac.ArchicadDataError("The wall changed since the preview (plan_token differs). Preview again.")
+    ac.show_story(gw, port, p["story_index"])
     created, failed = [], []
     for part in ac.chunks(p["plan"], 100):
         data = []
@@ -223,6 +317,8 @@ def apply_facade_panels_impl(gw, port, wall_guid, panel_width_m, panel_height_m,
             m = {"basePoint": r["base"], "size": r["size"], **p["axes"]}
             if favorite_name:
                 m["favoriteName"] = favorite_name
+            if layer_index is not None:
+                m["layerIndex"] = layer_index
             data.append(m)
         out = gw.tapir(port, "CreateMorphs", {"morphsData": data}).get("elements") or []
         if len(out) != len(part):
@@ -252,7 +348,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
     def apply_curtain_panel_pattern(port: int, cw_guid: str, pattern: list[list[str]], plan_token: str,
                                     tol_m: float = 0.05) -> dict:
         """Apply the panel pattern previewed by preview_curtain_panel_pattern. Call only after the user confirmed that
-        preview. Reads the panel classes back."""
+        preview. Archicad rebuilds the wall's panels; the grid and the classes are
+        read back."""
         return apply_curtain_panel_pattern_impl(gateway_provider(), port, cw_guid, pattern, plan_token, tol_m)
 
     def preview_facade_panels(port: int, wall_guid: str, panel_width_m: float, panel_height_m: float,
@@ -267,12 +364,13 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
     def apply_facade_panels(port: int, wall_guid: str, panel_width_m: float, panel_height_m: float, plan_token: str,
                             gap_m: float = 0.0, depths_m: list[float] | None = None, side: str = "right",
                             face_offset_m: float | None = None, bottom_m: float = 0.0, top_m: float | None = None,
-                            favorite_name: str | None = None) -> dict:
-        """Create the facade panels previewed by preview_facade_panels, optionally from a Morph favorite. Call only
-        after the user confirmed that preview. Checks the new morphs exist."""
+                            favorite_name: str | None = None, layer_index: int | None = None) -> dict:
+        """Create the facade panels previewed by preview_facade_panels, optionally from a Morph favorite or on a layer
+        (index from list_layers; needed when the Morph tool default points to a layer the project does not have). Call
+        only after the user confirmed that preview. Switches Archicad to the wall's story. Checks the new morphs exist."""
         return apply_facade_panels_impl(gateway_provider(), port, wall_guid, panel_width_m, panel_height_m,
                                         plan_token, gap_m, depths_m, side, face_offset_m, bottom_m, top_m,
-                                        favorite_name)
+                                        favorite_name, layer_index)
 
     return add_tools(server, [
         (get_curtain_wall_panels, "Get Curtain Wall Panels"),

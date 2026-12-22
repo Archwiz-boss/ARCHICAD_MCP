@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-141</b></div>
 <div class="tb-row"><span>圖名</span><b>立面板件陣列（Archicad）</b></div>
 <div class="tb-row"><span>階段</span><b>Domain</b></div>
@@ -41,11 +41,11 @@
 <li>牆的參考線起點 B、方向 u；所選一側（left／right，以起點往終點看）的外法向 n。</li>
 <li>板件沿牆置中排列：欄數 = ⌊(牆長 + 間隙) ÷ (板寬 + 間隙)⌋，列數同理用高度。</li>
 <li>每片板的角點 = B + u·沿牆位置 + n·離牆距離，高度從牆底起算；方塊 x 沿牆、y 向外（深度）、z 向上。</li>
-<li>離牆距離預設為牆厚 + 0.02 m，不論參考線在牆的哪一側都在牆外；可自行指定。</li>
+<li>離牆距離從參考線量起，預設是所選一側的牆面再加 0.02 m；可自行指定。牆體在參考線的哪一側，由牆的 3D 範圍中心判斷。讀不到 3D 範圍時退回牆厚 + 0.02 m，並在預覽中警告。</li>
 <li>深度序列依「列 × 欄數 + 欄」的順序循環。</li>
 </ul>
 <h2 id="_3">關卡</h2>
-<p><code>CreateMorphs</code> 沒有 dryRun；預覽附 plan_token。寫入後確認每個新元件存在且為造型。可指定造型最愛設定統一材料與圖層。</p>
+<p><code>CreateMorphs</code> 沒有 dryRun；預覽附 plan_token。寫入後確認每個新元件存在且為造型。可指定造型最愛設定統一材料與圖層。變形體工具的預設圖層不存在時建立會失敗，這時指定 <code>layer_index</code>。</p>
 <h2 id="_4">不做</h2>
 <ul>
 <li>不在牆上開洞、不避開窗戶；有窗的牆面請先縮小範圍（bottom／top）或分段處理。</li>

@@ -16,9 +16,9 @@ sources:
 name: zone-takeoff-archicad
 description: "以 Archicad Zone 為基礎的數量計算共通方法：逐區保留來源、周長、面積、高度、邊界牆與邊界上的門窗，推出踢腳、內牆粉刷、室內施工架，每個數字都附算式與來源。使用者要算踢腳、粉刷、空間表、室內施工架時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-22"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [archicad-terminology-map.md, opening-count-by-zone.md, partition-takeoff-archicad.md, floor-level-ordering.md]
@@ -88,3 +88,9 @@ Zone 多邊形的面積是幾何面積。Archicad 另有計算面積、被測量
 - 每個數字的單位（公尺、平方公尺、立方公尺）
 - 排除的 Zone 與原因、各種警告
 - 樓層順序依 [floor-level-ordering.md](floor-level-ordering.md)
+
+## 圖層要顯示
+
+牆、門、窗或區域的圖層隱藏時，Archicad 對門窗回傳空白的區域關係，不會報錯（AC28 實測：同一層 42 樘門，隱藏時計入 0 樘，顯示後 42 樘）。工具會比對圖層顯示狀態並在 `warnings` 提醒；看到提醒就先請使用者顯示圖層再重跑，不可直接使用數字。
+
+區域邊界牆上有讀不到關係的門窗時，該區的踢腳與粉刷留空，不給偏大的數字，也不計入合計。

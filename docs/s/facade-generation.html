@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-228</b></div>
 <div class="tb-row"><span>圖名</span><b>facade-generation</b></div>
 <div class="tb-row"><span>階段</span><b>Skill</b></div>
@@ -39,8 +39,8 @@
 <li><code>archicad-connect</code> → <code>port</code>; get the wall GUID.</li>
 <li>If the user brings a photo, agree panel width, height, gap and depth rhythm from it; state the result as numbers.</li>
 <li><code>preview_facade_panels(port, wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m, bottom_m, top_m)</code>.</li>
-<li>Show grid size, panel count, first panels and which side they face; confirm the side with the user.</li>
-<li>After confirmation: <code>apply_facade_panels(...)</code> with the same arguments plus <code>plan_token</code> (and <code>favorite_name</code> if any).</li>
+<li>Show grid size, panel count, first panels and which side they face; confirm the side with the user. Relay <code>warning</code> if set.</li>
+<li>After confirmation: <code>apply_facade_panels(...)</code> with the same arguments plus <code>plan_token</code> (and <code>favorite_name</code> or <code>layer_index</code> if any).</li>
 <li>Report created count and failures.</li>
 </ol>
 <h2 id="never">Never</h2>

@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-140</b></div>
 <div class="tb-row"><span>圖名</span><b>帷幕牆面板排列（Archicad）</b></div>
 <div class="tb-row"><span>階段</span><b>Domain</b></div>
@@ -48,7 +48,17 @@
 <li>類別名稱必須是這道帷幕牆已有的面板類別；新增類別請在 Archicad 設定中先建立。</li>
 </ul>
 <h2 id="_4">關卡</h2>
-<p><code>ModifyCurtainWallPanels</code> 沒有 dryRun；預覽由讀取算出並附 plan_token，帷幕牆變了就拒絕寫入。寫入後讀回每片面板的類別。熱連結內的帷幕牆不處理。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/curtain-wall-pattern-archicad.md">domain/curtain-wall-pattern-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/curtain-wall.html">curtain-wall</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/curtain-wall-pattern.md">BIM_MCP_study 帷幕牆面板配置（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">帷幕牆</span> <span class="tag plain">curtain wall</span> <span class="tag plain">panel</span> <span class="tag plain">面板</span> <span class="tag plain">立面</span></td></tr></table></div></aside></section>
+<p>沒有 dryRun；預覽由讀取算出並附 plan_token，帷幕牆變了就拒絕寫入。熱連結內的帷幕牆不處理。</p>
+<h2 id="_5">寫入路線</h2>
+<p>AC28 實測：對單片面板指定類別（<code>ModifyCurtainWallPanels</code>）時，Archicad 接受指令但不套用。所以改寫帷幕牆自己的樣式格（<code>ModifyCurtainWalls</code> 的 <code>cells</code>）：</p>
+<ol>
+<li>要求的排列剛好隨現有樣式單元重複時，只改單元內各格的面板類別。</li>
+<li>否則把樣式單元放大成整面牆，欄寬與列高沿用原本的尺寸，再逐格指定類別。</li>
+<li>寫入後 Archicad 會重建框與面板，GUID 可能改變，所以依<strong>位置</strong>讀回類別，並確認網格沒有移動。</li>
+<li>個別手動調整過的框或面板可能遺失，套用前要告訴使用者。</li>
+</ol>
+<p>以下情況在預覽就擋下，請使用者在 Archicad 的帷幕牆編輯模式處理：讀不到樣式（例如用等分數量設定）、有斜框、有合併或刪除的格子、多段帷幕牆。</p>
+<p>這條寫入路線目前只通過離線測試。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/curtain-wall-pattern-archicad.md">domain/curtain-wall-pattern-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/curtain-wall.html">curtain-wall</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/curtain-wall-pattern.md">BIM_MCP_study 帷幕牆面板配置（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">帷幕牆</span> <span class="tag plain">curtain wall</span> <span class="tag plain">panel</span> <span class="tag plain">面板</span> <span class="tag plain">立面</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">
 <div class="foot-inner">

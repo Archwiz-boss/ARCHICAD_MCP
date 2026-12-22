@@ -19,6 +19,6 @@ Method: `domain/dxf-column-beam-import-archicad.md`.
 1. `read_dxf_layers(path)`; pick the beam layer per batch; check the unit.
 2. `read_dxf_beams(path, layer, min_length_m)`; show count and skipped shapes; double-line beams need centrelines first.
 3. Agree alignment offset, reference level above the story and section (width, height) for this batch.
-4. `archicad-connect` → `port`; `preview_create_beams(port, story, beams, level_m, width_m, height_m, dx_m, dy_m, favorite_name)`.
+4. `archicad-connect` → `port`; `preview_create_beams(port, story, beams, level_m, width_m, height_m, dx_m, dy_m, favorite_name, building_material)`. Pass a building material unless the user wants the profile of a favorite.
 5. After confirmation: `apply_create_beams(...)` with the same arguments plus `plan_token`.
-6. Report created count; offer `beam-slab-alignment` afterwards; ask before the next batch.
+6. Report created count and every `read_back_mismatch`; a mismatch is a failure; offer `beam-slab-alignment` afterwards; ask before the next batch.

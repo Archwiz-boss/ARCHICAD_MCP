@@ -41,8 +41,31 @@ def error_text(item: Any) -> str | None:
 
 # ---- elements -------------------------------------------------------------
 
-def elements_by_type(gw: ArchicadGateway, port: int, element_type: str, filters: Iterable[str] | None = None) -> list[str]:
+MODEL_WINDOWS = {"FloorPlan", "3DModel"}
+
+
+def current_window(gw: ArchicadGateway, port: int) -> str:
+    return gw.tapir(port, "GetCurrentWindowType", {}).get("currentWindowType") or "Unknown"
+
+
+def require_model_window(gw: ArchicadGateway, port: int) -> None:
+    """Archicad lists the elements of the window in front: from a section it returns only what the section shows,
+    without an error. Refuse instead of answering with a partial list."""
+    win = current_window(gw, port)
+    if win not in MODEL_WINDOWS:
+        raise ArchicadDataError(f"The window in front in Archicad is {win}; element lists read from it are incomplete. "
+                                "Bring the floor plan or the 3D window to the front and call again. Nothing was changed.")
+
+
+def elements_by_type(gw: ArchicadGateway, port: int, element_type: str, filters: Iterable[str] | None = None,
+                     any_window: bool = False, database: str | None = None) -> list[str]:
+    """GUIDs of one element type in the model. any_window reads whatever window is in front; database reads one
+    layout, worksheet or other database by its GUID, whichever window is in front."""
     params: dict[str, Any] = {"elementType": element_type}
+    if database:
+        params["databases"] = [{"databaseId": {"guid": database}}]
+    elif not any_window:
+        require_model_window(gw, port)
     flt = list(filters or [])
     if flt:
         params["filters"] = flt
@@ -80,11 +103,34 @@ def element_types(gw: ArchicadGateway, port: int, guids: list[str]) -> list[str 
     return out
 
 
+def layer_warnings(gw: ArchicadGateway, port: int, groups: dict[str, list[str]]) -> list[str]:
+    """Archicad reports empty zone relations for elements on hidden layers. groups: element type -> GUIDs in scope."""
+    out = []
+    for etype, guids in groups.items():
+        if not guids:
+            continue
+        visible = set(elements_by_type(gw, port, etype, ["IsVisibleByLayer"]))
+        hidden = sum(1 for g in guids if g not in visible)
+        if hidden:
+            out.append(f"{hidden} of {len(guids)} {etype} elements in scope are on hidden layers. Archicad reports no "
+                       "zone relations for them, so this result is incomplete. Show the wall, door, window and zone "
+                       "layers and run it again.")
+    return out
+
+
 # ---- stories --------------------------------------------------------------
 
 def stories(gw: ArchicadGateway, port: int) -> list[dict]:
     res = gw.tapir(port, "GetStories", {})
     return list(res.get("stories", []))
+
+
+def show_story(gw: ArchicadGateway, port: int, index: int) -> None:
+    """Bring a story to the front before creating elements on it. Creating elements on a story that is not shown can
+    make Archicad open a dialog, and every call then times out until someone answers it."""
+    res = gw.tapir(port, "ChangeWindow", {"windowType": "FloorPlan", "storyIndex": index})
+    if not res.get("success"):
+        raise ArchicadDataError(f"Could not switch Archicad to story {index} ({error_text(res)}); nothing was created.")
 
 
 # ---- properties -----------------------------------------------------------
@@ -161,13 +207,37 @@ def property_values(gw: ArchicadGateway, port: int, guids: list[str], prop_guids
     return out
 
 
-def set_property_values(gw: ArchicadGateway, port: int, items: list[tuple[str, str, str]], dry_run: bool) -> list[dict]:
+def property_text(value: Any) -> str:
+    """Tapir's SetPropertyValuesOfElements takes every value as text, whatever the property type."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+def same_property_value(sent: Any, got: Any) -> bool:
+    """Compare a written value with the text read back: Archicad returns True/False and rounds numbers for display."""
+    if got is None:
+        return False
+    if isinstance(sent, bool):
+        return str(got).strip().lower() == property_text(sent)
+    if isinstance(sent, (int, float)):
+        text = str(got).strip().replace(",", ".")
+        num = numeric(text)
+        if num is None:
+            return False
+        decimals = len(text.split(".", 1)[1]) if "." in text and "e" not in text.lower() else 0
+        return abs(num - sent) <= 0.5 * 10 ** -decimals + 1e-9
+    return got == sent
+
+
+def set_property_values(gw: ArchicadGateway, port: int, items: list[tuple[str, str, Any]], dry_run: bool) -> list[dict]:
     """items: (element_guid, property_guid, value). Returns executionResults aligned with items."""
     results: list[dict] = []
     for part in chunks(items):
         res = gw.tapir(port, "SetPropertyValuesOfElements", {
             "elementPropertyValues": [
-                {"elementId": {"guid": e}, "propertyId": {"guid": p}, "propertyValue": {"value": v}} for e, p, v in part
+                {"elementId": {"guid": e}, "propertyId": {"guid": p}, "propertyValue": {"value": property_text(v)}}
+                for e, p, v in part
             ],
             "dryRun": dry_run,
         })

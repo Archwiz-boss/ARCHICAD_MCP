@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-149</b></div>
 <div class="tb-row"><span>圖名</span><b>視圖放上圖紙與排列（Archicad）</b></div>
 <div class="tb-row"><span>階段</span><b>Domain</b></div>
@@ -74,7 +74,7 @@
 <ol>
 <li>由左上往右、再往下排，第 n 個視圖在第 <code>n // columns</code> 列、第 <code>n % columns</code> 格。</li>
 <li>位置是圖面的<strong>左下角</strong>：<code>x = origin_x + 格 × cell_width</code>，<code>y = origin_y + (總列數 − 1 − 列) × cell_height</code>。</li>
-<li>圖面大小要放上去之後才知道，所以預覽只能給格位。寫入後用 <code>GetDrawingContentBoxes</code> 讀回每個圖面的內容範圍，兩兩比對是否重疊；重疊就回報，請使用者加大格子重排。這個指令要 Archicad 27 以上，舊版只回報「內容範圍無法讀取」，不判斷重疊。</li>
+<li>圖面大小要放上去之後才知道，所以預覽只能給格位。寫入後讀回每個圖面在圖紙上的範圍（圖面明細的 <code>bounds</code>，單位是圖紙公尺），新圖之間、新圖與圖紙上原有的圖都要比對；重疊就回報，請使用者加大格子重排。<code>GetDrawingContentBoxes</code> 回傳的是<strong>模型座標</strong>，不能用來判斷圖紙上的重疊（AC28 實測）。</li>
 </ol>
 <h2 id="_4">關卡</h2>
 <ul>
@@ -86,7 +86,7 @@
 <ul>
 <li>不搬移既有圖面、不改圖面標題樣式。</li>
 <li>不做 Revit 版的裝箱（bin packing）自動排版；格狀排列是可預期、可重現的替代方案。</li>
-</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/drawing-placement-archicad.md">domain/drawing-placement-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/viewport-arrangement.html">viewport-arrangement</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/sheet-viewport-management.md">BIM_MCP_study 圖紙與視埠管理（Revit 版）</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/auto-sheet-layout.md">BIM_MCP_study 自動排版（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad（CreateDrawings、GetDrawingContentBoxes）</a></td></tr><tr><th>標籤</th><td><span class="tag plain">drawing</span> <span class="tag plain">viewport</span> <span class="tag plain">視埠</span> <span class="tag plain">排版</span> <span class="tag plain">layout</span> <span class="tag plain">圖紙</span></td></tr></table></div></aside></section>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/drawing-placement-archicad.md">domain/drawing-placement-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/viewport-arrangement.html">viewport-arrangement</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/sheet-viewport-management.md">BIM_MCP_study 圖紙與視埠管理（Revit 版）</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/auto-sheet-layout.md">BIM_MCP_study 自動排版（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad（CreateDrawings、GetDetailsOfElements）</a></td></tr><tr><th>標籤</th><td><span class="tag plain">drawing</span> <span class="tag plain">viewport</span> <span class="tag plain">視埠</span> <span class="tag plain">排版</span> <span class="tag plain">layout</span> <span class="tag plain">圖紙</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">
 <div class="foot-inner">

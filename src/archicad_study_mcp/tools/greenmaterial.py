@@ -48,6 +48,11 @@ def parse_valid_until(text: str | None) -> dt.date | None:
         return None
 
 
+def _flag(value) -> bool | None:
+    """Archicad returns booleans as the text True/False; anything else is unknown."""
+    return {"true": True, "false": False, "1": True, "0": False}.get(str(value).strip().lower())
+
+
 def _custom_props(gw, port) -> dict[str, dict]:
     out = {}
     for p in ac.all_properties(gw, port):
@@ -108,7 +113,7 @@ def get_green_material_info_impl(gw: ArchicadGateway, port: int, element_guids: 
             c["elements"] += 1
         if not slots:
             without += 1
-        rows.append({"guid": gid, "certified": cell[PREFIX + "Certified"].get("value"), "slots": slots})
+        rows.append({"guid": gid, "certified": _flag(cell[PREFIX + "Certified"].get("value")), "slots": slots})
     return {"as_of": today.isoformat(), "elements_checked": len(guids), "with_data": len(rows) - without,
             "without_data": without, "properties_unavailable": unavailable,
             "certificates": [{"cert_no": k, **v} for k, v in sorted(certs.items())],
@@ -199,9 +204,7 @@ def apply_green_material_write_impl(gw, port, element_guids, plan_token_: str, c
     mismatched = []
     for g, pg, v in p["items"]:
         got = back[g][props.index(pg)].get("value")
-        ok = (str(got).lower() == str(v).lower()) if isinstance(v, bool) else \
-            (ac.numeric(str(got)) is not None and abs(ac.numeric(str(got)) - v) < 1e-6) if isinstance(v, float) else got == v
-        if not ok:
+        if not ac.same_property_value(v, got):
             mismatched.append({"guid": g, "property_guid": pg, "expected": v, "read_back": got})
     return {"attempted": len(p["items"]), "write_failed": failed[:50], "read_back_mismatch": mismatched[:50],
             "skipped_not_editable": p["skipped_not_editable"],

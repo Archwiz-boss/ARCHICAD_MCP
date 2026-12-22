@@ -16,9 +16,9 @@ sources:
 name: element-query
 description: "Archicad 元素查詢三階段協議（探索 → 對齊 → 擷取）：先找屬性、再確認範圍、最後分頁讀值。使用者要依類型、樓層、選取或屬性查元素、列表或統計時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-22"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [floor-level-ordering.md]
@@ -44,6 +44,8 @@ metadata:
    - **選取為空時回傳空結果，不得自動擴大成全案。**
    - Tapir filter 之間是 AND。要寫入前一定加 `IsEditable`。
 3. **擷取**：`get_element_table` 每次最多 200 個元素，超過就用 `find_elements` 的 `offset`／`limit` 分頁。
+
+4. **視窗**：Archicad 依前景視窗列出元件。前景是剖面時，只會列出剖面看得到的少數元件，而且不報錯（AC28 實測：某層 124 道牆變成 0）。工具只接受平面圖或 3D 視窗在前景。
 
 ## 數值與單位
 

@@ -19,7 +19,7 @@ This repository is **public-bound**. It is the open workflow layer. It must work
 - Tools never import `multiconn_archicad` directly; they go through `connection.ArchicadGateway`. Tests inject a fake gateway.
 - Every tool is declared in `tools/registry.py::TOOL_POLICY` with access `read` / `visual` / `write`. The server refuses to start otherwise. Annotations (`readOnlyHint`, `destructiveHint`) are derived from that policy, never hand-set.
 - Write tools must offer a preview (dry-run) mode and must not be called without the user's confirmation of that preview.
-- Version support lives only in `versions.py`. A version is `offline` until verified on a live Archicad; never upgrade a verification level without live evidence recorded in `docs/version-support.md`.
+- Version support lives only in `versions.py`. A version is `offline` until verified on a live Archicad; never upgrade a verification level without live evidence recorded in `docs/version-support.md`. Per-tool live results live in `versions.py::LIVE_TOOLS`; set a tool back to `retest` when its behaviour changes.
 - One MCP server, one entry point. Add capabilities as tool modules, not new servers.
 
 ## Tool call data honesty

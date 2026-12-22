@@ -12,7 +12,7 @@ from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.openings import keyword_hit
 from archicad_study_mcp.tools.stories import resolve_story
-from archicad_study_mcp.tools.takeoff import _on_story, _relations
+from archicad_study_mcp.tools.takeoff import _on_story, _relation_warnings, _relations
 
 STATUS = "pending: design-review data only; verify the rule, ratio and area basis against the official code"
 
@@ -117,6 +117,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
     return {
         "story": {"index": idx, "name": st.get("name")},
         "status": STATUS,
+        "warnings": _relation_warnings(gw, port, zone_ids, openings, orel),
         "parameters": {"required_ratio": required_ratio, "band_below_top_m": band_below_top_m,
                        "exclude_zone_keywords": kw},
         "zones": sorted(out_zones, key=lambda r: (str(r["number"] or ""), str(r["name"] or ""))),

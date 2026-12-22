@@ -23,7 +23,7 @@ description: Finds running Archicad instances, checks their Archicad and Tapir v
    - `problem: unresponsive...` → ask the user to close modal dialogs in Archicad and retry.
    - No rows at all → Archicad is not running or its JSON API port (19723–19743) is blocked.
 3. If more than one instance is ready, ask the user which project to use; never guess. Pass that `port` to every later tool.
-4. Report `support` and `verification` for the chosen instance. If `verification` is `offline`, say that this Archicad version has not been verified live yet.
+4. Report `support` and `verification` for the chosen instance. If `verification` is `offline`, say that this Archicad version has not been verified live yet. If it is `partial-windows`, call `get_version_support` and say so when a tool you are about to use is listed under `ran` or `retest`.
 5. If `tapir_warning` is present, relay it.
 
 ## Acceptance (for live verification)

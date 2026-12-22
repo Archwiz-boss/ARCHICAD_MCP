@@ -27,7 +27,10 @@ class FakeArchicad:
         self.trees: dict[str, dict] = {"PublicViewMap": {"children": []}, "ProjectMap": {"children": []},
                                        "LayoutBook": {"children": []}}
         self.databases: dict[str, str] = {}  # navigator item guid -> database guid
-        self.content_boxes: dict[str, dict] = {}
+        self.window = "FloorPlan"
+        self.shown_story = 0
+        self.hidden: set[str] = set()  # elements on hidden layers
+        self.profile_tool_default = False  # Column/Beam tool default uses a complex profile
         self._n = 10_000
 
     # -- builders --
@@ -59,10 +62,23 @@ class FakeArchicad:
         return getattr(self, "_o_" + command.split(".", 1)[1])(parameters or {})
 
     # -- Tapir --
+    def _t_GetCurrentWindowType(self, p):
+        return {"currentWindowType": self.window}
+
+    def _t_ChangeWindow(self, p):
+        self.window = p["windowType"]
+        self.shown_story = p.get("storyIndex", self.shown_story)
+        return {"success": True}
+
     def _t_GetElementsByType(self, p):
         out = []
+        dbs = [d["databaseId"]["guid"] for d in p.get("databases") or []]
+        if not dbs and self.window not in ("FloorPlan", "3DModel"):
+            return {"elements": []}  # as in a section: only what that window holds, and no error
         for gid, e in self.elements.items():
-            if e["type"] != p["elementType"]:
+            if e["type"] != p["elementType"] or (dbs and e.get("database") not in dbs):
+                continue
+            if "IsVisibleByLayer" in (p.get("filters") or []) and gid in self.hidden:
                 continue
             if "IsEditable" in (p.get("filters") or []) and not e["editable"]:
                 continue
@@ -123,6 +139,7 @@ class FakeArchicad:
             e = self.elements[item["elementId"]["guid"]]
             key = self._prop_key(item["propertyId"]["guid"])
             new = item["propertyValue"]["value"]
+            assert isinstance(new, str), "Tapir takes property values as text only"
             if not e["editable"]:
                 results.append({"success": False, "error": {"code": -2130312909, "message": "Failed to set property value for element"}})
                 continue
@@ -139,8 +156,10 @@ class FakeArchicad:
         return out
 
     def _t_GetRelationsOfElements(self, p):
-        return {"relations": [self.relations.get(i["elementId"]["guid"], {"error": {"code": -3, "message": "no relations"}})
-                              for i in p["elements"]]}
+        def one(gid):
+            rel = self.relations.get(gid, {"error": {"code": -3, "message": "no relations"}})
+            return {"openingRelations": {}} if gid in self.hidden and "openingRelations" in rel else rel
+        return {"relations": [one(i["elementId"]["guid"]) for i in p["elements"]]}
 
     def _t_GetCollisions(self, p):
         self.collision_calls.append(p)
@@ -205,18 +224,31 @@ class FakeArchicad:
                                                  self.elements[i["elementId"]["guid"]].get("panels", [])]}
                                 for i in p["elements"]]}
 
-    def _t_ModifyCurtainWallPanels(self, p):
+    def _t_ModifyCurtainWalls(self, p):
         out = []
-        for it in p["panelsWithDetails"]:
-            e = self.elements.get(it["panelId"]["guid"])
-            if e is None or not e["editable"]:
-                out.append({"success": False, "error": {"code": -1, "message": "not editable"}})
-                continue
+        for it in p["curtainWallsWithDetails"]:
+            self.writes.append({"ModifyCurtainWalls": it})
+            e = self.elements[it["elementId"]["guid"]]
+            d = e["details"]
             if not self.silently_drop_writes:
-                e["details"]["classIndex"] = it["classIndex"]
-                e["details"]["className"] = self.panel_class_names[it["classIndex"]]
+                for k in ("primaryPattern", "secondaryPattern"):
+                    d[k] = it.get(k, d[k])
+                cells = {(c["columnIndex"], c["rowIndex"]): c for c in
+                         (d["cells"] if "primaryPattern" not in it else []) + it["cells"]}
+                d["cells"] = list(cells.values())
+                nc, nr = len(d["primaryPattern"]["sizes"]), len(d["secondaryPattern"]["sizes"])
+                for x in e["panels"]:
+                    pd = self.elements[x]["details"]
+                    c, r = pd["at"]
+                    pd["classIndex"] = cells[(c % nc, r % nr)]["panelClassIndex"]
+                    pd["className"] = self.panel_class_names[pd["classIndex"]]
             out.append({"success": True})
         return {"executionResults": out}
+
+    def _t_Get3DBoundingBoxes(self, p):
+        boxes = getattr(self, "boxes3d", {})
+        return {"boundingBoxes3D": [{"boundingBox3D": boxes[i["elementId"]["guid"]]} if i["elementId"]["guid"] in boxes
+                                    else {"error": {"code": -1, "message": "no 3D"}} for i in p["elements"]]}
 
     def _t_CreateMorphs(self, p):
         self.writes.append({"CreateMorphs": p})
@@ -259,11 +291,24 @@ class FakeArchicad:
 
     def _t_CreateColumns(self, p):
         self.writes.append({"CreateColumns": p})
-        return {"elements": [self._created("Column", d) for d in p["columnsData"]]}
+        out = []
+        for d in p["columnsData"]:
+            profile = self.profile_tool_default and "buildingMaterialId" not in d
+            seg = {"structureType": "Profile", "width": 0.207, "depth": 2.98, "circleBased": False} if profile else \
+                {"structureType": "Basic", "width": d["width"], "depth": d["depth"], "circleBased": d["circleBased"]}
+            c = d["coordinates"]
+            out.append(self._created("Column", d | {"origin": {"x": c["x"], "y": c["y"]}, "segments": [seg]}))
+        return {"elements": out}
 
     def _t_CreateBeams(self, p):
         self.writes.append({"CreateBeams": p})
-        return {"elements": [self._created("Beam", d) for d in p["beamsData"]]}
+        out = []
+        for d in p["beamsData"]:
+            profile = self.profile_tool_default and "buildingMaterialId" not in d
+            seg = {"structureType": "Profile", "width": 0.15, "height": 0.3} if profile else \
+                {"structureType": "Basic", "width": d["width"], "height": d["height"]}
+            out.append(self._created("Beam", d | {"segments": [{"geometry": seg}]}))
+        return {"elements": out}
 
     def _t_DeleteElements(self, p):
         out = []
@@ -333,17 +378,13 @@ class FakeArchicad:
         self.writes.append({"CreateDrawings": p})
         out = []
         for d in p["drawingsData"]:
-            r = self._created("Drawing", {"position": d["position"]})
             pos = d["position"]
-            self.content_boxes[r["elementId"]["guid"]] = {"xMin": pos["x"], "yMin": pos["y"],
-                                                          "xMax": pos["x"] + 0.25, "yMax": pos["y"] + 0.15}
+            r = self._created("Drawing", {"position": pos, "bounds": {
+                "xMin": pos["x"], "yMin": pos["y"], "xMax": pos["x"] + 0.25, "yMax": pos["y"] + 0.15}})
+            if not self.silently_drop_writes:
+                self.elements[r["elementId"]["guid"]]["database"] = d["layoutDatabaseId"]["guid"]
             out.append(r)
         return {"elements": out}
-
-    def _t_GetDrawingContentBoxes(self, p):
-        return {"contentBoxes": [{"contentBox": self.content_boxes[i["elementId"]["guid"]]}
-                                 if i["elementId"]["guid"] in self.content_boxes else
-                                 {"error": {"code": -1, "message": "no box"}} for i in p["elements"]]}
 
     def _t_CreateSections(self, p):
         self.writes.append({"CreateSections": p})

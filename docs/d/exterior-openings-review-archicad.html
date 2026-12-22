@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-119</b></div>
 <div class="tb-row"><span>圖名</span><b>外部開口檢討資料：採光與排煙（Archicad）</b></div>
 <div class="tb-row"><span>階段</span><b>Domain</b></div>
@@ -85,7 +85,9 @@
 <li>每個 Zone：號碼、名稱、面積、外部開口清單（含判斷依據）、開口面積合計、比率、高度帶面積與比率、警告</li>
 <li>被略過的內部開口數、讀不到的數量</li>
 <li>狀態：待核驗</li>
-</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/exterior-openings-review-archicad.md">domain/exterior-openings-review-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/building-compliance.html">building-compliance</a> <a href="../s/smoke-exhaust.html">smoke-exhaust</a> <a href="../s/fire-safety-check.html">fire-safety-check</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/daylight-area-check.md">BIM_MCP_study 居室採光面積檢討流程</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/smoke-exhaust-review.md">BIM_MCP_study 排煙檢討</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad（openingRelations、zoneRelations）</a></td></tr><tr><th>標籤</th><td><span class="tag plain">daylight</span> <span class="tag plain">smoke exhaust</span> <span class="tag plain">採光</span> <span class="tag plain">排煙</span> <span class="tag plain">無窗居室</span> <span class="tag plain">regulation</span> <span class="tag plain">pending</span></td></tr></table></div></aside></section>
+</ul>
+<h2 id="_7">圖層要顯示</h2>
+<p>牆、門、窗或區域的圖層隱藏時，Archicad 對門窗回傳空白的區域關係，不會報錯（AC28 實測：同一層 42 樘門，隱藏時計入 0 樘，顯示後 42 樘）。工具會比對圖層顯示狀態並在 <code>warnings</code> 提醒；看到提醒就先請使用者顯示圖層再重跑，不可直接使用數字。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/exterior-openings-review-archicad.md">domain/exterior-openings-review-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/building-compliance.html">building-compliance</a> <a href="../s/smoke-exhaust.html">smoke-exhaust</a> <a href="../s/fire-safety-check.html">fire-safety-check</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/daylight-area-check.md">BIM_MCP_study 居室採光面積檢討流程</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/smoke-exhaust-review.md">BIM_MCP_study 排煙檢討</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad（openingRelations、zoneRelations）</a></td></tr><tr><th>標籤</th><td><span class="tag plain">daylight</span> <span class="tag plain">smoke exhaust</span> <span class="tag plain">採光</span> <span class="tag plain">排煙</span> <span class="tag plain">無窗居室</span> <span class="tag plain">regulation</span> <span class="tag plain">pending</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">
 <div class="foot-inner">

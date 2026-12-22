@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-201</b></div>
 <div class="tb-row"><span>圖名</span><b>archicad-connect</b></div>
 <div class="tb-row"><span>階段</span><b>Skill</b></div>
@@ -41,7 +41,7 @@
    - <code>problem: unresponsive...</code> → ask the user to close modal dialogs in Archicad and retry.
    - No rows at all → Archicad is not running or its JSON API port (19723–19743) is blocked.</li>
 <li>If more than one instance is ready, ask the user which project to use; never guess. Pass that <code>port</code> to every later tool.</li>
-<li>Report <code>support</code> and <code>verification</code> for the chosen instance. If <code>verification</code> is <code>offline</code>, say that this Archicad version has not been verified live yet.</li>
+<li>Report <code>support</code> and <code>verification</code> for the chosen instance. If <code>verification</code> is <code>offline</code>, say that this Archicad version has not been verified live yet. If it is <code>partial-windows</code>, call <code>get_version_support</code> and say so when a tool you are about to use is listed under <code>ran</code> or <code>retest</code>.</li>
 <li>If <code>tapir_warning</code> is present, relay it.</li>
 </ol>
 <h2 id="acceptance-for-live-verification">Acceptance (for live verification)</h2>
@@ -49,7 +49,7 @@
 <li>Version and Tapir version shown match Archicad's About dialog and the Tapir palette.</li>
 <li>With Tapir removed, the instance shows <code>missing_tapir</code>.</li>
 <li>With two projects open, both ports appear and the skill asks which one to use.</li>
-</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/archicad-connect/SKILL.md">.claude/skills/archicad-connect/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#list_archicad_instances">list_archicad_instances</a></td></tr><tr><th>出處</th><td><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a><br><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/docs/version-support.md">ARCHICAD_MCP 版本支援</a></td></tr></table></div></aside></section>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/archicad-connect/SKILL.md">.claude/skills/archicad-connect/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#get_version_support">get_version_support</a> <a class="mono" href="../tools.html#list_archicad_instances">list_archicad_instances</a></td></tr><tr><th>出處</th><td><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a><br><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/docs/version-support.md">ARCHICAD_MCP 版本支援</a></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">
 <div class="foot-inner">

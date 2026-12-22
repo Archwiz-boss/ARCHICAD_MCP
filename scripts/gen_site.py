@@ -54,7 +54,8 @@ NAV = [
 ]
 ACCESS_LABEL = {"read": "唯讀", "visual": "暫態視覺", "write": "寫入"}
 STATUS_LABEL = {"draft": "draft 草稿", "stable": "stable", "deprecated": "deprecated"}
-VER_LABEL = {"offline": "離線測試", "live-windows": "實機 Windows", "live-macos": "實機 macOS",
+VER_LABEL = {"offline": "離線測試", "partial-windows": "部分工具實機 Windows",
+             "live-windows": "實機 Windows", "live-macos": "實機 macOS",
              "live-both": "實機 Win＋Mac"}
 
 
@@ -217,7 +218,7 @@ def marker(num: str, sheet: str) -> str:
 def titleblock(sheet: str, name: str, stage: str, site: Site) -> str:
     from archicad_study_mcp.versions import VERIFICATION
 
-    verified = sum(1 for v in VERIFICATION.values() if v != "offline")
+    verified = sum(1 for v in VERIFICATION.values() if v.startswith("live"))
     total = len(VERIFICATION)
     pct = round(100 * verified / total) if total else 0
     return f"""<aside class="titleblock" aria-label="圖說標題欄">
@@ -471,8 +472,8 @@ def index_page(site: Site) -> str:
         sec("02", "A-002", "三層分工：方法、流程、工具", f'<div class="grid three">{layer_cards}</div>', "layers"),
         sec("03", "A-003", "依用途找頁面", f'<div class="refs">{ref_html}</div>'),
         sec("04", "A-004", "版本與驗證", '<div class="split"><div class="table"><table class="matrix">' + matrix
-            + '</table></div><p class="note">所有版本目前只通過離線測試。實機驗證後才會更新等級，證據記在<a href="versions.html">版本支援</a>。'
-              '標題欄的進度條就是實機驗證的版本數。</p></div>'),
+            + '</table></div><p class="note">Archicad 28 有部分工具在 Windows 實機通過，其他版本目前只通過離線測試。逐支工具的結果記在<a href="versions.html">版本支援</a>。'
+              '標題欄的進度條只計算全部工具都通過實機驗證的版本。</p></div>'),
         sec("05", "A-005", "更新紀錄", f'<div class="updates">{updates}</div><p class="note">完整紀錄見 <a href="{BLOB}CHANGELOG.md">CHANGELOG.md</a>。</p>'),
     ])
     return layout("index.html", "ARCHICAD_MCP 知識站", "A-000", body, site,
