@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.1</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.2</span></div>
 <div class="tb-row"><span>圖號</span><b>A-030</b></div>
 <div class="tb-row"><span>圖名</span><b>Archicad 版本支援</b></div>
 <div class="tb-row"><span>階段</span><b>版本支援</b></div>
@@ -113,7 +113,8 @@
 <ul>
 <li>第一輪測 0.16.0，75 支工具都呼叫過。找出的問題在 0.17.0 修正。</li>
 <li>第二輪測 0.17.0（commit b2e6dfd），待重測的 26 支主要情境全部通過。同時發現幾個較小的問題，在 0.18.0 處理。</li>
-<li>第三輪測 0.18.0（commit 53794dc），指定的 8 支全部通過。0.18.1 只再改 1 支工具，還<strong>沒有</strong>在實機重測，列在「待重測」。</li>
+<li>第三輪測 0.18.0（commit 53794dc），指定的 8 支全部通過。</li>
+<li>第四輪測 0.18.1（commit aca3140）的步行距離，5 項中 4 項通過，1 項有一半未通過。0.18.2 已修正，還<strong>沒有</strong>在實機重測，列在「待重測」。</li>
 </ul>
 <h3 id="49">通過（49 支）</h3>
 <p>讀取結果與已知答案一致，或寫入後讀回正確：</p>
@@ -135,7 +136,7 @@
 <li>高亮與清除的指令成功，沒有用眼睛確認顏色。</li>
 </ul>
 <h3 id="1">待重測（1 支）</h3>
-<p><code>check_walking_distance</code>：0.18.0 的門與出口距離在實機正確，沒有短於直線。0.18.1 改了使用者指定通道的算法，並列出落地窗，這兩項目前只算離線測試通過。</p>
+<p><code>check_walking_distance</code>：0.18.1 在實機未通過。使用者指定的通道沒有標成出口時，路徑會沿著外牆外側走到隔壁房間的外門，得到偏短的距離。離線測試確認，兩樘相鄰的外門之間也有同樣問題。0.18.2 已修正，目前只算離線測試通過。測試房間的距離、落地窗清單、標成出口的通道、通往鄰區的通道，在 0.18.1 都正確。</p>
 <h3 id="_2">沒有測到的範圍</h3>
 <ul>
 <li>Archicad 25、26、27、29 與 macOS。</li>

@@ -359,3 +359,53 @@ def test_wide_passage_does_not_cut_through_the_partition_beside_it(room):
     assert left["max_walking_m"] is None
     with pytest.raises(ArchicadDataError, match="No straight wall at passage"):
         egress.check_walking_distance_impl(room, 1, "1F", passages=[{"x": 2.5, "y": 3.0, "width_m": 1.0}])
+
+
+# ---- fourth run: a path must not run along the outside from one door to the next
+
+@pytest.fixture
+def street(room):
+    """Two rooms on the south wall. The right one has an outside door close to the partition, the left one none."""
+    del room.elements[D_IN]
+    room.elements[D_OUT]["details"] |= {"centerOffset": 6.05, "width": 2.0}  # 5.05 to 7.05
+    return room
+
+
+@pytest.mark.parametrize("cell", [0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5])
+@pytest.mark.parametrize("touching", [False, True])
+def test_passage_without_exit_does_not_reach_the_door_next_to_it(street, cell, touching):
+    if touching:
+        street.elements[LEFT]["details"]["polygonOutline"] = rect(0, 0, 5, 6)
+        street.elements[RIGHT]["details"]["polygonOutline"] = rect(5, 0, 10, 6)
+    window = {"x": 2.2, "y": 0.0, "width_m": 5.45}  # up to x 4.925, as in the project
+    run = lambda **p: egress.check_walking_distance_impl(street, 1, "1F", cell_m=cell, stair_zone_keywords=["樓梯"],
+                                                         passages=[window | p])
+    zones = {z["zone"][0]: z["max_walking_m"] for z in run()["zones"]}
+    assert zones["1"] is None and zones["2"] is not None
+    assert run()["passages"][0]["zones"] == ["1 辦公室"]
+    assert next(z for z in run(exit=True)["zones"] if z["zone"][0] == "1")["max_walking_m"] >= 5.5
+
+
+@pytest.mark.parametrize("cell", [0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5])
+def test_two_doors_in_the_outer_wall_do_not_connect_their_rooms(street, cell):
+    # The left door leads out, but relations name a zone on both sides, so it is no exit: only the right one is.
+    street.add_element(g(31), "Door", 0, {"libPart": {"name": "Door"}, "ownerElementId": {"guid": S}, "width": 2.0,
+                                          "height": 2.1, "centerOffset": 3.95, "sillHeight": 0.0})
+    street.relations[g(31)] = {"openingRelations": {"fromRoom": {"guid": LEFT}, "toRoom": {"guid": LEFT}}}
+    out = egress.check_walking_distance_impl(street, 1, "1F", cell_m=cell, stair_zone_keywords=["樓梯"])
+    zones = {z["zone"][0]: z["max_walking_m"] for z in out["zones"]}
+    assert zones["1"] is None and zones["2"] is not None
+
+
+@pytest.mark.parametrize("cell", [0.1, 0.25])
+def test_doors_behind_each_other_in_a_wall_of_two_layers_connect(room, cell):
+    second = g(6)
+    room.elements[RIGHT]["details"]["polygonOutline"] = rect(5.9, 0.2, 9.8, 5.8)
+    room.add_element(second, "Wall", 0, room.elements[P]["details"] | {
+        "begCoordinate": {"x": 5.8, "y": 0.2}, "endCoordinate": {"x": 5.8, "y": 5.8}})
+    room.add_element(g(32), "Door", 0, room.elements[D_IN]["details"] | {"ownerElementId": {"guid": second}})
+    room.relations[D_IN] = {"openingRelations": {"fromRoom": {"guid": LEFT}, "toRoom": {"guid": LEFT}}}
+    room.relations[g(32)] = {"openingRelations": {"fromRoom": {"guid": RIGHT}, "toRoom": {"guid": RIGHT}}}
+    out = egress.check_walking_distance_impl(room, 1, "1F", cell_m=cell, stair_zone_keywords=["會議"])
+    left = next(z for z in out["zones"] if z["zone"].startswith("1"))
+    assert left["max_walking_m"] >= math.hypot(5.8 - 0.2, 5.8 - 1.45)

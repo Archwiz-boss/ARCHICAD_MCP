@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.18.2 — 2026-12-22
+
+- Fixed: `check_walking_distance` could step out of a door or passage and into the next one along the outside of the building, which gave a distance that was too short, or a distance where there is no path. It happened between two doors as well as between a passage and a door, on some cell sizes. A path now enters and leaves each door or passage only through the zones it connects. Doors behind each other in a wall modelled in two layers still connect. Awaits a live retest.
+
 ## 0.18.1 — 2026-12-22
 
 The third live run on Archicad 28 passed all 8 tools changed in 0.18.0. Changes in `check_walking_distance`, which await a live retest:

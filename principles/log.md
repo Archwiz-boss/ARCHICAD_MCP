@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-22
+* **Update**: 新增 AN-014，更正 AN-013 的原因。
 * **Update**: 新增 AN-013。
 * **Update**: 依第二輪實測新增 AN-011–012、A18–A21，修正 A14 與 A16。
 * **Update**: 依 Archicad 28 實測新增 lessons AL-007–011、anti-lessons AN-006–010、工具能力邊界 A14–A17。

@@ -67,14 +67,25 @@ def _straight_walls(gw, port, idx: int) -> list[tuple[dict, dict, float]]:
     return segs
 
 
-def _opens(shared: set, ux: float, uy: float) -> bool:
-    """Whether a door or passage that both cells belong to leads through a wall in direction (ux, uy). A passage opens
-    only walls parallel to its own, so that a wide one does not cut through the partitions beside it."""
-    return any(isinstance(p, str) or abs(ux * p[3] - uy * p[2]) < 0.2 for p in shared)
+class _Way:
+    """A door or a given passage: a strip of cells through one wall. A path enters and leaves the strip only from the
+    zones it connects, so it cannot step out of one door and into the next one along the outside of the building."""
+
+    def __init__(self, cells: set, line: set, at: tuple, direction: tuple, width: float, zones: set):
+        self.cells, self.line, self.at, self.dir, self.width, self.zones = cells, line, at, direction, width, zones
+        self.exit = False
+        self.facing: list = []
+
+    def faces(self, other: "_Way") -> bool:
+        """Whether two ways lie behind each other in parallel walls, as in a wall modelled in two layers."""
+        (ux, uy), (vx, vy) = self.dir, other.dir
+        dx, dy = other.at[0] - self.at[0], other.at[1] - self.at[1]
+        shared = (self.width + other.width) / 2 - abs(dx * ux + dy * uy)
+        return abs(ux * vy - uy * vx) < 0.2 and abs(dx * uy - dy * ux) > 0.02 and shared > 0.3
 
 
-def _wall_crossings(segs: list, cell_m: float, xmin: float, ymin: float, walk: set, door_cells: dict) -> set:
-    """Moves between neighbouring cells that cross the reference line of a wall away from its doors and passages."""
+def _wall_crossings(segs: list, cell_m: float, xmin: float, ymin: float, walk: set) -> set:
+    """Moves between neighbouring cells that cross the reference line of a wall. Doors and passages are handled by _Way."""
     def into_neighbour(p: dict, own: int) -> float:
         """A wall that stops at the face of another one is continued through that wall's thickness, so that a path
         cannot slip past its end inside the other wall."""
@@ -101,8 +112,7 @@ def _wall_crossings(segs: list, cell_m: float, xmin: float, ymin: float, walk: s
             for i in (-1, 0, 1):
                 for j in (-1, 0, 1):
                     n = (c[0] + i, c[1] + j)
-                    if n not in walk or side(c) == side(n) or \
-                            _opens(door_cells.get(c, set()) & door_cells.get(n, set()), ux, uy):
+                    if n not in walk or side(c) == side(n):
                         continue
                     # Both cell centres project onto the wall, not beyond its ends.
                     ll = (bx - ax) ** 2 + (by - ay) ** 2 or 1.0
@@ -155,8 +165,10 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
     def cell(x: float, y: float) -> tuple[int, int]:
         return int((x - xmin) / cell_m), int((y - ymin) / cell_m)
 
-    def span(b: dict, e: dict, offset: float, width: float, thickness: float) -> tuple[set, set]:
-        """Cells of a way through a wall, and those on the wall's reference line."""
+    def span(b: dict, e: dict, offset: float, width: float, thickness: float,
+             zones: list[str]) -> _Way:
+        """The way through a wall at this place, between the given zones, or else those
+        in front of and behind its middle."""
         ln = math.hypot(e["x"] - b["x"], e["y"] - b["y"]) or 1.0
         ux, uy = (e["x"] - b["x"]) / ln, (e["y"] - b["y"]) / ln
         px, py = b["x"] + ux * offset, b["y"] + uy * offset
@@ -167,11 +179,12 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         along = [half * (2 * k / across - 1) for k in range(across + 1)]
         cells = {cell(px - uy * tn + ux * s, py + ux * tn + uy * s) for s in along
                  for tn in (reach * (2 * k / steps - 1) for k in range(steps + 1))}
-        return cells, {cell(px + ux * s, py + uy * s) for s in along}
+        line = {cell(px + ux * s, py + uy * s) for s in along}
+        middle = {owner.get(cell(px - uy * tn, py + ux * tn)) for tn in
+                  (reach * (2 * k / steps - 1) for k in range(steps + 1))} - {None}
+        return _Way(cells | line, line, (px, py), (ux, uy), width, set(zones) or middle)
 
-    bridges: dict[tuple[int, int], str] = {}
-    door_cells: dict[tuple[int, int], set] = {}
-    exits: set[tuple[int, int]] = set()
+    ways: list[_Way] = []
     door_report = []
     for dgid in doors:
         dd = door_rows[dgid].get("details") or {}
@@ -180,18 +193,14 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         c = dd.get("centerOffset")
         if not b or not e or not isinstance(c, (int, float)):
             continue
-        # The way out ends on the door line itself, never in front of it: the cells before the door count as distance.
-        cells, line = span(b, e, c, float(dd.get("width") or 0.8), float(w.get("begThickness") or 0.3))
         rel = rels.get(dgid) or {}
         sides = [x for x in ((rel.get("fromRoom") or {}).get("guid"), (rel.get("toRoom") or {}).get("guid")) if x]
         is_exit = (len(sides) == 1) or any(s in stairs for s in sides) or \
             (exit_door_keywords and keyword_hit((dd.get("libPart") or {}).get("name"), exit_door_keywords))
-        for c0 in cells:
-            door_cells.setdefault(c0, set()).add(dgid)
-            if c0 not in owner:
-                bridges[c0] = dgid
-        if is_exit:
-            exits |= line
+        # The way out ends on the door line itself, never in front of it: the cells before the door count as distance.
+        way = span(b, e, c, float(dd.get("width") or 0.8), float(w.get("begThickness") or 0.3), sides)
+        way.exit = bool(is_exit)
+        ways.append(way)
         door_report.append({"door": dgid, "exit": bool(is_exit), "zones": [zinfo[s]["label"] for s in sides if s in zinfo]})
     segs = _straight_walls(gw, port, idx)
     passage_report = []
@@ -206,43 +215,55 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         b, e, thickness = near
         ln = math.hypot(e["x"] - b["x"], e["y"] - b["y"]) or 1.0
         ux, uy = (e["x"] - b["x"]) / ln, (e["y"] - b["y"]) / ln
-        cells, line = span(b, e, (x - b["x"]) * ux + (y - b["y"]) * uy, width, thickness)
-        for c0 in cells:
-            door_cells.setdefault(c0, set()).add(("passage", n, ux, uy))
-            if c0 not in owner:
-                bridges[c0] = f"passage {n}"
-        if p.get("exit"):
-            exits |= line
-        passage_report.append({"x": x, "y": y, "width_m": width, "exit": bool(p.get("exit")), "assumed": True,
-                               "zones": sorted({zinfo[owner[c]]["label"] for c in cells if c in owner})})
+        way = span(b, e, (x - b["x"]) * ux + (y - b["y"]) * uy, width, thickness, [])
+        way.exit = bool(p.get("exit"))
+        ways.append(way)
+        passage_report.append({"x": x, "y": y, "width_m": width, "exit": way.exit, "assumed": True,
+                               "zones": sorted(zinfo[z]["label"] for z in way.zones)})
     ignored = _on_story(gw, port, "Opening", idx, ["type", "floorIndex"])[0]
-    connected = {owner[c] for c in door_cells if c in owner}  # zones that a door or a given passage reaches
-    walk = set(owner) | set(bridges)
-    blocked = _wall_crossings(segs, cell_m, xmin, ymin, walk, door_cells)
-    # stair zones are destinations: their cells are exits too
-    exits |= {c for c, z in owner.items() if z in stairs}
-    exits &= walk
-    if not exits:
+    connected = {z for way in ways for z in way.zones}  # zones that a door or a given passage reaches
+    walk = set(owner).union(*(way.cells for way in ways))
+    blocked = _wall_crossings(segs, cell_m, xmin, ymin, set(owner))
+    at_cell: dict[tuple[int, int], list[_Way]] = {}
+    for way in ways:
+        way.facing = [o for o in ways if o is not way and way.faces(o)]
+        for c0 in way.cells:
+            at_cell.setdefault(c0, []).append(way)
+    # A place on a path is a cell plus the way it is in; None means inside a zone. Stair zones are destinations.
+    start = [(c, None) for c, z in owner.items() if z in stairs] + [(c, way) for way in ways if way.exit for c in way.line]
+    if not start:
         raise ac.ArchicadDataError("No exits found: name stair zones (stair_zone_keywords) or exit doors.")
-    dist = {c: 0.0 for c in exits}
-    heap = [(0.0, c) for c in exits]
+    best: dict[tuple, float] = {n: 0.0 for n in start}
+    heap = [(0.0, i, n) for i, n in enumerate(start)]  # i keeps the heap from comparing ways
+    count = len(heap)
     moves = [(1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0)] + [(a, b, math.sqrt(2)) for a in (1, -1) for b in (1, -1)]
     while heap:
-        dcur, (x, y) = heapq.heappop(heap)
-        if dcur > dist.get((x, y), math.inf):
+        dcur, _, node = heapq.heappop(heap)
+        if dcur > best.get(node, math.inf):
             continue
+        (x, y), way = node
+        steps = []
+        if way is None:
+            steps += [(0.0, ((x, y), o)) for o in at_cell.get((x, y), ()) if owner[(x, y)] in o.zones]
+        else:
+            if owner.get((x, y)) in way.zones:
+                steps.append((0.0, ((x, y), None)))
+            steps += [(0.0, ((x, y), o)) for o in way.facing if (x, y) in o.cells]
         for ax, ay, w in moves:
             nb = (x + ax, y + ay)
-            if nb not in walk:
+            if nb not in (owner if way is None else way.cells):
                 continue
             if ax and ay and ((x + ax, y) not in walk or (x, y + ay) not in walk):
                 continue  # no corner cutting through walls
-            if ((x, y), nb) in blocked:
+            if way is None and ((x, y), nb) in blocked:
                 continue  # zones that touch along a wall are still connected only through its doors
-            nd = dcur + w * cell_m
-            if nd < dist.get(nb, math.inf):
-                dist[nb] = nd
-                heapq.heappush(heap, (nd, nb))
+            steps.append((w * cell_m, (nb, way)))
+        for length, nxt in steps:
+            if dcur + length < best.get(nxt, math.inf):
+                best[nxt] = dcur + length
+                count += 1
+                heapq.heappush(heap, (dcur + length, count, nxt))
+    dist = {c: v for (c, way), v in best.items() if way is None}
     # Distances run between cell centres; add the two half cells at the ends so that rounding never under-reports.
     allowance = cell_m * math.sqrt(2)
     rows = []
