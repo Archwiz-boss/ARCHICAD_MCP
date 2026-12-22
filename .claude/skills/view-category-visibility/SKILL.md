@@ -19,6 +19,6 @@ Method: `domain/layer-visibility-archicad.md`.
 1. `archicad-connect` → `port`.
 2. `list_layers(port, keyword)`; agree which layers mean "planting", "furniture" and so on in this project.
 3. `preview_layer_visibility(port, hide_keywords, show_keywords)`; show changes and conflicts.
-4. Remind that layer state affects every view using the current state; suggest noting the current layer combination.
+4. Name the `window` in the preview: only the window in front changes, worksheets and layouts keep their own state; suggest noting the current layer combination.
 5. After confirmation: `apply_layer_visibility(port, plan_token, hide_keywords, show_keywords)`.
 6. Report success; suggest saving a layer combination if the setting should last.

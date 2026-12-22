@@ -58,15 +58,16 @@ def build_beam_alignment_plan(gw, port, story, max_gap_m: float = 1.0, beam_guid
         d = brows[b].get("details") or {}
         label = brows[b].get("id") or b
         if brows[b].get("hotlinkId") or b not in editable:
-            skipped.append({"beam": label, "reason": "hotlinked" if brows[b].get("hotlinkId") else "not editable"})
+            skipped.append({"beam": label, "guid": b, "reason": "hotlinked" if brows[b].get("hotlinkId") else
+                            "not editable (locked layer, Teamwork reservation, ...)"})
             continue
         if d.get("isSlanted") or abs(d.get("slantAngle") or 0.0) > 1e-9 or abs(d.get("verticalCurveHeight") or 0) > 0:
-            skipped.append({"beam": label, "reason": "slanted or vertically curved"})
+            skipped.append({"beam": label, "guid": b, "reason": "slanted or vertically curved"})
             continue
         up, warn = _top_above_ref(d.get("anchorPoint"), d.get("height"))
         bc, ec = d.get("begCoordinate"), d.get("endCoordinate")
         if up is None or not bc or not ec:
-            skipped.append({"beam": label, "reason": warn or "geometry unreadable"})
+            skipped.append({"beam": label, "guid": b, "reason": warn or "geometry unreadable"})
             continue
         mx, my = (bc["x"] + ec["x"]) / 2, (bc["y"] + ec["y"]) / 2
         top = base + float(d.get("level") or 0.0) + up
@@ -74,7 +75,8 @@ def build_beam_alignment_plan(gw, port, story, max_gap_m: float = 1.0, beam_guid
                  and not any(geo.point_in_ring(mx, my, h) for h in s["holes"])
                  and top - TOL - max_gap_m <= s["bottom"] <= top + max_gap_m]
         if not cands:
-            skipped.append({"beam": label, "reason": f"no slab underside within {max_gap_m} m above or below"})
+            skipped.append({"beam": label, "guid": b,
+                            "reason": f"no slab underside within {max_gap_m} m above or below"})
             continue
         target = min(cands, key=lambda s: abs(s["bottom"] - top))
         new_level = target["bottom"] - base - up
@@ -89,6 +91,7 @@ def build_beam_alignment_plan(gw, port, story, max_gap_m: float = 1.0, beam_guid
         if len(cands) > 1:
             item["warning"] = (item.get("warning", "") + "; several slabs in range, nearest used").lstrip("; ")
         plan.append(item)
+    ac.explain_not_editable(gw, port, "Beam", skipped)
     token = plan_token("beams", idx, max_gap_m, [(r["guid"], r["new_level_m"]) for r in plan])
     return {"story": {"index": idx, "name": st.get("name")}, "plan": plan, "skipped": skipped,
             "unchanged": unchanged, "unreadable": bbad + sbad, "plan_token": token}

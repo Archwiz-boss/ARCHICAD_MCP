@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-144</b></div>
 <div class="tb-row"><span>圖名</span><b>表格匯入為工作圖（Archicad）</b></div>
 <div class="tb-row"><span>階段</span><b>Domain</b></div>
@@ -44,6 +44,7 @@
 <ul>
 <li>預覽列出線條數、文字數、表格大小，以及同名或同 ID 的既有視圖；有衝突不建立。</li>
 <li>寫入後回報實際建立的線條與文字數。</li>
+<li>不指定 <code>layer_index</code> 時，線條與文字放在線工具、文字工具的預設圖層。這個圖層在工作圖裡可能是隱藏的，內容建立了卻看不到（AC28 實測）。工具會檢查可見性，落在隱藏圖層就不算成功。</li>
 </ul>
 <h2 id="_4">不支援</h2>
 <ul>

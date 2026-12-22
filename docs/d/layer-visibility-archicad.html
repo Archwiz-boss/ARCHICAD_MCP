@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-143</b></div>
 <div class="tb-row"><span>圖名</span><b>圖層顯示控制（Archicad）</b></div>
 <div class="tb-row"><span>階段</span><b>Domain</b></div>
@@ -52,7 +52,7 @@
 </tr>
 </tbody>
 </table></div>
-<p>Archicad 沒有「每個視圖各自的類別開關」。顯示狀態跟著圖層走，已存視圖則記住套用的圖層組合。所以這裡改的是<strong>目前的圖層狀態</strong>，會影響所有使用目前狀態的視窗。</p>
+<p>Archicad 沒有「每個視圖各自的類別開關」。顯示狀態跟著圖層走，已存視圖則記住套用的圖層組合。所以這裡改的是<strong>前景視窗的圖層狀態</strong>。AC28 實測時，工作圖與平面圖的狀態互不影響，要改哪個視窗就先把它切到前景。</p>
 <h2 id="_2">方法</h2>
 <ol>
 <li>列出圖層與狀態，讓使用者確認要動哪些（圖層命名因事務所而異，關鍵字要先對過）。</li>

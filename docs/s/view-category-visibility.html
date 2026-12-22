@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-233</b></div>
 <div class="tb-row"><span>圖名</span><b>view-category-visibility</b></div>
 <div class="tb-row"><span>階段</span><b>Skill</b></div>
@@ -39,7 +39,7 @@
 <li><code>archicad-connect</code> → <code>port</code>.</li>
 <li><code>list_layers(port, keyword)</code>; agree which layers mean "planting", "furniture" and so on in this project.</li>
 <li><code>preview_layer_visibility(port, hide_keywords, show_keywords)</code>; show changes and conflicts.</li>
-<li>Remind that layer state affects every view using the current state; suggest noting the current layer combination.</li>
+<li>Name the <code>window</code> in the preview: only the window in front changes, worksheets and layouts keep their own state; suggest noting the current layer combination.</li>
 <li>After confirmation: <code>apply_layer_visibility(port, plan_token, hide_keywords, show_keywords)</code>.</li>
 <li>Report success; suggest saving a layer combination if the setting should last.</li>
 </ol></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/view-category-visibility/SKILL.md">.claude/skills/view-category-visibility/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#apply_layer_visibility">apply_layer_visibility</a> <a class="mono" href="../tools.html#list_layers">list_layers</a> <a class="mono" href="../tools.html#preview_layer_visibility">preview_layer_visibility</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/layer-visibility-archicad.md">ARCHICAD_MCP domain/layer-visibility-archicad.md</a></td></tr></table></div></aside></section>

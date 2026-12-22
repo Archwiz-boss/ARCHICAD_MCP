@@ -7,7 +7,7 @@ import pytest
 
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.archicad.common import ArchicadDataError
-from archicad_study_mcp.tools import checks, design, dxf, edits, egress, openings, query, review, sheets, takeoff, walls
+from archicad_study_mcp.tools import checks, design, dxf, edits, egress, layers, openings, query, review, sheets, takeoff, walls
 from archicad_study_mcp.tools import greenmaterial as gm
 from archicad_study_mcp.tools import structure
 from fake_archicad import FakeArchicad, g
@@ -154,7 +154,19 @@ def test_hidden_layers_are_reported(room):
     assert left["baseboard_m"] == pytest.approx(2 * (4.7 + 5.6) - 0.9)
     assert openings.count_openings_by_zone_impl(room, 1, "1F")["warnings"] == []
 
-    room.hidden = set(room.elements)
+    # Hidden walls, doors and windows keep their relations: same numbers, no warning.
+    room.hidden = {S, E, N, W, P, D_IN, D_OUT, WIN1, WIN2}
+    same = takeoff.get_zone_takeoff_impl(room, 1, "1F")
+    assert same["warnings"] == [] and same["totals"] == shown["totals"]
+    assert openings.count_openings_by_zone_impl(room, 1, "1F")["warnings"] == []
+
+    room.hidden = {LEFT}  # one of two zones
+    out = openings.count_openings_by_zone_impl(room, 1, "1F")
+    assert out["included"] == 2 and out["warnings"][0].startswith("1 zones in scope")
+    assert openings.count_openings_by_zone_impl(room, 1)["warnings"]
+    assert ac.zone_layer_warnings(room, 1, 1) == []  # another story
+
+    room.hidden = {LEFT, RIGHT}
     out = openings.count_openings_by_zone_impl(room, 1, "1F")
     assert out["included"] == 0 and any("hidden layers" in w for w in out["warnings"])
     out = takeoff.get_zone_takeoff_impl(room, 1, "1F")
@@ -162,8 +174,7 @@ def test_hidden_layers_are_reported(room):
     assert all(z["baseboard_m"] is None and z["wall_finish_m2"] is None for z in out["zones"])  # never too large
     assert out["zones_missing_from_totals"] == 2 and "baseboard_m" not in out["totals"]
     assert review.get_exterior_openings_by_zone_impl(room, 1, "1F")["warnings"]
-    assert egress  # the walking distance warns through the same helper
-    assert ac.layer_warnings(room, 1, {"Door": [D_IN, D_OUT]})[0].startswith("2 of 2 Door")
+    assert walls.check_wall_orientation_impl(room, 1, "1F")["warnings"]
 
 
 def test_opening_beyond_the_zone_does_not_empty_its_result(room):
@@ -206,10 +217,12 @@ def test_overlap_uses_the_bounds_on_the_layout(room):
     room.add_element(g(600), "Drawing", 0, {"bounds": bounds})
     room.elements[g(600)]["database"] = g(500)
     args = (room, 1, "A-1 平面圖", ["1 1F", "2 2F"])
+    room.shown_story = 1
     p = sheets.preview_place_views_impl(*args, cell_width_m=0.3)
     out = sheets.apply_place_views_impl(*args, p["plan_token"], cell_width_m=0.3)
     assert out["overlaps"] == [["2 2F", f"already on the layout: {g(600)}"]]  # not with each other
     assert out["drawings_already_on_layout"] == 1 and out["size_unreadable"] == []
+    assert out["window_in_front"] == room.window == "FloorPlan" and room.shown_story == 1
 
 
 # ---- 6. green material values travel as text
@@ -251,3 +264,65 @@ def test_sections_are_limited_in_height(room):
                                "verticalRangeMax": 3.5}
     free = sheets.preview_wall_sections_impl(room, 1, "1F", wall_guids=[N], start_number=5, height_margin_m=None)
     assert "bottom_m" not in free["plan"][0]
+
+# ---- second run: smaller points handled in 0.18.0
+
+def test_passage_connects_a_zone_without_doors(room):
+    room.elements[LEFT]["details"]["polygonOutline"] = rect(0, 0, 5, 6)
+    room.elements[RIGHT]["details"]["polygonOutline"] = rect(5, 0, 10, 6)
+    del room.elements[D_IN]
+    room.add_element(g(30), "Opening", 0, {})
+    run = lambda **kw: egress.check_walking_distance_impl(room, 1, "1F", stair_zone_keywords=["樓梯"], **kw)
+    out = run()
+    left = next(z for z in out["zones"] if z["zone"].startswith("1"))
+    assert left["max_walking_m"] is None and "no door touches this zone" in left["warning"]
+    assert out["opening_elements_ignored"] == 1
+    out = run(passages=[{"x": 5, "y": 1.0, "width_m": 0.9}])
+    left = next(z for z in out["zones"] if z["zone"].startswith("1"))
+    assert out["passages"][0]["zones"] == ["1 辦公室", "2 會議室"]
+    assert left["max_walking_m"] >= math.hypot(5, 4.55) + math.hypot(2.5, 0.55)
+    with pytest.raises(ArchicadDataError, match="width_m"):
+        run(passages=[{"x": 5, "y": 1.0}])
+
+
+def test_openings_in_an_outer_wall_along_two_rooms_are_exterior(room):
+    out = review.get_exterior_openings_by_zone_impl(room, 1, "1F")
+    text = str(out["zones"])
+    assert "uncertain" not in text and text.count("exterior candidate") == 3
+    assert out["interior_openings_skipped"] == 1
+
+
+def test_hidden_layer_is_named_as_the_reason(room):
+    for i, hidden in ((800, True), (801, False)):
+        room.add_element(g(i), "Text", 0, {"text": "A", "rawText": "A"}, editable=False)
+        if hidden:
+            room.hidden.add(g(i))
+    reasons = {s["guid"]: s["reason"] for s in edits.preview_text_edits_impl(room, 1, "A", "B")["skipped"]}
+    assert "hidden layer" in reasons[g(800)] and reasons[g(801)].startswith("not editable")
+
+
+def test_table_on_a_hidden_layer_is_not_success(room):
+    room.hidden_text_layer = True
+    room.attributes["Layer"] = [{"attributeId": {"guid": g(900)}, "index": 7, "name": "圖說"}]
+    room.layers = [{"attributeId": {"guid": g(900)}, "index": 7, "name": "圖說", "isHidden": False}]
+    args = (room, 1, "表", "T-1", [["a", "b"]], [1.0, 1.0], 0.5)
+    p = layers.preview_table_worksheet_impl(*args)
+    out = layers.apply_table_worksheet_impl(*args, p["plan_token"])
+    assert not out["success"] and out["on_hidden_layer"] == {"Text": 2} and "cannot be seen" in out["warnings"][0]
+    args = (room, 1, "表2", "T-2", [["a", "b"]], [1.0, 1.0], 0.5)
+    p = layers.preview_table_worksheet_impl(*args, layer_index=7)
+    assert p["layer"]["name"] == "圖說"
+    out = layers.apply_table_worksheet_impl(*args, p["plan_token"], layer_index=7)
+    assert out["success"] and out["on_hidden_layer"] == {} and out["warnings"] == []
+    with pytest.raises(ArchicadDataError, match="No layer with index 99"):
+        layers.preview_table_worksheet_impl(*args, layer_index=99)
+
+
+def test_layer_visibility_is_bound_to_the_window(room):
+    room.attributes["Layer"] = [{"attributeId": {"guid": g(900)}, "index": 7, "name": "植栽"}]
+    room.layers = [{"attributeId": {"guid": g(900)}, "index": 7, "name": "植栽", "isHidden": False}]
+    p = layers.preview_layer_visibility_impl(room, 1, ["植栽"])
+    assert p["window"] == "FloorPlan"
+    room.window = "Worksheet"
+    with pytest.raises(ArchicadDataError, match="window in front changed"):
+        layers.apply_layer_visibility_impl(room, 1, p["plan_token"], ["植栽"])

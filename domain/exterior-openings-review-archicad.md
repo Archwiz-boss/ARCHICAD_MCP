@@ -16,7 +16,7 @@ sources:
 name: exterior-openings-review-archicad
 description: "從 Archicad 取得各 Zone 的外部門窗證據，供居室採光與排煙有效開口的設計檢討：哪些開口算外部、怎麼判斷、面積與高度帶怎麼算，以及為什麼結果一律是待核驗資料而不是合規結論。使用者要檢討採光、排煙窗、無窗居室時讀這份。"
 metadata:
-  version: "1.1"
+  version: "1.2"
   created: "2026-12-21"
   updated: "2026-12-22"
   archicad_versions: [25, 26, 27, 28, 29]
@@ -35,7 +35,7 @@ metadata:
 
 Archicad 的牆沒有可靠的「外牆」屬性。本方法用兩個訊號判斷：
 
-1. 開口所在的牆只界定一個 Zone（見 [wall-interior-exterior-candidates.md](wall-interior-exterior-candidates.md)）；
+1. 開口所在的牆，沿線的 Zone 都在同一側，不論有幾個（見 [wall-interior-exterior-candidates.md](wall-interior-exterior-candidates.md)）；
 2. 開口兩側只有一側有 Zone。
 
 | 兩個訊號 | 結果 |
@@ -72,6 +72,6 @@ BIM_MCP_study 的方法曾使用：住宅居室採光面積不小於樓地板面
 - 被略過的內部開口數、讀不到的數量
 - 狀態：待核驗
 
-## 圖層要顯示
+## 區域圖層要顯示
 
-牆、門、窗或區域的圖層隱藏時，Archicad 對門窗回傳空白的區域關係，不會報錯（AC28 實測：同一層 42 樘門，隱藏時計入 0 樘，顯示後 42 樘）。工具會比對圖層顯示狀態並在 `warnings` 提醒；看到提醒就先請使用者顯示圖層再重跑，不可直接使用數字。
+**區域**的圖層隱藏時，門窗的兩側會少掉該區域，Archicad 也不會報錯，門窗看起來就不屬於任何區域（AC28 實測）。工具會檢查區域圖層並在 `warnings` 提醒；看到提醒就先請使用者顯示區域圖層再重跑，不可直接使用數字。只隱藏牆、門、窗的圖層沒有影響，數量與顯示時相同（AC28 實測）。

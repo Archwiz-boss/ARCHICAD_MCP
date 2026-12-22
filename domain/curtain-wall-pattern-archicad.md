@@ -13,7 +13,7 @@ sources:
 name: curtain-wall-pattern-archicad
 description: "讀取 Archicad 帷幕牆的面板類別與面板網格，依重複的列×欄樣式指定面板類別：先預覽每格的新舊類別，確認後寫入，再讀回。使用者要設計帷幕牆面板排列時讀這份。"
 metadata:
-  version: "1.1"
+  version: "1.2"
   created: "2026-12-21"
   updated: "2026-12-22"
   archicad_versions: [25, 26, 27, 28, 29]
@@ -55,4 +55,4 @@ AC28 實測：對單片面板指定類別（`ModifyCurtainWallPanels`）時，Ar
 
 以下情況在預覽就擋下，請使用者在 Archicad 的帷幕牆編輯模式處理：讀不到樣式（例如用等分數量設定）、有斜框、有合併或刪除的格子、多段帷幕牆。
 
-這條寫入路線目前只通過離線測試。
+這條寫入路線在 AC28 實測通過，兩種做法的排列與框料數量都正確。手動改過的框料與多段帷幕牆沒有測。

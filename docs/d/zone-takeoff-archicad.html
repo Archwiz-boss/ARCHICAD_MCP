@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-152</b></div>
 <div class="tb-row"><span>圖名</span><b>以 Zone 為基礎的數量計算</b></div>
 <div class="tb-row"><span>階段</span><b>Domain</b></div>
@@ -133,8 +133,8 @@
 <li>排除的 Zone 與原因、各種警告</li>
 <li>樓層順序依 <a href="../d/floor-level-ordering.html">floor-level-ordering.md</a></li>
 </ul>
-<h2 id="_8">圖層要顯示</h2>
-<p>牆、門、窗或區域的圖層隱藏時，Archicad 對門窗回傳空白的區域關係，不會報錯（AC28 實測：同一層 42 樘門，隱藏時計入 0 樘，顯示後 42 樘）。工具會比對圖層顯示狀態並在 <code>warnings</code> 提醒；看到提醒就先請使用者顯示圖層再重跑，不可直接使用數字。</p>
+<h2 id="_8">區域圖層要顯示</h2>
+<p><strong>區域</strong>的圖層隱藏時，門窗的兩側會少掉該區域，Archicad 也不會報錯，門窗看起來就不屬於任何區域（AC28 實測）。工具會檢查區域圖層並在 <code>warnings</code> 提醒；看到提醒就先請使用者顯示區域圖層再重跑，不可直接使用數字。只隱藏牆、門、窗的圖層沒有影響，數量與顯示時相同（AC28 實測）。</p>
 <p>區域邊界牆上有讀不到關係的門窗時，該區的踢腳與粉刷留空，不給偏大的數字，也不計入合計。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/zone-takeoff-archicad.md">domain/zone-takeoff-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/quantity-takeoff.html">quantity-takeoff</a> <a href="../s/scaffold-takeoff.html">scaffold-takeoff</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/quantity-takeoff-excel.md">BIM_MCP_study 數量計算 Excel 共通方法（Revit 版）</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/scaffold-takeoff.md">BIM_MCP_study 施工架算量（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad（GetDetailsOfElements、GetRelationsOfElements）</a></td></tr><tr><th>標籤</th><td><span class="tag plain">takeoff</span> <span class="tag plain">數量計算</span> <span class="tag plain">踢腳</span> <span class="tag plain">內牆粉刷</span> <span class="tag plain">施工架</span> <span class="tag plain">zone</span> <span class="tag plain">perimeter</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

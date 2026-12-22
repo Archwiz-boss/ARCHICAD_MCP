@@ -13,9 +13,9 @@ sources:
 name: table-worksheet-archicad
 description: "把表格資料（例如由 AI 讀取的 Excel 工作表）畫進一張新的 Archicad 工作圖：格線用線條、內容用文字，欄寬與列高由使用者指定。先預覽、檢查名稱衝突、確認後建立。使用者要把 Excel 表格放進 Archicad 圖面時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-22"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [drawing-placement-archicad.md, layout-book-archicad.md]
@@ -37,6 +37,7 @@ Revit 版把 Excel 匯入成 Drafting View，保留合併儲存格、框線、�
 
 - 預覽列出線條數、文字數、表格大小，以及同名或同 ID 的既有視圖；有衝突不建立。
 - 寫入後回報實際建立的線條與文字數。
+- 不指定 `layer_index` 時，線條與文字放在線工具、文字工具的預設圖層。這個圖層在工作圖裡可能是隱藏的，內容建立了卻看不到（AC28 實測）。工具會檢查可見性，落在隱藏圖層就不算成功。
 
 ## 不支援
 

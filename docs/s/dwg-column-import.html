@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-235</b></div>
 <div class="tb-row"><span>圖名</span><b>dwg-column-import</b></div>
 <div class="tb-row"><span>階段</span><b>Skill</b></div>
@@ -39,7 +39,7 @@
 <li><code>read_dxf_layers(path)</code>; pick the column layer and label layer with the user; check the unit.</li>
 <li><code>read_dxf_columns(path, layer, text_layer)</code>; show count, size summary, labels found, skipped shapes.</li>
 <li>Alignment: compare one column (or a grid crossing from <code>get_grids</code>) with the model and agree dx_m, dy_m.</li>
-<li><code>archicad-connect</code> → <code>port</code>; ask for the building material (<code>list_building_materials</code>) or a Column favorite. <code>preview_create_columns(port, story, columns, height_m, dx_m, dy_m, favorite_name, building_material)</code>.</li>
+<li><code>archicad-connect</code> → <code>port</code>; ask for the building material (<code>list_building_materials</code>). Column favorites failed on Archicad 28 (name not found), so prefer the material. <code>preview_create_columns(port, story, columns, height_m, dx_m, dy_m, favorite_name, building_material)</code>.</li>
 <li>After confirmation: <code>apply_create_columns(...)</code> with the same arguments plus <code>plan_token</code>.</li>
 <li>Report created count and every <code>read_back_mismatch</code> (asked and actual size); a mismatch is a failure. Say that Archicad now shows the target story; ask before the next batch (another story or column type).</li>
 </ol></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/dwg-column-import/SKILL.md">.claude/skills/dwg-column-import/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#apply_create_columns">apply_create_columns</a> <a class="mono" href="../tools.html#get_grids">get_grids</a> <a class="mono" href="../tools.html#list_building_materials">list_building_materials</a> <a class="mono" href="../tools.html#preview_create_columns">preview_create_columns</a> <a class="mono" href="../tools.html#read_dxf_columns">read_dxf_columns</a> <a class="mono" href="../tools.html#read_dxf_layers">read_dxf_layers</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/dxf-column-beam-import-archicad.md">ARCHICAD_MCP domain/dxf-column-beam-import-archicad.md</a></td></tr></table></div></aside></section>

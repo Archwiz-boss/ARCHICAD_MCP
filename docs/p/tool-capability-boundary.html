@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-403</b></div>
 <div class="tb-row"><span>圖名</span><b>工具能力邊界（Archicad）</b></div>
 <div class="tb-row"><span>階段</span><b>原則</b></div>
@@ -61,13 +61,21 @@
 <h3 id="a13">A13：空結果不等於不存在（上游實測）</h3>
 <p>property 不適用於某元件時讀回空值，回應中沒有欄位區分「沒有值」和「不適用」；分頁沒走完就下結論，會誤判「專案裡沒有這個屬性」。<strong>處理</strong>：空值不當 0；任何「查不到所以做不到」的結論，要先確認查的系統對（Property、Classification、Attribute、Library Part 參數，見 domain <code>archicad-terminology-map.md</code>）、範圍對、清單完整。</p>
 <h3 id="a14ac28">A14：帷幕牆單片面板不能指定類別（AC28 實測）</h3>
-<p><code>ModifyCurtainWallPanels</code> 在 AC28 對每片面板都回報「Archicad accepted the change but did not apply the panel class」，平面與 3D 視窗結果相同，原因未確定。<strong>處理</strong>：改寫帷幕牆的樣式格，見 domain <code>curtain-wall-pattern-archicad.md</code>；這條路線尚未在實機確認。</p>
+<p><code>ModifyCurtainWallPanels</code> 在 AC28 對每片面板都回報「Archicad accepted the change but did not apply the panel class」，平面與 3D 視窗結果相同，原因未確定。<strong>處理</strong>：改寫帷幕牆的樣式格，見 domain <code>curtain-wall-pattern-archicad.md</code>；這條路線在 AC28 實測通過。</p>
 <h3 id="a15ac28">A15：元件清單依前景視窗而變（AC28 實測）</h3>
 <p><code>GetElementsByType</code> 在剖面視窗只列出剖面中的元件，沒有錯誤。平面圖與 3D 視窗正常。圖紙與工作圖未測，工具一併擋下。</p>
-<h3 id="a16ac28">A16：隱藏圖層會清空區域關係（AC28 實測）</h3>
-<p><code>GetRelationsOfElements</code> 對隱藏圖層上的門窗回傳空的 <code>openingRelations</code>。用 <code>IsVisibleByLayer</code> 比對後警告。</p>
+<h3 id="a16ac28">A16：隱藏的區域沒有關係（AC28 實測）</h3>
+<p>區域的圖層隱藏時，<code>GetRelationsOfElements</code> 回傳的門窗兩側會少掉它。牆與門窗隱藏則沒有影響。用 <code>IsVisibleByLayer</code> 檢查區域後警告。</p>
 <h3 id="a17ac28">A17：屬性寫入只收文字（AC28 實測）</h3>
-<p><code>SetPropertyValuesOfElements</code> 的值一律是文字，數字與是／否直接送會被拒絕。讀回時是／否為 <code>True</code>／<code>False</code>，數字依顯示小數位捨入。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/tool-capability-boundary.md">principles/tool-capability-boundary.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/tool-capability-boundary.md">BIM_MCP_study MCP 工具能力邊界定義表</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md">BIM_MCP_study Archicad 轉譯邊界（AC28 實測）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr></table></div></aside></section>
+<p><code>SetPropertyValuesOfElements</code> 的值一律是文字，數字與是／否直接送會被拒絕。讀回時是／否為 <code>True</code>／<code>False</code>，數字依顯示小數位捨入。</p>
+<h3 id="a18ac28">A18：隱藏圖層的元件讀成不可編輯（AC28 實測）</h3>
+<p><code>IsEditable</code> 過濾會排除隱藏圖層上的元件。回報略過原因時要分開說明，否則使用者會去找鎖定或 Teamwork 保留的問題。</p>
+<h3 id="a19ac28">A19：圖層狀態依視窗而定（AC28 實測）</h3>
+<p><code>ModifyLayers</code> 只改前景視窗的狀態，工作圖與平面圖互不影響。</p>
+<h3 id="a20">A20：讀不到開口工具的尺寸（規格）</h3>
+<p><code>GetOpeningDetails</code> 要 Archicad 29。舊版只能列出開口元件，不能判斷它能不能通行。</p>
+<h3 id="a21ac28">A21：以喜好設定建柱失敗（AC28 實測，原因未查）</h3>
+<p><code>GetFavoritesByType</code> 列出的名稱，交給 <code>CreateColumns</code> 卻回報找不到。柱請改用建築材料。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/tool-capability-boundary.md">principles/tool-capability-boundary.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/tool-capability-boundary.md">BIM_MCP_study MCP 工具能力邊界定義表</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md">BIM_MCP_study Archicad 轉譯邊界（AC28 實測）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">
 <div class="foot-inner">

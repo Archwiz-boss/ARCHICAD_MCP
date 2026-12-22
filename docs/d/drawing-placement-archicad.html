@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-149</b></div>
 <div class="tb-row"><span>圖名</span><b>視圖放上圖紙與排列（Archicad）</b></div>
 <div class="tb-row"><span>階段</span><b>Domain</b></div>
@@ -81,6 +81,7 @@
 <li><code>CreateDrawings</code> 沒有 dryRun；預覽由導覽器讀取算出，附 plan_token，導覽器變了就拒絕寫入。</li>
 <li>同一個視圖重複放置會產生第二個圖面；預覽提醒，不自動判斷。</li>
 <li>寫入後逐筆確認新元件存在且類型為 Drawing。</li>
+<li>放圖會讓圖紙留在前景。工具結束前切回原本的平面圖或 3D 視窗，並回報目前的前景視窗；仍停在圖紙時，要先請使用者切回平面圖再查模型。</li>
 </ul>
 <h2 id="_5">不做</h2>
 <ul>

@@ -16,7 +16,7 @@ sources:
 name: drawing-placement-archicad
 description: "把一組視圖依格狀排列放上一張 Archicad 圖紙：先預覽每個視圖的格位與座標，確認後建立圖面（Drawing），再讀回並以內容範圍檢查重疊。使用者要把視圖放上圖紙、排列視埠時讀這份。"
 metadata:
-  version: "1.1"
+  version: "1.2"
   created: "2026-12-21"
   updated: "2026-12-22"
   archicad_versions: [25, 26, 27, 28, 29]
@@ -53,6 +53,7 @@ Revit Viewport → Archicad 圖面（Drawing 元件），放在圖紙的資料�
 - `CreateDrawings` 沒有 dryRun；預覽由導覽器讀取算出，附 plan_token，導覽器變了就拒絕寫入。
 - 同一個視圖重複放置會產生第二個圖面；預覽提醒，不自動判斷。
 - 寫入後逐筆確認新元件存在且類型為 Drawing。
+- 放圖會讓圖紙留在前景。工具結束前切回原本的平面圖或 3D 視窗，並回報目前的前景視窗；仍停在圖紙時，要先請使用者切回平面圖再查模型。
 
 ## 不做
 

@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-22
+* **Update**: Skills follow 0.18.0 (passages, worksheet layer, window in front, zone layers).
 * **Update**: Skills follow the fixes from the Archicad 28 live run (building material for columns, hidden-layer warnings, curtain wall route, layout overlaps).
 * **Update**: building-compliance, fire-safety-check, detect-clashes, GM_query and dwg-column-import point to the new domain entries.
 * **Creation**: project-standards-review, zone-contents.

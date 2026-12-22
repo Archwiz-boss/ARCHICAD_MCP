@@ -22,7 +22,7 @@ Method: `domain/drawing-placement-archicad.md`.
 4. Show the grid: each view with its cell and lower-left position. Remind that a view already on the layout gets a second drawing.
 5. Ask for explicit confirmation; the write is not atomic.
 6. After confirmation only: `apply_place_views(...)` with the same arguments plus `plan_token`.
-7. Report `created`, `write_failed`, `read_back_mismatch` and `overlaps`. If overlaps exist, propose a larger cell and re-run on a fresh layout or after undo. Overlaps include drawings that were already on the layout. If `size_unreadable` lists drawings, say their overlaps could not be checked.
+7. Report `created`, `write_failed`, `read_back_mismatch` and `overlaps`. If overlaps exist, propose a larger cell and re-run on a fresh layout or after undo. If `window_in_front` is a layout, ask the user to bring the floor plan forward. Overlaps include drawings that were already on the layout. If `size_unreadable` lists drawings, say their overlaps could not be checked.
 
 ## Never
 

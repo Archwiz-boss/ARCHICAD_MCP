@@ -30,6 +30,7 @@ class FakeArchicad:
         self.window = "FloorPlan"
         self.shown_story = 0
         self.hidden: set[str] = set()  # elements on hidden layers
+        self.hidden_text_layer = False  # the Text tool default layer is hidden
         self.profile_tool_default = False  # Column/Beam tool default uses a complex profile
         self._n = 10_000
 
@@ -107,7 +108,7 @@ class FakeArchicad:
 
     def _t_GetStories(self, p):
         return {"firstStory": 0, "lastStory": len(self.stories) - 1, "actStory": 0, "skipNullFloor": False,
-                "stories": self.stories}
+                "stories": self.stories} | ({"actStory": self.shown_story})
 
     def _t_GetAllProperties(self, p):
         return {"properties": self.properties}
@@ -158,7 +159,10 @@ class FakeArchicad:
     def _t_GetRelationsOfElements(self, p):
         def one(gid):
             rel = self.relations.get(gid, {"error": {"code": -3, "message": "no relations"}})
-            return {"openingRelations": {}} if gid in self.hidden and "openingRelations" in rel else rel
+            if "openingRelations" in rel:  # hidden zones are left out; hidden openings keep their relations
+                return {"openingRelations": {k: v for k, v in rel["openingRelations"].items()
+                                             if v["guid"] not in self.hidden}}
+            return rel
         return {"relations": [one(i["elementId"]["guid"]) for i in p["elements"]]}
 
     def _t_GetCollisions(self, p):
@@ -283,11 +287,18 @@ class FakeArchicad:
 
     def _t_CreateLineElements(self, p):
         self.writes.append({"CreateLineElements": p})
-        return {"elements": [self._created("Line", d) for d in p["linesData"]]}
+        return {"elements": [self._in_db(self._created("Line", d), p) for d in p["linesData"]]}
+
+    def _in_db(self, made, p):
+        self.elements[made["elementId"]["guid"]]["database"] = (p.get("databaseId") or {}).get("guid")
+        return made
 
     def _t_CreateTexts(self, p):
         self.writes.append({"CreateTexts": p})
-        return {"elements": [self._created("Text", d) for d in p["textsData"]]}
+        out = [self._in_db(self._created("Text", d), p) for d in p["textsData"]]
+        if self.hidden_text_layer:
+            self.hidden |= {x["elementId"]["guid"] for x, d in zip(out, p["textsData"]) if "layerIndex" not in d}
+        return {"elements": out}
 
     def _t_CreateColumns(self, p):
         self.writes.append({"CreateColumns": p})
@@ -377,6 +388,7 @@ class FakeArchicad:
     def _t_CreateDrawings(self, p):
         self.writes.append({"CreateDrawings": p})
         out = []
+        self.window = "Layout"  # Archicad leaves the layout in front
         for d in p["drawingsData"]:
             pos = d["position"]
             r = self._created("Drawing", {"position": pos, "bounds": {

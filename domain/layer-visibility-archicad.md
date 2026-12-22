@@ -13,9 +13,9 @@ sources:
 name: layer-visibility-archicad
 description: "以圖層名稱關鍵字批次隱藏或顯示 Archicad 圖層（例如植栽、家具），先預覽、確認後寫入、讀回狀態；並列出所有圖層的隱藏、鎖定、線框狀態。使用者要隱藏某類元件、整理顯示時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-22"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [element-highlight-by-value.md]
@@ -31,7 +31,7 @@ metadata:
 | 視圖的類別可見性（V/G） | 圖層（Layer）的顯示／隱藏；存成圖層組合（Layer Combination）供各視圖套用 |
 | 連結模型的類別 | 熱連結元件沿用其圖層，或另設熱連結圖層 |
 
-Archicad 沒有「每個視圖各自的類別開關」。顯示狀態跟著圖層走，已存視圖則記住套用的圖層組合。所以這裡改的是**目前的圖層狀態**，會影響所有使用目前狀態的視窗。
+Archicad 沒有「每個視圖各自的類別開關」。顯示狀態跟著圖層走，已存視圖則記住套用的圖層組合。所以這裡改的是**前景視窗的圖層狀態**。AC28 實測時，工作圖與平面圖的狀態互不影響，要改哪個視窗就先把它切到前景。
 
 ## 方法
 

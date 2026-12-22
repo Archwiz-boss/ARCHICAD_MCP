@@ -49,14 +49,12 @@ def _sides(rel: dict | None) -> list[str]:
     return [s for s in (((rel or {}).get(k) or {}).get("guid") for k in ("fromRoom", "toRoom")) if s]
 
 
-def _relation_warnings(gw, port, zones: list[str], openings: dict[str, dict], orel: dict) -> list[str]:
+def _relation_warnings(gw, port, idx: int, zones: list[str], openings: dict[str, dict], orel: dict) -> list[str]:
     """Why zone relations may be incomplete for one story: hidden layers, or no opening related to any zone."""
-    groups = {t: [g for g, o in openings.items() if o["type"] == t] for t in ("Door", "Window")}
-    owners = list(dict.fromkeys(o["owner"] for o in openings.values() if o["owner"]))
-    out = ac.layer_warnings(gw, port, {"Zone": zones, "Wall": owners, **groups})
+    out = ac.zone_layer_warnings(gw, port, idx)
     if zones and openings and not any(_sides(orel.get(g)) for g in openings):
-        out.append("None of the doors and windows on this story is related to a zone. Show the wall, door, window and "
-                   "zone layers and run it again before using these results.")
+        out.append("None of the doors and windows on this story is related to a zone. Check that the "
+                   "zones reach the walls and that their layers are shown before using these results.")
     return out
 
 
@@ -110,7 +108,7 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
     zrel = _relations(gw, port, zones, "zoneRelations")
     openings, opening_bad = _openings_on_story(gw, port, idx)
     orel = _relations(gw, port, list(openings), "openingRelations")
-    warnings_all = _relation_warnings(gw, port, zones, openings, orel)
+    warnings_all = _relation_warnings(gw, port, idx, zones, openings, orel)
     unrelated: dict[str, list[dict]] = defaultdict(list)  # owner wall -> openings with no zone on either side
     for oid, o in openings.items():
         if o["owner"] and not _sides(orel.get(oid)):
@@ -154,7 +152,7 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
                     if not isinstance(c, (int, float)) or lo <= c <= hi:
                         lost[o["guid"]] = o
         if lost:
-            warnings.append(f"{len(lost)} openings on the bounding walls have no zone relation (hidden layer?); "
+            warnings.append(f"{len(lost)} openings on the bounding walls have no zone relation (hidden zone layer?); "
                             "baseboard_m and wall_finish_m2 are left empty because they would be too large")
         if rel is not None and not wall_parts:
             warnings.append("no bounding walls (wallParts empty)")

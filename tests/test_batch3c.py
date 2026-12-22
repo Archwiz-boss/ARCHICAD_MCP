@@ -40,7 +40,7 @@ def test_beam_alignment(model):
     assert p["unchanged"] == 2
     reasons = {s["beam"]: s["reason"] for s in p["skipped"]}
     assert reasons["B4"].startswith("no slab") and reasons["B5"].startswith("no slab")
-    assert reasons["B6"].startswith("slanted") and reasons["B7"] == "not editable"
+    assert reasons["B6"].startswith("slanted") and reasons["B7"].startswith("not editable")
     out = structure.apply_beam_slab_alignment_impl(model, 1, "1F", p["plan_token"])
     assert out["success"] and model.elements[g(10)]["details"]["level"] == 3.35
 

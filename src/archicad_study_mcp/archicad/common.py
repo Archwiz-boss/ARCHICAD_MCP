@@ -103,19 +103,30 @@ def element_types(gw: ArchicadGateway, port: int, guids: list[str]) -> list[str 
     return out
 
 
-def layer_warnings(gw: ArchicadGateway, port: int, groups: dict[str, list[str]]) -> list[str]:
-    """Archicad reports empty zone relations for elements on hidden layers. groups: element type -> GUIDs in scope."""
-    out = []
-    for etype, guids in groups.items():
-        if not guids:
-            continue
-        visible = set(elements_by_type(gw, port, etype, ["IsVisibleByLayer"]))
-        hidden = sum(1 for g in guids if g not in visible)
-        if hidden:
-            out.append(f"{hidden} of {len(guids)} {etype} elements in scope are on hidden layers. Archicad reports no "
-                       "zone relations for them, so this result is incomplete. Show the wall, door, window and zone "
-                       "layers and run it again.")
-    return out
+def zone_layer_warnings(gw: ArchicadGateway, port: int, story_index: int | None) -> list[str]:
+    """Archicad leaves zones on hidden layers out of the two sides of an opening, without an error. Hidden walls, doors and windows
+    do not matter: their relations stay complete (checked on Archicad 28). story_index None means every story."""
+    visible = set(elements_by_type(gw, port, "Zone", ["IsVisibleByLayer"]))
+    hidden = [g for g in elements_by_type(gw, port, "Zone") if g not in visible]
+    if story_index is not None and hidden:
+        hidden = [g for g, row in zip(hidden, details_of(gw, port, hidden, ["floorIndex"]))
+                  if "error" in row or row.get("floorIndex") is None or int(row["floorIndex"]) == story_index]
+    if not hidden:
+        return []
+    return [f"{len(hidden)} zones in scope are on hidden layers. Archicad does not relate doors and windows to hidden "
+            "zones, so this result is incomplete. Show the zone layers and run it again."]
+
+
+def explain_not_editable(gw: ArchicadGateway, port: int, etype: str, skipped: list[dict],
+                         any_window: bool = False) -> None:
+    """Archicad also counts elements on hidden layers as not editable. Name that reason in skipped, in place."""
+    rows = [s for s in skipped if s.get("guid") and str(s.get("reason", "")).startswith("not editable")]
+    if not rows:
+        return
+    visible = set(elements_by_type(gw, port, etype, ["IsVisibleByLayer"], any_window))
+    for s in rows:
+        if s["guid"] not in visible:
+            s["reason"] = "on a hidden layer, so Archicad does not let it be edited; show the layer and preview again"
 
 
 # ---- stories --------------------------------------------------------------
@@ -131,6 +142,19 @@ def show_story(gw: ArchicadGateway, port: int, index: int) -> None:
     res = gw.tapir(port, "ChangeWindow", {"windowType": "FloorPlan", "storyIndex": index})
     if not res.get("success"):
         raise ArchicadDataError(f"Could not switch Archicad to story {index} ({error_text(res)}); nothing was created.")
+
+
+def restore_window(gw: ArchicadGateway, port: int, before: str, story_index: int | None) -> str:
+    """Go back to the floor plan or 3D window that was in front before a command changed it. Returns the window that
+    is in front now."""
+    now = current_window(gw, port)
+    if now == before or before not in MODEL_WINDOWS:
+        return now
+    params: dict[str, Any] = {"windowType": before}
+    if before == "FloorPlan" and story_index is not None:
+        params["storyIndex"] = story_index
+    gw.tapir(port, "ChangeWindow", params)
+    return current_window(gw, port)
 
 
 # ---- properties -----------------------------------------------------------

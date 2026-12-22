@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-234</b></div>
 <div class="tb-row"><span>圖名</span><b>excel-to-legend</b></div>
 <div class="tb-row"><span>階段</span><b>Skill</b></div>
@@ -39,10 +39,10 @@
 <li>Read the Excel sheet locally (e.g. openpyxl) into rows of display strings; note merged cells and tell the user they will be split.</li>
 <li><code>archicad-connect</code> → <code>port</code>.</li>
 <li>Agree worksheet name and ID, column widths and row height (model metres) and text height (mm).</li>
-<li><code>preview_table_worksheet(port, name, reference_id, rows, col_widths_m, row_height_m, text_height_mm)</code>; resolve conflicts.</li>
-<li>After confirmation: <code>apply_table_worksheet(...)</code> with the same arguments plus <code>plan_token</code>.</li>
+<li><code>preview_table_worksheet(port, name, reference_id, rows, col_widths_m, row_height_m, text_height_mm, layer_index)</code>; pick a layer that is visible in worksheets (<code>list_layers</code>); resolve conflicts.</li>
+<li>After confirmation: <code>apply_table_worksheet(...)</code> with the same arguments plus <code>plan_token</code>. If <code>on_hidden_layer</code> is not empty, the table cannot be seen: tell the user which layer to show.</li>
 <li>Offer to place it with <code>viewport-arrangement</code> (<code>list_views</code> with <code>map="project"</code>).</li>
-</ol></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/excel-to-legend/SKILL.md">.claude/skills/excel-to-legend/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#apply_table_worksheet">apply_table_worksheet</a> <a class="mono" href="../tools.html#list_views">list_views</a> <a class="mono" href="../tools.html#preview_table_worksheet">preview_table_worksheet</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/table-worksheet-archicad.md">ARCHICAD_MCP domain/table-worksheet-archicad.md</a></td></tr></table></div></aside></section>
+</ol></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/excel-to-legend/SKILL.md">.claude/skills/excel-to-legend/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#apply_table_worksheet">apply_table_worksheet</a> <a class="mono" href="../tools.html#list_layers">list_layers</a> <a class="mono" href="../tools.html#list_views">list_views</a> <a class="mono" href="../tools.html#preview_table_worksheet">preview_table_worksheet</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/table-worksheet-archicad.md">ARCHICAD_MCP domain/table-worksheet-archicad.md</a></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">
 <div class="foot-inner">

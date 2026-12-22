@@ -166,6 +166,8 @@ def apply_place_views_impl(gw, port, layout, views, plan_token_: str, columns=2,
                                origin_y_m, view_map)
     if p["plan_token"] != plan_token_:
         raise ac.ArchicadDataError("The navigator changed since the preview (plan_token differs). Preview again.")
+    window = ac.current_window(gw, port)
+    story = gw.tapir(port, "GetStories", {}).get("actStory") if window == "FloorPlan" else None
     before = ac.elements_by_type(gw, port, "Drawing", database=p["layout"]["database_guid"])
     created, failed = [], []
     for part in ac.chunks(p["plan"], WRITE_BATCH):
@@ -188,15 +190,18 @@ def apply_place_views_impl(gw, port, layout, views, plan_token_: str, columns=2,
     for (r, gid), row in zip(created, ac.details_of(gw, port, [gid for _, gid in created], ["type"])):
         if "error" in row or row.get("type") != "Drawing":
             mismatched.append({"view": r["view"], "guid": gid, "read_back": row.get("type") or "missing"})
+    now = ac.restore_window(gw, port, window, story)  # placing drawings leaves the layout in front
     names = [r["view"] for r, _ in created] + [f"already on the layout: {g}" for g in before]
     unread = [n for n, b in zip(names, boxes) if b is None]
     return {"layout": p["layout"]["label"], "attempted": len(p["plan"]),
             "created": [{"view": r["view"], "drawing_guid": gid} for r, gid in created],
             "write_failed": failed, "read_back_mismatch": mismatched,
             "overlaps": _overlaps(list(zip(names, boxes)), len(created)),
-            "drawings_already_on_layout": len(before), "size_unreadable": unread,
+            "window_in_front": now, "drawings_already_on_layout": len(before), "size_unreadable": unread,
             "success": not failed and not mismatched,
-            "note": NOT_ATOMIC + " Overlaps are judged from the bounds of the drawings on the layout, including those that were there before."}
+            "note": NOT_ATOMIC + " Overlaps are judged from the bounds of the drawings on the layout, including those "
+                                 "that were there before. If window_in_front is a layout, ask the user to bring the "
+                                 "floor plan forward before the next model query."}
 
 
 # ---------------------------------------------------------------- wall sections

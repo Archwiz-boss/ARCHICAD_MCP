@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.18.0 — 2026-12-22
+
+The second live run on Archicad 28 passed all 26 tools changed in 0.17.0. This version handles the smaller points it found; `docs/version-support.md` lists the tools that need another look.
+
+- Layer warnings look at zone layers only. Hidden walls, doors and windows keep their zone relations, so the warning for them was wrong; `count_openings_by_zone` now notices hidden zones, also when only some are hidden.
+- `check_walking_distance` takes `passages` for ways through a wall that are not doors, says when no door touches a zone, and counts the elements of the Opening tool it ignores. A path no longer slips past the end of a partition that stops at the face of an outer wall.
+- `get_exterior_openings_by_zone` judges the owner wall by the side its zones are on, so openings in an outer wall along several rooms are no longer uncertain.
+- `apply_place_views` returns to the floor plan or 3D window that was in front, and reports the window.
+- Skipped elements on hidden layers say so instead of "not editable".
+- Table worksheets take a `layer_index`; lines or texts that land on a hidden layer are reported and are not a success.
+- Layer visibility tools state that they act on the window in front, and ask for a new preview when that window changed.
+
 ## 0.17.0 — 2026-12-22
 
 Fixes for what the first live run on Archicad 28 found. The fixes are offline-tested and await a live retest; `docs/version-support.md` lists the result of every tool.

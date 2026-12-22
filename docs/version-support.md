@@ -26,17 +26,24 @@
 
 ## Archicad 28 實測結果
 
-2026-12-22，Archicad 28 build 3001（Windows）、Tapir 3.0.0、本 repo 0.16.0。測試在專案複本上進行，用尺寸已知的測試房間核對：10 × 6 m、兩個區域、五道牆、兩樘門、兩樘窗。
+2026-12-22，Archicad 28 build 3001（Windows）、Tapir 3.0.0。測試在專案複本上進行，用尺寸已知的測試房間核對：10 × 6 m、兩個區域、五道牆、兩樘門、兩樘窗。另外在一個有 42 個區域的真實樓層跑過一次，數值沒有逐一核對。
 
-75 支工具都呼叫過。實測找出的問題在 0.17.0 修正，修正後**還沒有**在實機重測，所以行為有改動的工具一律列在「待重測」，只算離線測試通過。
+- 第一輪測 0.16.0，75 支工具都呼叫過。找出的問題在 0.17.0 修正。
+- 第二輪測 0.17.0（commit b2e6dfd），待重測的 26 支主要情境全部通過。同時發現幾個較小的問題，在 0.18.0 處理。0.18.0 改了行為的工具還**沒有**在實機重測，列在「待重測」。
 
-### 通過（24 支）
+### 通過（42 支）
 
 讀取結果與已知答案一致，或寫入後讀回正確：
 
-`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_zone_heights`、`apply_zone_heights`、`preview_zone_numbering`、`apply_zone_numbering`、`preview_finish_code_remap`、`apply_finish_code_remap`、`preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`preview_table_worksheet`、`apply_table_worksheet`、`preview_command_batch`、`apply_command_batch`
+`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`preview_zone_heights`、`apply_zone_heights`、`preview_zone_numbering`、`apply_zone_numbering`、`preview_finish_code_remap`、`apply_finish_code_remap`、`preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`preview_command_batch`、`apply_command_batch`、`check_wall_orientation`、`get_zone_takeoff`、`get_green_material_info`、`preview_green_material_write`、`apply_green_material_write`、`preview_place_views`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_create_grids`、`apply_create_grids`、`preview_wall_sections`、`apply_wall_sections`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_text_edits`、`apply_text_edits`
 
-`find_elements` 的結果在平面圖或 3D 視窗在前景時正確。0.17.0 起，前景是其他視窗時，依類型列出元件的工具會停止並提示。
+有些情境沒有測到：
+
+- 依類型列出元件的工具，需要平面圖或 3D 視窗在前景；前景是其他視窗時會停止並提示。
+- `apply_create_columns`、`apply_create_beams`：只確認了指定建築材料的做法。用喜好設定建柱時，Tapir 回報找不到該名稱，試了 3 個都一樣，原因未查，所以喜好設定這條路還不能算可用。也沒有遇到讀回尺寸不符的情況。
+- `apply_curtain_panel_pattern`：沒有測手動改過的框料、多段帷幕牆，以及預覽就該擋下的情況。
+- `apply_wall_sections`：剖面的高度限制正確，但放到圖紙上的圖面高度沒有變小，原因未查。
+- `check_wall_orientation`、`get_zone_takeoff`：真實樓層的結果沒有逐一核對。
 
 ### 可執行，數值未核對（25 支）
 
@@ -47,11 +54,18 @@
 - `check_detectors_by_zone` 只測到「數量不足」，沒有測到距離檢查。
 - 高亮與清除的指令成功，沒有用眼睛確認顏色。
 
-### 待重測（26 支）
+### 待重測（8 支）
 
-0.16.0 實測失敗、部分失敗，或通過後行為有改動：
+0.17.0 的主要情境通過，0.18.0 又改了行為；目前只算離線測試通過：
 
-`check_walking_distance`、`check_wall_orientation`、`count_openings_by_zone`、`get_zone_takeoff`、`get_exterior_openings_by_zone`、`get_green_material_info`、`preview_green_material_write`、`apply_green_material_write`、`preview_place_views`、`apply_place_views`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_create_grids`、`apply_create_grids`、`preview_wall_sections`、`apply_wall_sections`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_text_edits`、`apply_text_edits`
+`preview_layer_visibility`、`apply_layer_visibility`、`preview_table_worksheet`、`apply_table_worksheet`、`check_walking_distance`、`count_openings_by_zone`、`get_exterior_openings_by_zone`、`apply_place_views`
+
+- `check_walking_distance`：0.17.0 的距離正確；新增門以外通道的參數與無路徑的說明；牆端停在另一道牆面時，路徑不再從縫隙穿過。
+- `count_openings_by_zone`：數量正確；圖層警告改為檢查區域圖層。
+- `get_exterior_openings_by_zone`：開口正確；外牆沿著多個房間時，不再標成不確定。
+- `apply_place_views`：放圖與重疊判斷正確；結束後改為回到原本的視窗。
+- `preview_table_worksheet`、`apply_table_worksheet`：0.17.0 會把文字放在隱藏的圖層卻回報成功；新增圖層參數與可見性檢查。
+- `preview_layer_visibility`、`apply_layer_visibility`：寫入與讀回正確；說明改為只影響前景視窗，視窗換了就要重新預覽。
 
 ### 沒有測到的範圍
 

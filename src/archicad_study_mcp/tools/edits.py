@@ -82,6 +82,7 @@ def build_zone_height_plan(gw: ArchicadGateway, port: int, story: str | int, rul
             if d.get("relativeTopStory"):
                 item["warning"] = "top is linked to a story above; it becomes an explicit height"
             plan.append(item)
+    ac.explain_not_editable(gw, port, "Zone", skipped)
     token = plan_token(port, idx, [(p["guid"], p["old_height_m"], p["new_height_m"]) for p in plan])
     return {"story": {"index": idx, "name": st.get("name")}, "plan": plan, "skipped": skipped,
             "unchanged": unchanged, "plan_token": token}
@@ -162,9 +163,10 @@ def build_text_plan(gw: ArchicadGateway, port: int, search: str, replace: str | 
         if row.get("hotlinkId"):
             skipped.append(item | {"reason": "hotlinked"})
         elif gid not in editable:
-            skipped.append(item | {"reason": "not editable"})
+            skipped.append(item | {"reason": "not editable (locked layer, Teamwork reservation, ...)"})
         else:
             plan.append(item)
+    ac.explain_not_editable(gw, port, "Text", skipped, here)
     token = plan_token(port, search, replace, move_dx_m, move_dy_m, idx, case_sensitive,
                        [(p["guid"], p["old_text"], p.get("old_position")) for p in plan])
     return {"story": {"index": idx, "name": st.get("name")} if st else None, "window": window, "plan": plan,

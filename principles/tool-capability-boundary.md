@@ -75,16 +75,32 @@ property 不適用於某元件時讀回空值，回應中沒有欄位區分「�
 
 ### A14：帷幕牆單片面板不能指定類別（AC28 實測）
 
-`ModifyCurtainWallPanels` 在 AC28 對每片面板都回報「Archicad accepted the change but did not apply the panel class」，平面與 3D 視窗結果相同，原因未確定。**處理**：改寫帷幕牆的樣式格，見 domain `curtain-wall-pattern-archicad.md`；這條路線尚未在實機確認。
+`ModifyCurtainWallPanels` 在 AC28 對每片面板都回報「Archicad accepted the change but did not apply the panel class」，平面與 3D 視窗結果相同，原因未確定。**處理**：改寫帷幕牆的樣式格，見 domain `curtain-wall-pattern-archicad.md`；這條路線在 AC28 實測通過。
 
 ### A15：元件清單依前景視窗而變（AC28 實測）
 
 `GetElementsByType` 在剖面視窗只列出剖面中的元件，沒有錯誤。平面圖與 3D 視窗正常。圖紙與工作圖未測，工具一併擋下。
 
-### A16：隱藏圖層會清空區域關係（AC28 實測）
+### A16：隱藏的區域沒有關係（AC28 實測）
 
-`GetRelationsOfElements` 對隱藏圖層上的門窗回傳空的 `openingRelations`。用 `IsVisibleByLayer` 比對後警告。
+區域的圖層隱藏時，`GetRelationsOfElements` 回傳的門窗兩側會少掉它。牆與門窗隱藏則沒有影響。用 `IsVisibleByLayer` 檢查區域後警告。
 
 ### A17：屬性寫入只收文字（AC28 實測）
 
 `SetPropertyValuesOfElements` 的值一律是文字，數字與是／否直接送會被拒絕。讀回時是／否為 `True`／`False`，數字依顯示小數位捨入。
+
+### A18：隱藏圖層的元件讀成不可編輯（AC28 實測）
+
+`IsEditable` 過濾會排除隱藏圖層上的元件。回報略過原因時要分開說明，否則使用者會去找鎖定或 Teamwork 保留的問題。
+
+### A19：圖層狀態依視窗而定（AC28 實測）
+
+`ModifyLayers` 只改前景視窗的狀態，工作圖與平面圖互不影響。
+
+### A20：讀不到開口工具的尺寸（規格）
+
+`GetOpeningDetails` 要 Archicad 29。舊版只能列出開口元件，不能判斷它能不能通行。
+
+### A21：以喜好設定建柱失敗（AC28 實測，原因未查）
+
+`GetFavoritesByType` 列出的名稱，交給 `CreateColumns` 卻回報找不到。柱請改用建築材料。

@@ -103,6 +103,7 @@ def build_plan(gw: ArchicadGateway, port: int, story: str | int, start_number: s
             continue
         rows.append({"guid": g, "name": det.get("name"), "old_number": det.get("numberStr"), "x": c[0], "y": c[1]})
 
+    ac.explain_not_editable(gw, port, "Zone", skipped)
     ordered = order_rows(rows, y_tolerance_m)
     for r, n in zip(ordered, number_sequence(start_number, len(ordered))):
         r["new_number"] = n

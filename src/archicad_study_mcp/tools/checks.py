@@ -133,7 +133,7 @@ def find_tall_walls_impl(gw: ArchicadGateway, port: int, story: str | int, min_h
                      "zones": names, "length_m": geo.wall_length(d)})
     zones_hit = sorted({n for h in hits for n in h["zones"]})
     return {"story": {"index": idx, "name": st.get("name")}, "min_height_m": min_height_m, "walls": hits,
-            "warnings": ac.layer_warnings(gw, port, {"Wall": walls, "Zone": zones}),
+            "warnings": ac.zone_layer_warnings(gw, port, idx),
             "zones": zones_hit, "filtered_out": filtered_out, "unreadable": wbad,
             "note": "Height is the wall's own height setting; walls linked to a top story report their computed height. "
                     "Use highlight_elements_by_value or the GUIDs to mark them."}
@@ -214,6 +214,7 @@ def build_remap_plan(gw, port, code_properties: list[str], mapping: dict[str, st
             item = {"guid": z, "zone": label, "property": prop.get("name") or prop["ref"], "property_guid":
                     prop["guid"], "old": old, "new": new}
             (plan if z in editable else skipped).append(item if z in editable else item | {"reason": "not editable"})
+    ac.explain_not_editable(gw, port, "Zone", skipped)
     token = plan_token("remap", [(p["guid"], p["property_guid"], p["new"]) for p in plan])
     return {"plan": plan, "skipped": skipped, "plan_token": token}
 

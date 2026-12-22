@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.17.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-145</b></div>
 <div class="tb-row"><span>圖名</span><b>DXF 柱梁翻模（Archicad）</b></div>
 <div class="tb-row"><span>階段</span><b>Domain</b></div>
@@ -46,7 +46,7 @@
 <li><strong>對位</strong>：DXF 原點常與模型不同，先比對一根柱或一條軸線，求出 dx、dy。</li>
 <li><strong>柱</strong>：建在指定樓層標高上，給高度；有柱號就寫入 Element ID。</li>
 <li><strong>梁</strong>：給參考線高度（樓層標高之上）與預設斷面；依大梁、小梁、地梁分批執行。</li>
-<li><strong>斷面</strong>：指定建築材料，柱梁才會是照尺寸建立的一般斷面。柱梁工具的預設或喜好設定如果是複雜輪廓，Archicad 會忽略寬、深與圓形，卻仍回報成功（AC28 實測）。柱一定要給建築材料或喜好設定。</li>
+<li><strong>斷面</strong>：指定建築材料，柱梁才會是照尺寸建立的一般斷面。柱梁工具的預設或喜好設定如果是複雜輪廓，Archicad 會忽略寬、深與圓形，卻仍回報成功（AC28 實測）。柱一定要給建築材料或喜好設定；目前請用建築材料，因為喜好設定在 AC28 實測時，Tapir 回報找不到名稱，原因未查。</li>
 <li>建立前先把 Archicad 切到目標樓層，避免「元素在看不見的樓層上被創建」對話框卡住後續指令。</li>
 <li>預覽附 plan_token；寫入後逐一讀回斷面種類、寬、深（高）、是否圓形、高度與位置，任何一項不符就不算成功。</li>
 </ol>

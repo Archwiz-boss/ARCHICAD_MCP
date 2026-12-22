@@ -13,6 +13,7 @@ from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.openings import keyword_hit
 from archicad_study_mcp.tools.stories import resolve_story
 from archicad_study_mcp.tools.takeoff import _on_story, _relation_warnings, _relations
+from archicad_study_mcp.tools.walls import _side
 
 STATUS = "pending: design-review data only; verify the rule, ratio and area basis against the official code"
 
@@ -49,7 +50,16 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
     orel = _relations(gw, port, list(openings), "openingRelations")
     owners = list(dict.fromkeys(o["owner"] for o in openings.values() if o["owner"]))
     wall_base = {}
-    for w, row in zip(owners, ac.details_of(gw, port, owners, ["details"])):
+    owner_details = ac.details_of(gw, port, owners, ["details"])
+    # An outer wall often runs along several rooms, so look at the side the zones are on, not at their number.
+    sides_of: dict[str, set[str | None]] = defaultdict(set)
+    wall_d = {w: row.get("details") or {} for w, row in zip(owners, owner_details)}
+    for z, zr in zrel.items():
+        for wp in (zr or {}).get("wallParts") or []:
+            if (w := ac.guid_of(wp)) in wall_d:
+                sides_of[w].add(_side(wall_d[w], zone_rows[z].get("details") or {},
+                                      float(wp.get("begDistance") or 0.0), float(wp.get("endDistance") or 0.0)))
+    for w, row in zip(owners, owner_details):
         wall_base[w] = ((row.get("details") or {}).get("bottomOffset") if "error" not in row else None)
 
     kw = list(exclude_zone_keywords or [])
@@ -58,13 +68,15 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
     for oid, o in openings.items():
         rel = orel.get(oid) or {}
         sides = [s for s in (((rel.get("fromRoom") or {}).get("guid")), ((rel.get("toRoom") or {}).get("guid"))) if s]
-        wall_one_zone = o["owner"] is not None and len(wall_zones.get(o["owner"], ())) == 1
+        wall_one_side = o["owner"] is not None and (len(wall_zones.get(o["owner"], ())) == 1 or (
+            len(sides_of[o["owner"]]) == 1 and None not in sides_of[o["owner"]]))
         one_side = len(sides) == 1
         if not sides:
             continue
-        if wall_one_zone and one_side:
-            evidence = "exterior candidate: owner wall bounds one zone and the other side has no zone"
-        elif wall_one_zone or one_side:
+        if wall_one_side and one_side:
+            evidence = ("exterior candidate: every zone along the owner wall is on one side of it, "
+                        "and the other side of the opening has no zone")
+        elif wall_one_side or one_side:
             evidence = "uncertain: only one of the two exterior signals holds"
         else:
             interior += 1
@@ -117,7 +129,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
     return {
         "story": {"index": idx, "name": st.get("name")},
         "status": STATUS,
-        "warnings": _relation_warnings(gw, port, zone_ids, openings, orel),
+        "warnings": _relation_warnings(gw, port, idx, zone_ids, openings, orel),
         "parameters": {"required_ratio": required_ratio, "band_below_top_m": band_below_top_m,
                        "exclude_zone_keywords": kw},
         "zones": sorted(out_zones, key=lambda r: (str(r["number"] or ""), str(r["name"] or ""))),

@@ -103,7 +103,7 @@ def check_wall_orientation_impl(gw: ArchicadGateway, port: int, story: str | int
         "exterior_candidates": exterior,
         "no_zone_boundary": none_,
         "side_not_determined": by_count,
-        "warnings": ac.layer_warnings(gw, port, {"Zone": zones, "Wall": walls}),
+        "warnings": ac.zone_layer_warnings(gw, port, idx),
         "coverage": round(classified / len(walls), 3) if walls else None,
         "zones_without_relations": zones_without_relations,
         "zones_without_wallparts": zones_without_wallparts,
