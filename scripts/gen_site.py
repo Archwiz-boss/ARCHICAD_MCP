@@ -452,7 +452,7 @@ def index_page(site: Site) -> str:
     matrix = "".join(f'<tr><td class="mono">Archicad {v}</td><td>{tag(VER_LABEL.get(lv, lv), "ver-" + lv)}</td></tr>'
                      for v, lv in VERIFICATION.items())
     updates = "".join(
-        f'<article class="update"><p class="mono">{esc(head)}</p><ul>{"".join(f"<li>{esc(re.sub(r"`([^`]+)`", r"\\1", it))}</li>" for it in items)}</ul></article>'
+        f'<article class="update"><p class="mono">{esc(head)}</p><ul>{"".join(f"<li>{esc(it.replace("`", ""))}</li>" for it in items)}</ul></article>'
         for head, items in changelog())
 
     def sec(num: str, sheet: str, title: str, inner: str, sid: str = "") -> str:

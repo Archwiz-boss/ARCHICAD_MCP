@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Site: command names in the home page change log are shown again (a broken substitution printed a stray backslash reference); a test now scans every page for it.
+- README: credits section.
+
 ## 0.14.0 — 2026-12-22
 
 Version checks and a guarded batch write (offline-tested only):

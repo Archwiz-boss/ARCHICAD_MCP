@@ -149,6 +149,11 @@ AI 開發規則見 [CLAUDE.md](CLAUDE.md)。BIM_MCP_study 70 支 skill 的轉譯
 
 ARCHICAD_MCP is the Archicad counterpart of BIM_MCP_study: domain SOPs, AI skills and named MCP tools for Archicad 25–29, built on the official JSON API and the Tapir Add-On via `multiconn_archicad`. Status: 0.14.0, 42 workflows (71 tools), offline-tested only.
 
+## 致謝
+
+- [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study)：作業方法與三層架構的來源。每份 domain 的 `sources` 都標了對應的上游檔案。
+- [Tapir Archicad Add-On](https://github.com/ENZYME-APD/tapir-archicad-automation) 與 [multiconn_archicad](https://github.com/SzamosiMate/multiconn_archicad)（皆為 MIT）：連接 Archicad 的依賴套件，本 repo 沒有複製它們的程式碼。
+
 ## License
 
 MIT

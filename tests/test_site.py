@@ -1,4 +1,5 @@
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
@@ -53,3 +54,8 @@ def test_internal_links_resolve(pages):
         for href in re.findall(r'href="([^"#:]+)(?:#[^"]*)?"', content):
             target = posixpath.normpath(posixpath.join(posixpath.dirname(name), href))
             assert target in pages, f"{name} links to missing {href}"
+
+
+def test_no_unexpanded_regex_references(pages):
+    bad = [name for name, content in pages.items() if name.endswith(".html") and re.search(r"\\\d", re.sub(r"(?s)<(pre|code)\b.*?</\1>", "", content))]
+    assert not bad
