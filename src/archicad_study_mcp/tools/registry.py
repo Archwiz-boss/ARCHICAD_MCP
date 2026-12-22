@@ -84,6 +84,10 @@ TOOL_POLICY: dict[str, Access] = {
     "apply_create_beams": "write",
     "preview_command_batch": "visual",
     "apply_command_batch": "write",
+    "get_profile_preview": "read",
+    "get_attribute_folders": "read",
+    "get_classification_tree": "read",
+    "get_zone_contents": "read",
 }
 
 

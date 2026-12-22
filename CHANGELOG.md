@@ -2,7 +2,14 @@
 
 ## Unreleased
 
-- Site: command names in the home page change log are shown again (a broken substitution printed a stray backslash reference); a test now scans every page for it.
+## 0.15.0 — 2026-12-22
+
+Reads that the official JSON API offers and Tapir does not (offline-tested only):
+
+- `get_profile_preview` returns the picture of a complex profile's cross-section; `get_attribute_folders` the Attribute Manager folder tree with empty folders (Archicad 27+); `get_classification_tree` every item of a classification system with duplicate IDs; `get_zone_contents` the elements related to each zone, also on Archicad 25.
+- The Archicad version check now covers official JSON API commands as well.
+- Domain entries project-standards-archicad and zone-contents-archicad, skills project-standards-review and zone-contents.
+- Site: command names in the home page change log are shown again; a test scans every page for stray regex references.
 - README: credits section.
 
 ## 0.14.0 — 2026-12-22

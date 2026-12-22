@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>區域內容清單（Archicad） · ARCHICAD_MCP</title>
+<meta name="description" content="依 Archicad 官方的區域關聯，列出一個樓層每個 Zone 相關的元件並依類型計數。使用者要知道每個房間有哪些家具、燈具、門窗或牆時讀這份；Archicad 25 也能用。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-108</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>08</b><i>A-108</i></span><span>Domain｜寫入</span></p>
+<h1>區域內容清單（Archicad）</h1>
+<p class="lead">依 Archicad 官方的區域關聯，列出一個樓層每個 Zone 相關的元件並依類型計數。使用者要知道每個房間有哪些家具、燈具、門窗或牆時讀這份；Archicad 25 也能用。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.15.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-108</b></div>
+<div class="tb-row"><span>圖名</span><b>區域內容清單（Archicad）</b></div>
+<div class="tb-row"><span>階段</span><b>Domain</b></div>
+<div class="tb-split"><span>Domain</span><b>40</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><h2 id="_1">何時用</h2>
+<p>要逐房間列出家具、燈具、設備或周圍構件的數量時使用。需要門窗兩側的房間，用<a href="../d/opening-count-by-zone.html">門窗依區域統計</a>；需要粉刷或踢腳的數量，用<a href="../d/zone-takeoff-archicad.html">以 Zone 為基礎的數量計算</a>。</p>
+<h2 id="_2">方法</h2>
+<ol>
+<li>指定樓層，只取原始樓層在該層的 Zone。</li>
+<li>請使用者確認要看的元件類型。沒有指定就全部列出。</li>
+<li>以官方指令取得每個 Zone 的相關元件，再查每個元件的類型並計數。</li>
+<li>分別回報每個 Zone 的數量與不重複的總數。</li>
+</ol>
+<h2 id="_3">規則</h2>
+<ul>
+<li>圍住房間的牆會同時算在兩側的 Zone，所以各 Zone 的數量不能相加。總數一律用不重複的數字。</li>
+<li>查詢失敗或讀不到的 Zone 要列出來，不能當成沒有元件。</li>
+</ul>
+<h2 id="_4">限制</h2>
+<ul>
+<li>「相關」由 Archicad 判定，包含房間內的元件和邊界構件。各類型的判定細節還沒有在實機核對。</li>
+<li>Zone 需要先更新，移動過的牆或家具才會反映。</li>
+<li>只有數量，沒有面積或長度。</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/zone-contents-archicad.md">domain/zone-contents-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-6 · 2026-12-22</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/zone-contents.html">zone-contents</a></td></tr><tr><th>出處</th><td><a href="https://archicadapi.graphisoft.com/archicadPythonPackage/archicad.releases.html">Graphisoft archicad 套件說明（各版官方指令）</a><br><a href="https://pypi.org/project/multiconn-archicad/0.11.2/">multiconn_archicad 0.11.2 的官方指令說明</a></td></tr><tr><th>標籤</th><td><span class="tag plain">區域</span> <span class="tag plain">房間內容</span> <span class="tag plain">家具數量</span> <span class="tag plain">燈具數量</span> <span class="tag plain">Zone</span></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-108 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

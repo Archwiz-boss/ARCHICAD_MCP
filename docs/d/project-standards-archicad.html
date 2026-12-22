@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>專案標準檢視：輪廓、屬性資料夾、分類樹（Archicad） · ARCHICAD_MCP</title>
+<meta name="description" content="讀取 Archicad 專案標準的三種資料：複雜輪廓的斷面圖、屬性管理員的資料夾樹、分類系統的完整項目。使用者要檢查樣板是否整齊、看輪廓長相或查分類項目時讀這份。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-107</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>07</b><i>A-107</i></span><span>Domain｜寫入</span></p>
+<h1>專案標準檢視：輪廓、屬性資料夾、分類樹（Archicad）</h1>
+<p class="lead">讀取 Archicad 專案標準的三種資料：複雜輪廓的斷面圖、屬性管理員的資料夾樹、分類系統的完整項目。使用者要檢查樣板是否整齊、看輪廓長相或查分類項目時讀這份。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.15.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-107</b></div>
+<div class="tb-row"><span>圖名</span><b>專案標準檢視：輪廓、屬性資料夾、分類樹（Archicad）</b></div>
+<div class="tb-row"><span>階段</span><b>Domain</b></div>
+<div class="tb-split"><span>Domain</span><b>40</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><h2 id="_1">何時用</h2>
+<p>檢查公司樣板或外來檔案的屬性是否整齊、確認輪廓長相、查某個分類項目是否存在時使用。這三種資料只有官方 JSON API 提供，Tapir 沒有對應的指令。</p>
+<h2 id="_2">方法</h2>
+<ol>
+<li><strong>輪廓</strong>：先以名稱找到唯一的輪廓，再取斷面圖。名稱有多個相符時列出候選，請使用者選。</li>
+<li><strong>屬性資料夾</strong>：一次看一種屬性。整理三件事：留在根目錄沒有歸類的數量、空資料夾、每個資料夾的數量。</li>
+<li><strong>分類樹</strong>：先列出專案有哪些分類系統，再讀指定的系統。用關鍵字或層數縮小範圍，並檢查項目 ID 有沒有重複。</li>
+<li>對照使用者提供的公司標準，列出差異。沒有標準時只陳述現況，不評斷好壞。</li>
+</ol>
+<h2 id="_3">規則</h2>
+<ul>
+<li>斷面圖沒有比例，不能從圖上讀尺寸。需要尺寸時請使用者在 Archicad 的輪廓管理員查看。</li>
+<li>資料夾是空的，不代表可以刪除，可能是樣板預留的位置。</li>
+<li>分類項目 ID 重複時，以完整路徑說明是哪兩個。</li>
+</ul>
+<h2 id="_4">限制</h2>
+<ul>
+<li>全部唯讀。移動屬性、刪除資料夾、修改分類都在 Archicad 進行，或另走<a href="../d/guarded-batch-write-archicad.html">批次寫入閘門</a>。</li>
+<li>屬性資料夾需要 Archicad 27 以上，另外兩種 25 以上可用。</li>
+<li>官方文件沒有寫明斷面圖的圖檔格式。工具只接受 PNG、JPEG、GIF，其他格式會回報錯誤。</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/project-standards-archicad.md">domain/project-standards-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-6 · 2026-12-22</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/project-standards-review.html">project-standards-review</a></td></tr><tr><th>出處</th><td><a href="https://archicadapi.graphisoft.com/archicadPythonPackage/archicad.releases.html">Graphisoft archicad 套件說明（各版官方指令）</a><br><a href="https://pypi.org/project/multiconn-archicad/0.11.2/">multiconn_archicad 0.11.2 的官方指令說明</a></td></tr><tr><th>標籤</th><td><span class="tag plain">輪廓</span> <span class="tag plain">屬性資料夾</span> <span class="tag plain">分類系統</span> <span class="tag plain">專案標準</span> <span class="tag plain">樣板</span></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-107 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

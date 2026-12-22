@@ -30,7 +30,9 @@ def add_tools(server, tools: list[tuple[Callable, str]]) -> list[str]:
                 raise ToolError(f"{type(e).__name__}: {e}") from e
 
         wrapper.__signature__ = inspect.signature(fn)
-        server.add_tool(wrapper, name=name, title=title,
+        # A tool that returns a list mixes text and pictures, which cannot be sent as structured output.
+        plain = wrapper.__signature__.return_annotation in (list, "list")
+        server.add_tool(wrapper, name=name, title=title, structured_output=False if plain else None,
                         description=inspect.getdoc(fn),
                         annotations=ToolAnnotations(**ann, openWorldHint=False))
         names.append(name)

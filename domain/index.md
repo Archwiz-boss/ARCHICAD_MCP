@@ -19,6 +19,8 @@ license: MIT
 * [Zone 重新編號](zone-numbering.md) - 依位置排序、dry-run 預覽、IsEditable 過濾與 read-back 兩道關卡
 * [Zone 高度批次調整（Archicad）](zone-height-batch-archicad.md) - 關鍵字規則分組、頂部連結警告、預覽與讀回
 * [文字批次修改與平移（Archicad）](text-batch-edit-archicad.md) - 依內容搜尋、取代或平移、自動文字不改
+* [專案標準檢視（Archicad）](project-standards-archicad.md) - 輪廓斷面圖、屬性資料夾、分類系統項目
+* [區域內容清單（Archicad）](zone-contents-archicad.md) - 每個 Zone 的相關元件依類型計數
 * [批次寫入閘門（Archicad）](guarded-batch-write-archicad.md) - 沒有專用工具時，先試跑還原、確認後單一復原步驟寫入
 
 # 檢核與視覺化

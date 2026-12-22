@@ -64,6 +64,11 @@ license: MIT
 * [facade-generation](facade-generation/SKILL.md) - Box panel grid on a wall face
 * [walking-egress-review](walking-egress-review/SKILL.md) - Grid-path walking distance to exits, pending data
 
+# Official JSON API reads
+
+* [project-standards-review](project-standards-review/SKILL.md) - Profile picture, attribute folder tree, classification tree
+* [zone-contents](zone-contents/SKILL.md) - Elements per zone counted by type
+
 # General writes
 
 * [guarded-batch-write](guarded-batch-write/SKILL.md) - Trial-run, confirm and apply a batch of Tapir write commands

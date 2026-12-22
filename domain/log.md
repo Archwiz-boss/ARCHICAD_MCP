@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-22
+* **Creation**: 專案標準檢視（輪廓、屬性資料夾、分類樹）與區域內容清單，使用官方 JSON API。
 * **Creation**: 批次寫入閘門：以 ExecuteCommands 試跑、確認、寫入與讀回。
 
 ## 2026-12-21

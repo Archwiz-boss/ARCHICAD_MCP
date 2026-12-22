@@ -24,8 +24,9 @@ MIN_TAPIR_VERSION = "3.0.0"
 VerificationLevel = Literal["offline", "live-windows", "live-macos", "live-both"]
 VERIFICATION: dict[int, VerificationLevel] = {v: "offline" for v in SUPPORTED_ARCHICAD_VERSIONS}
 
-# Lowest Archicad version of the Tapir commands this server uses, for commands that need more than
-# Archicad 25. Source: the command documentation shipped with multiconn_archicad 0.11.2. The gateway
+# Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that
+# need more than Archicad 25. Sources: the Tapir command documentation shipped with multiconn_archicad 0.11.2, and
+# the per-version command lists in Graphisoft's `archicad` Python packages. The gateway
 # enforces it for every call, so a tool cannot reach an unavailable command.
 COMMAND_MIN_ARCHICAD: dict[str, int] = {
     "GetRelationsOfElements": 26,
@@ -34,6 +35,7 @@ COMMAND_MIN_ARCHICAD: dict[str, int] = {
     "GetUnusedAttributes": 27,
     "GetDrawingContentBoxes": 27,
     "GetMEPPreferenceTables": 28,
+    "API.GetAttributeFolderStructure": 27,
 }
 
 # The same requirement seen from the tools, for get_version_support and the docs. Tools not listed work with
@@ -50,6 +52,7 @@ TOOL_MIN_ARCHICAD: dict[str, int] = {
     "check_walking_distance": 26,
     "get_unused_attributes": 27,
     "get_mep_preference_tables": 28,
+    "get_attribute_folders": 27,
 }
 
 
@@ -62,7 +65,7 @@ def require_command_version(command: str, archicad_version: int | None) -> None:
     need = COMMAND_MIN_ARCHICAD.get(command)
     if need is not None and archicad_version is not None and archicad_version < need:
         raise ArchicadVersionError(
-            f"This needs Archicad {need} or later (Tapir command {command}); "
+            f"This needs Archicad {need} or later (command {command}); "
             f"the connected Archicad is {archicad_version}. Nothing was changed by this command.")
 
 

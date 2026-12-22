@@ -92,4 +92,6 @@ class MultiConnGateway:
         return header.core.post_tapir_command(command, parameters)
 
     def official(self, port: int, command: str, parameters: dict | None = None) -> dict[str, Any]:
-        return self._header(port).core.post_command(command, parameters)
+        header = self._header(port)
+        require_command_version(command, getattr(header.product_info, "version", None))
+        return header.core.post_command(command, parameters)

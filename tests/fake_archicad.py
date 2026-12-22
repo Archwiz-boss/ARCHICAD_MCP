@@ -406,3 +406,27 @@ class FakeArchicad:
 
     def _o_GetSelectedElements(self, p):
         return {"elements": [{"elementId": {"guid": x}} for x in self.selection]}
+
+    def _o_GetProfileAttributePreview(self, p):
+        assert set(p) <= {"attributeIds", "imageWidth", "imageHeight", "backgroundColor"}
+        return {"previewImages": [self.previews.get(a["attributeId"]["guid"], {"error": {"code": -1, "message": "none"}})
+                                  for a in p["attributeIds"]]}
+
+    def _o_GetAttributeFolderStructure(self, p):
+        return {"attributeFolder": self.attribute_folders[p["attributeType"]]}
+
+    def _o_GetAllClassificationSystems(self, p):
+        return {"classificationSystems": self.classification_systems}
+
+    def _o_GetAllClassificationsInSystem(self, p):
+        return {"classificationItems": self.classification_items[p["classificationSystemId"]["guid"]]}
+
+    def _o_GetElementsRelatedToZones(self, p):
+        want = p.get("elementTypes")
+        out = []
+        for z in p["zones"]:
+            rel = self.zone_related.get(z["elementId"]["guid"])
+            out.append({"error": {"code": -1, "message": "no zone"}} if rel is None else
+                       {"elements": [{"elementId": {"guid": x}} for x in rel
+                                     if not want or self.elements[x]["type"] in want]})
+        return {"elementsRelatedToZones": out}

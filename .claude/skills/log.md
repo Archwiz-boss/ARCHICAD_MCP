@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-22
+* **Creation**: project-standards-review, zone-contents.
 * **Creation**: guarded-batch-write.
 
 ## 2026-12-21

@@ -46,7 +46,8 @@ def test_command_too_new_is_refused_before_it_is_sent():
     from archicad_study_mcp.connection import MultiConnGateway
 
     sent = []
-    core = SimpleNamespace(post_tapir_command=lambda c, p: sent.append(c) or {})
+    core = SimpleNamespace(post_tapir_command=lambda c, p: sent.append(c) or {},
+                           post_command=lambda c, p: sent.append(c) or {})
 
     def gateway(version):
         gw = MultiConnGateway.__new__(MultiConnGateway)
@@ -60,6 +61,10 @@ def test_command_too_new_is_refused_before_it_is_sent():
     gateway(25).tapir(1, "GetStories", {})
     gateway(None).tapir(1, "GetRelationsOfElements", {})
     assert sent == ["GetRelationsOfElements", "GetStories", "GetRelationsOfElements"]
+    with pytest.raises(ArchicadVersionError, match="needs Archicad 27"):
+        gateway(26).official(1, "API.GetAttributeFolderStructure", {})
+    gateway(27).official(1, "API.GetAttributeFolderStructure", {})
+    assert sent[-1] == "API.GetAttributeFolderStructure" and len(sent) == 4
 
 
 def test_instances_list_unavailable_tools():

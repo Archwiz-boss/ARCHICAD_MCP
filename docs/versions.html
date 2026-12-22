@@ -26,11 +26,11 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.14.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.15.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-030</b></div>
 <div class="tb-row"><span>圖名</span><b>Archicad 版本支援</b></div>
 <div class="tb-row"><span>階段</span><b>版本支援</b></div>
-<div class="tb-split"><span>Domain</span><b>38</b><span>Skill</span><b>43</b><span>Tool</span><b>71</b></div>
+<div class="tb-split"><span>Domain</span><b>40</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
 </section><section class="doc-wrap single"><div class="doc"><p>正本是 <code>src/archicad_study_mcp/versions.py</code>，本頁只記錄驗證證據。</p>
@@ -84,7 +84,7 @@
 </table></div>
 <p>最低 Tapir 版本：3.0.0。Tapir 官方為 Archicad 25–29 的 Windows 與 macOS 都提供 Add-On。</p>
 <h2 id="_1">需要較新版本的工具</h2>
-<p>依 multiconn_archicad 0.11.2 的指令說明整理，正本是 <code>versions.py</code> 的 <code>TOOL_MIN_ARCHICAD</code>。在較舊的 Archicad 上呼叫這些工具，會直接告知需要哪一版，不會送出指令。<code>list_archicad_instances</code> 也會列出目前版本不能用的工具。</p>
+<p>依 multiconn_archicad 0.11.2 的指令說明與 Graphisoft <code>archicad</code> 套件的各版指令清單整理，正本是 <code>versions.py</code> 的 <code>TOOL_MIN_ARCHICAD</code>。在較舊的 Archicad 上呼叫這些工具，會直接告知需要哪一版，不會送出指令。<code>list_archicad_instances</code> 也會列出目前版本不能用的工具。</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -99,7 +99,7 @@
 </tr>
 <tr>
 <td>27</td>
-<td><code>get_unused_attributes</code></td>
+<td><code>get_unused_attributes</code>、<code>get_attribute_folders</code></td>
 </tr>
 <tr>
 <td>28</td>
