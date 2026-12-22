@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Planned: `check_walking_distance` reports the unreachable area and the longest reachable distance when only part of a zone has no path. Today such a zone looks the same as one without any path.
+
+## 0.18.4 — 2026-12-22
+
+- `check_walking_distance` 0.18.3 passed its live retest on Archicad 28 (Windows). 50 tools now count as passed, 25 ran without their values being checked, none awaits a retest. No tool behaviour changed.
+
 ## 0.18.3 — 2026-12-22
 
 - Fixed: `check_walking_distance` lost the path of zones that cover each other (a regression in 0.18.2). A door now also connects the zones that lie directly in front of it on either side of the wall, not only the ones Archicad relates to it. This also covers a wide door that opens onto two zones.
