@@ -22,6 +22,7 @@ STAIR_KEYWORDS = ["樓梯", "梯間", "安全梯", "特別安全梯", "stair"]
 MAX_CELLS = 400_000
 SILL_MAX_M = 0.05
 HEAD_MIN_M = 1.8
+OVERLAP_MIN_M2 = 0.25
 
 
 def _distance(p: dict, b: dict, e: dict) -> float:
@@ -148,7 +149,10 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
     ny = int((max(p["y"] for p in pts) + 1 - ymin) / cell_m) + 1
     if nx * ny > MAX_CELLS:
         raise ac.ArchicadDataError(f"Grid of {nx * ny} cells is too large; use a larger cell_m.")
-    owner: dict[tuple[int, int], str] = {}
+    owner: dict[tuple[int, int], str] = {}  # one zone per cell, for walking
+    zone_cells: dict[str, list[tuple[int, int]]] = {z: [] for z in zinfo}  # every zone keeps all its cells
+    shared: dict[tuple[str, str], int] = {}
+    cell_zones: dict[tuple[int, int], list[str]] = {}
     for z, i in zinfo.items():
         xs = [p["x"] for p in i["outline"]]
         ys = [p["y"] for p in i["outline"]]
@@ -156,7 +160,11 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
             for gy in range(int((min(ys) - ymin) / cell_m), int((max(ys) - ymin) / cell_m) + 1):
                 cx, cy = xmin + (gx + 0.5) * cell_m, ymin + (gy + 0.5) * cell_m
                 if geo.point_in_ring(cx, cy, i["outline"]) and not any(geo.point_in_ring(cx, cy, h) for h in i["holes"]):
-                    owner[(gx, gy)] = z
+                    owner.setdefault((gx, gy), z)
+                    zone_cells[z].append((gx, gy))
+                    for other in cell_zones.setdefault((gx, gy), []):
+                        shared[(other, z)] = shared.get((other, z), 0) + 1
+                    cell_zones[(gx, gy)].append(z)
     # doors: bridge cells across the owner wall at the door centre
     doors, door_rows, dbad = _on_story(gw, port, "Door", idx, ["type", "id", "floorIndex", "details"])
     rels = _relations(gw, port, doors, "openingRelations")
@@ -167,8 +175,8 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
 
     def span(b: dict, e: dict, offset: float, width: float, thickness: float,
              zones: list[str]) -> _Way:
-        """The way through a wall at this place, between the given zones, or else those
-        in front of and behind its middle."""
+        """The way through a wall at this place, between the given zones and those in
+        front of it on either side."""
         ln = math.hypot(e["x"] - b["x"], e["y"] - b["y"]) or 1.0
         ux, uy = (e["x"] - b["x"]) / ln, (e["y"] - b["y"]) / ln
         px, py = b["x"] + ux * offset, b["y"] + uy * offset
@@ -180,9 +188,17 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         cells = {cell(px - uy * tn + ux * s, py + ux * tn + uy * s) for s in along
                  for tn in (reach * (2 * k / steps - 1) for k in range(steps + 1))}
         line = {cell(px + ux * s, py + uy * s) for s in along}
-        middle = {owner.get(cell(px - uy * tn, py + ux * tn)) for tn in
-                  (reach * (2 * k / steps - 1) for k in range(steps + 1))} - {None}
-        return _Way(cells | line, line, (px, py), (ux, uy), width, set(zones) or middle)
+        # Zones in front of the opening on either side of the wall: cells whose centre lies within its width and next to
+        # the wall. Archicad names one zone per side, but a door can open onto two, and zones can cover each other.
+        front: dict[tuple[int, bool], tuple[float, tuple[int, int]]] = {}
+        for c0 in cells:
+            dx, dy = xmin + (c0[0] + 0.5) * cell_m - px, ymin + (c0[1] + 0.5) * cell_m - py
+            s, tn = dx * ux + dy * uy, dy * ux - dx * uy
+            if c0 in owner and abs(s) < width / 2 and abs(tn) <= thickness + cell_m:
+                key = (math.floor(s / cell_m), tn > 0)
+                front[key] = min(front.get(key, (math.inf, c0)), (abs(tn), c0))
+        return _Way(cells | line, line, (px, py), (ux, uy), width,
+                    set(zones) | {z for _, c0 in front.values() for z in cell_zones[c0]})
 
     ways: list[_Way] = []
     door_report = []
@@ -201,7 +217,8 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         way = span(b, e, c, float(dd.get("width") or 0.8), float(w.get("begThickness") or 0.3), sides)
         way.exit = bool(is_exit)
         ways.append(way)
-        door_report.append({"door": dgid, "exit": bool(is_exit), "zones": [zinfo[s]["label"] for s in sides if s in zinfo]})
+        door_report.append({"door": dgid, "exit": bool(is_exit),
+                            "zones": sorted(zinfo[z]["label"] for z in way.zones if z in zinfo)})
     segs = _straight_walls(gw, port, idx)
     passage_report = []
     for n, p in enumerate(passages or []):
@@ -230,7 +247,7 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         for c0 in way.cells:
             at_cell.setdefault(c0, []).append(way)
     # A place on a path is a cell plus the way it is in; None means inside a zone. Stair zones are destinations.
-    start = [(c, None) for c, z in owner.items() if z in stairs] + [(c, way) for way in ways if way.exit for c in way.line]
+    start = [(c, None) for z in stairs for c in zone_cells[z]] + [(c, way) for way in ways if way.exit for c in way.line]
     if not start:
         raise ac.ArchicadDataError("No exits found: name stair zones (stair_zone_keywords) or exit doors.")
     best: dict[tuple, float] = {n: 0.0 for n in start}
@@ -266,11 +283,14 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
     dist = {c: v for (c, way), v in best.items() if way is None}
     # Distances run between cell centres; add the two half cells at the ends so that rounding never under-reports.
     allowance = cell_m * math.sqrt(2)
+    overlaps = [{"zones": [zinfo[a]["label"], zinfo[b]["label"]], "guids": [a, b], "shared_m2": round(n * cell_m ** 2, 1)}
+                for (a, b), n in shared.items() if n * cell_m ** 2 >= OVERLAP_MIN_M2]
+    overlaps.sort(key=lambda o: -o["shared_m2"])
     rows = []
     for z, i in zinfo.items():
         if z in stairs or (exclude_zone_keywords and keyword_hit(i["label"], exclude_zone_keywords)):
             continue
-        cells = [c for c, o in owner.items() if o == z]
+        cells = zone_cells[z]
         if not cells:
             rows.append({"zone": i["label"], "guid": z, "warning": "smaller than one cell"})
             continue
@@ -283,13 +303,15 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         row = {"zone": i["label"], "guid": z, "max_walking_m": None if worst is None else round(worst, 2),
                "farthest_point": {"x": round(xmin + (far[0] + 0.5) * cell_m, 2), "y": round(ymin + (far[1] + 0.5) * cell_m, 2)}}
         if worst is None:
-            row["warning"] = ("no path to an exit (check doors and zone boundaries)" if z in connected else
+            row["warning"] = ("no path to an exit (check doors and zone boundaries)"
+                              if z in connected or any(owner[c] in connected for c in cells) else
                               "no path to an exit: no door touches this zone. If people walk through an empty "
                               "opening, a gap or past a low wall there, give that point in passages")
         elif limit_m is not None and worst > limit_m:
             row["over_limit_by_m"] = round(worst - limit_m, 2)
         rows.append(row)
-    no_door = {r["guid"] for r in rows if r.get("max_walking_m", 0) is None and r["guid"] not in connected}
+    no_door = {r["guid"] for r in rows if r.get("max_walking_m", 0) is None and r["guid"] not in connected
+               and not any(owner[c] in connected for c in zone_cells[r["guid"]])}
     windows = _floor_windows(gw, port, idx, no_door)
     for row in rows:
         if row["guid"] in windows:
@@ -300,7 +322,10 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
     rows.sort(key=lambda r: -(math.inf if r.get("max_walking_m") is None else r["max_walking_m"]))
     return {"story": {"index": idx, "name": st.get("name")}, "status": STATUS, "cell_m": cell_m, "limit_m": limit_m,
             "grid_allowance_m": round(allowance, 3),
-            "warnings": ac.zone_layer_warnings(gw, port, idx),
+            "warnings": ac.zone_layer_warnings(gw, port, idx) + ([
+                f"{len(overlaps)} pairs of zones cover the same place (overlapping_zones). Such zones count as one space "
+                "here, and their areas count twice in totals. Check whether they are meant to overlap."] if overlaps else []),
+            "overlapping_zones": overlaps,
             "zones": rows, "stair_zones": sorted(zinfo[s]["label"] for s in stairs), "doors": door_report,
             "passages": passage_report, "opening_elements_ignored": len(ignored),
             "unreadable": zbad + dbad,

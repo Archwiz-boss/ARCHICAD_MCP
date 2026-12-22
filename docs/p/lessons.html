@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.2</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.3</span></div>
 <div class="tb-row"><span>圖號</span><b>A-406</b></div>
 <div class="tb-row"><span>圖名</span><b>Lessons Learned（Archicad）</b></div>
 <div class="tb-row"><span>階段</span><b>原則</b></div>
@@ -55,7 +55,9 @@
 <h2 id="al-010-ac28">[AL-010] 建立元件前先切到目標樓層（AC28 實測）</h2>
 <p>在看不見的樓層建立元件，Archicad 可能跳出對話框，之後所有呼叫都會逾時，直到有人按下按鈕。</p>
 <h2 id="al-011">[AL-011] 安全相關的估算要偏向保守</h2>
-<p>近似方法有捨入時，把誤差加在不利的一邊，並用「不可能比直線更短」這種下限寫成測試。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/lessons.md">principles/lessons.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/lessons.md">BIM_MCP_study Lessons Learned</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md">BIM_MCP_study Archicad 轉譯邊界（AC28 實測）</a></td></tr></table></div></aside></section>
+<p>近似方法有捨入時，把誤差加在不利的一邊，並用「不可能比直線更短」這種下限寫成測試。</p>
+<h2 id="al-012-ac28">[AL-012] 收緊規則後，要在多個樓層新舊比較（AC28 實測）</h2>
+<p>修正一個錯誤而收緊條件，可能讓原本正確的結果消失。只重測出錯的那一處看不到。用同一份模型的多個樓層比較新舊兩版，逐一說明每個變動。真實模型會有 Zone 重疊、一扇門通往兩個 Zone 這類情況，不要只相信 Archicad 的關聯資料。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/lessons.md">principles/lessons.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/lessons.md">BIM_MCP_study Lessons Learned</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md">BIM_MCP_study Archicad 轉譯邊界（AC28 實測）</a></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">
 <div class="foot-inner">

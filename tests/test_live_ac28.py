@@ -409,3 +409,43 @@ def test_doors_behind_each_other_in_a_wall_of_two_layers_connect(room, cell):
     out = egress.check_walking_distance_impl(room, 1, "1F", cell_m=cell, stair_zone_keywords=["會議"])
     left = next(z for z in out["zones"] if z["zone"].startswith("1"))
     assert left["max_walking_m"] >= math.hypot(5.8 - 0.2, 5.8 - 1.45)
+
+
+# ---- fifth run: zones on top of each other, and a door that opens onto two zones
+
+@pytest.mark.parametrize("cell", [0.1, 0.25, 0.4])
+@pytest.mark.parametrize("named", ["first", "copy"])
+def test_zones_on_top_of_each_other_keep_their_path(room, cell, named):
+    before = egress.check_walking_distance_impl(room, 1, "1F", cell_m=cell, stair_zone_keywords=["樓梯"])
+    assert before["overlapping_zones"] == [] and before["warnings"] == []
+    want = {z["zone"]: z["max_walking_m"] for z in before["zones"]}
+    copy = {LEFT: g(40), RIGHT: g(41)}
+    for z, c in copy.items():
+        d = room.elements[z]["details"]
+        room.add_element(c, "Zone", 0, d | {"name": d["name"] + "(疊)"})
+        room.relations[c] = room.relations[z]
+    if named == "copy":  # Archicad names the zone that did not get the cells
+        both = lambda a, b=None: {"openingRelations": {"fromRoom": {"guid": a}} | ({"toRoom": {"guid": b}} if b else {})}
+        room.relations.update({D_IN: both(copy[LEFT], copy[RIGHT]), D_OUT: both(copy[RIGHT])})
+    out = egress.check_walking_distance_impl(room, 1, "1F", cell_m=cell, stair_zone_keywords=["樓梯"])
+    got = {z["zone"]: z["max_walking_m"] for z in out["zones"]}
+    assert got == want | {k + "(疊)": v for k, v in want.items()}
+    assert len(out["overlapping_zones"]) == 2 and "2 pairs of zones" in out["warnings"][0]
+    assert not any("warning" in z for z in out["zones"])
+
+
+def test_door_opens_onto_both_zones_in_front_of_it(room):
+    # The right room is split at y = 0.8, in the middle of the partition door; Archicad names only one part.
+    room.elements[RIGHT]["details"]["polygonOutline"] = rect(5.1, 0.8, 9.8, 5.8)
+    room.add_element(g(42), "Zone", 0, room.elements[RIGHT]["details"] | {
+        "numberStr": "3", "name": "走道", "polygonOutline": rect(5.1, 0.2, 9.8, 0.8)})
+    out = egress.check_walking_distance_impl(room, 1, "1F", stair_zone_keywords=["樓梯"])
+    door = next(d for d in out["doors"] if d["door"] == D_IN)
+    assert door["zones"] == ["1 辦公室", "2 會議室", "3 走道"]
+
+
+@pytest.mark.parametrize("cell", [0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5])
+def test_door_next_to_a_partition_does_not_reach_the_room_behind_it(street, cell):
+    out = egress.check_walking_distance_impl(street, 1, "1F", cell_m=cell, stair_zone_keywords=["樓梯"])
+    assert next(d for d in out["doors"] if d["door"] == D_OUT)["zones"] == ["2 會議室"]
+    assert next(z for z in out["zones"] if z["zone"][0] == "1")["max_walking_m"] is None

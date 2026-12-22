@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.18.3 — 2026-12-22
+
+- Fixed: `check_walking_distance` lost the path of zones that cover each other (a regression in 0.18.2). A door now also connects the zones that lie directly in front of it on either side of the wall, not only the ones Archicad relates to it. This also covers a wide door that opens onto two zones.
+- Fixed: a zone fully covered by another one was reported as smaller than one cell. It now gets its own distance.
+- Added: `overlapping_zones` lists pairs of zones that cover the same place, with the shared area, and a warning.
+- Awaits a live retest.
+
 ## 0.18.2 — 2026-12-22
 
 - Fixed: `check_walking_distance` could step out of a door or passage and into the next one along the outside of the building, which gave a distance that was too short, or a distance where there is no path. It happened between two doors as well as between a passage and a door, on some cell sizes. A path now enters and leaves each door or passage only through the zones it connects. Doors behind each other in a wall modelled in two layers still connect. Awaits a live retest.

@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-22
+* **Update**: 新增 AL-012，收緊規則後要在多個樓層新舊比較。
 * **Update**: 新增 AN-014，更正 AN-013 的原因。
 * **Update**: 新增 AN-013。
 * **Update**: 依第二輪實測新增 AN-011–012、A18–A21，修正 A14 與 A16。
