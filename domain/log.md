@@ -1,6 +1,8 @@
 # Directory Update Log
 
 ## 2026-12-22
+* **Creation**: 上游 23 份可沿用的方法改寫成 15 份 Archicad 條目，並更新既有的 Excel 回寫方法。法規內容一律待核驗。
+* **Update**: 目錄與查證入口加入 HJPLUS 台灣建築師知識庫的連結。
 * **Creation**: 專案標準檢視（輪廓、屬性資料夾、分類樹）與區域內容清單，使用官方 JSON API。
 * **Creation**: 批次寫入閘門：以 ExecuteCommands 試跑、確認、寫入與讀回。
 

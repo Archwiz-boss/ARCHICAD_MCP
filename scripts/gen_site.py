@@ -263,7 +263,7 @@ def layout(page: str, title: str, sheet: str, body: str, site: Site, *, desc: st
 <div class="foot-inner">
 <p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
 <p class="mono">本頁圖號 {esc(sheet)} · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
-<p><a href="{REPO_URL}">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+<p><a href="{REPO_URL}">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/">HJPLUS 知識庫</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
 </div>
 </footer>
 </body>
@@ -443,6 +443,11 @@ def index_page(site: Site) -> str:
                         ("tools.html", "tools", f"{len(site.tools)} Tools", "由 server 註冊資料產生，標示哪些會改動模型。")]),
         ("轉譯與貢獻", [("mapping.html", "mapping", "BIM_MCP 70 支 skill 對照", "A／B／C 分級、批次規劃與驗證計畫。"),
                    ("contributing.html", "contribute", "回貢獻上游", "把 Archicad 的方法送回 BIM_MCP_study 的流程。")]),
+        ("台灣建築知識庫", [("d/building-code-lookup-tw.html", "codes", "建築法規查證入口", "主題對條號、去哪裡查、怎麼記錄。"),
+                     ("https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/", "external", "HJPLUS 台灣建築師知識庫",
+                      "外部網站：台灣建築法規、建照、綠建材與施工實務。"),
+                     ("https://github.com/shuotao/REVIT_MCP_study/tree/main/domain", "external", "BIM_MCP_study domain",
+                      "外部網站：Revit 端的作業方法，本站方法的主要來源。")]),
     ]
     ref_html = ""
     for g, items in refs:

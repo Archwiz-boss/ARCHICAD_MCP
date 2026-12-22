@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>圖說 PDF 新舊版比對（Archicad） · ARCHICAD_MCP</title>
+<meta name="description" content="比對兩版圖說 PDF，找出每張圖改了哪裡，並對應到 Archicad 圖冊的圖紙。使用者要找圖面變更或準備修訂標示時讀這份。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-147</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>47</b><i>A-147</i></span><span>Domain｜圖紙與出圖</span></p>
+<h1>圖說 PDF 新舊版比對（Archicad）</h1>
+<p class="lead">比對兩版圖說 PDF，找出每張圖改了哪裡，並對應到 Archicad 圖冊的圖紙。使用者要找圖面變更或準備修訂標示時讀這份。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-147</b></div>
+<div class="tb-row"><span>圖名</span><b>圖說 PDF 新舊版比對（Archicad）</b></div>
+<div class="tb-row"><span>階段</span><b>Domain</b></div>
+<div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><h2 id="_1">適用範圍</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>輸入</th>
+<th>可不可以</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>兩份由 CAD 或 BIM 輸出的向量 PDF</td>
+<td>可以</td>
+</tr>
+<tr>
+<td>掃描或圖片 PDF</td>
+<td>不行。要明確說「掃描檔，無法比對」，不可以說「沒有差異」</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="_2">現在能做到哪裡</h2>
+<p>本 repo 沒有 PDF 比對工具，也沒有自動畫修訂雲的工具。AI client 在本機可以執行程式時，依本方法比對並產出清單；標示由使用者在 Archicad 用「變更管理」或標記工具完成。</p>
+<h2 id="1">1. 配對圖紙</h2>
+<ol>
+<li>從標題欄讀圖號與圖名。先找「圖號」「DWG NO.」這類標籤，再取旁邊的值。</li>
+<li>圖號、圖名都要唯一才自動配對。對不到的列出候選，請使用者指定。</li>
+<li>用 <code>get_layout_book</code> 核對 Archicad 圖冊的圖號與圖名。</li>
+<li>新增與刪除的圖紙獨立列出。</li>
+<li>兩版紙張大小或比例不同時，先換算再比，並加上警告。</li>
+</ol>
+<h2 id="2">2. 比對</h2>
+<p>直接比文字與線條的座標，比轉成圖片再比更準確。先處理三種假差異：</p>
+<ol>
+<li><strong>微小位移</strong>：座標先對齊到約 0.5 pt 的格子，並用偏移半格的格子再比一次。</li>
+<li><strong>整張平移</strong>：用兩版都只出現一次的文字當基準，取位移的中位數。先平移，再對齊格子。</li>
+<li><strong>零散的差異</strong>：距離近的合成一區。區域太大時，從最大的空隙切開，不要整張圖圈成一區。</li>
+</ol>
+<p>還要排除標題欄的版次與日期、舊圖上原有的修訂雲。旋轉過的頁面，文字與線條要換到同一個方向再比。</p>
+<h2 id="3">3. 校準</h2>
+<p>每個新專案先拿一兩張圖試跑。同時回報兩版的圖元總數，讓使用者判斷是真的大改還是假差異。使用者確認前，不要跑整套圖。</p>
+<h2 id="4">4. 報告</h2>
+<p>每張圖列出：圖號、圖名、改變的區域數、區域位置、文字的舊值與新值、是否整張大改。文字改變通常最重要，排在前面。整張都變了就直接說整張重看，不要硬圈幾個區域。</p>
+<p>程式只能說哪裡不一樣，不能判斷影響。影響由使用者或另外的檢討說明。使用 PyMuPDF 時注意它是 AGPL 或商業授權。</p>
+<h2 id="_3">來源</h2>
+<p>改寫自 BIM_MCP_study 的同主題文件，只保留方法，Revit API 與 Revit 工具的部分已改成 Archicad 做法。原文連結在頁首的 <code>sources</code>。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/pdf-drawing-diff-archicad.md">domain/pdf-drawing-diff-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-6 · 2026-12-22</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/pdf-drawing-diff-revision-cloud.md">BIM_MCP_study 圖說 PDF 差異比對與修訂雲</a></td></tr><tr><th>標籤</th><td><span class="tag plain">PDF</span> <span class="tag plain">圖面比對</span> <span class="tag plain">修訂</span> <span class="tag plain">變更</span> <span class="tag plain">圖紙</span></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-147 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/">HJPLUS 知識庫</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>容積與樓地板面積檢討資料（Archicad） · ARCHICAD_MCP</title>
+<meta name="description" content="把 Archicad 的 Zone 面積整理成容積與樓地板面積檢討用的分類彙總：面積來源、邊界定義、篩選與分類、對帳。使用者要做容積檢討或核對樓地板面積時讀這份。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-121</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>21</b><i>A-121</i></span><span>Domain｜面積與計算式</span></p>
+<h1>容積與樓地板面積檢討資料（Archicad）</h1>
+<p class="lead">把 Archicad 的 Zone 面積整理成容積與樓地板面積檢討用的分類彙總：面積來源、邊界定義、篩選與分類、對帳。使用者要做容積檢討或核對樓地板面積時讀這份。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-121</b></div>
+<div class="tb-row"><span>圖名</span><b>容積與樓地板面積檢討資料（Archicad）</b></div>
+<div class="tb-row"><span>階段</span><b>Domain</b></div>
+<div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><blockquote>
+<p><strong>待核驗</strong>：本方法只整理模型資料與檢討步驟，不判定合規。條文的數值與適用條件，以現行條文和主管機關的認定為準。查條文的入口見<a href="../d/building-code-lookup-tw.html">建築法規查證入口</a>。</p>
+</blockquote>
+<h2 id="_1">先確定三件事</h2>
+<ol>
+<li><strong>面積來源只選一種。</strong> Zone 面積、面積計算圖的分塊合計、互動明細表的合計，口徑都不同，不可混加。送審以計算圖與計算式為準，Zone 面積只適合前期估算與對帳。</li>
+<li><strong>邊界算到哪裡。</strong> Zone 可以抓牆內緣、牆心或參考線。外牆與分戶牆要算到哪裡，依審查口徑決定。用 <code>check_zone_area_definitions</code> 找出兩種面積不一致的 Zone。</li>
+<li><strong>哪些面積計入。</strong> 計入、免計、折減都是法規判斷，由使用者提供分類表。陽臺、梯廳、機電空間各有上限與條件，不可用一個固定比例代替。</li>
+</ol>
+<h2 id="_2">步驟</h2>
+<ol>
+<li>用 <code>get_stories</code> 取得樓層，再逐層用 <code>get_zone_takeoff</code> 取得 Zone 面積。</li>
+<li>依使用者的分類表標示每個 Zone。沒有對到分類的列為「未分類」，不可默默歸類。</li>
+<li>逐層彙總：各類面積、未分類面積、Zone 數。</li>
+<li>容積率 = 使用者確認計入的面積 ÷ 使用者提供的基地面積。基地面積不從模型推測。</li>
+<li>與計算圖或面積表對帳，逐層列出差額。差額要能說明原因。</li>
+</ol>
+<h2 id="_3">從明細表取數的規則</h2>
+<ul>
+<li>使用者已經篩選好的明細表，就是使用者認定的範圍。先讀它的篩選條件，不要重新掃描全部元件加總。</li>
+<li>同一個元件被兩張表列到，只算一次。</li>
+<li>樓層名稱先依<a href="../d/floor-level-ordering.html">樓層排序通則</a>解析。<code>B-1F</code> 可能是 B 棟一層，不可直接去掉橫線當成地下一層。</li>
+<li>對不到樓層或取不到面積的項目要列出來，不可漏算。</li>
+<li>車道等另外計算的範圍，獨立成一組，不併入同一層的樓地板。</li>
+</ul>
+<h2 id="_4">捨入</h2>
+<p>面積先逐項四捨五入再加總，規則見<a href="../d/archicad-terminology-map.html">名詞與資料對照</a>的面積捨入一節。</p>
+<h2 id="_5">來源</h2>
+<p>改寫自 BIM_MCP_study 的同主題文件，只保留方法，Revit API 與 Revit 工具的部分已改成 Archicad 做法。原文連結在頁首的 <code>sources</code>。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/floor-area-review-archicad.md">domain/floor-area-review-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-6 · 2026-12-22</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/building-compliance.html">building-compliance</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/floor-area-review.md">BIM_MCP_study 容積檢討流程</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/room-boundary.md">BIM_MCP_study 房間邊界計算</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/floor-area-from-filtered-schedules.md">BIM_MCP_study 以篩選明細表為樓地板面積來源</a><br><a href="https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0070115">全國法規資料庫：建築技術規則建築設計施工編</a></td></tr><tr><th>標籤</th><td><span class="tag plain">容積</span> <span class="tag plain">樓地板面積</span> <span class="tag plain">容積率</span> <span class="tag plain">FAR</span> <span class="tag plain">Zone</span></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-121 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/">HJPLUS 知識庫</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

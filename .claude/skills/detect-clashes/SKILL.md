@@ -12,7 +12,7 @@ description: Checks collisions between two groups of Archicad elements chosen by
 
 # Detect clashes (Archicad)
 
-Method: `domain/clash-detection-archicad.md`.
+Method: `domain/clash-detection-archicad.md`. For sleeves and beam openings also read `domain/sleeve-classification-archicad.md` and `domain/beam-penetration-review-archicad.md`.
 
 ## Steps
 

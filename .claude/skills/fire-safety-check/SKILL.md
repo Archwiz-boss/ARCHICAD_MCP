@@ -15,7 +15,7 @@ description: Supports fire-safety reviews in Archicad by colour-coding elements 
 
 # Fire-safety review support (Archicad)
 
-Methods: `domain/element-highlight-by-value.md`, `domain/exterior-openings-review-archicad.md`.
+Methods: `domain/element-highlight-by-value.md`, `domain/exterior-openings-review-archicad.md`, `domain/fire-rating-review-archicad.md`.
 
 ## Fire-rating visual review
 
@@ -30,8 +30,8 @@ Methods: `domain/element-highlight-by-value.md`, `domain/exterior-openings-revie
 
 ## Not supported
 
-- Distance from exterior openings to the site boundary or neighbouring buildings (Articles 45 and 110): no site-boundary data in these tools. Say so; do not estimate.
-- Corridor and egress analysis.
+- Distance from exterior openings to the site boundary or neighbouring buildings (Articles 45 and 110): no site-boundary data in these tools. Say so; do not estimate. The manual method is `domain/exterior-wall-opening-distance-archicad.md`.
+- Corridor width: method only, `domain/corridor-width-review-archicad.md`. Walking distance: use the `walking-egress-review` skill.
 
 ## Rules
 

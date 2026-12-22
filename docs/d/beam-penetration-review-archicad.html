@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>穿梁套管檢討（Archicad） · ARCHICAD_MCP</title>
+<meta name="description" content="檢討管線或套管穿過梁的位置與孔徑：先確認結構種類，再量距梁端、孔徑、上下淨距與相鄰孔距。使用者要檢查穿梁開孔時讀這份。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-133</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>33</b><i>A-133</i></span><span>Domain｜機電與開孔</span></p>
+<h1>穿梁套管檢討（Archicad）</h1>
+<p class="lead">檢討管線或套管穿過梁的位置與孔徑：先確認結構種類，再量距梁端、孔徑、上下淨距與相鄰孔距。使用者要檢查穿梁開孔時讀這份。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-133</b></div>
+<div class="tb-row"><span>圖名</span><b>穿梁套管檢討（Archicad）</b></div>
+<div class="tb-row"><span>階段</span><b>Domain</b></div>
+<div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><blockquote>
+<p><strong>待核驗</strong>：下面的數值是上游文件整理的檢查用預設值，不是法規條文，也不是結構設計。實際標準以本案結構技師的圖說與說明為準。</p>
+</blockquote>
+<h2 id="_1">先確認</h2>
+<ol>
+<li>梁是 RC、鋼梁還是 SRC。看不出來就問，不要套用 RC 的規則。</li>
+<li>哪些是大梁、哪些是小梁。</li>
+<li>梁深有沒有包含增打或面材。計算時用結構梁深。</li>
+<li>本案結構圖有沒有標準開孔圖。有的話以它為準。</li>
+</ol>
+<h2 id="_2">找穿梁的位置</h2>
+<p>用 <code>check_collisions</code> 比對管線與梁，再依<a href="../d/sleeve-classification-archicad.html">套管分類</a>排除穿牆與穿板。</p>
+<h2 id="rc">RC 梁檢查值</h2>
+<p>H 是結構梁深，D 是孔的外徑，d 是孔<strong>邊緣</strong>到柱邊或相交梁邊緣的淨距。只適用圓孔，矩形孔直接交結構確認。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>大梁</th>
+<th>小梁</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>梁端禁止開孔範圍</td>
+<td>d &lt; 1.0H</td>
+<td>d &lt; 0.5H</td>
+</tr>
+<tr>
+<td>孔徑上限</td>
+<td>d 在 1.0H 到 1.5H：H/4；1.5H 以上：H/3</td>
+<td>H/3</td>
+</tr>
+<tr>
+<td>孔上緣到梁頂、孔下緣到梁底</td>
+<td>不小於 H/3，且不小於 200 mm</td>
+<td>不小於 H/3，且不小於 150 mm</td>
+</tr>
+<tr>
+<td>相鄰兩孔的淨距</td>
+<td>不小於兩孔徑之和</td>
+<td>同左</td>
+</tr>
+<tr>
+<td>孔到相交小梁邊緣</td>
+<td>不小於小梁梁深的 0.5 倍</td>
+<td>不適用</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="src">鋼梁與 SRC 梁</h2>
+<p>上游對這兩種梁的規則還沒有完成，本 repo 也不提供數值。只列出位置、孔徑與腹板關係，全部交給結構技師。</p>
+<h2 id="_3">量測要注意</h2>
+<ul>
+<li>距離量到邊緣，不量到中心。</li>
+<li>梁端以柱面或相交梁的實際表面為準。梁有偏心時，用中心線加半寬推算會差好幾公分。</li>
+<li>梁與牆相交時，Archicad 會依優先序裁切，讀到的幾何可能已經被切掉。以梁的設定斷面與參考線核對。</li>
+</ul>
+<h2 id="_4">輸出</h2>
+<p>每個孔一列：梁 ID、孔 ID、大小梁、H、D、各項淨距、低於檢查值的項目。結論一律寫「待結構確認」。</p>
+<h2 id="_5">來源</h2>
+<p>改寫自 BIM_MCP_study 的同主題文件，只保留方法，Revit API 與 Revit 工具的部分已改成 Archicad 做法。原文連結在頁首的 <code>sources</code>。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/beam-penetration-review-archicad.md">domain/beam-penetration-review-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-6 · 2026-12-22</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/detect-clashes.html">detect-clashes</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/beam-penetration-base.md">BIM_MCP_study 穿梁套管基礎規範</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/beam-penetration-rc.md">BIM_MCP_study RC 梁穿孔規則</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/beam-penetration-sc.md">BIM_MCP_study 鋼梁穿孔</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/beam-penetration-src.md">BIM_MCP_study SRC 梁穿孔</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/beam-penetration-algorithm.md">BIM_MCP_study 穿梁標註演算法</a></td></tr><tr><th>標籤</th><td><span class="tag plain">穿梁</span> <span class="tag plain">套管</span> <span class="tag plain">開孔</span> <span class="tag plain">RC</span> <span class="tag plain">結構</span></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-133 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/">HJPLUS 知識庫</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>

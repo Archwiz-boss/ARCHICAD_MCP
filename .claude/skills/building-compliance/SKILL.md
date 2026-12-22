@@ -15,7 +15,7 @@ description: Gathers design-review data for Taiwanese building regulations in Ar
 
 # Building compliance review data (Archicad)
 
-Methods: `domain/exterior-openings-review-archicad.md`; zone area limits in `domain/archicad-terminology-map.md` section 4.
+Methods: `domain/exterior-openings-review-archicad.md`; zone area limits in `domain/archicad-terminology-map.md` section 4; floor area in `domain/floor-area-review-archicad.md`; stairs in `domain/stair-review-archicad.md`. Look up article numbers in `domain/building-code-lookup-tw.md`; never quote code values from memory.
 
 ## Daylight (採光)
 

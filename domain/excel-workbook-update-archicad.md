@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "以 Archicad 數量回寫既有 Excel（方法）"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+generated: { by: claude-code/claude-opus-5-6, at: "2026-12-22T00:00:00Z" }
 sources:
   - id: bim-excel-update
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/.claude/skills/revit-excel-workbook-update/SKILL.md
@@ -10,9 +10,9 @@ sources:
 name: excel-workbook-update-archicad
 description: "把 Archicad 算量工具的結果寫回使用者既有的估算 Excel：先檢查活頁簿結構與欄位位址，dry-run 預覽、保護公式、備份、標示變動、讀回驗證小計。資料來源換成本 repo 的算量工具，活頁簿端方法沿用上游。使用者要更新自己的估算表時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-22"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [zone-takeoff-archicad.md, partition-takeoff-archicad.md]
@@ -36,6 +36,16 @@ metadata:
 4. **備份**：寫入前另存一份帶時間戳的備份。
 5. **寫入與標示**：只寫值，變動的格子加上標示（例如底色或備註欄）。
 6. **讀回**：重新開檔讀回，比對寫入值與小計。
+
+## 公式與欄位
+
+- 數量欄如果本來就是公式，不可直接覆寫。預覽要顯示公式全文，由使用者決定。
+- 使用者手填的算式（例如 `=10+4`）視為輸入值。結果相符就保留，不符才列出舊算式與新值。
+- 用欄位名稱與列標籤定位，寫入前才換成儲存格位址。標籤找到兩個以上就停止，不要取第一個。
+- 沒有錯誤值不代表公式正確。插入列之後，合計範圍可能少算最後一列，所以要核對每個合計的起訖列。
+- 預覽到確認之間，檔案可能被改過。寫入前重新讀一次目標列與公式。
+- 對不到的列、模型有而表裡沒有的項目，分開列出，不自動新增或刪除。
+- 任一步失敗就用備份還原，並保留備份檔。
 
 ## 注意
 

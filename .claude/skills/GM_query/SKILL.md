@@ -12,7 +12,7 @@ description: Reads green material data stored in GreenMaterial_* custom properti
 
 # Green material query (Archicad)
 
-Method: `domain/green-material-properties-archicad.md`.
+Method: `domain/green-material-properties-archicad.md`. To find a certified product by keyword, read `domain/green-material-keyword-search.md`.
 
 ## Steps
 

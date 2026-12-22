@@ -12,7 +12,7 @@ description: Reads columns from a local DXF layer (rectangles and circles with s
 
 # DXF column import (Archicad)
 
-Method: `domain/dxf-column-beam-import-archicad.md`.
+Method: `domain/dxf-column-beam-import-archicad.md`. To compare a new drawing revision with an existing model, read `domain/structural-dxf-compare-archicad.md`.
 
 ## Steps
 

@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-22
+* **Update**: building-compliance, fire-safety-check, detect-clashes, GM_query and dwg-column-import point to the new domain entries.
 * **Creation**: project-standards-review, zone-contents.
 * **Creation**: guarded-batch-write.
 

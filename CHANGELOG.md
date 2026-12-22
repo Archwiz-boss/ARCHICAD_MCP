@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.16.0 — 2026-12-22
+
+Knowledge-base integration (documents only, no tool changes):
+
+- 23 upstream BIM_MCP_study methods rewritten for Archicad: 15 new domain entries (code lookup, floor area, permit area cutting and formulas, stairs, corridors, fire rating, exterior opening distance, beam penetration, sleeves, MEP demand matrix, green material search, structural drawing comparison, PDF drawing comparison, workflow diagrams) and more formula rules in the Excel write-back entry. Each entry links its upstream sources.
+- Regulation content is a lookup guide with article numbers, always marked as pending verification.
+- Links to the HJPLUS Taiwan architect knowledge base in the README, the domain README and the site.
+
 ## 0.15.0 — 2026-12-22
 
 Reads that the official JSON API offers and Tapir does not (offline-tested only):

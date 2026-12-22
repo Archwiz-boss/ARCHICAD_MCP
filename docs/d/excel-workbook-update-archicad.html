@@ -18,19 +18,19 @@
 <details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
 </header>
 <main id="main">
-<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-133</span></p><section class="sheet-head">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-146</span></p><section class="sheet-head">
 <div class="sheet-text">
-<p class="eyebrow"><span class="marker"><b>33</b><i>A-133</i></span><span>Domain｜顯示、表格與翻模</span></p>
+<p class="eyebrow"><span class="marker"><b>46</b><i>A-146</i></span><span>Domain｜顯示、表格與翻模</span></p>
 <h1>以 Archicad 數量回寫既有 Excel（方法）</h1>
 <p class="lead">把 Archicad 算量工具的結果寫回使用者既有的估算 Excel：先檢查活頁簿結構與欄位位址，dry-run 預覽、保護公式、備份、標示變動、讀回驗證小計。資料來源換成本 repo 的算量工具，活頁簿端方法沿用上游。使用者要更新自己的估算表時讀這份。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.15.0</span></div>
-<div class="tb-row"><span>圖號</span><b>A-133</b></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-146</b></div>
 <div class="tb-row"><span>圖名</span><b>以 Archicad 數量回寫既有 Excel（方法）</b></div>
 <div class="tb-row"><span>階段</span><b>Domain</b></div>
-<div class="tb-split"><span>Domain</span><b>40</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
+<div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
 </section><section class="doc-wrap"><div class="doc"><h2 id="_1">分工</h2>
@@ -64,18 +64,28 @@
 <li><strong>寫入與標示</strong>：只寫值，變動的格子加上標示（例如底色或備註欄）。</li>
 <li><strong>讀回</strong>：重新開檔讀回，比對寫入值與小計。</li>
 </ol>
-<h2 id="_3">注意</h2>
+<h2 id="_3">公式與欄位</h2>
+<ul>
+<li>數量欄如果本來就是公式，不可直接覆寫。預覽要顯示公式全文，由使用者決定。</li>
+<li>使用者手填的算式（例如 <code>=10+4</code>）視為輸入值。結果相符就保留，不符才列出舊算式與新值。</li>
+<li>用欄位名稱與列標籤定位，寫入前才換成儲存格位址。標籤找到兩個以上就停止，不要取第一個。</li>
+<li>沒有錯誤值不代表公式正確。插入列之後，合計範圍可能少算最後一列，所以要核對每個合計的起訖列。</li>
+<li>預覽到確認之間，檔案可能被改過。寫入前重新讀一次目標列與公式。</li>
+<li>對不到的列、模型有而表裡沒有的項目，分開列出，不自動新增或刪除。</li>
+<li>任一步失敗就用備份還原，並保留備份檔。</li>
+</ul>
+<h2 id="_4">注意</h2>
 <ul>
 <li>數量的單位與捨入依 Excel 欄位要求；計算過程保持完整精度，只在寫入時捨入。</li>
 <li>Archicad 的 Zone 面積不是送審面積，寫入前確認欄位的面積定義。</li>
 <li>這一份是方法，沒有對應的 MCP 工具；Excel 讀寫由 AI client 在本機完成。</li>
-</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/excel-workbook-update-archicad.md">domain/excel-workbook-update-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/excel-workbook-update.html">excel-workbook-update</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/.claude/skills/revit-excel-workbook-update/SKILL.md">BIM_MCP_study revit-excel-workbook-update skill（Revit 版）</a></td></tr><tr><th>標籤</th><td><span class="tag plain">Excel</span> <span class="tag plain">回寫</span> <span class="tag plain">算量</span> <span class="tag plain">workbook</span> <span class="tag plain">dry-run</span></td></tr></table></div></aside></section>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/excel-workbook-update-archicad.md">domain/excel-workbook-update-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-6 · 2026-12-22</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/excel-workbook-update.html">excel-workbook-update</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/.claude/skills/revit-excel-workbook-update/SKILL.md">BIM_MCP_study revit-excel-workbook-update skill（Revit 版）</a></td></tr><tr><th>標籤</th><td><span class="tag plain">Excel</span> <span class="tag plain">回寫</span> <span class="tag plain">算量</span> <span class="tag plain">workbook</span> <span class="tag plain">dry-run</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">
 <div class="foot-inner">
 <p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
-<p class="mono">本頁圖號 A-133 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
-<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+<p class="mono">本頁圖號 A-146 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/">HJPLUS 知識庫</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
 </div>
 </footer>
 </body>

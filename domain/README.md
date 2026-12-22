@@ -4,7 +4,7 @@
 
 ## 格式：OKF v0.3
 
-本目錄是一個 [Open Knowledge Format v0.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) bundle，目錄清單在 [index.md](index.md)，變更紀錄在 [log.md](log.md)。同時保留 BIM_MCP_study 的欄位，所以同一份檔案可以送 BIM_MCP_study，也可以送 HJPLUS 台灣建築師知識庫。
+本目錄是一個 [Open Knowledge Format v0.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) bundle，目錄清單在 [index.md](index.md)，變更紀錄在 [log.md](log.md)。同時保留 BIM_MCP_study 的欄位，所以同一份檔案可以送 BIM_MCP_study，也可以送 [HJPLUS 台灣建築師知識庫](https://github.com/h30190/HJPLUS_Taiwan_Architect_KB)。
 
 每個條目的 frontmatter：
 

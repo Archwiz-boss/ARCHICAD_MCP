@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>送照面積計算式（Archicad） · ARCHICAD_MCP</title>
+<meta name="description" content="面積計算式怎麼寫、怎麼捨入、怎麼檢查有沒有過期。使用者要產生或核對樓地板面積計算式時讀這份。">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="ruler-x" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div><div class="ruler-y" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span><span>E</span></div>
+<div class="frame" aria-hidden="true"></div>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="nav">
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a></nav>
+<a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
+<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a></nav></details>
+</header>
+<main id="main">
+<p class="crumb"><a href="../domain.html">← Domain</a> / <span class="mono">A-123</span></p><section class="sheet-head">
+<div class="sheet-text">
+<p class="eyebrow"><span class="marker"><b>23</b><i>A-123</i></span><span>Domain｜面積與計算式</span></p>
+<h1>送照面積計算式（Archicad）</h1>
+<p class="lead">面積計算式怎麼寫、怎麼捨入、怎麼檢查有沒有過期。使用者要產生或核對樓地板面積計算式時讀這份。<br><span class="tags"><span class="tag st-draft">draft 草稿</span><span class="tag ver-offline">離線測試</span></span></p>
+
+</div>
+<aside class="titleblock" aria-label="圖說標題欄">
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.16.0</span></div>
+<div class="tb-row"><span>圖號</span><b>A-123</b></div>
+<div class="tb-row"><span>圖名</span><b>送照面積計算式（Archicad）</b></div>
+<div class="tb-row"><span>階段</span><b>Domain</b></div>
+<div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
+<div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
+</aside>
+</section><section class="doc-wrap"><div class="doc"><blockquote>
+<p><strong>待核驗</strong>：本方法只整理模型資料與檢討步驟，不判定合規。條文的數值與適用條件，以現行條文和主管機關的認定為準。查條文的入口見<a href="../d/building-code-lookup-tw.html">建築法規查證入口</a>。</p>
+</blockquote>
+<h2 id="_1">現在能做到哪裡</h2>
+<p>本 repo 目前沒有產生或寫回計算式的專用工具。本 repo 的工具只回傳面積等結果，不回傳多邊形座標。需要座標時，並行使用 <a href="https://github.com/SzamosiMate/tapir-archicad-MCP">tapir-archicad-MCP</a> 的 <code>GetDetailsOfElements</code>，或由使用者提供尺寸；沒有座標就停下來說明，不可推估。要把計算式寫進圖面文字，走<a href="../d/text-batch-edit-archicad.html">文字批次修改</a>或<a href="../d/guarded-batch-write-archicad.html">批次寫入閘門</a>，都要先預覽。</p>
+<h2 id="_2">算式</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>形狀</th>
+<th>寫法</th>
+<th>圖上要標的尺寸</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>矩形</td>
+<td><code>(寬×高)</code></td>
+<td>寬、高</td>
+</tr>
+<tr>
+<td>三角形</td>
+<td><code>((底×高)÷2)</code></td>
+<td>底、高</td>
+</tr>
+<tr>
+<td>梯形</td>
+<td><code>((上底+下底)×高÷2)</code></td>
+<td>上底、下底、高</td>
+</tr>
+<tr>
+<td>弓形</td>
+<td><code>((asin(弦長÷(半徑×2))×半徑²)-(弦長×(半徑-矢高)÷2))</code></td>
+<td>弦長、半徑、矢高</td>
+</tr>
+<tr>
+<td>半圓</td>
+<td><code>(π×半徑²÷2)</code></td>
+<td>半徑</td>
+</tr>
+</tbody>
+</table></div>
+<p>弓形的 asin 用弧度計算，且只適用不超過半圓的弓形。不要用「弦長×矢高×2/3」，那是近似值，沒辦法對帳。</p>
+<h2 id="_3">捨入</h2>
+<ol>
+<li>邊長以公尺表示，先四捨五入到固定位數（上游檢核預設 3 位）。</li>
+<li>用捨入後的邊長相乘，每一塊的面積各自四捨五入（預設 2 位）。</li>
+<li>合計用捨入後的各塊面積相加，不用原值相加。</li>
+<li>用一般四捨五入，不用「四捨六入五成雙」。</li>
+<li>同一份圖說只用一種位數規則。</li>
+</ol>
+<p>這樣審查人員拿計算機照圖上的數字按，就會得到圖上的答案。圖說與面積表都採用列式合計，不用軟體顯示的面積，兩者常差 0.01 m²。</p>
+<h2 id="_4">檢查既有計算式</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>狀態</th>
+<th>意義</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>正確</td>
+<td>算式自洽、合計相符，每個長度在圖上都量得到</td>
+</tr>
+<tr>
+<td>過期</td>
+<td>合計和目前面積不符，通常是改圖後沒更新</td>
+</tr>
+<tr>
+<td>長度改變</td>
+<td>合計相符，但有長度在圖上已經量不到</td>
+</tr>
+<tr>
+<td>不自洽</td>
+<td>各項重算後不等於它自己寫的合計</td>
+</tr>
+<tr>
+<td>無法判讀</td>
+<td>格式不認得，列出原文，不跳過</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>一個範圍一條計算式。不同範圍即使同名也不合寫。</li>
+<li>合計相符不代表正確，窄條改了幾公分時合計可能不變，所以要核對每個長度。</li>
+<li>差額超過捨入能解釋的範圍時，回去查邊界，不要調整數字湊答案。</li>
+</ul>
+<h2 id="_5">更新順序</h2>
+<p>先修面積線的破口與歪斜，再整理標籤位置，再更新計算式與編號，最後標尺寸與對帳。順序顛倒就要重做。</p>
+<h2 id="_6">來源</h2>
+<p>改寫自 BIM_MCP_study 的同主題文件，只保留方法，Revit API 與 Revit 工具的部分已改成 Archicad 做法。原文連結在頁首的 <code>sources</code>。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/permit-area-formula-archicad.md">domain/permit-area-formula-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-6 · 2026-12-22</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/permit-floor-area-formula.md">BIM_MCP_study 送照樓板面積計算式</a></td></tr><tr><th>標籤</th><td><span class="tag plain">面積計算式</span> <span class="tag plain">送照</span> <span class="tag plain">樓地板面積</span> <span class="tag plain">捨入</span> <span class="tag plain">對帳</span></td></tr></table></div></aside></section>
+</main>
+<footer class="foot">
+<div class="foot-inner">
+<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p class="mono">本頁圖號 A-123 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
+<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/">HJPLUS 知識庫</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+</div>
+</footer>
+</body>
+</html>
