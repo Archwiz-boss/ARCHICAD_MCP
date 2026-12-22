@@ -26,7 +26,7 @@
 <label class="search"><span class="mono">FILTER</span><input type="search" placeholder="輸入關鍵字篩選，例如 zone、樓層、寫入" oninput="var q=this.value.trim().toLowerCase();document.querySelectorAll('[data-search]').forEach(function(e){e.hidden=q&&e.dataset.search.indexOf(q)<0})"></label>
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.1</span></div>
 <div class="tb-row"><span>圖號</span><b>A-300</b></div>
 <div class="tb-row"><span>圖名</span><b>Tools</b></div>
 <div class="tb-row"><span>階段</span><b>75 支</b></div>
@@ -96,11 +96,13 @@ minimum width/length, with accessible spaces checked against their own width. Re
 design-review data, not a compliance verdict.</p><ul class="params"><li><code>port</code><em>必填</em><span>integer</span></li><li><code>story</code><span>string/null</span></li><li><code>libpart_keywords</code><span>array/null</span></li><li><code>min_width_m</code><span>number</span></li><li><code>min_length_m</code><span>number</span></li><li><code>accessible_keywords</code><span>array/null</span></li><li><code>accessible_min_width_m</code><span>number</span></li><li><code>group_property</code><span>string/null</span></li></ul><p class="uses">Skill：<a href="s/parking-check.html">parking-check</a></p></article><article class="card tool" id="check_walking_distance" data-search="check_walking_distance check walking distance read 唯讀 walking distance review data for one story: approximate shortest path on a grid from every part of each
 zone, through doors, to the nearest exit (stair zones, doors into them, exterior doors, keyword exit doors);
 reports the worst distance per zone and the farthest point, flagged against limit_m if given. passages
-([{&quot;x&quot;, &quot;y&quot;, &quot;width_m&quot;}], project metres) adds ways through a wall that are not doors. read-only;
+([{&quot;x&quot;, &quot;y&quot;, &quot;width_m&quot;, &quot;exit&quot;}], project metres) adds ways through a wall that are not doors; exit true
+when it leads outside. they are the user&#x27;s assumption and are not checked against the model. read-only;
 status is always pending, never a verdict."><p class="card-meta"><span class="tag acc-read">唯讀</span><span class="mono">read</span></p><h3 class="mono">check_walking_distance</h3><p class="sub">Check Walking Distance</p><p>Walking distance review data for one story: approximate shortest path on a grid from every part of each
 zone, through doors, to the nearest exit (stair zones, doors into them, exterior doors, keyword exit doors);
 reports the worst distance per zone and the farthest point, flagged against limit_m if given. passages
-([{&quot;x&quot;, &quot;y&quot;, &quot;width_m&quot;}], project metres) adds ways through a wall that are not doors. Read-only;
+([{&quot;x&quot;, &quot;y&quot;, &quot;width_m&quot;, &quot;exit&quot;}], project metres) adds ways through a wall that are not doors; exit true
+when it leads outside. They are the user&#x27;s assumption and are not checked against the model. Read-only;
 status is always pending, never a verdict.</p><ul class="params"><li><code>port</code><em>必填</em><span>integer</span></li><li><code>story</code><em>必填</em><span>string</span></li><li><code>cell_m</code><span>number</span></li><li><code>limit_m</code><span>number/null</span></li><li><code>stair_zone_keywords</code><span>array/null</span></li><li><code>exit_door_keywords</code><span>array/null</span></li><li><code>exclude_zone_keywords</code><span>array/null</span></li><li><code>passages</code><span>array/null</span></li></ul><p class="uses">Skill：<a href="s/walking-egress-review.html">walking-egress-review</a></p></article><article class="card tool" id="check_wall_orientation" data-search="check_wall_orientation check wall interior/exterior candidates read 唯讀 classify the walls of one story as interior or exterior candidates from zone boundary relations
 (wallparts). read-only; reports walls no zone borders separately and never flips walls."><p class="card-meta"><span class="tag acc-read">唯讀</span><span class="mono">read</span></p><h3 class="mono">check_wall_orientation</h3><p class="sub">Check Wall Interior/Exterior Candidates</p><p>Classify the walls of one story as interior or exterior candidates from Zone boundary relations
 (wallParts). Read-only; reports walls no zone borders separately and never flips walls.</p><ul class="params"><li><code>port</code><em>必填</em><span>integer</span></li><li><code>story</code><em>必填</em><span>string</span></li></ul><p class="uses">Skill：<a href="s/wall-orientation-check.html">wall-orientation-check</a></p></article><article class="card tool" id="check_zone_area_definitions" data-search="check_zone_area_definitions check zone area definitions read 唯讀 compare two area properties on every zone (by default calculated vs measured area) and list zones where

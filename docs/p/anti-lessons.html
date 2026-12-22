@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.1</span></div>
 <div class="tb-row"><span>圖號</span><b>A-407</b></div>
 <div class="tb-row"><span>圖名</span><b>Anti-Lessons（Archicad）</b></div>
 <div class="tb-row"><span>階段</span><b>原則</b></div>
@@ -57,7 +57,9 @@
 <h2 id="an-011-an-008ac28">[AN-011] 更正 AN-008：只有區域圖層會清空關係（AC28 實測）</h2>
 <p><strong>長相</strong>：第一輪同時隱藏了多種圖層，結論寫成「門窗圖層隱藏就沒有區域關係」。<strong>真相</strong>：只隱藏牆、門、窗時，數量與顯示時相同；隱藏區域才會變成 0。<strong>識破</strong>：一次只改一個條件，再下結論。</p>
 <h2 id="an-012-ac28">[AN-012] 「表格建立成功」，但看不到文字（AC28 實測）</h2>
-<p><strong>長相</strong>：文字全部建立，數量正確。<strong>真相</strong>：文字落在工作圖裡隱藏的預設圖層。<strong>識破</strong>：建立後確認元件在目標視窗中可見。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/anti-lessons.md">principles/anti-lessons.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/anti-lessons.md">BIM_MCP_study Anti-Lessons</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md">BIM_MCP_study Archicad 轉譯邊界（AC28 實測）</a></td></tr></table></div></aside></section>
+<p><strong>長相</strong>：文字全部建立，數量正確。<strong>真相</strong>：文字落在工作圖裡隱藏的預設圖層。<strong>識破</strong>：建立後確認元件在目標視窗中可見。</p>
+<h2 id="an-013">[AN-013] 有數字，但路徑穿過旁邊的牆（原因由程式推得，待實機確認）</h2>
+<p><strong>長相</strong>：在外牆上指定一個 5.5 m 寬的通道，得到看起來合理的步行距離，也比直線長。<strong>真相</strong>：那個通道並沒有被標成出口，所以距離不可能來自它；舊算法以圓形範圍打通牆面，會連旁邊的隔間一起打通。<strong>識破</strong>：問「這條路徑的終點是哪一個出口」，不要只比較長度。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/anti-lessons.md">principles/anti-lessons.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/anti-lessons.md">BIM_MCP_study Anti-Lessons</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md">BIM_MCP_study Archicad 轉譯邊界（AC28 實測）</a></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">
 <div class="foot-inner">

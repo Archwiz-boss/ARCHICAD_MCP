@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.18.1 — 2026-12-22
+
+The third live run on Archicad 28 passed all 8 tools changed in 0.18.0. Changes in `check_walking_distance`, which await a live retest:
+
+- A zone that no door touches lists its windows that start at floor level (`floor_level_windows`, with position and width), because shop fronts are often modelled as windows. They are never used as an exit by themselves.
+- Fixed: a wide passage could also open the partitions beside it. It now opens only the wall it is in, and a point without a straight wall is refused.
+- `passages` takes `exit: true` for a way that leads outside; without it a passage is not an exit. Results mark every passage as assumed by the user.
+
 ## 0.18.0 — 2026-12-22
 
 The second live run on Archicad 28 passed all 26 tools changed in 0.17.0. This version handles the smaller points it found; `docs/version-support.md` lists the tools that need another look.

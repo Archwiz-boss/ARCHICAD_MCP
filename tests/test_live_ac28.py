@@ -326,3 +326,36 @@ def test_layer_visibility_is_bound_to_the_window(room):
     room.window = "Worksheet"
     with pytest.raises(ArchicadDataError, match="window in front changed"):
         layers.apply_layer_visibility_impl(room, 1, p["plan_token"], ["植栽"])
+
+
+# ---- third run: shop fronts modelled as windows, and what a passage may open
+
+def test_floor_level_window_is_listed_not_used(room):
+    del room.elements[D_IN]
+    room.elements[WIN2]["details"] |= {"height": 2.3, "width": 3.0}
+    run = lambda **kw: egress.check_walking_distance_impl(room, 1, "1F", stair_zone_keywords=["樓梯"], **kw)
+    left = next(z for z in run()["zones"] if z["zone"].startswith("1"))
+    assert left["max_walking_m"] is None and "floor_level_windows" in left["warning"]
+    win = left["floor_level_windows"]
+    assert [(w["window"], w["x"], w["y"], w["width_m"]) for w in win] == [(WIN2, 2.5, 6.0, 3.0)]
+    at = {k: win[0][k] for k in ("x", "y", "width_m")}
+    # Without exit true it leads nowhere; with it, the distance ends at the window.
+    assert next(z for z in run(passages=[at])["zones"] if z["zone"].startswith("1"))["max_walking_m"] is None
+    out = run(passages=[at | {"exit": True}])
+    assert out["passages"][0]["exit"] and out["passages"][0]["assumed"]
+    got = next(z for z in out["zones"] if z["zone"].startswith("1"))["max_walking_m"]
+    straight = 6 - 0.2
+    assert straight <= got <= math.hypot(straight, 0.8) * 1.15 + 0.5
+
+
+def test_wide_passage_does_not_cut_through_the_partition_beside_it(room):
+    # 5.5 m wide in the north wall, up to the partition at x = 5: it must not connect the two rooms.
+    del room.elements[D_IN]
+    room.elements[LEFT]["details"]["polygonOutline"] = rect(0, 0, 5, 6)
+    room.elements[RIGHT]["details"]["polygonOutline"] = rect(5, 0, 10, 6)
+    out = egress.check_walking_distance_impl(room, 1, "1F", stair_zone_keywords=["樓梯"],
+                                             passages=[{"x": 2.1, "y": 6.0, "width_m": 5.5}])
+    left = next(z for z in out["zones"] if z["zone"].startswith("1"))
+    assert left["max_walking_m"] is None
+    with pytest.raises(ArchicadDataError, match="No straight wall at passage"):
+        egress.check_walking_distance_impl(room, 1, "1F", passages=[{"x": 2.5, "y": 3.0, "width_m": 1.0}])

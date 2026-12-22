@@ -16,10 +16,12 @@ from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.openings import keyword_hit
 from archicad_study_mcp.tools.review import STATUS
 from archicad_study_mcp.tools.stories import resolve_story
-from archicad_study_mcp.tools.takeoff import _on_story, _relations
+from archicad_study_mcp.tools.takeoff import _on_story, _relations, _sides
 
 STAIR_KEYWORDS = ["樓梯", "梯間", "安全梯", "特別安全梯", "stair"]
 MAX_CELLS = 400_000
+SILL_MAX_M = 0.05
+HEAD_MIN_M = 1.8
 
 
 def _distance(p: dict, b: dict, e: dict) -> float:
@@ -28,8 +30,32 @@ def _distance(p: dict, b: dict, e: dict) -> float:
     return math.hypot(p["x"] - b["x"] - t * dx, p["y"] - b["y"] - t * dy)
 
 
-def _wall_crossings(gw, port, idx: int, cell_m: float, xmin: float, ymin: float, walk: set, door_cells: dict) -> set:
-    """Moves between neighbouring cells that cross the reference line of a wall away from its doors."""
+def _floor_windows(gw, port, idx: int, zones: set[str]) -> dict[str, list[dict]]:
+    """Windows that start at floor level and are high enough to walk through, per zone on either side. A shop front is
+    often modelled as a window; whether it is a way out is for the architect to say, so they are only listed."""
+    if not zones:
+        return {}
+    guids, rows, _ = _on_story(gw, port, "Window", idx, ["type", "id", "floorIndex", "details"])
+    tall = [g for g in guids if isinstance((d := rows[g].get("details") or {}).get("sillHeight"), (int, float))
+            and d["sillHeight"] <= SILL_MAX_M and float(d.get("height") or 0.0) >= HEAD_MIN_M]
+    owners = list({(rows[g]["details"].get("ownerElementId") or {}).get("guid") for g in tall} - {None})
+    walls = dict(zip(owners, ac.details_of(gw, port, owners, ["details"]))) if owners else {}
+    out: dict[str, list[dict]] = {}
+    for g, rel in _relations(gw, port, tall, "openingRelations").items():
+        d = rows[g]["details"]
+        item = {"window": g, "id": rows[g].get("id"), "width_m": d.get("width"), "height_m": d.get("height")}
+        w = (walls.get((d.get("ownerElementId") or {}).get("guid")) or {}).get("details") or {}
+        b, e, c = w.get("begCoordinate"), w.get("endCoordinate"), d.get("centerOffset")
+        if b and e and isinstance(c, (int, float)) and abs(w.get("arcAngle") or 0.0) <= 1e-9:
+            ln = math.hypot(e["x"] - b["x"], e["y"] - b["y"]) or 1.0
+            item |= {"x": round(b["x"] + (e["x"] - b["x"]) / ln * c, 3),
+                     "y": round(b["y"] + (e["y"] - b["y"]) / ln * c, 3)}
+        for z in set(_sides(rel)) & zones:
+            out.setdefault(z, []).append(item)
+    return out
+
+
+def _straight_walls(gw, port, idx: int) -> list[tuple[dict, dict, float]]:
     walls, rows, _ = _on_story(gw, port, "Wall", idx, ["type", "floorIndex", "details"])
     segs = []
     for w in walls:
@@ -38,7 +64,17 @@ def _wall_crossings(gw, port, idx: int, cell_m: float, xmin: float, ymin: float,
         if b and e and d.get("geometryType") in (None, "Straight", "Trapezoid") and \
                 abs(d.get("arcAngle") or 0.0) <= 1e-9:
             segs.append((b, e, float(d.get("begThickness") or 0.3)))
+    return segs
 
+
+def _opens(shared: set, ux: float, uy: float) -> bool:
+    """Whether a door or passage that both cells belong to leads through a wall in direction (ux, uy). A passage opens
+    only walls parallel to its own, so that a wide one does not cut through the partitions beside it."""
+    return any(isinstance(p, str) or abs(ux * p[3] - uy * p[2]) < 0.2 for p in shared)
+
+
+def _wall_crossings(segs: list, cell_m: float, xmin: float, ymin: float, walk: set, door_cells: dict) -> set:
+    """Moves between neighbouring cells that cross the reference line of a wall away from its doors and passages."""
     def into_neighbour(p: dict, own: int) -> float:
         """A wall that stops at the face of another one is continued through that wall's thickness, so that a path
         cannot slip past its end inside the other wall."""
@@ -65,7 +101,8 @@ def _wall_crossings(gw, port, idx: int, cell_m: float, xmin: float, ymin: float,
             for i in (-1, 0, 1):
                 for j in (-1, 0, 1):
                     n = (c[0] + i, c[1] + j)
-                    if n not in walk or side(c) == side(n) or door_cells.get(c, set()) & door_cells.get(n, set()):
+                    if n not in walk or side(c) == side(n) or \
+                            _opens(door_cells.get(c, set()) & door_cells.get(n, set()), ux, uy):
                         continue
                     # Both cell centres project onto the wall, not beyond its ends.
                     ll = (bx - ax) ** 2 + (by - ay) ** 2 or 1.0
@@ -118,8 +155,22 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
     def cell(x: float, y: float) -> tuple[int, int]:
         return int((x - xmin) / cell_m), int((y - ymin) / cell_m)
 
+    def span(b: dict, e: dict, offset: float, width: float, thickness: float) -> tuple[set, set]:
+        """Cells of a way through a wall, and those on the wall's reference line."""
+        ln = math.hypot(e["x"] - b["x"], e["y"] - b["y"]) or 1.0
+        ux, uy = (e["x"] - b["x"]) / ln, (e["y"] - b["y"]) / ln
+        px, py = b["x"] + ux * offset, b["y"] + uy * offset
+        reach = thickness + 2 * cell_m
+        half = max(width / 2 - cell_m / 2, 0.0)
+        steps = max(1, int(reach * 2 / (cell_m / 2)))
+        across = max(1, math.ceil(half * 2 / (cell_m / 2)))
+        along = [half * (2 * k / across - 1) for k in range(across + 1)]
+        cells = {cell(px - uy * tn + ux * s, py + ux * tn + uy * s) for s in along
+                 for tn in (reach * (2 * k / steps - 1) for k in range(steps + 1))}
+        return cells, {cell(px + ux * s, py + uy * s) for s in along}
+
     bridges: dict[tuple[int, int], str] = {}
-    door_cells: dict[tuple[int, int], set[str]] = {}
+    door_cells: dict[tuple[int, int], set] = {}
     exits: set[tuple[int, int]] = set()
     door_report = []
     for dgid in doors:
@@ -129,18 +180,8 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         c = dd.get("centerOffset")
         if not b or not e or not isinstance(c, (int, float)):
             continue
-        ln = math.hypot(e["x"] - b["x"], e["y"] - b["y"]) or 1.0
-        ux, uy = (e["x"] - b["x"]) / ln, (e["y"] - b["y"]) / ln
-        px, py = b["x"] + ux * c, b["y"] + uy * c
-        reach = float(w.get("begThickness") or 0.3) + 2 * cell_m
-        half = max(float(dd.get("width") or 0.8) / 2 - cell_m / 2, 0.0)
-        steps = max(1, int(reach * 2 / (cell_m / 2)))
-        across = max(1, math.ceil(half * 2 / (cell_m / 2)))
-        along = [half * (2 * k / across - 1) for k in range(across + 1)]
-        cells = {cell(px - uy * tn + ux * s, py + ux * tn + uy * s) for s in along
-                 for tn in (reach * (2 * k / steps - 1) for k in range(steps + 1))}
         # The way out ends on the door line itself, never in front of it: the cells before the door count as distance.
-        line = {cell(px + ux * s, py + uy * s) for s in along}
+        cells, line = span(b, e, c, float(dd.get("width") or 0.8), float(w.get("begThickness") or 0.3))
         rel = rels.get(dgid) or {}
         sides = [x for x in ((rel.get("fromRoom") or {}).get("guid"), (rel.get("toRoom") or {}).get("guid")) if x]
         is_exit = (len(sides) == 1) or any(s in stairs for s in sides) or \
@@ -152,25 +193,32 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         if is_exit:
             exits |= line
         door_report.append({"door": dgid, "exit": bool(is_exit), "zones": [zinfo[s]["label"] for s in sides if s in zinfo]})
+    segs = _straight_walls(gw, port, idx)
     passage_report = []
     for n, p in enumerate(passages or []):
         x, y, width = (p.get(k) for k in ("x", "y", "width_m"))
         if not all(isinstance(v, (int, float)) for v in (x, y, width)) or width <= 0:
             raise ac.ArchicadDataError("Each passage needs x, y and a positive width_m in metres.")
-        r = max(width / 2, 1.5 * cell_m)
-        k, (cx, cy) = math.ceil(r / cell_m), cell(x, y)
-        cells = {(cx + i, cy + j) for i in range(-k, k + 1) for j in range(-k, k + 1)
-                 if math.hypot(xmin + (cx + i + 0.5) * cell_m - x, ymin + (cy + j + 0.5) * cell_m - y) <= r}
+        near = min(segs, key=lambda w: _distance(p, w[0], w[1]) - w[2], default=None)
+        if near is None or _distance(p, near[0], near[1]) > near[2] + 0.3:
+            raise ac.ArchicadDataError(f"No straight wall at passage ({x}, {y}). Give a point on the wall that people "
+                                       "walk through, in project metres.")
+        b, e, thickness = near
+        ln = math.hypot(e["x"] - b["x"], e["y"] - b["y"]) or 1.0
+        ux, uy = (e["x"] - b["x"]) / ln, (e["y"] - b["y"]) / ln
+        cells, line = span(b, e, (x - b["x"]) * ux + (y - b["y"]) * uy, width, thickness)
         for c0 in cells:
-            door_cells.setdefault(c0, set()).add(f"passage {n}")
+            door_cells.setdefault(c0, set()).add(("passage", n, ux, uy))
             if c0 not in owner:
                 bridges[c0] = f"passage {n}"
-        passage_report.append({"x": x, "y": y, "width_m": width,
+        if p.get("exit"):
+            exits |= line
+        passage_report.append({"x": x, "y": y, "width_m": width, "exit": bool(p.get("exit")), "assumed": True,
                                "zones": sorted({zinfo[owner[c]]["label"] for c in cells if c in owner})})
     ignored = _on_story(gw, port, "Opening", idx, ["type", "floorIndex"])[0]
     connected = {owner[c] for c in door_cells if c in owner}  # zones that a door or a given passage reaches
     walk = set(owner) | set(bridges)
-    blocked = _wall_crossings(gw, port, idx, cell_m, xmin, ymin, walk, door_cells)
+    blocked = _wall_crossings(segs, cell_m, xmin, ymin, walk, door_cells)
     # stair zones are destinations: their cells are exits too
     exits |= {c for c, z in owner.items() if z in stairs}
     exits &= walk
@@ -220,6 +268,14 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         elif limit_m is not None and worst > limit_m:
             row["over_limit_by_m"] = round(worst - limit_m, 2)
         rows.append(row)
+    no_door = {r["guid"] for r in rows if r.get("max_walking_m", 0) is None and r["guid"] not in connected}
+    windows = _floor_windows(gw, port, idx, no_door)
+    for row in rows:
+        if row["guid"] in windows:
+            row["floor_level_windows"] = windows[row["guid"]]
+            row["warning"] += (". It has windows that start at floor level (floor_level_windows): ask whether one of "
+                               "them is used as a door. If so, give its x, y and width_m in passages, with exit true "
+                               "if it leads outside")
     rows.sort(key=lambda r: -(math.inf if r.get("max_walking_m") is None else r["max_walking_m"]))
     return {"story": {"index": idx, "name": st.get("name")}, "status": STATUS, "cell_m": cell_m, "limit_m": limit_m,
             "grid_allowance_m": round(allowance, 3),
@@ -232,8 +288,9 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                      "a keyword exit door) or a stair zone. grid_allowance_m (one cell diagonal) is included, so the "
                      "result errs on the long side. Straight walls block the "
                      "way except at doors and at the given passages; elements of the Opening tool are only counted "
-                     "(opening_elements_ignored). Furniture, corridor width and code-specific measuring rules are not "
-                     "applied; error is about one cell per turn.")}
+                     "(opening_elements_ignored). A passage is the user's assumption: whether the model has an "
+                     "opening there is not checked, and it is an exit only with exit true. Furniture, corridor width and "
+                     "code-specific measuring rules are not applied; error is about one cell per turn.")}
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
@@ -245,7 +302,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         """Walking distance review data for one story: approximate shortest path on a grid from every part of each
         zone, through doors, to the nearest exit (stair zones, doors into them, exterior doors, keyword exit doors);
         reports the worst distance per zone and the farthest point, flagged against limit_m if given. passages
-        ([{"x", "y", "width_m"}], project metres) adds ways through a wall that are not doors. Read-only;
+        ([{"x", "y", "width_m", "exit"}], project metres) adds ways through a wall that are not doors; exit true
+        when it leads outside. They are the user's assumption and are not checked against the model. Read-only;
         status is always pending, never a verdict."""
         return check_walking_distance_impl(gateway_provider(), port, story, cell_m, limit_m, stair_zone_keywords,
                                            exit_door_keywords, exclude_zone_keywords, passages)

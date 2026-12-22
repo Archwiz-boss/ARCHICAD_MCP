@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.1</span></div>
 <div class="tb-row"><span>圖號</span><b>A-229</b></div>
 <div class="tb-row"><span>圖名</span><b>walking-egress-review</b></div>
 <div class="tb-row"><span>階段</span><b>Skill</b></div>
@@ -39,7 +39,7 @@
 <li><code>archicad-connect</code> → <code>port</code>; resolve the story.</li>
 <li>Ask for the limit (depends on the code and occupancy) and confirm stair zone names and any exit door keywords.</li>
 <li><code>check_walking_distance(port, story, cell_m, limit_m, stair_zone_keywords, exit_door_keywords, exclude_zone_keywords, passages)</code>.</li>
-<li>Present zones by worst distance with the farthest point; list zones over the limit and zones with no path. For a large zone that no door touches, ask where people walk through and rerun with <code>passages</code>; shafts are expected to have no path.</li>
+<li>Present zones by worst distance with the farthest point; list zones over the limit and zones with no path. For a large zone that no door touches, show its <code>floor_level_windows</code>, ask where people walk through and rerun with <code>passages</code> (<code>exit: true</code> if it leads outside). State that passages are assumptions the user made; shafts are expected to have no path.</li>
 <li>Relay <code>warnings</code> (hidden layers) before any number. State the approximation (grid path, cell size, <code>grid_allowance_m</code> included) and the pending status.</li>
 </ol>
 <h2 id="never">Never</h2>
