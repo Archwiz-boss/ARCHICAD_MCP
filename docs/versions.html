@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.19.0</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.19.1</span></div>
 <div class="tb-row"><span>圖號</span><b>A-030</b></div>
 <div class="tb-row"><span>圖名</span><b>Archicad 版本支援</b></div>
 <div class="tb-row"><span>階段</span><b>版本支援</b></div>
@@ -117,10 +117,11 @@
 <li>第四輪測 0.18.1（commit aca3140）的步行距離，5 項中 4 項通過，1 項有一半未通過。</li>
 <li>第五輪測 0.18.2（commit 8bb58e4）的步行距離。上一輪的錯誤已修好，指定的 6 項中 5 項通過，兩層牆各有一扇門的情況沒有測到。但有一個樓層的 Zone 互相重疊，13 個 Zone 因此失去路徑。在 0.18.3 修正。</li>
 <li>第六輪測 0.18.3（commit f120e50）的步行距離，指定的 5 項全部通過。走過 6 個樓層並和舊版比較，沒有距離變短，失去路徑的 13 個 Zone 全部恢復。</li>
+<li>第七輪（2026-12-23）測 0.19.0（commit b2ff246）的重疊檢查，指定的 5 項中 4 項實機通過，關鍵字排除只用模擬名稱測過。已知的 9 對重疊全部列出，另外 5 個樓層沒有誤報。其他數量與距離和前一版相同。</li>
 </ul>
-<h3 id="48">通過（48 支）</h3>
+<h3 id="50">通過（50 支）</h3>
 <p>讀取結果與已知答案一致，或寫入後讀回正確：</p>
-<p><code>list_archicad_instances</code>、<code>find_elements</code>、<code>list_layers</code>、<code>get_wall_takeoff</code>、<code>check_collisions</code>、<code>check_finish_codes</code>、<code>check_green_material_schema</code>、<code>read_dxf_layers</code>、<code>read_dxf_columns</code>、<code>read_dxf_beams</code>、<code>preview_zone_heights</code>、<code>apply_zone_heights</code>、<code>preview_zone_numbering</code>、<code>apply_zone_numbering</code>、<code>preview_finish_code_remap</code>、<code>apply_finish_code_remap</code>、<code>preview_beam_slab_alignment</code>、<code>apply_beam_slab_alignment</code>、<code>preview_command_batch</code>、<code>apply_command_batch</code>、<code>check_wall_orientation</code>、<code>get_green_material_info</code>、<code>preview_green_material_write</code>、<code>apply_green_material_write</code>、<code>preview_place_views</code>、<code>preview_create_columns</code>、<code>apply_create_columns</code>、<code>preview_create_beams</code>、<code>apply_create_beams</code>、<code>preview_create_grids</code>、<code>apply_create_grids</code>、<code>preview_wall_sections</code>、<code>apply_wall_sections</code>、<code>preview_wall_thickness_dimensions</code>、<code>apply_wall_thickness_dimensions</code>、<code>preview_facade_panels</code>、<code>apply_facade_panels</code>、<code>preview_curtain_panel_pattern</code>、<code>apply_curtain_panel_pattern</code>、<code>preview_text_edits</code>、<code>apply_text_edits</code>、<code>preview_layer_visibility</code>、<code>apply_layer_visibility</code>、<code>preview_table_worksheet</code>、<code>apply_table_worksheet</code>、<code>count_openings_by_zone</code>、<code>get_exterior_openings_by_zone</code>、<code>apply_place_views</code></p>
+<p><code>list_archicad_instances</code>、<code>find_elements</code>、<code>list_layers</code>、<code>get_wall_takeoff</code>、<code>check_collisions</code>、<code>check_finish_codes</code>、<code>check_green_material_schema</code>、<code>read_dxf_layers</code>、<code>read_dxf_columns</code>、<code>read_dxf_beams</code>、<code>preview_zone_heights</code>、<code>apply_zone_heights</code>、<code>preview_zone_numbering</code>、<code>apply_zone_numbering</code>、<code>preview_finish_code_remap</code>、<code>apply_finish_code_remap</code>、<code>preview_beam_slab_alignment</code>、<code>apply_beam_slab_alignment</code>、<code>preview_command_batch</code>、<code>apply_command_batch</code>、<code>check_wall_orientation</code>、<code>get_zone_takeoff</code>、<code>get_green_material_info</code>、<code>preview_green_material_write</code>、<code>apply_green_material_write</code>、<code>preview_place_views</code>、<code>preview_create_columns</code>、<code>apply_create_columns</code>、<code>preview_create_beams</code>、<code>apply_create_beams</code>、<code>preview_create_grids</code>、<code>apply_create_grids</code>、<code>preview_wall_sections</code>、<code>apply_wall_sections</code>、<code>preview_wall_thickness_dimensions</code>、<code>apply_wall_thickness_dimensions</code>、<code>preview_facade_panels</code>、<code>apply_facade_panels</code>、<code>preview_curtain_panel_pattern</code>、<code>apply_curtain_panel_pattern</code>、<code>preview_text_edits</code>、<code>apply_text_edits</code>、<code>preview_layer_visibility</code>、<code>apply_layer_visibility</code>、<code>preview_table_worksheet</code>、<code>apply_table_worksheet</code>、<code>count_openings_by_zone</code>、<code>get_exterior_openings_by_zone</code>、<code>apply_place_views</code>、<code>check_walking_distance</code></p>
 <p>有些情境沒有測到：</p>
 <ul>
 <li>依類型列出元件的工具，需要平面圖或 3D 視窗在前景；前景是其他視窗時會停止並提示。</li>
@@ -128,7 +129,9 @@
 <li><code>apply_curtain_panel_pattern</code>：沒有測手動改過的框料、多段帷幕牆，以及預覽就該擋下的情況。</li>
 <li><code>apply_wall_sections</code>：剖面的高度限制正確，但放到圖紙上的圖面高度沒有變小，原因未查。</li>
 <li><code>apply_table_worksheet</code>：文字是否看得見，用 API 的可見性篩選確認，沒有用眼睛確認。</li>
-<li><code>check_wall_orientation</code>：真實樓層的結果沒有逐一核對。</li>
+<li><code>check_walking_distance</code>：距離是網格估算。以直線距離下限、不同格子大小、新舊版比較與追蹤路徑確認，沒有用量測工具逐一核對。前後兩層牆各有一扇門的情況只有離線測試。Zone 只有一部分走不到時，目前和完全沒有路徑顯示同樣的訊息，之後會改成分開列出。</li>
+<li><code>get_zone_takeoff</code>：用關鍵字排除重疊 Zone 中的一個，只用模擬名稱測過。真實模型裡每一對的兩個 Zone 名稱相同，關鍵字無法只排除其中一個，要先在 Archicad 改名或刪除。</li>
+<li><code>check_wall_orientation</code>、<code>get_zone_takeoff</code>：真實樓層的結果沒有逐一核對。</li>
 </ul>
 <h3 id="25">可執行，數值未核對（25 支）</h3>
 <p>指令正常回應，但沒有獨立核對數值：</p>
@@ -137,12 +140,8 @@
 <li><code>check_detectors_by_zone</code> 只測到「數量不足」，沒有測到距離檢查。</li>
 <li>高亮與清除的指令成功，沒有用眼睛確認顏色。</li>
 </ul>
-<h3 id="2">待重測（2 支）</h3>
-<p>這兩支在 0.18.3 以前通過實機測試。0.19.0 改了區域重疊的檢查方式與輸出，這部分目前只算離線測試通過，其他計算沒有改。</p>
-<ul>
-<li><code>get_zone_takeoff</code>：新增重疊區域的警告與清單。真實樓層的數量沒有逐一核對。</li>
-<li><code>check_walking_distance</code>：距離是網格估算。以直線距離下限、不同格子大小、新舊版比較與追蹤路徑確認，沒有用量測工具逐一核對。前後兩層牆各有一扇門的情況只有離線測試。Zone 只有一部分走不到時，目前和完全沒有路徑顯示同樣的訊息，之後會改成分開列出。重疊清單改用外框精確計算，並列出每個區域的高度與面積。</li>
-</ul>
+<h3 id="0">待重測（0 支）</h3>
+<p>目前沒有。工具改了行為，會移回這裡，直到再次實機通過。</p>
 <h3 id="_2">沒有測到的範圍</h3>
 <ul>
 <li>Archicad 25、26、27、29 與 macOS。</li>

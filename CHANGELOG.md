@@ -3,6 +3,11 @@
 ## Unreleased
 
 - Planned: `check_walking_distance` reports the unreachable area and the longest reachable distance when only part of a zone has no path. Today such a zone looks the same as one without any path.
+- Planned: `get_zone_takeoff` can leave out zones by GUID. Keywords cannot tell two overlapping zones with the same name apart.
+
+## 0.19.1 — 2026-12-23
+
+- `get_zone_takeoff` and `check_walking_distance` 0.19.0 passed their live retest on Archicad 28 (Windows). Leaving out one zone of an overlapping pair by keyword was tested with simulated names only. 50 tools now count as passed, 25 ran without their values being checked, none awaits a retest. No tool behaviour changed.
 
 ## 0.19.0 — 2026-12-23
 
