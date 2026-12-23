@@ -8,10 +8,10 @@ sources:
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/CLAUDE.md
     title: "BIM_MCP_study CLAUDE.md（AI Guard Rails）"
   - id: bim-philosophy
-    resource: https://shuotao.github.io/REVIT_MCP_study/reference/philosophy-22-propositions.html
+    resource: https://shuotao.github.io/REVIT_MCP_study/docs/BIM_MCP/reference/philosophy-22-propositions.html
     title: "BIM_MCP_study 二十二條命題"
   - id: bim-three-constitutions
-    resource: https://shuotao.github.io/REVIT_MCP_study/reference/three-constitutions.html
+    resource: https://shuotao.github.io/REVIT_MCP_study/docs/BIM_MCP/reference/three-constitutions.html
     title: "BIM_MCP_study 三部憲法"
 name: archicad-mcp-principles
 description: "ARCHICAD_MCP 的核心原則：繼承 BIM_MCP_study 的哪些原則、補上哪些 Archicad 特有原則。設計新工具、新 skill 或判斷能不能宣稱支援時先讀。"
