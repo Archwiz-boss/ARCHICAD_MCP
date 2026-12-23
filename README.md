@@ -7,6 +7,7 @@
   <a href="https://mcp.archwiz.net/install.html"><img src="docs/img/readme/btn-install.svg" alt="安裝說明" height="44"></a>
   <a href="https://mcp.archwiz.net/tools.html"><img src="docs/img/readme/btn-tools.svg" alt="工具列表" height="44"></a>
   <a href="https://mcp.archwiz.net/versions.html"><img src="docs/img/readme/btn-versions.svg" alt="版本支援" height="44"></a>
+  <a href="README.en.md"><img src="docs/img/readme/btn-readme-en.svg" alt="Read this README in English" height="44"></a>
 </p>
 
 <p align="center">
@@ -165,7 +166,7 @@ MCP client 設定（以 Claude Code 的 `.mcp.json` 為例）：
 repo 就是知識站的資料庫。`scripts/gen_site.py` 從 domain、skill、原則、`docs/*.md` 說明、server 註冊的工具、版本矩陣與 CHANGELOG 產生 `docs/` 底下的網頁，每份文件都有自己的頁面，視覺風格延續 archwiz.net 的圖紙語彙。
 
 - 改了 repo 內容，在本機執行 `python scripts/gen_site.py` 重新產生；CI 會檢查頁面是否過期或多出沒有來源的頁面。
-- [Archwiz Platform](docs/platform.html) 是即將推出的 Archicad 28 外掛，介紹頁的來源在 `site/platform/`，截圖在 `docs/img/platform/`。本專案不需要這個外掛也能使用。
+- [Archwiz Platform](https://mcp.archwiz.net/platform.html) 是即將推出的 Archicad 28 外掛，介紹頁的來源在 `site/platform/`，截圖在 `docs/img/platform/`。本專案不需要這個外掛也能使用。
 - 推上 `main` 後，`.github/workflows/pages.yml` 會重新產生網站並發布到 [mcp.archwiz.net](https://mcp.archwiz.net/)。
 
 ## 開發
@@ -181,7 +182,7 @@ AI 開發規則見 [CLAUDE.md](CLAUDE.md)。BIM_MCP_study 70 支 skill 的轉譯
 
 ## English
 
-ARCHICAD_MCP is the Archicad counterpart of BIM_MCP_study: domain SOPs, AI skills and named MCP tools for Archicad 25–29, built on the official JSON API and the Tapir Add-On via `multiconn_archicad`. Status: 0.19.1, 44 workflows (75 tools). On Archicad 28 for Windows 50 tools passed a live test and 25 ran without their values being checked; Archicad 25, 26, 27, 29 and macOS are offline-tested only.
+[Read the full English README](README.en.md) · [Archicad 中英文術語對照](README.en.md#archicad-terminology)
 
 ## 致謝
 

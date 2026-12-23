@@ -40,7 +40,7 @@ Read `principles/archicad-mcp-principles.md` before designing a tool or skill, `
 | Principles | `principles/*.md` | Traditional Chinese; governance shared by humans and AI |
 | Skill | `.claude/skills/*/SKILL.md` | English preferred, keep local terms |
 | AI constitution | `CLAUDE.md` | English |
-| Human docs | `README.md`, `docs/` | Traditional Chinese |
+| Human docs | `README.md`, `README.en.md`, `docs/` | Traditional Chinese primary; keep `README.en.md` in sync with `README.md` |
 
 If a skill and a domain file disagree on method, the domain file wins.
 

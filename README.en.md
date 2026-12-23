@@ -1,0 +1,210 @@
+<p align="center">
+  <a href="https://mcp.archwiz.net/"><img src="docs/img/readme/banner-en.png" alt="ARCHICAD_MCP: Bring AI into Archicad workflows. The right panel previews renumbering 1F rooms starting from 101 with fictional data." width="100%"></a>
+</p>
+
+<p align="center">
+  <a href="https://mcp.archwiz.net/"><img src="docs/img/readme/btn-site-en.svg" alt="Knowledge Site (ZH)" height="44"></a>
+  <a href="#installation"><img src="docs/img/readme/btn-install-en.svg" alt="Installation" height="44"></a>
+  <a href="#available-tools"><img src="docs/img/readme/btn-tools-en.svg" alt="Tools" height="44"></a>
+  <a href="docs/version-support.md"><img src="docs/img/readme/btn-versions-en.svg" alt="Versions" height="44"></a>
+  <a href="README.md"><img src="docs/img/readme/btn-readme-zh.svg" alt="閱讀繁體中文 README" height="44"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/actions/workflows/ci.yml"><img src="https://github.com/Archwiz-boss/ARCHICAD_MCP/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status" height="24"></a>
+  <a href="CHANGELOG.md"><img src="docs/img/readme/badge-version-en.svg" alt="Current version" height="24"></a>
+  <a href="docs/version-support.md"><img src="docs/img/readme/badge-archicad.svg" alt="Supported Archicad versions" height="24"></a>
+  <a href="docs/version-support.md"><img src="docs/img/readme/badge-live-28-en.svg" alt="Tools passed live testing on Archicad 28" height="24"></a>
+  <a href="https://github.com/ENZYME-APD/tapir-archicad-automation"><img src="docs/img/readme/badge-tapir-en.svg" alt="Minimum Tapir version" height="24"></a>
+  <a href="LICENSE"><img src="docs/img/readme/badge-license-en.svg" alt="License" height="24"></a>
+</p>
+
+# ARCHICAD_MCP
+
+Use AI to carry out architectural workflows in Archicad through the Model Context Protocol (MCP). ARCHICAD_MCP is the Archicad counterpart of [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study). It gives AI clients a way to follow architects' working methods through domain SOPs, skills, and named tools.
+
+> **Status (0.19.1)** — All workflow batches are complete, and 50 of 75 tools passed live testing on Archicad 28 for Windows. The three batches covered 6, 15, and 20 workflows respectively, including evaluation items in the third batch. All 75 tools passed offline tests, including guarded batch writes and tools backed by the official API. The other 25 tools ran on Archicad 28 for Windows and still need their output values checked. Coverage for Archicad 25, 26, 27, and 29, and for macOS, is limited to offline tests. See the [per-tool test results](docs/version-support.md) (Traditional Chinese).
+
+## Architecture
+
+```text
+AI Client (Claude Code / Claude Desktop / Codex / Gemini CLI / VS Code)
+  -> stdio
+archicad-study-mcp (Python, this repository)
+  -> multiconn_archicad
+  -> Official Archicad JSON API + Tapir Add-On
+  -> Archicad 25–29 (Windows / macOS)
+```
+
+| Layer | Location | Purpose |
+|---|---|---|
+| Domain | `domain/*.md` | Architectural SOPs, regulations, and formulas for people and AI, primarily in Traditional Chinese and in OKF v0.3 format |
+| Skill | `.claude/skills/*/SKILL.md` | Instructions for AI clients on which tools to call, in what order, and how to verify results |
+| Principles | `principles/*.md` | Project principles, skill authoring standards, tool capabilities and limits, session safeguards, QA checklists, and lessons from successful and misleading results |
+| Tool | `src/archicad_study_mcp/tools/` | Named MCP tools with access levels declared in `tools/registry.py` |
+
+[tapir-archicad-MCP](https://github.com/SzamosiMate/tapir-archicad-MCP) exposes general-purpose Tapir commands for AI clients to choose from. ARCHICAD_MCP sits at the workflow layer, with each tool supporting a specific architectural task. Both servers can run in the same MCP client.
+
+## Installation
+
+### Requirements
+
+1. Archicad 25–29 with the project you want to work on open.
+2. [Tapir Add-On](https://github.com/ENZYME-APD/tapir-archicad-automation) 3.0.0 or later. The installer matches your Archicad version automatically.
+3. [uv](https://docs.astral.sh/uv/getting-started/installation/).
+
+Add the server to your MCP client configuration. The example below uses Claude Code's `.mcp.json`.
+
+```json
+{
+  "mcpServers": {
+    "archicad-study": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/Archwiz-boss/ARCHICAD_MCP", "archicad-study-mcp"]
+    }
+  }
+}
+```
+
+With Archicad open, ask your AI client “List the Archicad projects that are currently open.”
+
+The [installation guide](docs/install.md) (Traditional Chinese) covers client configuration file locations, macOS setup, running from source, and troubleshooting. If you are coming from Revit, see the [Archicad terminology and data mapping](domain/archicad-terminology-map.md) (Traditional Chinese) or jump to the [Archicad English–Chinese terminology table](#archicad-terminology) below.
+
+## Available tools
+
+| Tool | Access | Purpose | Skill |
+|---|---|---|---|
+| `list_archicad_instances` | read | List running Archicad instances, Archicad and Tapir versions, project names, and support status | `archicad-connect` |
+| `get_version_support` | read | Show supported Archicad versions, the minimum Tapir version, and verification progress by version | `archicad-connect` |
+| `list_properties` | read | Find property definitions by keyword | `element-query` |
+| `find_elements` | read | List element GUIDs by type, filter, story, or selection | `element-query` |
+| `get_element_table` | read | Read element property values in SI units and retain errors for individual cells | `element-query` |
+| `get_stories` | read | List stories, parse story names, and provide report ordering | `floor-level-ordering` |
+| `preview_zone_numbering` | read | Preview Zone renumbering using Tapir's `dryRun` | `zone-numbering` |
+| `apply_zone_numbering` | **write** | Apply confirmed Zone numbers, checking and reading back each change | `zone-numbering` |
+| `check_wall_orientation` | read | Identify candidate interior and exterior walls from Zone boundaries | `wall-orientation-check` |
+| `highlight_elements_by_value` | visual | Temporarily highlight elements by property value and return a legend | `element-coloring` |
+| `clear_highlight` | visual | Clear element highlights | `element-coloring` |
+| `check_duplicate_marks` | read | Find duplicate door or window marks within the same element type | `model-consistency-checks` |
+| `check_zone_area_definitions` | read | Flag discrepancies between two Zone area definitions | `model-consistency-checks` |
+| `check_collisions` | read | Report clashes between two sets of elements, ordered by severity and excluding hotlinks | `detect-clashes` |
+| `count_openings_by_zone` | read | Count doors and windows by their adjacent Zones, with exclusions and grouping | `threshold-opening-takeoff` |
+| `get_zone_takeoff` | read | Read each Zone's area, perimeter, height, bounding walls, doors, and windows to calculate skirting, wall finishes, and volume | `quantity-takeoff`, `scaffold-takeoff` |
+| `get_wall_takeoff` | read | Report each wall's length, area, and deductions for hosted doors and windows, with property filters and grouping | `partition-takeoff` |
+| `get_exterior_openings_by_zone` | read | Report exterior doors and windows, opening ratios, and upper height-band areas by Zone (pending verification) | `building-compliance`, `smoke-exhaust`, `fire-safety-check` |
+| `check_parking_spaces` | read | Count parking spaces by category and flag spaces below the specified dimensions (pending verification) | `parking-check` |
+| `preview_zone_heights` | read | Calculate proposed Zone height changes from keyword rules without changing the model | `batch-room-height` |
+| `apply_zone_heights` | **write** | Apply confirmed Zone heights, checking and reading back each change | `batch-room-height` |
+| `preview_text_edits` | read | Preview text replacement and movement while preserving AutoText content | `text-note-batch` |
+| `apply_text_edits` | **write** | Apply confirmed text edits and read back the text and positions | `text-note-batch` |
+| `get_layout_book` | read | List Layout Book subsets, Layouts, and Master Layouts, and flag duplicate or missing Layout IDs | `sheet-management` |
+| `list_views` | read | List saved views from the View Map or viewpoints from the Project Map | `sheet-management`, `viewport-arrangement` |
+| `preview_place_views` | read | Preview placing views in a grid on a Layout | `viewport-arrangement` |
+| `apply_place_views` | **write** | Create Drawings from the confirmed preview, read back placements, and check for overlaps with new and existing Drawings | `viewport-arrangement` |
+| `preview_wall_sections` | read | Preview parallel or perpendicular sections through walls with openings, including section names | `wall-section-batch` |
+| `apply_wall_sections` | **write** | Create confirmed sections and verify them in the Project Map | `wall-section-batch` |
+| `preview_wall_thickness_dimensions` | read | Preview locations for wall thickness dimensions on straight walls | `auto-dimension` |
+| `apply_wall_thickness_dimensions` | **write** | Create and read back the confirmed wall thickness dimensions | `auto-dimension` |
+| `check_detectors_by_zone` | read | Report smoke detector counts, estimated coverage, and distances to Zone boundaries and air outlets (pending verification) | `smoke-detector-check` |
+| `find_tall_walls` | read | Find walls above a height threshold, with keyword filters, Zone exclusions, and adjacent Zone information | `tall-partition-index` |
+| `check_finish_codes` | read | Check finish codes in Zone properties for sequence gaps, usage counts, invalid formats, and missing values | `finish-schedule-governance` |
+| `preview_finish_code_remap` | read | Preview finish code remapping using Tapir's `dryRun` | `finish-schedule-governance` |
+| `apply_finish_code_remap` | **write** | Apply and read back confirmed finish code changes | `finish-schedule-governance` |
+| `get_model_summary` | read | Summarize element counts by type, story, and layer | `qa-review` |
+| `get_library_part_usage` | read | List placed library parts and their counts, plus loaded library parts that are unused | `family-inventory-cleanup` |
+| `get_unused_attributes` | read | Report total and used counts by attribute type, along with unused attributes | `family-inventory-cleanup` |
+| `list_building_materials` | read | List Building Material indexes and IDs, Cut Fills, Surfaces, Intersection Priorities, and Physical Properties | `batch-material` |
+| `get_mep_preference_tables` | read | List MEP size preference tables and flag duplicate or invalid rows | `mep-settings-curation` |
+| `preview_beam_slab_alignment` | read | Preview existing and proposed elevations for aligning beam tops with slab undersides | `beam-slab-alignment` |
+| `apply_beam_slab_alignment` | **write** | Apply and read back confirmed beam elevation changes | `beam-slab-alignment` |
+| `find_ifc_structural_candidates` | read | Map Archicad element tools to structural IFC types and flag candidates modeled using non-native tools | `ifc-structural-sync` |
+| `get_grids` | read | Read grid line positions, angles, and lengths | `cad-floor-grid-align` |
+| `preview_create_grids` | read | Preview an orthogonal grid from the specified spans | `cad-floor-grid-align` |
+| `apply_create_grids` | **write** | Create and read back the confirmed grid lines | `cad-floor-grid-align` |
+| `check_green_material_schema` | read | Check whether all 64 `GreenMaterial_*` properties are present | `GM_query`, `GM_inject` |
+| `get_green_material_info` | read | Report green building material information on elements, grouped by certificate number with validity dates | `GM_query` |
+| `preview_green_material_write` | read | Preview green building material property changes using Tapir's `dryRun` and flag expired labels | `GM_inject` |
+| `apply_green_material_write` | **write** | Apply and read back confirmed changes. Expired labels require explicit approval | `GM_inject` |
+| `get_curtain_wall_panels` | read | Read curtain wall panel classes and panel grids | `curtain-wall` |
+| `preview_curtain_panel_pattern` | read | Preview panel class assignments based on a repeating pattern | `curtain-wall` |
+| `apply_curtain_panel_pattern` | **write** | Apply and read back confirmed panel class changes in the curtain wall pattern | `curtain-wall` |
+| `preview_facade_panels` | read | Preview an array of facade panels on a wall | `facade-generation` |
+| `apply_facade_panels` | **write** | Create the confirmed facade panels | `facade-generation` |
+| `check_walking_distance` | read | Estimate the walking distance from each Zone to an exit using the shortest path on a grid (pending verification) | `walking-egress-review` |
+| `list_layers` | read | List layers and their hidden, locked, and wireframe states | `view-category-visibility` |
+| `preview_layer_visibility` | read | Preview showing or hiding layers by keyword | `view-category-visibility` |
+| `apply_layer_visibility` | **write** | Apply and read back confirmed layer visibility changes | `view-category-visibility` |
+| `preview_table_worksheet` | read | Preview drawing a table on a new Worksheet | `excel-to-legend` |
+| `apply_table_worksheet` | **write** | Create the confirmed Worksheet table | `excel-to-legend` |
+| `read_dxf_layers` | read | Read layers, entity counts, and units from a local DXF file | `dwg-column-import`, `dwg-beam-import` |
+| `read_dxf_columns` | read | Read column outlines, dimensions, rotations, and IDs from a DXF layer | `dwg-column-import` |
+| `read_dxf_beams` | read | Read beam centerlines from a DXF layer | `dwg-beam-import` |
+| `preview_create_columns` | read | Preview column creation | `dwg-column-import` |
+| `apply_create_columns` | **write** | Create confirmed columns and read back profiles, heights, and positions | `dwg-column-import` |
+| `preview_create_beams` | read | Preview beam creation | `dwg-beam-import` |
+| `apply_create_beams` | **write** | Create confirmed beams and read back profiles and centerlines | `dwg-beam-import` |
+| `preview_command_batch` | visual | Execute and undo a batch in Archicad, then report old values, new values, and command responses | `guarded-batch-write` |
+| `apply_command_batch` | **write** | Apply and read back a confirmed batch in a single undo step. Deletions require explicit approval | `guarded-batch-write` |
+| `get_profile_preview` | read | Retrieve a cross-section preview of a Complex Profile through the official API | `project-standards-review` |
+| `get_attribute_folders` | read | Report the project attribute folder tree, empty folders, and unfiled attribute counts through the official API (Archicad 27 or later) | `project-standards-review` |
+| `get_classification_tree` | read | List classification system items and paths, and check for duplicate IDs through the official API | `project-standards-review` |
+| `get_zone_contents` | read | Count related elements by type for each Zone through the official API, including on Archicad 25 | `zone-contents` |
+
+Write tools require a preview and user confirmation before applying changes. Tools that list elements by story or type require the Floor Plan or 3D window to be active in Archicad. See [version support](docs/version-support.md) (Traditional Chinese) for live test results.
+
+## Archicad terminology
+
+| Archicad English | Traditional Chinese | Usage in this repository |
+|---|---|---|
+| Zone | 區域 | The Zone element. Workflow descriptions may refer to the room or space it represents. |
+| Story | 樓層 | A model level. |
+| Project Map | 專案映射 | 專案對應表 in the Chinese README. Contains model viewpoints (視點). |
+| View Map | 視圖映射 | 視圖對應表 in the Chinese README. Contains saved views (視圖). |
+| Layout Book | 圖冊 | Organizes Layouts, subsets, and Master Layouts. |
+| Layout | 佈圖 | A sheet, called 圖紙 in the Chinese README. |
+| Master Layout | 樣板佈圖／主佈圖 | 母圖 in the Chinese README. Defines the sheet format and shared content. |
+| Drawing | 圖形 | A placed drawing on a Layout, called 圖面 in the Chinese README. |
+| Worksheet | 工作圖 | A 2D workspace used by the Worksheet table tools. |
+| Property | 屬性 | An element-level value, such as a finish code on a Zone. |
+| Attribute | 元素屬性 | A project-level resource, such as a Layer, Fill, Surface, or Building Material. |
+| Curtain Wall | 帷幕牆 | Panel Class (面板類別) refers to the class assigned to a panel in the Curtain Wall pattern. |
+
+See Graphisoft's [English Archicad Help](https://help.graphisoft.com/AC/28/INT/index.htm) and [Traditional Chinese Archicad Help](https://help.graphisoft.com/AC/28/TAI/index.htm) for interface terminology. The [project terminology guide](domain/archicad-terminology-map.md) (Traditional Chinese) explains the data model and maps common Revit terms to Archicad.
+
+## Taiwan architecture knowledge bases
+
+This repository's `domain/` directory describes how to carry out workflows in Archicad. These open knowledge bases cover Taiwanese regulations, building permits, and materials in practice.
+
+- [HJPLUS Taiwan Architect Knowledge Base](https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/) ([GitHub](https://github.com/h30190/HJPLUS_Taiwan_Architect_KB)) covers building regulations, permits, green building materials, construction, and consulting practices. The content is licensed under CC BY-SA 4.0 and is referenced here by link.
+- [BIM_MCP_study domain guides](https://github.com/shuotao/REVIT_MCP_study/tree/main/domain) describe the Revit workflows that served as the starting point for most workflows in this repository.
+
+Start building code reviews at the [Taiwan building code lookup guide](domain/building-code-lookup-tw.md) (Traditional Chinese). Regulatory content is marked as pending verification. Check the current provisions before using it.
+
+## Knowledge site
+
+The [knowledge site](https://mcp.archwiz.net/) (Traditional Chinese) is built from this repository. `scripts/gen_site.py` generates the pages under `docs/` from domain guides, skills, principles, `docs/*.md` guides, registered server tools, the version matrix, and the changelog. Each source document has its own page, styled after architectural drawings to match archwiz.net.
+
+- After editing site source content, run `python scripts/gen_site.py` to regenerate the pages. CI checks for outdated pages and pages without a source.
+- [Archwiz Platform](https://mcp.archwiz.net/platform.html) is an upcoming Archicad 28 add-on. The page source lives in `site/platform/` and screenshots live in `docs/img/platform/`. This project works with Archicad and Tapir alone.
+- When changes are pushed to `main`, `.github/workflows/pages.yml` rebuilds and publishes the site at [mcp.archwiz.net](https://mcp.archwiz.net/).
+
+## Development
+
+```bash
+uv run --with pytest --with pyyaml --with markdown==3.7 pytest -q
+uv run --with pyyaml python scripts/validate_okf.py
+uv run --with pyyaml --with markdown==3.7 python scripts/gen_site.py --check
+python3 scripts/check_public_safety.py
+```
+
+See [CLAUDE.md](CLAUDE.md) for project rules for AI contributors, the [skill mapping](docs/skill-mapping.md) (Traditional Chinese) for how the 70 BIM_MCP_study skills map to Archicad workflows and batches, and the [upstream contribution guide](docs/contributing-upstream.md) (Traditional Chinese) for contributing Archicad work back to BIM_MCP_study.
+
+## Acknowledgments
+
+- [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) provided the working methods and the three-layer architecture. Each domain guide lists the corresponding upstream files in its `sources` field.
+- The [Tapir Archicad Add-On](https://github.com/ENZYME-APD/tapir-archicad-automation) and [multiconn_archicad](https://github.com/SzamosiMate/multiconn_archicad) are MIT-licensed dependencies for connecting to Archicad. Their source code lives upstream.
+- The [HJPLUS Taiwan Architect Knowledge Base](https://github.com/h30190/HJPLUS_Taiwan_Architect_KB) provides further reading on Taiwanese architecture practice under CC BY-SA 4.0.
+
+## License
+
+[MIT](LICENSE)

@@ -10,8 +10,8 @@ Sources of truth:
   registered MCP tools                                       (build_server().list_tools())
   versions.py, CHANGELOG.md, pyproject version               (matrix, updates, version, README badges)
 
-README buttons and badges are written to docs/img/readme/*.svg. The README banner is not generated here:
-its source is site/readme/banner.html.
+README buttons and badges are written to docs/img/readme/*.svg. The README banners are not generated here:
+their sources are site/readme/banner.html and site/readme/banner-en.html.
 
 Never hand-edit the generated pages. `--check` exits 1 when a page differs
 from what the sources produce, or when a generated page has no source any more.
@@ -660,6 +660,12 @@ README_BUTTONS = [  # file, label, primary
     ("btn-install", "安裝說明", False),
     ("btn-tools", "工具列表", False),
     ("btn-versions", "版本支援", False),
+    ("btn-readme-en", "English", False),
+    ("btn-site-en", "Knowledge Site (ZH)", True),
+    ("btn-install-en", "Installation", False),
+    ("btn-tools-en", "Tools", False),
+    ("btn-versions-en", "Versions", False),
+    ("btn-readme-zh", "繁體中文", False),
 ]
 SVG_FONT = "'Noto Sans TC','PingFang TC','Microsoft JhengHei',system-ui,sans-serif"
 
@@ -696,10 +702,15 @@ def readme_images(site: Site) -> dict[str, str]:
     out["img/readme/badge-archicad.svg"] = svg_badge("Archicad", f"{versions[0]}–{versions[-1]}")
     out["img/readme/badge-tapir.svg"] = svg_badge("Tapir", f"{MIN_TAPIR_VERSION} 以上")
     out["img/readme/badge-license.svg"] = svg_badge("授權", "MIT")
+    out["img/readme/badge-version-en.svg"] = svg_badge("Version", site.version)
+    out["img/readme/badge-tapir-en.svg"] = svg_badge("Tapir", f"{MIN_TAPIR_VERSION}+")
+    out["img/readme/badge-license-en.svg"] = svg_badge("License", "MIT")
     for version, results in LIVE_TOOLS.items():
         passed = sum(r == "passed" for r in results.values())
         out[f"img/readme/badge-live-{version}.svg"] = svg_badge(f"Archicad {version} 實機通過",
                                                                 f"{passed} / {len(site.tools)} 支工具")
+        out[f"img/readme/badge-live-{version}-en.svg"] = svg_badge(f"Archicad {version} live",
+                                                                   f"{passed} / {len(site.tools)} tools")
     return out
 
 

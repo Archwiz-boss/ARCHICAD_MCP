@@ -87,8 +87,60 @@ def test_platform_page_stays_low_key(pages):
 
 
 def test_readme_images_exist():
-    import re
+    used: set[str] = set()
+    for readme in ("README.md", "README.en.md"):
+        text = (ROOT / readme).read_text(encoding="utf-8")
+        images = re.findall(r'<img src="(docs/[^"]+)"', text)
+        assert images, f"{readme} has no local images"
+        for img in images:
+            assert (ROOT / img).exists(), f"{readme} references missing image {img}"
+        used.update(images)
+    on_disk = {f"docs/img/readme/{p.name}" for p in (ROOT / "docs" / "img" / "readme").iterdir()}
+    assert used == on_disk
 
-    text = (ROOT / "README.md").read_text(encoding="utf-8")
-    images = re.findall(r'<img src="(docs/[^"]+)"', text)
-    assert images and all((ROOT / i).exists() for i in images)
+
+def test_readme_local_links_resolve():
+    from markdown.extensions.toc import slugify_unicode
+
+    headings_by_file: dict[str, set[str]] = {}
+    for readme in ("README.md", "README.en.md"):
+        text = (ROOT / readme).read_text(encoding="utf-8")
+        body = re.sub(r"(?s)```.*?```", "", text)
+        headings_by_file[readme] = {
+            slugify_unicode(m.group(1).strip(), "-")
+            for m in re.finditer(r"^#{1,6}\s+(.+)$", body, re.M)
+        }
+
+    for readme in ("README.md", "README.en.md"):
+        text = (ROOT / readme).read_text(encoding="utf-8")
+        body = re.sub(r"(?s)```.*?```", "", text)
+        targets = re.findall(r'\[[^\]]+\]\(([^)]+)\)', body) + re.findall(r'<a href="([^"]+)"', body)
+        for target in targets:
+            if target.startswith(("http://", "https://")):
+                continue
+            path_part, _, anchor = target.partition("#")
+            if path_part:
+                assert (ROOT / path_part).exists(), f"{readme} links to missing {target}"
+                if anchor and path_part in headings_by_file:
+                    assert anchor in headings_by_file[path_part], f"{readme} anchor #{anchor} missing in {path_part}"
+            elif anchor:
+                assert anchor in headings_by_file[readme], f"{readme} anchor #{anchor} missing"
+
+
+def test_readme_tool_tables_match_policy():
+    from archicad_study_mcp.tools.registry import TOOL_POLICY
+
+    row_re = re.compile(r"^\| `([a-z0-9_]+)` \| (\*\*write\*\*|read|visual) \| [^|]+ \| ([^|]+) \|$", re.M)
+    parsed: dict[str, list[tuple[str, str, list[str]]]] = {}
+    for readme in ("README.md", "README.en.md"):
+        text = (ROOT / readme).read_text(encoding="utf-8")
+        rows = [
+            (name, access.strip("*"), [s.strip(" `") for s in re.split(r"[、,]", skills)])
+            for name, access, skills in row_re.findall(text)
+        ]
+        names = [name for name, _, _ in rows]
+        assert len(names) == len(set(names)), f"duplicate tool in {readme}"
+        assert {name: access for name, access, _ in rows} == TOOL_POLICY, f"{readme} tool table out of sync with TOOL_POLICY"
+        parsed[readme] = rows
+
+    assert parsed["README.md"] == parsed["README.en.md"]
