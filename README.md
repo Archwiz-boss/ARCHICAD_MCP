@@ -1,12 +1,12 @@
 <p align="center">
-  <a href="https://archwiz-boss.github.io/ARCHICAD_MCP/"><img src="docs/img/readme/banner.png" alt="ARCHICAD_MCP：讓 AI，走進 Archicad 的流程。右側示範把 1F 房間從 101 重新編號的預覽，資料為示意" width="100%"></a>
+  <a href="https://mcp.archwiz.net/"><img src="docs/img/readme/banner.png" alt="ARCHICAD_MCP：讓 AI，走進 Archicad 的流程。右側示範把 1F 房間從 101 重新編號的預覽，資料為示意" width="100%"></a>
 </p>
 
 <p align="center">
-  <a href="https://archwiz-boss.github.io/ARCHICAD_MCP/"><img src="docs/img/readme/btn-site.svg" alt="開啟知識站" height="44"></a>
-  <a href="https://archwiz-boss.github.io/ARCHICAD_MCP/install.html"><img src="docs/img/readme/btn-install.svg" alt="安裝說明" height="44"></a>
-  <a href="https://archwiz-boss.github.io/ARCHICAD_MCP/tools.html"><img src="docs/img/readme/btn-tools.svg" alt="工具列表" height="44"></a>
-  <a href="https://archwiz-boss.github.io/ARCHICAD_MCP/versions.html"><img src="docs/img/readme/btn-versions.svg" alt="版本支援" height="44"></a>
+  <a href="https://mcp.archwiz.net/"><img src="docs/img/readme/btn-site.svg" alt="開啟知識站" height="44"></a>
+  <a href="https://mcp.archwiz.net/install.html"><img src="docs/img/readme/btn-install.svg" alt="安裝說明" height="44"></a>
+  <a href="https://mcp.archwiz.net/tools.html"><img src="docs/img/readme/btn-tools.svg" alt="工具列表" height="44"></a>
+  <a href="https://mcp.archwiz.net/versions.html"><img src="docs/img/readme/btn-versions.svg" alt="版本支援" height="44"></a>
 </p>
 
 <p align="center">
@@ -166,7 +166,7 @@ repo 就是知識站的資料庫。`scripts/gen_site.py` 從 domain、skill、�
 
 - 改了 repo 內容，在本機執行 `python scripts/gen_site.py` 重新產生；CI 會檢查頁面是否過期或多出沒有來源的頁面。
 - [Archwiz Platform](docs/platform.html) 是即將推出的 Archicad 28 外掛，介紹頁的來源在 `site/platform/`，截圖在 `docs/img/platform/`。本專案不需要這個外掛也能使用。
-- 推上 `main` 後，`.github/workflows/pages.yml` 會重新產生網站並發布到 GitHub Pages。repo 公開後，到 Settings → Pages 把 Source 設為 **GitHub Actions** 即可上線。
+- 推上 `main` 後，`.github/workflows/pages.yml` 會重新產生網站並發布到 [mcp.archwiz.net](https://mcp.archwiz.net/)。
 
 ## 開發
 
