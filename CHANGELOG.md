@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added an English homepage (`en/index.html`) and a `中 / EN` language switch in the knowledge site header.
 - Added a full English README (`README.en.md`) with a matching English banner (`site/readme/banner-en.html`), generated English buttons and status badges, and language switch buttons in both README files.
 - The README opens with a banner, buttons to the knowledge site and status badges. `gen_site.py` generates the buttons and badges, so version and live-test numbers follow the sources. The banner source is `site/readme/banner.html`.
 - The knowledge site introduces Archwiz Platform, an upcoming Archicad 28 add-on (`platform.html`): real interface screens with fictional data, a test status for each feature and a comparison with this project. This project does not need it.

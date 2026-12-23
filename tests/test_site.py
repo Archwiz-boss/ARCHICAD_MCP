@@ -144,3 +144,12 @@ def test_readme_tool_tables_match_policy():
         parsed[readme] = rows
 
     assert parsed["README.md"] == parsed["README.en.md"]
+
+
+def test_bilingual_homepage_switch_and_deploy(pages):
+    assert "en/index.html" in pages
+    assert '<html lang="en">' in pages["en/index.html"]
+    assert 'href="en/index.html"' in pages["index.html"]
+    assert 'href="../index.html"' in pages["en/index.html"]
+    workflow = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+    assert "docs/en" in workflow

@@ -1,9 +1,9 @@
 <p align="center">
-  <a href="https://mcp.archwiz.net/"><img src="docs/img/readme/banner-en.png" alt="ARCHICAD_MCP: Bring AI into Archicad workflows. The right panel previews renumbering 1F rooms starting from 101 with fictional data." width="100%"></a>
+  <a href="https://mcp.archwiz.net/en/"><img src="docs/img/readme/banner-en.png" alt="ARCHICAD_MCP: Bring AI into Archicad workflows. The right panel previews renumbering 1F rooms starting from 101 with fictional data." width="100%"></a>
 </p>
 
 <p align="center">
-  <a href="https://mcp.archwiz.net/"><img src="docs/img/readme/btn-site-en.svg" alt="Knowledge Site (ZH)" height="44"></a>
+  <a href="https://mcp.archwiz.net/en/"><img src="docs/img/readme/btn-site-en.svg" alt="Knowledge Site" height="44"></a>
   <a href="#installation"><img src="docs/img/readme/btn-install-en.svg" alt="Installation" height="44"></a>
   <a href="#available-tools"><img src="docs/img/readme/btn-tools-en.svg" alt="Tools" height="44"></a>
   <a href="docs/version-support.md"><img src="docs/img/readme/btn-versions-en.svg" alt="Versions" height="44"></a>
@@ -182,7 +182,7 @@ Start building code reviews at the [Taiwan building code lookup guide](domain/bu
 
 ## Knowledge site
 
-The [knowledge site](https://mcp.archwiz.net/) (Traditional Chinese) is built from this repository. `scripts/gen_site.py` generates the pages under `docs/` from domain guides, skills, principles, `docs/*.md` guides, registered server tools, the version matrix, and the changelog. Each source document has its own page, styled after architectural drawings to match archwiz.net.
+The [knowledge site](https://mcp.archwiz.net/en/) (with an English home page and a switch to Traditional Chinese) is built from this repository. `scripts/gen_site.py` generates the pages under `docs/` from domain guides, skills, principles, `docs/*.md` guides, registered server tools, the version matrix, and the changelog. Each source document has its own page, styled after architectural drawings to match archwiz.net.
 
 - After editing site source content, run `python scripts/gen_site.py` to regenerate the pages. CI checks for outdated pages and pages without a source.
 - [Archwiz Platform](https://mcp.archwiz.net/platform.html) is an upcoming Archicad 28 add-on. The page source lives in `site/platform/` and screenshots live in `docs/img/platform/`. This project works with Archicad and Tapir alone.

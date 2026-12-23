@@ -37,7 +37,7 @@ REPO_URL = "https://github.com/Archwiz-boss/ARCHICAD_MCP"
 BLOB = REPO_URL + "/blob/main/"
 sys.path.insert(0, str(ROOT / "src"))
 
-GENERATED_DIRS = ("d", "s", "p")
+GENERATED_DIRS = ("d", "s", "p", "en")
 LINK = re.compile(r"^\s*\*\s*\[[^\]]+\]\(([^)]+)\)")
 HEAD = re.compile(r"^#\s+(.+)$")
 H1 = re.compile(r"^#\s+.+\n+", re.M)
@@ -58,11 +58,23 @@ NAV = [
     ("mapping.html", "轉譯對照"),
     ("platform.html", "Platform"),
 ]
+NAV_EN = [
+    ("install.html", "Install"),
+    ("domain.html", "Domain"),
+    ("skills.html", "Skills"),
+    ("tools.html", "Tools"),
+    ("principles.html", "Principles"),
+    ("mapping.html", "Mapping"),
+    ("platform.html", "Platform"),
+]
 ACCESS_LABEL = {"read": "唯讀", "visual": "暫態視覺", "write": "寫入"}
 STATUS_LABEL = {"draft": "draft 草稿", "stable": "stable", "deprecated": "deprecated"}
 VER_LABEL = {"offline": "離線測試", "partial-windows": "部分工具實機 Windows",
              "live-windows": "實機 Windows", "live-macos": "實機 macOS",
              "live-both": "實機 Win＋Mac"}
+VER_LABEL_EN = {"offline": "Offline tests", "partial-windows": "Partial live (Windows)",
+                "live-windows": "Live (Windows)", "live-macos": "Live (macOS)",
+                "live-both": "Live (Win + Mac)"}
 
 
 def esc(s) -> str:
@@ -221,57 +233,95 @@ def marker(num: str, sheet: str) -> str:
     return f'<span class="marker"><b>{esc(num)}</b><i>{esc(sheet)}</i></span>'
 
 
-def titleblock(sheet: str, name: str, stage: str, site: Site) -> str:
+def titleblock(sheet: str, name: str, stage: str, site: Site, *, lang: str = "zh-Hant") -> str:
     from archicad_study_mcp.versions import VERIFICATION
 
     verified = sum(1 for v in VERIFICATION.values() if v.startswith("live"))
     total = len(VERIFICATION)
     pct = round(100 * verified / total) if total else 0
-    return f"""<aside class="titleblock" aria-label="圖說標題欄">
+    if lang == "en":
+        aria, k_sheet, k_title, k_stage, live_txt = (
+            "Drawing title block", "SHEET", "TITLE", "STAGE", f"Live verified {verified}/{total}"
+        )
+    else:
+        aria, k_sheet, k_title, k_stage, live_txt = (
+            "圖說標題欄", "圖號", "圖名", "階段", f"實機驗證 {verified}/{total}"
+        )
+    return f"""<aside class="titleblock" aria-label="{aria}">
 <div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP {esc(site.version)}</span></div>
-<div class="tb-row"><span>圖號</span><b>{esc(sheet)}</b></div>
-<div class="tb-row"><span>圖名</span><b>{esc(name)}</b></div>
-<div class="tb-row"><span>階段</span><b>{esc(stage)}</b></div>
+<div class="tb-row"><span>{k_sheet}</span><b>{esc(sheet)}</b></div>
+<div class="tb-row"><span>{k_title}</span><b>{esc(name)}</b></div>
+<div class="tb-row"><span>{k_stage}</span><b>{esc(stage)}</b></div>
 <div class="tb-split"><span>Domain</span><b>{len(site.domain)}</b><span>Skill</span><b>{len(site.skills)}</b><span>Tool</span><b>{len(site.tools)}</b></div>
-<div class="tb-bar"><span class="bar"><i style="width:{pct}%"></i></span><em>實機驗證 {verified}/{total}</em></div>
+<div class="tb-bar"><span class="bar"><i style="width:{pct}%"></i></span><em>{live_txt}</em></div>
 </aside>"""
 
 
 def layout(page: str, title: str, sheet: str, body: str, site: Site, *, desc: str = "",
-           css: str = "", js: str = "") -> str:
+           css: str = "", js: str = "", lang: str = "zh-Hant") -> str:
     up = "../" * page.count("/")
+    is_en = lang == "en"
+    nav_items = NAV_EN if is_en else NAV
     links = "".join(
         f'<a href="{up}{href}"{" aria-current=\"page\"" if href == page else ""}>{esc(label)}</a>'
-        for href, label in NAV)
+        for href, label in nav_items)
+    if is_en:
+        home_href, sub_label, skip_txt, menu_aria = "index.html", "DOCS", "Skip to main content", "Menu"
+        lang_sw = (f'<span class="lang-switch" aria-label="Language">'
+                   f'<a href="{up}index.html" lang="zh-Hant" hreflang="zh-Hant">中</a>'
+                   f'<span class="on" aria-current="true">EN</span></span>')
+        alt_link = f'\n<link rel="alternate" hreflang="zh-Hant" href="{up}index.html">'
+        foot_html = (
+            f'<p><b>ARCHICAD_MCP</b> · Run architectural workflows in Archicad 25–29 with AI · MIT License</p>\n'
+            f'<p class="mono">Sheet {esc(sheet)} · Generated from repository sources by <code>scripts/gen_site.py</code>.</p>\n'
+            f'<p><a href="{REPO_URL}">Source</a> · <a href="{BLOB}README.en.md">English README</a> · '
+            f'<a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · '
+            f'<a href="https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/">HJPLUS KB</a> · '
+            f'<a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · '
+            f'<a href="https://archwiz.net">archwiz.net</a></p>'
+        )
+    else:
+        home_href, sub_label, skip_txt, menu_aria = f"{up}index.html", "知識站", "跳到主要內容", "選單"
+        lang_sw = (f'<span class="lang-switch" aria-label="語言切換">'
+                   f'<span class="on" aria-current="true">中</span>'
+                   f'<a href="{up}en/index.html" lang="en" hreflang="en">EN</a></span>')
+        alt_link = f'\n<link rel="alternate" hreflang="en" href="{up}en/index.html">' if page == "index.html" else ""
+        foot_html = (
+            f'<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>\n'
+            f'<p class="mono">本頁圖號 {esc(sheet)} · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>\n'
+            f'<p><a href="{REPO_URL}">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · '
+            f'<a href="https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/">HJPLUS 知識庫</a> · '
+            f'<a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · '
+            f'<a href="https://archwiz.net">archwiz.net</a></p>'
+        )
     xs = "".join(f"<span>{i}</span>" for i in range(1, 9))
     ys = "".join(f"<span>{c}</span>" for c in "ABCDE")
     return f"""<!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="{esc(lang)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)} · ARCHICAD_MCP</title>
-<meta name="description" content="{esc(desc or title)}">
+<meta name="description" content="{esc(desc or title)}">{alt_link}
 <link rel="stylesheet" href="{up}site.css">{f"<style>{css}</style>" if css else ""}
 </head>
 <body>
 <div class="ruler-x" aria-hidden="true">{xs}</div><div class="ruler-y" aria-hidden="true">{ys}</div>
 <div class="frame" aria-hidden="true"></div>
-<a class="skip" href="#main">跳到主要內容</a>
+<a class="skip" href="#main">{skip_txt}</a>
 <header class="nav">
-<a class="logo" href="{up}index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<a class="logo" href="{home_href}"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>{sub_label}</small></a>
 <nav class="links">{links}</nav>
+{lang_sw}
 <a class="cta" href="{REPO_URL}">GitHub</a>
-<details class="menu"><summary aria-label="選單"><span></span><span></span></summary><nav>{links}<a href="{REPO_URL}">GitHub</a></nav></details>
+<details class="menu"><summary aria-label="{menu_aria}"><span></span><span></span></summary><nav>{links}<a href="{REPO_URL}">GitHub</a></nav></details>
 </header>
 <main id="main">
 {body}
 </main>
 <footer class="foot">
 <div class="foot-inner">
-<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
-<p class="mono">本頁圖號 {esc(sheet)} · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
-<p><a href="{REPO_URL}">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/">HJPLUS 知識庫</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+{foot_html}
 </div>
 </footer>{f"<script>{js}</script>" if js else ""}
 </body>
@@ -497,6 +547,90 @@ def index_page(site: Site) -> str:
                   desc="ARCHICAD_MCP：讓 AI 在 Archicad 25–29 執行建築工作流程的方法、流程與工具索引。")
 
 
+def index_page_en(site: Site) -> str:
+    from archicad_study_mcp.versions import LIVE_TOOLS, MIN_TAPIR_VERSION, SUPPORTED_ARCHICAD_VERSIONS, VERIFICATION
+
+    vers = f"{SUPPORTED_ARCHICAD_VERSIONS[0]}–{SUPPORTED_ARCHICAD_VERSIONS[-1]}"
+    ac28_passed = sum(r == "passed" for r in LIVE_TOOLS.get(28, {}).values())
+    hero = f"""<section class="hero">
+<div class="hero-text">
+<p class="eyebrow mono">ARCHICAD × MCP｜WORKFLOWS × METHODS</p>
+<h1>Bring AI into Archicad workflows.</h1>
+<p class="lead">Query, check, and organize Archicad models in plain language. This site indexes the setup guide, domain SOPs, AI skills, named MCP tools, and governance principles—all generated from repository sources. Skills and tool definitions are in English; domain guides and reference docs are primarily in Traditional Chinese.</p>
+<p class="actions"><a class="btn dark" href="{BLOB}README.en.md#installation">Install &amp; Quick Start (EN)</a><a class="btn" href="../tools.html">Browse {len(site.tools)} Tools</a></p>
+<dl class="facts"><div><dt>Supported</dt><dd>Archicad {vers} · Windows / macOS</dd></div><div><dt>Requires</dt><dd>Tapir Add-On {esc(MIN_TAPIR_VERSION)}+</dd></div><div><dt>License</dt><dd>MIT · Upstream-ready for BIM_MCP_study</dd></div></dl>
+</div>
+{titleblock("A-000", "Home · Knowledge Site", "0 Overview", site, lang="en")}
+</section>"""
+
+    steps = [
+        ("1 · Overview", "Understand the three layers", "Domain defines the method, Skill orchestrates the workflow, Tool calls Archicad.", "#layers"),
+        ("2 · Install", "Set up Tapir & MCP server", "Quick setup in the English README, or full client guides for Windows and macOS.", f"{BLOB}README.en.md#installation"),
+        ("3 · First query", "Run a read-only check", "Ask AI to “list open Archicad projects” to verify the connection without touching the model.", "../install.html#4-確認連線"),
+        ("4 · Workflows", "Browse Skills & Tools", f"{len(site.skills)} AI skills in English and {len(site.tools)} named tools with dry-run previews before writes.", "../skills.html"),
+        ("5 · Terminology", "Archicad EN ↔ ZH glossary", "Map official Archicad English and Traditional Chinese UI terms and Revit equivalents.", f"{BLOB}README.en.md#archicad-terminology"),
+        ("Need help?", "Troubleshooting (ZH)", "Archicad not found, Tapir missing, or partial write failures—look up by symptom.", "../install.html#6-疑難排解"),
+    ]
+    step_cards = "".join(f'<a class="card step" href="{h}"><p class="card-meta mono">{esc(a)}</p><h3>{esc(b)}</h3><p>{esc(c)}</p></a>'
+                         for a, b, c, h in steps)
+
+    layers = [
+        ("Domain", len(site.domain), "../domain.html", "A-100", "Canonical methods (ZH): SOPs, judgment rules, and boundaries. Domain wins over skill on conflicts."),
+        ("Skill", len(site.skills), "../skills.html", "A-200", "AI workflows (EN): which tools to call first and where to pause for user confirmation."),
+        ("Tool", len(site.tools), "../tools.html", "A-300", "Named MCP tools calling Archicad, classified as read, visual, or write."),
+    ]
+    layer_cards = "".join(f'<a class="card layer" href="{h}"><p class="card-meta mono">{s}</p><b class="num">{n}</b><h3>{esc(t)}</h3><p>{esc(d)}</p></a>'
+                          for t, n, h, s, d in layers)
+
+    refs = [
+        ("Install & Support", [(f"{BLOB}README.en.md", "readme", "English README", "Overview, quick install, all 75 tools, and Archicad EN ↔ ZH terminology."),
+                               ("../install.html", "deploy", "Install & setup (ZH)", "Tapir, uv, per-client MCP configs, macOS notes, and troubleshooting."),
+                               ("../versions.html", "versions", "Version support (ZH)", "Verification levels and live test evidence across Archicad 25–29.")]),
+        ("Design Principles", [("../principles.html", "principles", "Principles (ZH)", f"{len(site.principles)} docs: core principles, capability boundaries, session guard, and lessons."),
+                               ("../d/archicad-terminology-map.html", "terminology", "Revit → Archicad mapping (ZH)", "Terminology, data ownership, SI unit rules, and Zone area boundaries.")]),
+        ("Methods, Skills & Tools", [("../domain.html", "domain", f"{len(site.domain)} Domain guides (ZH)", "Method index generated from domain/*.md."),
+                                     ("../skills.html", "skills", f"{len(site.skills)} AI Skills (EN)", "Workflow index listing the tools used by each skill."),
+                                     ("../tools.html", "tools", f"{len(site.tools)} MCP Tools", "Generated from server registrations, with access levels and parameters.")]),
+        ("Mapping & Upstream", [("../mapping.html", "mapping", "70 BIM_MCP skills mapping (ZH)", "A/B/C classification, batch plan, and verification plan."),
+                                ("../contributing.html", "contribute", "Contributing upstream (ZH)", "How to contribute Archicad domain methods back to BIM_MCP_study.")]),
+        ("Taiwan Architecture KB", [("../d/building-code-lookup-tw.html", "codes", "Building code lookup entry (ZH)", "Topics mapped to Taiwanese code articles, lookup sources, and recording rules."),
+                                    ("https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/", "external", "HJPLUS Taiwan Architect KB",
+                                     "External site (ZH): Taiwanese building codes, permits, green materials, and practice."),
+                                    ("https://github.com/shuotao/REVIT_MCP_study/tree/main/domain", "external", "BIM_MCP_study domain",
+                                     "External repo (ZH): Revit workflow methods that inspired this project.")]),
+        ("More from Archwiz", [("../platform.html", "soon", "Archwiz Platform (Upcoming, ZH)",
+                                "Upcoming Archicad 28 add-on with area sync, libraries, and UI panels. Not required by this project.")]),
+    ]
+    ref_html = ""
+    for g, items in refs:
+        ref_html += f'<div class="ref-group"><h3 class="mono">{esc(g)}</h3>' + "".join(
+            f'<a class="ref" href="{h}"><span class="mono">{esc(k)}</span><b>{esc(t)}</b><em>{esc(d)}</em></a>' for h, k, t, d in items) + "</div>"
+
+    matrix = "".join(f'<tr><td class="mono">Archicad {v}</td><td>{tag(VER_LABEL_EN.get(lv, lv), "ver-" + lv)}</td></tr>'
+                     for v, lv in VERIFICATION.items())
+    updates = "".join(
+        f'<article class="update"><p class="mono">{esc(head)}</p><ul>{"".join(f"<li>{esc(it.replace("`", ""))}</li>" for it in items)}</ul></article>'
+        for head, items in changelog())
+
+    def sec(num: str, sheet: str, title: str, inner: str, sid: str = "") -> str:
+        idattr = f' id="{sid}"' if sid else ""
+        return (f'<section class="block"{idattr}><p class="eyebrow">{marker(num, sheet)}<span>SECTION {num}</span></p>'
+                f'<h2>{esc(title)}</h2>{inner}</section>')
+
+    body = "\n".join([
+        hero,
+        sec("01", "A-001", "Where to start", f'<div class="grid">{step_cards}</div>'),
+        sec("02", "A-002", "Three layers: Domain, Skill, Tool", f'<div class="grid three">{layer_cards}</div>', "layers"),
+        sec("03", "A-003", "Browse by purpose", f'<div class="refs">{ref_html}</div>'),
+        sec("04", "A-004", "Versions & verification", '<div class="split"><div class="table"><table class="matrix">' + matrix
+            + f'</table></div><p class="note">On Archicad 28 (Windows), {ac28_passed} of {len(site.tools)} tools passed live testing and the rest ran without output value verification. Other versions are offline-tested only. See per-tool evidence in <a href="../versions.html">Version support (ZH)</a>. The title block progress bar counts only versions with full live verification.</p></div>'),
+        sec("05", "A-005", "Recent updates", f'<div class="updates">{updates}</div><p class="note">Full history in <a href="{BLOB}CHANGELOG.md">CHANGELOG.md</a>.</p>'),
+    ])
+    return layout("en/index.html", "ARCHICAD_MCP Knowledge Site", "A-000", body, site,
+                  desc="ARCHICAD_MCP: domain SOPs, AI skills, and named MCP tools for architectural workflows in Archicad 25–29.",
+                  lang="en")
+
+
 # ---------------------------------------------------------------- css
 
 CSS = """/* Generated by scripts/gen_site.py — do not edit. Visual language follows archwiz.net. */
@@ -528,6 +662,11 @@ pre code{background:none;padding:0;color:inherit}
 .links{display:flex;gap:22px;margin-left:auto;font-size:14px}
 .links a{text-decoration:none;position:relative;padding:4px 0}
 .links a[aria-current]::after,.links a:hover::after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:1px;background:var(--oxide)}
+.lang-switch{display:inline-flex;align-items:stretch;border:1px solid var(--ink);background:var(--paper-3);font:600 12px/1 var(--mono);white-space:nowrap}
+.lang-switch a,.lang-switch .on{padding:10px 9px;text-decoration:none}
+.lang-switch .on{background:var(--ink);color:var(--paper)}
+.lang-switch a{color:var(--ink-2)}
+.lang-switch a:hover{color:var(--oxide)}
 .cta{background:var(--ink);color:var(--paper);text-decoration:none;padding:9px 14px;font-size:14px}
 .menu{display:none}
 /* layout */
@@ -633,7 +772,9 @@ th{background:var(--paper-2);font-weight:600;white-space:nowrap}
 }
 @media (max-width:920px){
 .links,.nav>.cta{display:none}
-.menu{display:block;margin-left:auto}
+.nav{gap:12px}
+.lang-switch{margin-left:auto}
+.menu{display:block}
 .menu summary{list-style:none;display:grid;gap:5px;width:40px;height:40px;place-content:center;border:1px solid var(--line-2);cursor:pointer}
 .menu summary::-webkit-details-marker{display:none}
 .menu summary span{width:16px;height:1px;background:currentColor}
@@ -650,6 +791,10 @@ body{font-size:15.5px;background-size:64px 64px}
 .ref{grid-template-columns:1fr}.ref span{grid-row:auto}
 .foot{margin:32px 0 0}
 }
+@media (max-width:520px){
+.logo small{display:none}
+.lang-switch a,.lang-switch .on{padding:8px 7px}
+}
 """
 
 
@@ -661,7 +806,7 @@ README_BUTTONS = [  # file, label, primary
     ("btn-tools", "工具列表", False),
     ("btn-versions", "版本支援", False),
     ("btn-readme-en", "English", False),
-    ("btn-site-en", "Knowledge Site (ZH)", True),
+    ("btn-site-en", "Knowledge Site", True),
     ("btn-install-en", "Installation", False),
     ("btn-tools-en", "Tools", False),
     ("btn-versions-en", "Versions", False),
@@ -720,6 +865,7 @@ def render() -> dict[str, str]:
     site = load()
     pages: dict[str, str] = {
         "index.html": index_page(site),
+        "en/index.html": index_page_en(site),
         "domain.html": list_page("domain.html", "01", "A-100", "DOMAIN｜方法正本", "Domain 方法",
                                  "建築作業的方法正本。AI 執行工作流前先讀對應條目；skill 與 domain 衝突時以 domain 為準。",
                                  site.domain, site),
