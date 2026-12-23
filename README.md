@@ -1,3 +1,23 @@
+<p align="center">
+  <a href="https://archwiz-boss.github.io/ARCHICAD_MCP/"><img src="docs/img/readme/banner.png" alt="ARCHICAD_MCP：讓 AI，走進 Archicad 的流程。右側示範把 1F 房間從 101 重新編號的預覽，資料為示意" width="100%"></a>
+</p>
+
+<p align="center">
+  <a href="https://archwiz-boss.github.io/ARCHICAD_MCP/"><img src="docs/img/readme/btn-site.svg" alt="開啟知識站" height="44"></a>
+  <a href="https://archwiz-boss.github.io/ARCHICAD_MCP/install.html"><img src="docs/img/readme/btn-install.svg" alt="安裝說明" height="44"></a>
+  <a href="https://archwiz-boss.github.io/ARCHICAD_MCP/tools.html"><img src="docs/img/readme/btn-tools.svg" alt="工具列表" height="44"></a>
+  <a href="https://archwiz-boss.github.io/ARCHICAD_MCP/versions.html"><img src="docs/img/readme/btn-versions.svg" alt="版本支援" height="44"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/actions/workflows/ci.yml"><img src="https://github.com/Archwiz-boss/ARCHICAD_MCP/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI 狀態" height="24"></a>
+  <a href="CHANGELOG.md"><img src="docs/img/readme/badge-version.svg" alt="目前版本" height="24"></a>
+  <a href="docs/version-support.md"><img src="docs/img/readme/badge-archicad.svg" alt="支援的 Archicad 版本" height="24"></a>
+  <a href="docs/version-support.md"><img src="docs/img/readme/badge-live-28.svg" alt="Archicad 28 實機測試通過的工具數" height="24"></a>
+  <a href="https://github.com/ENZYME-APD/tapir-archicad-automation"><img src="docs/img/readme/badge-tapir.svg" alt="最低 Tapir 版本" height="24"></a>
+  <a href="LICENSE"><img src="docs/img/readme/badge-license.svg" alt="授權" height="24"></a>
+</p>
+
 # ARCHICAD_MCP
 
 讓 AI 透過 MCP 在 Archicad 裡完成具體的建築工作流。本專案是 [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) 的 Archicad 對應版：同樣用「domain SOP + skill + 具名工具」三層，把建築師的作業方法交給 AI 執行。

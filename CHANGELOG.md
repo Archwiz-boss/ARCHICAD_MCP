@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The README opens with a banner, buttons to the knowledge site and status badges. `gen_site.py` generates the buttons and badges, so version and live-test numbers follow the sources. The banner source is `site/readme/banner.html`.
 - The knowledge site introduces Archwiz Platform, an upcoming Archicad 28 add-on (`platform.html`): real interface screens with fictional data, a test status for each feature and a comparison with this project. This project does not need it.
 - Planned: `check_walking_distance` reports the unreachable area and the longest reachable distance when only part of a zone has no path. Today such a zone looks the same as one without any path.
 - Planned: `get_zone_takeoff` can leave out zones by GUID. Keywords cannot tell two overlapping zones with the same name apart.

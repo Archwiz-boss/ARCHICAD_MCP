@@ -8,7 +8,10 @@ Sources of truth:
   docs/*.md guides listed in GUIDES                          (rendered as pages)
   site/platform/{body.html,page.css,page.js}                 (Archwiz Platform page; images in docs/img/platform/)
   registered MCP tools                                       (build_server().list_tools())
-  versions.py, CHANGELOG.md, pyproject version               (matrix, updates, version)
+  versions.py, CHANGELOG.md, pyproject version               (matrix, updates, version, README badges)
+
+README buttons and badges are written to docs/img/readme/*.svg. The README banner is not generated here:
+its source is site/readme/banner.html.
 
 Never hand-edit the generated pages. `--check` exits 1 when a page differs
 from what the sources produce, or when a generated page has no source any more.
@@ -650,6 +653,56 @@ body{font-size:15.5px;background-size:64px 64px}
 """
 
 
+# ---------------------------------------------------------------- README buttons and badges
+
+README_BUTTONS = [  # file, label, primary
+    ("btn-site", "開啟知識站", True),
+    ("btn-install", "安裝說明", False),
+    ("btn-tools", "工具列表", False),
+    ("btn-versions", "版本支援", False),
+]
+SVG_FONT = "'Noto Sans TC','PingFang TC','Microsoft JhengHei',system-ui,sans-serif"
+
+
+def text_width(text: str, size: float) -> float:
+    return sum(size if ord(ch) > 0x2E7F else size * 0.6 for ch in text)
+
+
+def svg_button(label: str, primary: bool) -> str:
+    w, h = round(text_width(label, 16) + 48), 44
+    fill, ink = ("#9e5a42", "#ffffff") if primary else ("#f2f0eb", "#1d1f20")
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" role="img" aria-label="{esc(label)}">'
+            f'<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" fill="{fill}" stroke="{fill if primary else ink}"/>'
+            f'<text x="{w / 2}" y="28" text-anchor="middle" font-family="{SVG_FONT}" font-size="16" font-weight="600" '
+            f'fill="{ink}">{esc(label)}</text></svg>\n')
+
+
+def svg_badge(key: str, value: str) -> str:
+    a, b = round(text_width(key, 12) + 18), round(text_width(value, 12) + 18)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{a + b}" height="24" role="img" '
+            f'aria-label="{esc(key)}: {esc(value)}">'
+            f'<rect width="{a}" height="24" fill="#4a4d4f"/><rect x="{a}" width="{b}" height="24" fill="#e8e5de"/>'
+            f'<g text-anchor="middle" font-family="{SVG_FONT}" font-size="12">'
+            f'<text x="{a / 2}" y="16.5" fill="#ffffff">{esc(key)}</text>'
+            f'<text x="{a + b / 2}" y="16.5" fill="#1d1f20" font-weight="600">{esc(value)}</text></g></svg>\n')
+
+
+def readme_images(site: Site) -> dict[str, str]:
+    from archicad_study_mcp.versions import LIVE_TOOLS, MIN_TAPIR_VERSION, SUPPORTED_ARCHICAD_VERSIONS
+
+    out = {f"img/readme/{name}.svg": svg_button(label, primary) for name, label, primary in README_BUTTONS}
+    versions = sorted(SUPPORTED_ARCHICAD_VERSIONS)
+    out["img/readme/badge-version.svg"] = svg_badge("版本", site.version)
+    out["img/readme/badge-archicad.svg"] = svg_badge("Archicad", f"{versions[0]}–{versions[-1]}")
+    out["img/readme/badge-tapir.svg"] = svg_badge("Tapir", f"{MIN_TAPIR_VERSION} 以上")
+    out["img/readme/badge-license.svg"] = svg_badge("授權", "MIT")
+    for version, results in LIVE_TOOLS.items():
+        passed = sum(r == "passed" for r in results.values())
+        out[f"img/readme/badge-live-{version}.svg"] = svg_badge(f"Archicad {version} 實機通過",
+                                                                f"{passed} / {len(site.tools)} 支工具")
+    return out
+
+
 # ---------------------------------------------------------------- build
 
 def render() -> dict[str, str]:
@@ -669,6 +722,7 @@ def render() -> dict[str, str]:
         "platform.html": platform_page(site),
         "site.css": CSS,
         ".nojekyll": "",
+        **readme_images(site),
     }
     for c in site.domain:
         pages[c.page] = concept_page(c, site, "Domain", "domain.html")

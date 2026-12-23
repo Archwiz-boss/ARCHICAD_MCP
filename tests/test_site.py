@@ -84,3 +84,11 @@ def test_platform_page_stays_low_key(pages):
     external = set(re.findall(r'href="(https?://[^"]+)"', (ROOT / "site" / "platform" / "body.html").read_text(encoding="utf-8")))
     assert external == {"https://archwiz.net"}
     assert "即將推出" in pages["platform.html"]
+
+
+def test_readme_images_exist():
+    import re
+
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    images = re.findall(r'<img src="(docs/[^"]+)"', text)
+    assert images and all((ROOT / i).exists() for i in images)
