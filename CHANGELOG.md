@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Planned: `check_walking_distance` reports the unreachable area and the longest reachable distance when only part of a zone has no path. Today such a zone looks the same as one without any path.
+- Planned: `overlapping_zones` also gives the height and area of each zone, to help tell which one is surplus.
+- Planned: tools that add up zone areas, such as `get_zone_takeoff`, warn when zones overlap.
 
 ## 0.18.4 — 2026-12-22
 
