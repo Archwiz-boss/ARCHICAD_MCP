@@ -34,7 +34,7 @@ GENERIC = {
 ALLOWED_EMAILS = {"noreply@anthropic.com", "noreply@github.com"}
 # A line containing this marker is skipped (use only for test fixtures).
 ALLOW_MARKER = "public-safety: allow"
-SKIP_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".pdf", ".zip", ".whl", ".lock"}
+SKIP_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".zip", ".whl", ".lock"}
 
 
 def tracked_files() -> list[Path]:

@@ -6,6 +6,7 @@ The repository is the database; the site is a view of it.
 Sources of truth:
   domain/*.md, principles/*.md, .claude/skills/*/SKILL.md  (OKF frontmatter, index.md order)
   docs/*.md guides listed in GUIDES                          (rendered as pages)
+  site/platform/{body.html,page.css,page.js}                 (Archwiz Platform page; images in docs/img/platform/)
   registered MCP tools                                       (build_server().list_tools())
   versions.py, CHANGELOG.md, pyproject version               (matrix, updates, version)
 
@@ -51,6 +52,7 @@ NAV = [
     ("tools.html", "Tools"),
     ("principles.html", "原則"),
     ("mapping.html", "轉譯對照"),
+    ("platform.html", "Platform"),
 ]
 ACCESS_LABEL = {"read": "唯讀", "visual": "暫態視覺", "write": "寫入"}
 STATUS_LABEL = {"draft": "draft 草稿", "stable": "stable", "deprecated": "deprecated"}
@@ -231,7 +233,8 @@ def titleblock(sheet: str, name: str, stage: str, site: Site) -> str:
 </aside>"""
 
 
-def layout(page: str, title: str, sheet: str, body: str, site: Site, *, desc: str = "") -> str:
+def layout(page: str, title: str, sheet: str, body: str, site: Site, *, desc: str = "",
+           css: str = "", js: str = "") -> str:
     up = "../" * page.count("/")
     links = "".join(
         f'<a href="{up}{href}"{" aria-current=\"page\"" if href == page else ""}>{esc(label)}</a>'
@@ -245,7 +248,7 @@ def layout(page: str, title: str, sheet: str, body: str, site: Site, *, desc: st
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)} · ARCHICAD_MCP</title>
 <meta name="description" content="{esc(desc or title)}">
-<link rel="stylesheet" href="{up}site.css">
+<link rel="stylesheet" href="{up}site.css">{f"<style>{css}</style>" if css else ""}
 </head>
 <body>
 <div class="ruler-x" aria-hidden="true">{xs}</div><div class="ruler-y" aria-hidden="true">{ys}</div>
@@ -266,7 +269,7 @@ def layout(page: str, title: str, sheet: str, body: str, site: Site, *, desc: st
 <p class="mono">本頁圖號 {esc(sheet)} · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
 <p><a href="{REPO_URL}">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/">HJPLUS 知識庫</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
 </div>
-</footer>
+</footer>{f"<script>{js}</script>" if js else ""}
 </body>
 </html>
 """
@@ -400,6 +403,14 @@ def guide_page(src: str, page: str, sheet: str, short: str, site: Site) -> str:
     return layout(page, title, sheet, body, site, desc=lead)
 
 
+def platform_page(site: Site) -> str:
+    """The Archwiz Platform introduction. Screens are the real interface with fictional data."""
+    src = {n: (ROOT / "site" / "platform" / n).read_text(encoding="utf-8") for n in ("body.html", "page.css", "page.js")}
+    return layout("platform.html", "Archwiz Platform 即將推出", "A-500", src["body.html"], site,
+                  desc="Archwiz Platform 是即將推出的 Archicad 28 外掛：面積計算連動、AI 對話、情境圖管理、圖庫物件與專案檢查。",
+                  css="\n" + src["page.css"], js="\n" + src["page.js"])
+
+
 def index_page(site: Site) -> str:
     from archicad_study_mcp.versions import MIN_TAPIR_VERSION, SUPPORTED_ARCHICAD_VERSIONS, VERIFICATION
 
@@ -449,6 +460,8 @@ def index_page(site: Site) -> str:
                       "外部網站：台灣建築法規、建照、綠建材與施工實務。"),
                      ("https://github.com/shuotao/REVIT_MCP_study/tree/main/domain", "external", "BIM_MCP_study domain",
                       "外部網站：Revit 端的作業方法，本站方法的主要來源。")]),
+        ("Archwiz 的其他工具", [("platform.html", "soon", "Archwiz Platform（即將推出）",
+                        "Archicad 28 外掛，補上面積計算連動、內建圖庫與面板。本專案不需要它也能使用。")]),
     ]
     ref_html = ""
     for g, items in refs:
@@ -614,11 +627,7 @@ th{background:var(--paper-2);font-weight:600;white-space:nowrap}
 .doc-info{position:static}
 .grid.three,.refs{grid-template-columns:1fr}
 }
-@media (max-width:760px){
-:root{--frame:0px;--nav-h:56px;--gutter:18px}
-body{font-size:15.5px;background-size:64px 64px}
-.frame,.ruler-x,.ruler-y{display:none}
-.nav{padding:0 16px;border-bottom:1px solid var(--line-2)}
+@media (max-width:920px){
 .links,.nav>.cta{display:none}
 .menu{display:block;margin-left:auto}
 .menu summary{list-style:none;display:grid;gap:5px;width:40px;height:40px;place-content:center;border:1px solid var(--line-2);cursor:pointer}
@@ -626,6 +635,12 @@ body{font-size:15.5px;background-size:64px 64px}
 .menu summary span{width:16px;height:1px;background:currentColor}
 .menu nav{position:fixed;top:var(--nav-h);left:0;right:0;display:flex;flex-direction:column;background:var(--paper);border-bottom:1px solid var(--line-2);padding:6px 18px 18px}
 .menu nav a{padding:13px 0;border-bottom:1px solid var(--line);text-decoration:none}
+}
+@media (max-width:760px){
+:root{--frame:0px;--nav-h:56px;--gutter:18px}
+body{font-size:15.5px;background-size:64px 64px}
+.frame,.ruler-x,.ruler-y{display:none}
+.nav{padding:0 16px;border-bottom:1px solid var(--line-2)}
 .hero{padding-top:36px}.facts{grid-template-columns:1fr}
 .grid,.grid.wide{grid-template-columns:1fr}
 .ref{grid-template-columns:1fr}.ref span{grid-row:auto}
@@ -650,6 +665,7 @@ def render() -> dict[str, str]:
         "principles.html": list_page("principles.html", "04", "A-400", "PRINCIPLE｜治理", "原則",
                                      "本專案的原則、撰寫標準、工具能力邊界、session 防呆與正反教材。上游理念文件以連結引用。",
                                      site.principles, site),
+        "platform.html": platform_page(site),
         "site.css": CSS,
         ".nojekyll": "",
     }

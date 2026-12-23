@@ -8,6 +8,8 @@ An MCP stdio server (`src/archicad_study_mcp/`) plus domain SOPs (`domain/`) and
 
 This repository is **public-bound**. It is the open workflow layer. It must work with only Archicad + Tapir installed; it must not require, describe or contain any private add-on, private product, client data or internal system.
 
+One approved exception: `site/platform/` introduces the upcoming Archwiz Platform add-on to users. Keep it to user-facing features and screenshots with fictional data; no code, internal command names or architecture, no download, price or release date. Every feature keeps its test-status label.
+
 ## Public-safety rules (highest priority)
 
 - Never write client names, project codes, internal hostnames, personal paths, e-mail addresses or private product internals into any tracked file.
@@ -58,6 +60,6 @@ uv run --with pyyaml --with markdown==3.7 python scripts/gen_site.py --check   #
 python3 scripts/check_public_safety.py
 ```
 
-The knowledge site (`docs/*.html`) is generated; never hand-edit it.
+The knowledge site (`docs/*.html`) is generated; never hand-edit it. The Archwiz Platform page is built from `site/platform/`, with screenshots in `docs/img/platform/`.
 
 Append meaningful changes to `CHANGELOG.md`.

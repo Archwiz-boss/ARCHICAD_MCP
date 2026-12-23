@@ -130,11 +130,7 @@ th{background:var(--paper-2);font-weight:600;white-space:nowrap}
 .doc-info{position:static}
 .grid.three,.refs{grid-template-columns:1fr}
 }
-@media (max-width:760px){
-:root{--frame:0px;--nav-h:56px;--gutter:18px}
-body{font-size:15.5px;background-size:64px 64px}
-.frame,.ruler-x,.ruler-y{display:none}
-.nav{padding:0 16px;border-bottom:1px solid var(--line-2)}
+@media (max-width:920px){
 .links,.nav>.cta{display:none}
 .menu{display:block;margin-left:auto}
 .menu summary{list-style:none;display:grid;gap:5px;width:40px;height:40px;place-content:center;border:1px solid var(--line-2);cursor:pointer}
@@ -142,6 +138,12 @@ body{font-size:15.5px;background-size:64px 64px}
 .menu summary span{width:16px;height:1px;background:currentColor}
 .menu nav{position:fixed;top:var(--nav-h);left:0;right:0;display:flex;flex-direction:column;background:var(--paper);border-bottom:1px solid var(--line-2);padding:6px 18px 18px}
 .menu nav a{padding:13px 0;border-bottom:1px solid var(--line);text-decoration:none}
+}
+@media (max-width:760px){
+:root{--frame:0px;--nav-h:56px;--gutter:18px}
+body{font-size:15.5px;background-size:64px 64px}
+.frame,.ruler-x,.ruler-y{display:none}
+.nav{padding:0 16px;border-bottom:1px solid var(--line-2)}
 .hero{padding-top:36px}.facts{grid-template-columns:1fr}
 .grid,.grid.wide{grid-template-columns:1fr}
 .ref{grid-template-columns:1fr}.ref span{grid-row:auto}

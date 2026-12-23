@@ -59,3 +59,15 @@ def test_internal_links_resolve(pages):
 def test_no_unexpanded_regex_references(pages):
     bad = [name for name, content in pages.items() if name.endswith(".html") and re.search(r"\\\d", re.sub(r"(?s)<(pre|code)\b.*?</\1>", "", content))]
     assert not bad
+
+
+def test_platform_page_images_exist_and_are_all_used(pages):
+    used = set(re.findall(r'(?:src|srcset)="(img/platform/[^"]+)"', pages["platform.html"]))
+    on_disk = {p.relative_to(ROOT / "docs").as_posix() for p in (ROOT / "docs" / "img" / "platform").iterdir()}
+    assert used == on_disk
+
+
+def test_platform_page_stays_low_key(pages):
+    external = set(re.findall(r'href="(https?://[^"]+)"', (ROOT / "site" / "platform" / "body.html").read_text(encoding="utf-8")))
+    assert external == {"https://archwiz.net"}
+    assert "即將推出" in pages["platform.html"]

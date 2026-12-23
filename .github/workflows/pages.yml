@@ -23,7 +23,7 @@ jobs:
       - name: Keep only the generated site
         run: |
           mkdir _site
-          cp -r docs/*.html docs/site.css docs/.nojekyll docs/d docs/s docs/p _site/
+          cp -r docs/*.html docs/site.css docs/.nojekyll docs/d docs/s docs/p docs/img _site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
