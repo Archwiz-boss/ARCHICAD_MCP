@@ -41,19 +41,19 @@
 <li><strong>description 不列工具名稱</strong>（工具改名時 description 會劣化；工具放本體）。這點與上游一致。</li>
 <li>OKF 欄位：<code>type: Skill</code>、<code>status</code>、<code>generated</code>、<code>sources</code>（至少指向對應的 domain 條目）。</li>
 </ul>
-<h2 id="_1">本體結構</h2>
+<h2 id="本體結構">本體結構</h2>
 <ol>
 <li>一句話指出方法來源：<code>Method: domain/&lt;entry&gt;.md</code>。</li>
 <li><code>## Steps</code>：編號步驟，第一步取得 port（<code>archicad-connect</code>），寫入類步驟明寫「使用者確認後才」。</li>
 <li><code>## Rules</code> 或 <code>## Never</code>：只放會出錯的規則，不重述 domain。</li>
 <li><code>## Acceptance</code>（新工具必備）：實機驗收要看什麼，作為 <a href="../versions.html"><code>docs/version-support.md</code></a> 的檢查項目。</li>
 </ol>
-<h2 id="domain">與 domain 的分工</h2>
+<h2 id="與-domain-的分工">與 domain 的分工</h2>
 <ul>
 <li>方法、公式、例外、邊界寫在 domain；skill 只寫工具順序與停止條件。</li>
 <li>skill 用英文為主，保留台灣在地用語作觸發詞；domain 以繁體中文為主。</li>
 </ul>
-<h2 id="_2">檢查清單</h2>
+<h2 id="檢查清單">檢查清單</h2>
 <ul>
 <li>[ ] <code>name</code> 與資料夾同名，已列入 <a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/index.md"><code>.claude/skills/index.md</code></a>，<a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/log.md"><code>log.md</code></a> 有紀錄</li>
 <li>[ ] description 無工具名稱、有觸發詞</li>

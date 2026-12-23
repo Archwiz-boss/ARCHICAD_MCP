@@ -36,9 +36,9 @@
 </section><section class="doc-wrap"><div class="doc"><blockquote>
 <p><strong>待核驗</strong>：本方法只整理模型資料與檢討步驟，不判定合規。條文的數值與適用條件，以現行條文和主管機關的認定為準。查條文的入口見<a href="../d/building-code-lookup-tw.html">建築法規查證入口</a>。</p>
 </blockquote>
-<h2 id="_1">找走廊</h2>
+<h2 id="找走廊">找走廊</h2>
 <p>依 Zone 名稱篩選：走廊、廊道、通道、Corridor。名稱沒有對到的動線空間，請使用者補充，不要自己猜。</p>
-<h2 id="_2">量寬度</h2>
+<h2 id="量寬度">量寬度</h2>
 <p>不要用外接方框的短邊當寬度，斜向或 L 型走廊會錯很多。</p>
 <ol>
 <li>取 Zone 多邊形的所有邊。</li>
@@ -49,13 +49,13 @@
 <li>每段記錄寬度與位置，整條走廊取最小值。</li>
 </ol>
 <p>圓弧走廊不適用以上配對，列為人工量測。</p>
-<h2 id="_3">要扣除的東西</h2>
+<h2 id="要扣除的東西">要扣除的東西</h2>
 <p>Zone 邊界到牆面為止。柱、消防箱、扶手、開啟的門扇、家具都可能減少有效寬度，Zone 邊界不一定反映。這些列為人工確認。</p>
-<h2 id="_4">報告</h2>
+<h2 id="報告">報告</h2>
 <p>每段列出寬度、位置、量法。條文入口是第 92 條，寬度標準與兩側是否有居室、用途類組有關，由使用者確認適用哪一格。</p>
-<h2 id="_5">現在能做到哪裡</h2>
+<h2 id="現在能做到哪裡">現在能做到哪裡</h2>
 <p>本 repo 沒有走廊寬度專用工具。本 repo 的工具只回傳面積等結果，不回傳多邊形座標。需要座標時，並行使用 <a href="https://github.com/SzamosiMate/tapir-archicad-MCP">tapir-archicad-MCP</a> 的 <code>GetDetailsOfElements</code>，或由使用者提供尺寸；沒有座標就停下來說明，不可推估。配對計算由 AI 依上述規則執行，並附上過程。</p>
-<h2 id="_6">來源</h2>
+<h2 id="來源">來源</h2>
 <p>改寫自 BIM_MCP_study 的同主題文件，只保留方法，Revit API 與 Revit 工具的部分已改成 Archicad 做法。原文連結在頁首的 <code>sources</code>。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/corridor-width-review-archicad.md">domain/corridor-width-review-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-6 · 2026-12-22</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/fire-safety-check.html">fire-safety-check</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/corridor-analysis-protocol.md">BIM_MCP_study 走廊防火分析與標註策略</a><br><a href="https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0070115">全國法規資料庫：建築技術規則建築設計施工編</a></td></tr><tr><th>標籤</th><td><span class="tag plain">走廊</span> <span class="tag plain">淨寬</span> <span class="tag plain">避難</span> <span class="tag plain">走廊寬度</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

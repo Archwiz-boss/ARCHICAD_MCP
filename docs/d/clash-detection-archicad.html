@@ -33,7 +33,7 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="revit">和 Revit 版的差別</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="和-revit-版的差別">和 Revit 版的差別</h2>
 <p>Revit 版把管線抽成中心線、和結構實體求交，能算出穿透長度與出入口座標。Archicad 的 <code>GetCollisions</code> 只回答「這兩個元件有沒有碰到」，外加兩個旗標：</p>
 <div class="table"><table>
 <thead>
@@ -54,7 +54,7 @@
 </tbody>
 </table></div>
 <p><strong>所以本方法不估算穿透深度、體積或座標。</strong> 需要那些數字時，要另外讀幾何，不在本條目範圍內。</p>
-<h2 id="_1">步驟</h2>
+<h2 id="步驟">步驟</h2>
 <ol>
 <li><strong>界定範圍（先問使用者）</strong>：第一組與第二組各是哪些元件類型（例如梁、柱 對 牆、樓板；或管線類 對 結構類），要不要限定樓層，熱連結內的元件要不要算。</li>
 <li><strong>取元件</strong>：依類型列出兩組元件，讀樓層與 Element ID。不在指定樓層的、讀不到的，分開計數回報。</li>
@@ -66,14 +66,14 @@
    - 依「柱 ＞ 梁 ＞ 樓板 ＞ 屋頂／薄殼 ＞ 牆」排序，同級中本體碰撞排在淨空碰撞前。
    - 統計各類型配對的數量，以及被撞最多次的元件。</li>
 </ol>
-<h2 id="_2">輸出</h2>
+<h2 id="輸出">輸出</h2>
 <ul>
 <li>總數、本體碰撞數、只有淨空碰撞的數量</li>
 <li>類型配對統計（例如「Beam × Wall：12」）</li>
 <li>碰撞配對清單：兩邊的類型、Element ID、GUID、旗標</li>
 <li>被排除的元件數：其他樓層、熱連結、讀不到</li>
 </ul>
-<h2 id="_3">判讀注意</h2>
+<h2 id="判讀注意">判讀注意</h2>
 <ul>
 <li>樓板和牆、梁和柱在接合處常有建模上的正常重疊，這類結果數量多但不一定是問題。先看類型配對統計，再決定要細看哪一類。</li>
 <li>碰撞結果只代表模型狀態，不代表施工時一定衝突，也不代表沒有回報的地方一定沒問題（例如元件放錯樓層或被排除）。</li>

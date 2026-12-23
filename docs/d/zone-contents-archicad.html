@@ -33,21 +33,21 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">何時用</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="何時用">何時用</h2>
 <p>要逐房間列出家具、燈具、設備或周圍構件的數量時使用。需要門窗兩側的房間，用<a href="../d/opening-count-by-zone.html">門窗依區域統計</a>；需要粉刷或踢腳的數量，用<a href="../d/zone-takeoff-archicad.html">以 Zone 為基礎的數量計算</a>。</p>
-<h2 id="_2">方法</h2>
+<h2 id="方法">方法</h2>
 <ol>
 <li>指定樓層，只取原始樓層在該層的 Zone。</li>
 <li>請使用者確認要看的元件類型。沒有指定就全部列出。</li>
 <li>以官方指令取得每個 Zone 的相關元件，再查每個元件的類型並計數。</li>
 <li>分別回報每個 Zone 的數量與不重複的總數。</li>
 </ol>
-<h2 id="_3">規則</h2>
+<h2 id="規則">規則</h2>
 <ul>
 <li>圍住房間的牆會同時算在兩側的 Zone，所以各 Zone 的數量不能相加。總數一律用不重複的數字。</li>
 <li>查詢失敗或讀不到的 Zone 要列出來，不能當成沒有元件。</li>
 </ul>
-<h2 id="_4">限制</h2>
+<h2 id="限制">限制</h2>
 <ul>
 <li>「相關」由 Archicad 判定，包含房間內的元件和邊界構件。各類型的判定細節還沒有在實機核對。</li>
 <li>Zone 需要先更新，移動過的牆或家具才會反映。</li>

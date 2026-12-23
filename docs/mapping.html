@@ -42,7 +42,7 @@
 </ul>
 <p>「上游狀態」欄是 BIM_MCP_study 已有的判斷或實機證據；標 <em>新分級</em> 的是本次首次分級，尚未經上游確認。</p>
 <p><strong>Tapir 指令名稱只代表「有對應入口」，不代表行為已驗證。</strong> Tapir 有 92 個指令的說明提到版本限制，每支工具都要在 AC25–29 分別確認。</p>
-<h2 id="6-020">第一批（6 支，0.2.0 已實作，僅離線測試）</h2>
+<h2 id="第一批6-支020-已實作僅離線測試">第一批（6 支，0.2.0 已實作，僅離線測試）</h2>
 <p>挑選原則：已有上游實機證據或方法簡單、以唯讀為主、Tapir 有直接入口、對台灣事務所日常有用、能當後續工作流的地基。</p>
 <div class="table"><table>
 <thead>
@@ -108,7 +108,7 @@
 </table></div>
 <p>實作補充：Zone 編號的預覽直接用 Tapir 3.0 <code>SetPropertyValuesOfElements</code> 內建的 <code>dryRun</code>，不另外模擬；牆內外判定用 <code>GetRelationsOfElements</code> 每批 50 個 Zone 取 <code>wallParts</code>。</p>
 <p>第 3 支是第一批唯一的寫入工具，用來把「預覽 → 確認 → 寫入 → read-back」這條路先做成共用元件，之後的寫入工具都沿用。</p>
-<h2 id="2026-12-21">第二批分小批（2026-12-21 起）</h2>
+<h2 id="第二批分小批2026-12-21-起">第二批分小批（2026-12-21 起）</h2>
 <p>第二批 17 支分成五個小批次，每批完成就推上 <code>main</code> 並升一個 minor 版本。</p>
 <div class="table"><table>
 <thead>
@@ -152,7 +152,7 @@
 </tr>
 </tbody>
 </table></div>
-<h2 id="2026-12-21_1">第三批分小批（2026-12-21 起）</h2>
+<h2 id="第三批分小批2026-12-21-起">第三批分小批（2026-12-21 起）</h2>
 <p>使用者決定所有批次做完再進行實機驗證。</p>
 <div class="table"><table>
 <thead>
@@ -203,7 +203,7 @@
 </tbody>
 </table></div>
 <p>2a 補充：Tapir 3.0 的 <code>GetDetailsOfElements</code> 有 <code>hotlinkId</code>，可以直接判斷元件是否來自熱連結，所以上游擔心的「熱連結歸屬」改成預設排除、使用者要求才納入。門窗兩側的 Zone 取自 <code>GetRelationsOfElements</code> 的 <code>openingRelations</code>。</p>
-<h2 id="_1">第二批候選</h2>
+<h2 id="第二批候選">第二批候選</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -276,7 +276,7 @@
 </tr>
 </tbody>
 </table></div>
-<h2 id="70">全部 70 支</h2>
+<h2 id="全部-70-支">全部 70 支</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -748,7 +748,7 @@
 <p>合計 70 支：第一批 6、第二批 17、第三批 17（含沿用上游的 <code>GM_import</code>、<code>GM_set</code>、<code>GM_update</code>）、評估翻案為 B 並於 3f 實作 4、共用工具類 4（上游 repo 流程，不轉）、不轉 22（含 <code>archicad-skill-adapter</code>、<code>GM_web</code>、<code>GM_kanban</code>）。</p>
 <p><strong>2026-12-21 狀態：所有批次完成（0.13.0，69 支工具），當時全部只跑過離線測試。</strong></p>
 <p><strong>2026-12-22 狀態：</strong> AC28 Windows 已實測七輪，75 支工具中 50 支通過，25 支可執行但數值未核對，逐支結果見 <a href="versions.html">version-support.md</a>。其他版本與 macOS 還沒有測。</p>
-<h2 id="_2">驗證計畫</h2>
+<h2 id="驗證計畫">驗證計畫</h2>
 <p>每支工具完成時：</p>
 <ol>
 <li>離線測試：用 fake gateway 覆蓋正常、空結果、錯誤與部分失敗。</li>

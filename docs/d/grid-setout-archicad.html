@@ -33,9 +33,9 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照與範圍</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="對照與範圍">對照與範圍</h2>
 <p>Revit 版從 CAD 圖層讀軸線再建立。Archicad 的 JSON API 與 Tapir 讀不到 DWG 內容，所以這一版改為：使用者給跨距（可由 CAD 圖量出），工具建立正交軸網。CAD 熱連結的放置與對位仍在 Archicad 內手動完成。</p>
-<h2 id="_2">輸入</h2>
+<h2 id="輸入">輸入</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -66,13 +66,13 @@
 </tr>
 </tbody>
 </table></div>
-<h2 id="_3">流程</h2>
+<h2 id="流程">流程</h2>
 <ol>
 <li>先讀取既有軸線，避免重複建立。</li>
 <li>預覽每條軸線的起訖點與編號。</li>
 <li>確認後建立，讀回每條軸線的起點比對。</li>
 </ol>
-<h2 id="_4">待實機確認</h2>
+<h2 id="待實機確認">待實機確認</h2>
 <p>軸線符號的編號參數名稱依圖庫版本可能不同，實機驗證時要先查出來再寫入。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/grid-setout-archicad.md">domain/grid-setout-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/cad-floor-grid-align.html">cad-floor-grid-align</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/.claude/skills/cad-floor-grid-align/SKILL.md">BIM_MCP_study cad-floor-grid-align skill（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">軸線</span> <span class="tag plain">grid</span> <span class="tag plain">柱線</span> <span class="tag plain">setting out</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

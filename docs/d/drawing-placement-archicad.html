@@ -33,9 +33,9 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="對照">對照</h2>
 <p>Revit Viewport → Archicad 圖面（Drawing 元件），放在圖紙的資料庫中，來源是導覽器上的一個視圖。</p>
-<h2 id="_2">輸入</h2>
+<h2 id="輸入">輸入</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -70,20 +70,20 @@
 </tr>
 </tbody>
 </table></div>
-<h2 id="_3">排列規則</h2>
+<h2 id="排列規則">排列規則</h2>
 <ol>
 <li>由左上往右、再往下排，第 n 個視圖在第 <code>n // columns</code> 列、第 <code>n % columns</code> 格。</li>
 <li>位置是圖面的<strong>左下角</strong>：<code>x = origin_x + 格 × cell_width</code>，<code>y = origin_y + (總列數 − 1 − 列) × cell_height</code>。</li>
 <li>圖面大小要放上去之後才知道，所以預覽只能給格位。寫入後讀回每個圖面在圖紙上的範圍（圖面明細的 <code>bounds</code>，單位是圖紙公尺），新圖之間、新圖與圖紙上原有的圖都要比對；重疊就回報，請使用者加大格子重排。<code>GetDrawingContentBoxes</code> 回傳的是<strong>模型座標</strong>，不能用來判斷圖紙上的重疊（AC28 實測）。</li>
 </ol>
-<h2 id="_4">關卡</h2>
+<h2 id="關卡">關卡</h2>
 <ul>
 <li><code>CreateDrawings</code> 沒有 dryRun；預覽由導覽器讀取算出，附 plan_token，導覽器變了就拒絕寫入。</li>
 <li>同一個視圖重複放置會產生第二個圖面；預覽提醒，不自動判斷。</li>
 <li>寫入後逐筆確認新元件存在且類型為 Drawing。</li>
 <li>放圖會讓圖紙留在前景。工具結束前切回原本的平面圖或 3D 視窗，並回報目前的前景視窗；仍停在圖紙時，要先請使用者切回平面圖再查模型。</li>
 </ul>
-<h2 id="_5">不做</h2>
+<h2 id="不做">不做</h2>
 <ul>
 <li>不搬移既有圖面、不改圖面標題樣式。</li>
 <li>不做 Revit 版的裝箱（bin packing）自動排版；格狀排列是可預期、可重現的替代方案。</li>

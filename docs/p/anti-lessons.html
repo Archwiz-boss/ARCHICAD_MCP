@@ -34,33 +34,33 @@
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
 </section><section class="doc-wrap"><div class="doc"><p>鏡像 <a href="../p/lessons.html">lessons</a>：那邊記正確規則，這裡記錯誤本身的長相。Append-only，所有條目去識別化。格式比照上游[^bim-anti-lessons]。</p>
-<h2 id="an-001-11">[AN-001] 「五個批次全部成功、耗時 1.1 秒」</h2>
+<h2 id="an-001-五個批次全部成功耗時-11-秒">[AN-001] 「五個批次全部成功、耗時 1.1 秒」</h2>
 <p><strong>長相</strong>：寫入工具回報每批都成功、速度很快。<strong>真相</strong>：目標樓層鎖定，一筆都沒寫進去[^bim-adapter-boundary]。<strong>識破</strong>：快得不合理就懷疑；看逐筆結果；read-back。</p>
-<h2 id="an-002">[AN-002] 兩個不同的面積被顯示成同一個數字</h2>
+<h2 id="an-002-兩個不同的面積被顯示成同一個數字">[AN-002] 兩個不同的面積被顯示成同一個數字</h2>
 <p><strong>長相</strong>：分組後某一組數量特別多。<strong>真相</strong>：格式化字串只保留兩位小數，不同數值被併成同一組。<strong>識破</strong>：分組或比較前改用 SI 單位讀值。</p>
-<h2 id="an-003-946">[AN-003] 覆蓋率 94.6% 的牆內外判定</h2>
+<h2 id="an-003-覆蓋率-946-的牆內外判定">[AN-003] 覆蓋率 94.6% 的牆內外判定</h2>
 <p><strong>長相</strong>：絕大多數牆都有判定。<strong>真相</strong>：剩下 5.4% 是「沒有 Zone 界定」，不是外牆。把它們算進外牆，外牆清單就會多出一批假外牆。<strong>識破</strong>：三類分開報；看「無判定」的牆位在哪裡（通常是沒放 Zone 的區域）。</p>
-<h2 id="an-004-mcp">[AN-004] 「MCP 連得上」</h2>
+<h2 id="an-004-mcp-連得上">[AN-004] 「MCP 連得上」</h2>
 <p><strong>長相</strong>：列得出專案、讀得到元素，看起來整條路都通了。<strong>真相</strong>：只證明連線可用，不證明任何工作流跑對過。<strong>識破</strong>：驗證等級只看逐支工具的實機驗收紀錄。</p>
-<h2 id="an-005">[AN-005] 選取為空時回傳全案</h2>
+<h2 id="an-005-選取為空時回傳全案">[AN-005] 選取為空時回傳全案</h2>
 <p><strong>長相</strong>：使用者說「查我選的牆」，結果列出整個專案的牆。<strong>真相</strong>：工具在選取為空時默默擴大範圍。<strong>識破</strong>：選取範圍的查詢必須回報 scope；空選取應回傳 0 並說明。</p>
-<h2 id="an-006-2-ac28">[AN-006] 「建立 2 根柱，全部成功」（AC28 實測）</h2>
+<h2 id="an-006-建立-2-根柱全部成功ac28-實測">[AN-006] 「建立 2 根柱，全部成功」（AC28 實測）</h2>
 <p><strong>長相</strong>：寫入成功，讀回也找得到兩根柱。<strong>真相</strong>：要求 0.4 × 0.6 m，實際都是工具預設的輪廓，約 0.21 × 2.98 m。<strong>識破</strong>：讀回寬、深、斷面種類和要求逐項比對。</p>
-<h2 id="an-007-ac28">[AN-007] 「這層樓沒有牆」（AC28 實測）</h2>
+<h2 id="an-007-這層樓沒有牆ac28-實測">[AN-007] 「這層樓沒有牆」（AC28 實測）</h2>
 <p><strong>長相</strong>：查詢正常結束，數量是 0，後續的寫入計畫是空的，套用也回報成功。<strong>真相</strong>：前景是剖面視窗，Archicad 只列出剖面裡的元件。<strong>識破</strong>：先確認前景視窗；空計畫不算成功。</p>
-<h2 id="an-008-42-ac28">[AN-008] 「42 樘門都不在任何區域」（AC28 實測）</h2>
+<h2 id="an-008-42-樘門都不在任何區域ac28-實測">[AN-008] 「42 樘門都不在任何區域」（AC28 實測）</h2>
 <p><strong>長相</strong>：門窗讀得到、沒有錯誤，兩側區域全部空白，踢腳與粉刷數量偏大。<strong>真相</strong>：圖層隱藏時，Archicad 不回傳區域關係。<strong>識破</strong>：關係大量空白時先查圖層顯示狀態。</p>
-<h2 id="an-009-ac28">[AN-009] 比直線還短的步行距離（AC28 實測）</h2>
+<h2 id="an-009-比直線還短的步行距離ac28-實測">[AN-009] 比直線還短的步行距離（AC28 實測）</h2>
 <p><strong>長相</strong>：4.93 m，看起來合理。<strong>真相</strong>：到最近門邊的直線就有約 5.05 m；門前的格子被當成已到出口。<strong>識破</strong>：和直線距離比，近似路徑不可能更短。</p>
-<h2 id="an-010-ac28">[AN-010] 沒有重疊的兩張圖被判為重疊（AC28 實測）</h2>
+<h2 id="an-010-沒有重疊的兩張圖被判為重疊ac28-實測">[AN-010] 沒有重疊的兩張圖被判為重疊（AC28 實測）</h2>
 <p><strong>長相</strong>：重疊警告附有座標，看起來有根據。<strong>真相</strong>：座標是模型座標，不是圖紙座標。<strong>識破</strong>：先確認每個座標屬於哪個座標系，數值大小不像圖紙尺寸就是警訊。</p>
-<h2 id="an-011-an-008ac28">[AN-011] 更正 AN-008：只有區域圖層會清空關係（AC28 實測）</h2>
+<h2 id="an-011-更正-an-008只有區域圖層會清空關係ac28-實測">[AN-011] 更正 AN-008：只有區域圖層會清空關係（AC28 實測）</h2>
 <p><strong>長相</strong>：第一輪同時隱藏了多種圖層，結論寫成「門窗圖層隱藏就沒有區域關係」。<strong>真相</strong>：只隱藏牆、門、窗時，數量與顯示時相同；隱藏區域才會變成 0。<strong>識破</strong>：一次只改一個條件，再下結論。</p>
-<h2 id="an-012-ac28">[AN-012] 「表格建立成功」，但看不到文字（AC28 實測）</h2>
+<h2 id="an-012-表格建立成功但看不到文字ac28-實測">[AN-012] 「表格建立成功」，但看不到文字（AC28 實測）</h2>
 <p><strong>長相</strong>：文字全部建立，數量正確。<strong>真相</strong>：文字落在工作圖裡隱藏的預設圖層。<strong>識破</strong>：建立後確認元件在目標視窗中可見。</p>
-<h2 id="an-013">[AN-013] 有數字，但路徑穿過旁邊的牆（原因由程式推得，待實機確認）</h2>
+<h2 id="an-013-有數字但路徑穿過旁邊的牆原因由程式推得待實機確認">[AN-013] 有數字，但路徑穿過旁邊的牆（原因由程式推得，待實機確認）</h2>
 <p><strong>長相</strong>：在外牆上指定一個 5.5 m 寬的通道，得到看起來合理的步行距離，也比直線長。<strong>真相</strong>：那個通道並沒有被標成出口，所以距離不可能來自它；舊算法以圓形範圍打通牆面，會連旁邊的隔間一起打通。<strong>識破</strong>：問「這條路徑的終點是哪一個出口」，不要只比較長度。</p>
-<h2 id="an-014-an-013ac28">[AN-014] 更正 AN-013：路徑是繞外牆，不是穿過隔間（AC28 實測）</h2>
+<h2 id="an-014-更正-an-013路徑是繞外牆不是穿過隔間ac28-實測">[AN-014] 更正 AN-013：路徑是繞外牆，不是穿過隔間（AC28 實測）</h2>
 <p><strong>長相</strong>：從程式推得原因、修了一處，離線測試全過，就以為修好了；實機數值卻完全沒變。<strong>真相</strong>：逐格追蹤後，路徑是從窗走到牆外，繞過隔間牆的牆端，走到隔壁外門的出口線。<strong>識破</strong>：推得的原因要先用同樣的條件重現錯誤，再修；修完數值沒變，就是沒修到。網格問題要用多種格子大小測。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/principles/anti-lessons.md">principles/anti-lessons.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/anti-lessons.md">BIM_MCP_study Anti-Lessons</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md">BIM_MCP_study Archicad 轉譯邊界（AC28 實測）</a></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

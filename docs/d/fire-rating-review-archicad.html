@@ -36,13 +36,13 @@
 </section><section class="doc-wrap"><div class="doc"><blockquote>
 <p><strong>待核驗</strong>：本方法只整理模型資料與檢討步驟，不判定合規。條文的數值與適用條件，以現行條文和主管機關的認定為準。查條文的入口見<a href="../d/building-code-lookup-tw.html">建築法規查證入口</a>。</p>
 </blockquote>
-<h2 id="_1">先確認</h2>
+<h2 id="先確認">先確認</h2>
 <ol>
 <li>防火時效記在哪個屬性。用 <code>list_properties</code> 查，專案常同時有內建與自訂屬性。</li>
 <li>數值的寫法：小時或分鐘，例如「1」「60」「1hr」。寫法不一致就先列出來，不要自動換算後當成正確。</li>
 <li>需要的時效由誰提供。請使用者給對照表（元件類型、部位、樓層、時效），不要用「住宅幾層就是幾小時」這種簡化表。</li>
 </ol>
-<h2 id="_2">步驟</h2>
+<h2 id="步驟">步驟</h2>
 <ol>
 <li>用 <code>find_elements</code> 取得牆、柱、梁、樓板、門、窗。</li>
 <li>用 <code>get_element_table</code> 讀防火時效、樓層、圖層與元件 ID。</li>
@@ -50,7 +50,7 @@
 <li>和使用者的對照表比對，列出低於要求值的元件。</li>
 <li>用 <code>highlight_elements_by_value</code> 依屬性值暫時高亮，方便看出區劃線有沒有斷。</li>
 </ol>
-<h2 id="_3">一定要人工看的</h2>
+<h2 id="一定要人工看的">一定要人工看的</h2>
 <ul>
 <li>區劃牆是否連續到上層樓板，天花板內有沒有斷開。</li>
 <li>區劃牆上的門窗是否為防火門窗。</li>
@@ -58,11 +58,11 @@
 <li>樓梯間、電梯間、管道間的垂直區劃。</li>
 <li>屬性有填，不代表實際構造有相應的證明文件。</li>
 </ul>
-<h2 id="_4">條文入口</h2>
+<h2 id="條文入口">條文入口</h2>
 <p>主要構造的防火時效查第 70 條，防火區劃從第 79 條查起，11 層以上另查第 83 條。</p>
-<h2 id="_5">報告</h2>
+<h2 id="報告">報告</h2>
 <p>列出各組數量、空白與格式錯誤的元件清單、低於對照表的元件清單，以及上面的人工確認項目。</p>
-<h2 id="_6">來源</h2>
+<h2 id="來源">來源</h2>
 <p>改寫自 BIM_MCP_study 的同主題文件，只保留方法，Revit API 與 Revit 工具的部分已改成 Archicad 做法。原文連結在頁首的 <code>sources</code>。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/fire-rating-review-archicad.md">domain/fire-rating-review-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-6 · 2026-12-22</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/fire-safety-check.html">fire-safety-check</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/fire-rating-check.md">BIM_MCP_study 防火等級檢查流程</a><br><a href="https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0070115">全國法規資料庫：建築技術規則建築設計施工編</a></td></tr><tr><th>標籤</th><td><span class="tag plain">防火時效</span> <span class="tag plain">防火區劃</span> <span class="tag plain">防火門</span> <span class="tag plain">防火牆</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

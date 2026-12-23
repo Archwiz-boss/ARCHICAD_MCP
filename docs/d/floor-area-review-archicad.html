@@ -36,13 +36,13 @@
 </section><section class="doc-wrap"><div class="doc"><blockquote>
 <p><strong>待核驗</strong>：本方法只整理模型資料與檢討步驟，不判定合規。條文的數值與適用條件，以現行條文和主管機關的認定為準。查條文的入口見<a href="../d/building-code-lookup-tw.html">建築法規查證入口</a>。</p>
 </blockquote>
-<h2 id="_1">先確定三件事</h2>
+<h2 id="先確定三件事">先確定三件事</h2>
 <ol>
 <li><strong>面積來源只選一種。</strong> Zone 面積、面積計算圖的分塊合計、互動明細表的合計，口徑都不同，不可混加。送審以計算圖與計算式為準，Zone 面積只適合前期估算與對帳。</li>
 <li><strong>邊界算到哪裡。</strong> Zone 可以抓牆內緣、牆心或參考線。外牆與分戶牆要算到哪裡，依審查口徑決定。用 <code>check_zone_area_definitions</code> 找出兩種面積不一致的 Zone。</li>
 <li><strong>哪些面積計入。</strong> 計入、免計、折減都是法規判斷，由使用者提供分類表。陽臺、梯廳、機電空間各有上限與條件，不可用一個固定比例代替。</li>
 </ol>
-<h2 id="_2">步驟</h2>
+<h2 id="步驟">步驟</h2>
 <ol>
 <li>用 <code>get_stories</code> 取得樓層，再逐層用 <code>get_zone_takeoff</code> 取得 Zone 面積。它提醒 Zone 重疊時，先處理重疊再加總，否則面積會重複計算。</li>
 <li>依使用者的分類表標示每個 Zone。沒有對到分類的列為「未分類」，不可默默歸類。</li>
@@ -50,7 +50,7 @@
 <li>容積率 = 使用者確認計入的面積 ÷ 使用者提供的基地面積。基地面積不從模型推測。</li>
 <li>與計算圖或面積表對帳，逐層列出差額。差額要能說明原因。</li>
 </ol>
-<h2 id="_3">從明細表取數的規則</h2>
+<h2 id="從明細表取數的規則">從明細表取數的規則</h2>
 <ul>
 <li>使用者已經篩選好的明細表，就是使用者認定的範圍。先讀它的篩選條件，不要重新掃描全部元件加總。</li>
 <li>同一個元件被兩張表列到，只算一次。</li>
@@ -58,9 +58,9 @@
 <li>對不到樓層或取不到面積的項目要列出來，不可漏算。</li>
 <li>車道等另外計算的範圍，獨立成一組，不併入同一層的樓地板。</li>
 </ul>
-<h2 id="_4">捨入</h2>
+<h2 id="捨入">捨入</h2>
 <p>面積先逐項四捨五入再加總，規則見<a href="../d/archicad-terminology-map.html">名詞與資料對照</a>的面積捨入一節。</p>
-<h2 id="_5">來源</h2>
+<h2 id="來源">來源</h2>
 <p>改寫自 BIM_MCP_study 的同主題文件，只保留方法，Revit API 與 Revit 工具的部分已改成 Archicad 做法。原文連結在頁首的 <code>sources</code>。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/floor-area-review-archicad.md">domain/floor-area-review-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-6 · 2026-12-22</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/building-compliance.html">building-compliance</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/floor-area-review.md">BIM_MCP_study 容積檢討流程</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/room-boundary.md">BIM_MCP_study 房間邊界計算</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/floor-area-from-filtered-schedules.md">BIM_MCP_study 以篩選明細表為樓地板面積來源</a><br><a href="https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0070115">全國法規資料庫：建築技術規則建築設計施工編</a></td></tr><tr><th>標籤</th><td><span class="tag plain">容積</span> <span class="tag plain">樓地板面積</span> <span class="tag plain">容積率</span> <span class="tag plain">FAR</span> <span class="tag plain">Zone</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

@@ -40,13 +40,13 @@
 <li>排序鍵 <code>(類別, 數值)</code>，數值排序不得字串排序；多棟時樓層優先，再依棟別。</li>
 <li>選用前處理：中文數字、<code>地下一層</code>、<code>屋突一層</code>、<code>&lt;n&gt;層</code>、<code>屋頂</code>、<code>&lt;n&gt;FL</code>、<code>R&lt;n&gt;</code> 轉成標準記號；純數字一律維持未解析。</li>
 </ol>
-<h2 id="archicad">Archicad 差異</h2>
+<h2 id="archicad-差異">Archicad 差異</h2>
 <ul>
 <li>Archicad 的 Story 本身有 <strong>index</strong>（由下而上的固定順序）與標高。報表樓層順序以名稱解析為準，但工具同時回報<strong>名稱順序是否與 story index 順序一致</strong>；不一致通常代表樓層命名錯誤，須請使用者確認，不自行更正。</li>
 <li>指定樓層時可用 index、完整名稱或可唯一對應的別名（例如 <code>1樓</code> 對到 <code>1F</code>）。多棟專案中 <code>1F</code> 同時對到 <code>A-1F</code>、<code>B-1F</code> 屬多義，必須請使用者指定。</li>
 <li>元素的樓層一律用元素本身的歸屬 story（<code>floorIndex</code>），不以標高推算。</li>
 </ul>
-<h2 id="_1">驗證</h2>
+<h2 id="驗證">驗證</h2>
 <ul>
 <li><code>FN → BS → B5F → B1F → 1F → 2F → 2MF → 3F → 10F → R1F → R2F → RF → 未解析</code>。</li>
 <li><code>B-1F</code> 與 <code>B1F</code> 不合併；<code>A-1F</code> 與 <code>B-1F</code> 保留兩列。</li>

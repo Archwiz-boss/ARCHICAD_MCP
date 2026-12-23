@@ -34,7 +34,7 @@
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
 </section><section class="doc-wrap single"><div class="doc"><p>這份說明帶你從零開始，讓 AI 透過 ARCHICAD_MCP 讀寫 Archicad。Windows 和 macOS 步驟相同，只有設定檔位置不同。</p>
-<h2 id="1">1. 需求</h2>
+<h2 id="1-需求">1. 需求</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -67,14 +67,14 @@
 </tbody>
 </table></div>
 <p>各 Archicad 版本的實機驗證進度見 <a href="versions.html">version-support.md</a>。目前只有 Archicad 28（Windows）的部分工具在實機通過，其他版本只有離線測試。</p>
-<h2 id="2-tapir">2. 安裝 Tapir</h2>
+<h2 id="2-安裝-tapir">2. 安裝 Tapir</h2>
 <ol>
 <li>到 Tapir 的 <a href="https://github.com/ENZYME-APD/tapir-archicad-automation/releases">Releases</a> 下載符合你 Archicad 版本與作業系統的版本。</li>
 <li>依 Tapir 的說明安裝，重新啟動 Archicad。</li>
 <li>在 Archicad 的「選項 → 附加程式管理員」確認 Tapir 已載入。</li>
 </ol>
 <p>有好幾個 Archicad 版本時，每個版本都要裝。沒裝 Tapir 的執行個體，<code>list_archicad_instances</code> 會標示出來。</p>
-<h2 id="3-mcp-client">3. 設定 MCP client</h2>
+<h2 id="3-設定-mcp-client">3. 設定 MCP client</h2>
 <h3 id="claude-desktop">Claude Desktop</h3>
 <p>設定檔位置：</p>
 <ul>
@@ -97,9 +97,9 @@
 <pre><code class="language-bash">claude mcp add archicad-study -- uvx --from git+https://github.com/Archwiz-boss/ARCHICAD_MCP archicad-study-mcp
 </code></pre>
 <p>或把上面 Claude Desktop 那段 <code>mcpServers</code> 寫進專案的 <code>.mcp.json</code>。</p>
-<h3 id="client">其他 client</h3>
+<h3 id="其他-client">其他 client</h3>
 <p>支援標準 <code>mcpServers</code> 設定的 client，用同樣的 <code>command</code> 與 <code>args</code> 即可。設定檔位置依各 client 的說明。</p>
-<h3 id="_1">從原始碼執行（開發用）</h3>
+<h3 id="從原始碼執行開發用">從原始碼執行（開發用）</h3>
 <pre><code class="language-bash">git clone https://github.com/Archwiz-boss/ARCHICAD_MCP
 cd ARCHICAD_MCP
 uv sync
@@ -127,16 +127,16 @@ uv sync
 </tbody>
 </table></div>
 <p><code>&lt;repo&gt;</code> 換成 clone 下來的絕對路徑。改了程式碼要在 client 裡重新啟動 server。</p>
-<h2 id="4">4. 確認連線</h2>
+<h2 id="4-確認連線">4. 確認連線</h2>
 <p>開著 Archicad，問 AI：</p>
 <blockquote>
 <p>列出目前開著的 Archicad 專案</p>
 </blockquote>
 <p>AI 會呼叫 <code>list_archicad_instances</code>，回傳每個執行個體的 port、Archicad 版本、Tapir 版本、專案名稱與支援狀態。開了好幾個專案時，之後的要求請指明 port 或專案名稱。</p>
-<h2 id="5-tapir-archicad-mcp">5. 和 tapir-archicad-mcp 一起用</h2>
+<h2 id="5-和-tapir-archicad-mcp-一起用">5. 和 tapir-archicad-mcp 一起用</h2>
 <p><a href="https://github.com/SzamosiMate/tapir-archicad-MCP">tapir-archicad-mcp</a> 把 Tapir 的全部指令開放給 AI，適合探索和一次性的操作。本 repo 提供的是有固定步驟、預覽與驗證的工作流程工具。兩個 server 可以同時裝在同一個 client 裡；要做本 repo 有對應 skill 的工作時，優先用本 repo 的工具。</p>
 <p>沒有專用工具的寫入，請用本 repo 的 <code>preview_command_batch</code> 與 <code>apply_command_batch</code>：Archicad 先試跑並還原，你確認後才寫入。tapir-archicad-mcp 的執行工具沒有強制預覽，用它寫入前請先在 client 裡開啟逐次核准。</p>
-<h2 id="6">6. 疑難排解</h2>
+<h2 id="6-疑難排解">6. 疑難排解</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -171,7 +171,7 @@ uv sync
 </tr>
 </tbody>
 </table></div>
-<h2 id="7">7. 安全提醒</h2>
+<h2 id="7-安全提醒">7. 安全提醒</h2>
 <ul>
 <li>讀取工具會把專案名稱與模型資料送給你的 AI client。</li>
 <li>寫入工具一律先預覽，經你確認才寫。仍建議第一次使用時在專案副本上試。</li>

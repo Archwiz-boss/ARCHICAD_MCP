@@ -33,10 +33,10 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照與範圍</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="對照與範圍">對照與範圍</h2>
 <p>Revit 版以照片分析得出五種幾何（弧形板、斜切凹窗、傾斜板、圓角開口、平板）並以 DirectShape 建立。Archicad 版先做最常用、可預期的一種：<strong>平板方塊陣列</strong>，以造型工具建立，深度序列可做出凹凸。其他幾何留待之後。</p>
 <p>照片分析（決定板寬、間隙、深度節奏）由 AI 與使用者在對話中完成，這個工具只負責把確定的參數變成模型。</p>
-<h2 id="_2">幾何</h2>
+<h2 id="幾何">幾何</h2>
 <ul>
 <li>牆的參考線起點 B、方向 u；所選一側（left／right，以起點往終點看）的外法向 n。</li>
 <li>板件沿牆置中排列：欄數 = ⌊(牆長 + 間隙) ÷ (板寬 + 間隙)⌋，列數同理用高度。</li>
@@ -44,9 +44,9 @@
 <li>離牆距離從參考線量起，預設是所選一側的牆面再加 0.02 m；可自行指定。牆體在參考線的哪一側，由牆的 3D 範圍中心判斷。讀不到 3D 範圍時退回牆厚 + 0.02 m，並在預覽中警告。</li>
 <li>深度序列依「列 × 欄數 + 欄」的順序循環。</li>
 </ul>
-<h2 id="_3">關卡</h2>
+<h2 id="關卡">關卡</h2>
 <p><code>CreateMorphs</code> 沒有 dryRun；預覽附 plan_token。寫入後確認每個新元件存在且為造型。可指定造型最愛設定統一材料與圖層。變形體工具的預設圖層不存在時建立會失敗，這時指定 <code>layer_index</code>。</p>
-<h2 id="_4">不做</h2>
+<h2 id="不做">不做</h2>
 <ul>
 <li>不在牆上開洞、不避開窗戶；有窗的牆面請先縮小範圍（bottom／top）或分段處理。</li>
 <li>弧牆、熱連結內的牆不處理。</li>

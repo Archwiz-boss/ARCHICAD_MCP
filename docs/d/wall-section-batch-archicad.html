@@ -33,14 +33,14 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">範圍</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="範圍">範圍</h2>
 <ul>
 <li>一次一層樓；只處理<strong>有宿主開口</strong>的牆，可用開口元件名稱關鍵字（例如「套管」）或指定牆 GUID 縮小範圍。</li>
 <li>只處理直牆。弧牆、梯形以外的多邊形牆、熱連結內的牆列為 skipped。</li>
 </ul>
-<h2 id="_2">命名</h2>
+<h2 id="命名">命名</h2>
 <p>先問使用者前綴與起始號碼，預設 <code>WS-01</code> 起。排序依牆的 Element ID，再依開口沿牆的位置。專案對應表已有同名剖面就列為名稱衝突，<strong>有衝突不寫入</strong>。</p>
-<h2 id="_3">幾何</h2>
+<h2 id="幾何">幾何</h2>
 <p>以牆的參考線為準：起點 B、單位方向 u、長度 L、厚度 t；左法向 n = (−u.y, u.x)。剖面看向剖面線（起點→終點）的左側。</p>
 <div class="table"><table>
 <thead>
@@ -65,12 +65,12 @@
 </table></div>
 <p>平行模式多退一個牆厚，是因為參考線可能在牆的任一側或中心，這樣不論哪一種都在牆外。</p>
 <p>垂直範圍限制在牆底以下與牆頂以上各 <code>height_margin_m</code>（預設 0.5 m），以專案零點為準。不限制時剖面會涵蓋整個模型的高度。這只限制剖面範圍；AC28 實測時，放到圖紙上的圖面高度沒有跟著變小，原因未查，需要時請在圖紙上裁切圖面。</p>
-<h2 id="_4">關卡</h2>
+<h2 id="關卡">關卡</h2>
 <ul>
 <li><code>CreateSections</code> 沒有 dryRun；預覽由讀取算出，附 plan_token。</li>
 <li>寫入後逐筆檢查回傳，並到專案對應表確認每個剖面名稱都出現；沒出現的列為 read_back_missing。</li>
 </ul>
-<h2 id="_5">不做</h2>
+<h2 id="不做">不做</h2>
 <ul>
 <li>不把剖面放上圖紙（用 <a href="../d/drawing-placement-archicad.html"><code>drawing-placement-archicad.md</code></a>）。</li>
 <li>不設定剖面的標記樣式；沿用 Archicad 剖面工具的預設值。</li>

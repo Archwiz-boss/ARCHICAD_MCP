@@ -33,9 +33,9 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">邊界（先讀）</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="邊界先讀">邊界（先讀）</h2>
 <p>本方法<strong>只取得資料</strong>，不判定合規。比率、適用用途、豁免、要用哪一種面積，都要依適用法源與專業人員核驗。結果的狀態一律是「待核驗」，報告中不可寫「符合法規」。</p>
-<h2 id="_2">什麼算外部開口</h2>
+<h2 id="什麼算外部開口">什麼算外部開口</h2>
 <p>Archicad 的牆沒有可靠的「外牆」屬性。本方法用兩個訊號判斷：</p>
 <ol>
 <li>開口所在的牆，沿線的 Zone 都在同一側，不論有幾個（見 <a href="../d/wall-interior-exterior-candidates.html">wall-interior-exterior-candidates.md</a>）；</li>
@@ -64,13 +64,13 @@
 </tbody>
 </table></div>
 <p>開口兩側都沒有 Zone 的不列入。帷幕牆板與天窗目前不在範圍內，要另行處理。</p>
-<h2 id="_3">面積</h2>
+<h2 id="面積">面積</h2>
 <ul>
 <li><strong>開口面積</strong> = 寬 × 高（標稱尺寸）。這不是玻璃面積，也不是可開啟面積；需要時要另外取得並標示來源。</li>
 <li><strong>比率</strong> = 外部開口面積合計 ÷ Zone 多邊形面積。面積定義要和法源要求的一致，不一致時另外說明。</li>
 <li>有指定法定比率時，回報「低於指定值」的旗標，仍是待核驗資料。</li>
 </ul>
-<h2 id="_4">高度帶（排煙用）</h2>
+<h2 id="高度帶排煙用">高度帶（排煙用）</h2>
 <p>排煙檢討常只計天花板下某個高度帶內的開口。本方法以 Zone 頂部代替天花板：</p>
 <ul>
 <li>Zone 頂部 = Zone 底部偏移 + Zone 高度</li>
@@ -78,15 +78,15 @@
 <li>高度帶內面積 = 寬 × 開口與「Zone 頂部往下指定距離」區間的重疊高度</li>
 </ul>
 <p>Zone 頂部不一定等於實際天花，窗台高度的量測基準也尚未在實機確認，報告要寫明這兩個假設。</p>
-<h2 id="_5">上游記錄的檢討值（須核驗）</h2>
+<h2 id="上游記錄的檢討值須核驗">上游記錄的檢討值（須核驗）</h2>
 <p>BIM_MCP_study 的方法曾使用：住宅居室採光面積不小於樓地板面積 1/8；排煙以天花板下 80 cm 內的有效開口檢討。這些只是設計檢討的輸入值，使用前要核對現行條文與專案條件。</p>
-<h2 id="_6">輸出</h2>
+<h2 id="輸出">輸出</h2>
 <ul>
 <li>每個 Zone：號碼、名稱、面積、外部開口清單（含判斷依據）、開口面積合計、比率、高度帶面積與比率、警告</li>
 <li>被略過的內部開口數、讀不到的數量</li>
 <li>狀態：待核驗</li>
 </ul>
-<h2 id="_7">區域圖層要顯示</h2>
+<h2 id="區域圖層要顯示">區域圖層要顯示</h2>
 <p><strong>區域</strong>的圖層隱藏時，門窗的兩側會少掉該區域，Archicad 也不會報錯，門窗看起來就不屬於任何區域（AC28 實測）。工具會檢查區域圖層並在 <code>warnings</code> 提醒；看到提醒就先請使用者顯示區域圖層再重跑，不可直接使用數字。只隱藏牆、門、窗的圖層沒有影響，數量與顯示時相同（AC28 實測）。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/exterior-openings-review-archicad.md">domain/exterior-openings-review-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/building-compliance.html">building-compliance</a> <a href="../s/smoke-exhaust.html">smoke-exhaust</a> <a href="../s/fire-safety-check.html">fire-safety-check</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/daylight-area-check.md">BIM_MCP_study 居室採光面積檢討流程</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/smoke-exhaust-review.md">BIM_MCP_study 排煙檢討</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad（openingRelations、zoneRelations）</a></td></tr><tr><th>標籤</th><td><span class="tag plain">daylight</span> <span class="tag plain">smoke exhaust</span> <span class="tag plain">採光</span> <span class="tag plain">排煙</span> <span class="tag plain">無窗居室</span> <span class="tag plain">regulation</span> <span class="tag plain">pending</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

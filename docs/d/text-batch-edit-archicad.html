@@ -33,9 +33,9 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="對照">對照</h2>
 <p>Revit TextNote → Archicad Text 元件（Tapir <code>TextDetails</code>：text、rawText、position、height）。Revit 版的「在多個 DraftingView 中」對應 Archicad 的樓層或整個專案；Tapir 讀到的是模型中的 Text 元件，<strong>不含圖冊（Layout）上的文字與標籤（Label）</strong>。</p>
-<h2 id="_2">輸入</h2>
+<h2 id="輸入">輸入</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -67,16 +67,16 @@
 </tbody>
 </table></div>
 <p>至少要給 replace 或平移量其中一個。</p>
-<h2 id="_3">規則</h2>
+<h2 id="規則">規則</h2>
 <ol>
 <li><strong>自動文字不改內容</strong>：rawText 與 text 不同，代表元件含自動文字（例如 <code>&lt;PROJECTNAME&gt;</code>）。直接改顯示文字會把自動文字變成死文字，所以只平移、不取代，並列在 skipped。</li>
 <li><strong>可編輯過濾</strong>：熱連結內與不可編輯的元件列為 skipped。</li>
 <li><strong>預覽</strong>：<code>ModifyTexts</code> 沒有 dryRun，預覽由讀取算出，附 plan_token；寫入時重算，token 不同就拒絕。</li>
 <li><strong>寫入後讀回</strong>：逐筆比對文字與位置，不符的列在 read_back_mismatch。</li>
 </ol>
-<h2 id="_4">輸出</h2>
+<h2 id="輸出">輸出</h2>
 <p>每筆：GUID、舊文字、新文字、舊位置、新位置；skipped 與原因；寫入後 attempted、write_failed、read_back_mismatch、success。</p>
-<h2 id="_5">不做</h2>
+<h2 id="不做">不做</h2>
 <ul>
 <li>不改字型、字高、樣式。</li>
 <li>不處理圖冊與標籤上的文字。</li>

@@ -33,7 +33,7 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="對照">對照</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -60,7 +60,7 @@
 </tr>
 </tbody>
 </table></div>
-<h2 id="_2">統計方法</h2>
+<h2 id="統計方法">統計方法</h2>
 <ol>
 <li>列出範圍內的門（或窗、天窗），可限定樓層。</li>
 <li>讀每樘門窗兩側的 Zone，再讀那些 Zone 的號碼與名稱。</li>
@@ -71,12 +71,12 @@
 <li>只有一側有 Zone、且沒被排除的，照常計入，並回報這類的數量。</li>
 <li>剩下的依分組方式計數。</li>
 </ol>
-<h2 id="_3">關鍵字比對規則</h2>
+<h2 id="關鍵字比對規則">關鍵字比對規則</h2>
 <ul>
 <li><strong>英數關鍵字要有字詞邊界</strong>：先把空白、<code>-</code>、<code>_</code> 等分隔符號換成空白再比對。<code>ups</code> 命中 <code>UPS room</code>、<code>ups-room</code>，但不能命中 <code>GROUPS ROOM</code>。</li>
 <li><strong>中日文關鍵字用子字串比對</strong>：先刪掉分隔符號，<code>機房</code> 要能命中 <code>消防 機 房</code>。</li>
 </ul>
-<h2 id="_4">分組方式</h2>
+<h2 id="分組方式">分組方式</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -103,9 +103,9 @@
 </tr>
 </tbody>
 </table></div>
-<h2 id="_5">寬度與門檻長度</h2>
+<h2 id="寬度與門檻長度">寬度與門檻長度</h2>
 <p>每組會附「開口寬度合計（公尺）」，這是門窗本身的寬度，<strong>不是門檻長度</strong>。門檻長度的來源（實際寬度、類型名稱的名目寬度、人工對照表）要先和使用者確認，確認前不計算長度。缺寬度的門窗另行計數。</p>
-<h2 id="_6">輸出</h2>
+<h2 id="輸出">輸出</h2>
 <ul>
 <li>規則摘要：排除關鍵字與分組方式</li>
 <li>分組表：分組、數量、開口寬度合計</li>
@@ -113,7 +113,7 @@
 <li>排除清單（含原因）、兩側無 Zone 清單、單側數量、讀不到的數量</li>
 </ul>
 <p>規則有變更時，在報告開頭用一句話說明目前生效的規則。</p>
-<h2 id="_7">區域圖層要顯示</h2>
+<h2 id="區域圖層要顯示">區域圖層要顯示</h2>
 <p><strong>區域</strong>的圖層隱藏時，門窗的兩側會少掉該區域，Archicad 也不會報錯，門窗看起來就不屬於任何區域（AC28 實測）。工具會檢查區域圖層並在 <code>warnings</code> 提醒；看到提醒就先請使用者顯示區域圖層再重跑，不可直接使用數字。只隱藏牆、門、窗的圖層沒有影響，數量與顯示時相同（AC28 實測）。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/opening-count-by-zone.md">domain/opening-count-by-zone.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/threshold-opening-takeoff.html">threshold-opening-takeoff</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/threshold-opening-takeoff.md">BIM_MCP_study 門檻開口統計（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad（GetRelationsOfElements openingRelations）</a></td></tr><tr><th>標籤</th><td><span class="tag plain">door</span> <span class="tag plain">window</span> <span class="tag plain">threshold</span> <span class="tag plain">門檻</span> <span class="tag plain">門窗統計</span> <span class="tag plain">opening</span> <span class="tag plain">zone</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

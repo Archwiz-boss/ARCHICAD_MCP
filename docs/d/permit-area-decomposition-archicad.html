@@ -36,9 +36,9 @@
 </section><section class="doc-wrap"><div class="doc"><blockquote>
 <p><strong>待核驗</strong>：本方法只整理模型資料與檢討步驟，不判定合規。條文的數值與適用條件，以現行條文和主管機關的認定為準。查條文的入口見<a href="../d/building-code-lookup-tw.html">建築法規查證入口</a>。</p>
 </blockquote>
-<h2 id="_1">現在能做到哪裡</h2>
+<h2 id="現在能做到哪裡">現在能做到哪裡</h2>
 <p>這是方法規格，本 repo 目前沒有自動切塊的工具。本 repo 的工具只回傳面積等結果，不回傳多邊形座標。需要座標時，並行使用 <a href="https://github.com/SzamosiMate/tapir-archicad-MCP">tapir-archicad-MCP</a> 的 <code>GetDetailsOfElements</code>，或由使用者提供尺寸；沒有座標就停下來說明，不可推估。試算結果要由人核對後再畫進圖面。</p>
-<h2 id="1">1. 整理外框</h2>
+<h2 id="1-整理外框">1. 整理外框</h2>
 <ol>
 <li>確認外框來源：Zone 多邊形、使用者畫的多段線或填充，或 CAD 線。使用者畫的優先。</li>
 <li>缺口、重疊線、自交、尖刺先列出來，補了哪裡要讓使用者看到。</li>
@@ -46,7 +46,7 @@
 <li>去掉重複點與共線點，容差 1 mm。造成的面積變化要計入對帳。</li>
 <li>圓弧先換成弦，弓形另外成一塊：向外凸就加，向內凹就減。不要把圓弧打成很多段折線再切。</li>
 </ol>
-<h2 id="2">2. 分割</h2>
+<h2 id="2-分割">2. 分割</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -84,14 +84,14 @@
 <li>內部的挖空，用外框減挖空列式，或在分割時避開。</li>
 <li>切法是建議。審查單位指定切法時，照審查單位的。</li>
 </ul>
-<h2 id="3">3. 編號與標註</h2>
+<h2 id="3-編號與標註">3. 編號與標註</h2>
 <ul>
 <li>編號由上到下、由左到右；分類不同時先依分類排。</li>
 <li>第 n 號就是計算式的第 n 項。重新編號後，計算式、面積表、標題要一起更新。</li>
 <li>算式出現的每個長度，圖上都要找得到對應的尺寸。相鄰兩塊共用的邊標一次即可。</li>
 <li>編號、尺寸、面積標籤不可互相壓到，太小放不下就拉引線。</li>
 </ul>
-<h2 id="4">4. 對帳</h2>
+<h2 id="4-對帳">4. 對帳</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -115,7 +115,7 @@
 </tbody>
 </table></div>
 <p>門檻是上游文件的預設值，可依專案調整。計算式的寫法見<a href="../d/permit-area-formula-archicad.html">送照面積計算式</a>。</p>
-<h2 id="_2">來源</h2>
+<h2 id="來源">來源</h2>
 <p>改寫自 BIM_MCP_study 的同主題文件，只保留方法，Revit API 與 Revit 工具的部分已改成 Archicad 做法。原文連結在頁首的 <code>sources</code>。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/permit-area-decomposition-archicad.md">domain/permit-area-decomposition-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-6 · 2026-12-22</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/permit-area-decomposition.md">BIM_MCP_study 建照求積：基地與建築面積分割</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/area-split-workflow.md">BIM_MCP_study 面積分割（建照面積計算圖）</a></td></tr><tr><th>標籤</th><td><span class="tag plain">面積計算圖</span> <span class="tag plain">求積</span> <span class="tag plain">面積分割</span> <span class="tag plain">切塊</span> <span class="tag plain">建照</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

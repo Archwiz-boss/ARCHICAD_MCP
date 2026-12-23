@@ -33,7 +33,7 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="對照">對照</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -57,13 +57,13 @@
 </tbody>
 </table></div>
 <p>Revit 的「載入 vs 放置」雙軸，在 Archicad 對應為「已放置的元件名稱與數量」與「已載入但未使用」兩份清單。Archicad 沒有 Revit 的「合併重複類型」，相近元件要由使用者決定換用哪一個。</p>
-<h2 id="_2">方法</h2>
+<h2 id="方法">方法</h2>
 <ol>
 <li><strong>已放置</strong>：讀取物件、門、窗、燈具、天窗，依圖庫元件名稱統計數量，並記錄有幾個在熱連結裡（熱連結內的元件不能在本專案換掉）。</li>
 <li><strong>未使用</strong>：Tapir 掃描平面、視圖與圖紙資料庫，列出沒有被放置的可放置元件。若回傳「清單不完整」，代表有資料庫讀不到，清單上的元件仍可能被用到。</li>
 <li><strong>屬性</strong>：列出每類屬性的總數、使用數與未使用清單；同時附上 Archicad 自己計算的使用數，兩者不同時要到 Archicad 確認。</li>
 </ol>
-<h2 id="_3">清理</h2>
+<h2 id="清理">清理</h2>
 <p>這個 repo 不提供刪除工具。刪除圖庫元件或屬性會影響所有引用它的元件與樣板，請使用者看過清單後在 Archicad 內處理。任何刪除前，至少確認：清單完整、沒有在熱連結或圖紙中使用、已備份專案。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/library-part-inventory-archicad.md">domain/library-part-inventory-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/family-inventory-cleanup.html">family-inventory-cleanup</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/family-inventory-cleanup.md">BIM_MCP_study 族群盤點與清整（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">圖庫</span> <span class="tag plain">library part</span> <span class="tag plain">屬性</span> <span class="tag plain">attribute</span> <span class="tag plain">purge</span> <span class="tag plain">盤點</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

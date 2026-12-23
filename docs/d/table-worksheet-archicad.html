@@ -33,20 +33,20 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="對照">對照</h2>
 <p>Revit 版把 Excel 匯入成 Drafting View，保留合併儲存格、框線、欄寬列高。Archicad 版建立一張新的工作圖（Worksheet），以線條畫格線、文字放內容，再用視圖上圖工具放到圖紙。</p>
-<h2 id="_2">分工</h2>
+<h2 id="分工">分工</h2>
 <ul>
 <li>Excel 由 AI client 讀取（例如 openpyxl），整理成「列 × 欄」的文字陣列；數字請保留成使用者要顯示的格式。</li>
 <li>這個工具只負責畫：欄寬、列高以模型公尺計，字高以 mm 計；表格左上角在原點。</li>
 </ul>
-<h2 id="_3">關卡</h2>
+<h2 id="關卡">關卡</h2>
 <ul>
 <li>預覽列出線條數、文字數、表格大小，以及同名或同 ID 的既有視圖；有衝突不建立。</li>
 <li>寫入後回報實際建立的線條與文字數。</li>
 <li>不指定 <code>layer_index</code> 時，線條與文字放在線工具、文字工具的預設圖層。這個圖層在工作圖裡可能是隱藏的，內容建立了卻看不到（AC28 實測）。工具會檢查可見性，落在隱藏圖層就不算成功。</li>
 </ul>
-<h2 id="_4">不支援</h2>
+<h2 id="不支援">不支援</h2>
 <ul>
 <li>合併儲存格、框線粗細與底色、文字自動換行。需要時請先在資料中拆列，或在 Archicad 內調整。</li>
 <li>覆蓋既有工作圖（Revit 版的「覆蓋時還原視埠位置」）；這裡一律新建。</li>

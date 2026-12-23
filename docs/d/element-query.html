@@ -33,7 +33,7 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">名詞對照</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="名詞對照">名詞對照</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -65,7 +65,7 @@
 </tr>
 </tbody>
 </table></div>
-<h2 id="_2">三階段</h2>
+<h2 id="三階段">三階段</h2>
 <ol>
 <li><strong>探索</strong>：<code>list_properties</code> 依關鍵字找屬性，記下 <code>ref</code>（群組/名稱）或 GUID。不要從名稱猜屬性。</li>
 <li><strong>對齊</strong>：<code>find_elements</code> 決定範圍。
@@ -79,17 +79,17 @@
 <p><strong>視窗</strong>：Archicad 依前景視窗列出元件。前景是剖面時，只會列出剖面看得到的少數元件，而且不報錯（AC28 實測：某層 124 道牆變成 0）。工具只接受平面圖或 3D 視窗在前景。</p>
 </li>
 </ol>
-<h2 id="_3">數值與單位</h2>
+<h2 id="數值與單位">數值與單位</h2>
 <ul>
 <li>要計算或比較時用 <code>si_units=true</code>：回傳不受專案小數位與地區設定影響的 SI 數字字串（長度 m、面積 m²、體積 m³，角度為度）。</li>
 <li>不開 SI 時回傳的是畫面上的格式化字串，小數位來自專案設定，<strong>不同數值可能被顯示成同一個字串</strong>，不可用來分組或加總。</li>
 </ul>
-<h2 id="_4">錯誤與空值</h2>
+<h2 id="錯誤與空值">錯誤與空值</h2>
 <ul>
 <li>讀不到的值以 <code>{"error": ...}</code> 保留在該格，<strong>錯誤不是空值</strong>，統計時分開計數。</li>
 <li>已刪除或不屬於本專案的 GUID 計入 <code>unavailable_count</code>，不列為命中。</li>
 </ul>
-<h2 id="_5">回報</h2>
+<h2 id="回報">回報</h2>
 <p>每個 GUID、名稱、數量都必須來自本次工具回傳。回報時註明範圍（全案／樓層／選取）與是否分頁完畢。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/element-query.md">domain/element-query.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/element-query.html">element-query</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/element-query-workflow.md">BIM_MCP_study 元素查詢工作流（Revit 版）</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md">BIM_MCP_study Archicad 轉譯邊界（AC28 實測）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">element-query</span> <span class="tag plain">property</span> <span class="tag plain">元素查詢</span> <span class="tag plain">屬性</span> <span class="tag plain">Archicad</span> <span class="tag plain">Tapir</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

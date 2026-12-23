@@ -33,13 +33,13 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">先談三件事</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="先談三件事">先談三件事</h2>
 <ol>
 <li>用一句話說出主流程：輸入、動作、輸出。</li>
 <li>哪裡有迴圈或分支。</li>
 <li>圖給誰看。自己檢查就畫詳細，放在說明文件就畫精簡。</li>
 </ol>
-<h2 id="_2">健檢</h2>
+<h2 id="健檢">健檢</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -75,7 +75,7 @@
 </tbody>
 </table></div>
 <p>畫圖的目的是找出流程的漏洞。健檢發現的問題，要回頭改方法的文字，不是只改圖。</p>
-<h2 id="_3">選圖</h2>
+<h2 id="選圖">選圖</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -103,7 +103,7 @@
 </tbody>
 </table></div>
 <p>只用 GitHub 原生支援的圖。一張圖超過約 15 個節點就拆開。</p>
-<h2 id="_4">例子：寫入流程</h2>
+<h2 id="例子寫入流程">例子：寫入流程</h2>
 <pre><code class="language-mermaid">flowchart TD
   A[連線並確認專案] --&gt; B[產生預覽]
   B --&gt; C{使用者確認?}
@@ -114,7 +114,7 @@
   E -- 否 --&gt; G[列出不符的元件，由使用者決定是否復原]
 </code></pre>
 <p>知識站目前會把 Mermaid 顯示成文字，在 GitHub 上看才是圖。</p>
-<h2 id="_5">來源</h2>
+<h2 id="來源">來源</h2>
 <p>改寫自 BIM_MCP_study 的同主題文件，只保留方法，Revit API 與 Revit 工具的部分已改成 Archicad 做法。原文連結在頁首的 <code>sources</code>。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/workflow-diagram.md">domain/workflow-diagram.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-6 · 2026-12-22</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/domain-flow-visualization.md">BIM_MCP_study Domain 流程圖像化方法</a></td></tr><tr><th>標籤</th><td><span class="tag plain">流程圖</span> <span class="tag plain">Mermaid</span> <span class="tag plain">健檢</span> <span class="tag plain">文件</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

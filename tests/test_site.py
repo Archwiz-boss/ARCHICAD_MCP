@@ -56,6 +56,19 @@ def test_internal_links_resolve(pages):
             assert target in pages, f"{name} links to missing {href}"
 
 
+def test_links_to_a_section_find_it(pages):
+    import html
+    import posixpath
+    from urllib.parse import unquote
+
+    ids = {n: set(re.findall(r'\bid="([^"]+)"', c)) for n, c in pages.items() if n.endswith(".html")}
+    for name in ids:
+        for href, anchor in re.findall(r'href="([^"#:]*)#([^"]+)"', pages[name]):
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(name), href)) if href else name
+            if target in ids:
+                assert unquote(html.unescape(anchor)) in ids[target], f"{name}: no section {anchor} in {target}"
+
+
 def test_no_unexpanded_regex_references(pages):
     bad = [name for name, content in pages.items() if name.endswith(".html") and re.search(r"\\\d", re.sub(r"(?s)<(pre|code)\b.*?</\1>", "", content))]
     assert not bad

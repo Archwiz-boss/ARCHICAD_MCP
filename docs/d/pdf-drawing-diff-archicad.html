@@ -33,7 +33,7 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">適用範圍</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="適用範圍">適用範圍</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -52,9 +52,9 @@
 </tr>
 </tbody>
 </table></div>
-<h2 id="_2">現在能做到哪裡</h2>
+<h2 id="現在能做到哪裡">現在能做到哪裡</h2>
 <p>本 repo 沒有 PDF 比對工具，也沒有自動畫修訂雲的工具。AI client 在本機可以執行程式時，依本方法比對並產出清單；標示由使用者在 Archicad 用「變更管理」或標記工具完成。</p>
-<h2 id="1">1. 配對圖紙</h2>
+<h2 id="1-配對圖紙">1. 配對圖紙</h2>
 <ol>
 <li>從標題欄讀圖號與圖名。先找「圖號」「DWG NO.」這類標籤，再取旁邊的值。</li>
 <li>圖號、圖名都要唯一才自動配對。對不到的列出候選，請使用者指定。</li>
@@ -62,7 +62,7 @@
 <li>新增與刪除的圖紙獨立列出。</li>
 <li>兩版紙張大小或比例不同時，先換算再比，並加上警告。</li>
 </ol>
-<h2 id="2">2. 比對</h2>
+<h2 id="2-比對">2. 比對</h2>
 <p>直接比文字與線條的座標，比轉成圖片再比更準確。先處理三種假差異：</p>
 <ol>
 <li><strong>微小位移</strong>：座標先對齊到約 0.5 pt 的格子，並用偏移半格的格子再比一次。</li>
@@ -70,12 +70,12 @@
 <li><strong>零散的差異</strong>：距離近的合成一區。區域太大時，從最大的空隙切開，不要整張圖圈成一區。</li>
 </ol>
 <p>還要排除標題欄的版次與日期、舊圖上原有的修訂雲。旋轉過的頁面，文字與線條要換到同一個方向再比。</p>
-<h2 id="3">3. 校準</h2>
+<h2 id="3-校準">3. 校準</h2>
 <p>每個新專案先拿一兩張圖試跑。同時回報兩版的圖元總數，讓使用者判斷是真的大改還是假差異。使用者確認前，不要跑整套圖。</p>
-<h2 id="4">4. 報告</h2>
+<h2 id="4-報告">4. 報告</h2>
 <p>每張圖列出：圖號、圖名、改變的區域數、區域位置、文字的舊值與新值、是否整張大改。文字改變通常最重要，排在前面。整張都變了就直接說整張重看，不要硬圈幾個區域。</p>
 <p>程式只能說哪裡不一樣，不能判斷影響。影響由使用者或另外的檢討說明。使用 PyMuPDF 時注意它是 AGPL 或商業授權。</p>
-<h2 id="_3">來源</h2>
+<h2 id="來源">來源</h2>
 <p>改寫自 BIM_MCP_study 的同主題文件，只保留方法，Revit API 與 Revit 工具的部分已改成 Archicad 做法。原文連結在頁首的 <code>sources</code>。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/pdf-drawing-diff-archicad.md">domain/pdf-drawing-diff-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-6 · 2026-12-22</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/pdf-drawing-diff-revision-cloud.md">BIM_MCP_study 圖說 PDF 差異比對與修訂雲</a></td></tr><tr><th>標籤</th><td><span class="tag plain">PDF</span> <span class="tag plain">圖面比對</span> <span class="tag plain">修訂</span> <span class="tag plain">變更</span> <span class="tag plain">圖紙</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

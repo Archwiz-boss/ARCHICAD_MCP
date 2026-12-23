@@ -33,16 +33,16 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">和翻模的差別</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="和翻模的差別">和翻模的差別</h2>
 <p><a href="../d/dxf-column-beam-import-archicad.html">DXF 柱梁翻模</a>是第一次把圖變成模型。這份是模型已經有了，收到新版結構圖時找出差異。預設不改模型。</p>
-<h2 id="_2">開始前</h2>
+<h2 id="開始前">開始前</h2>
 <ol>
 <li>一次只比一層，樓層由使用者確認，不從圖面排版猜。</li>
 <li>記錄圖檔名稱、版次、日期與圖層。</li>
 <li>確認單位：讀 DXF 的單位設定，再用圖上的已知尺寸核對。不確定就停下來問。</li>
 <li>用至少兩個控制點（例如軸線交點）對位。圖面可能旋轉時用三個。對位誤差超過 5 mm 就停止。</li>
 </ol>
-<h2 id="_3">比對</h2>
+<h2 id="比對">比對</h2>
 <ol>
 <li>圖面端用 <code>read_dxf_columns</code>、<code>read_dxf_beams</code> 讀取；模型端用 <code>find_elements</code> 列出元件，位置與尺寸要並行使用 <a href="https://github.com/SzamosiMate/tapir-archicad-MCP">tapir-archicad-MCP</a> 的 <code>GetDetailsOfElements</code> 讀取。樓板目前沒有讀 DXF 的工具，人工核對。</li>
 <li>兩邊都換成公釐、同一個座標再比較。原始值要保留，不可只留取整後的值。</li>
@@ -84,14 +84,14 @@
 </tbody>
 </table></div>
 <p>5 mm 是上游的初始檢查門檻，不是結構允收公差。</p>
-<h2 id="_4">報告與後續</h2>
+<h2 id="報告與後續">報告與後續</h2>
 <ul>
 <li>報告寫明圖檔、版次、樓層、單位、對位誤差、忽略的圖層與推定的欄位。</li>
 <li>使用者確認差異後，再決定手動修改，或分批走<a href="../d/guarded-batch-write-archicad.html">批次寫入閘門</a>。</li>
 <li>元件 ID 可能重複，不要當成唯一識別，用 GUID 對應。</li>
 <li>結果可用於協調與內部檢查，不可用於結構分析、簽證或施工放樣。</li>
 </ul>
-<h2 id="_5">來源</h2>
+<h2 id="來源">來源</h2>
 <p>改寫自 BIM_MCP_study 的同主題文件，只保留方法，Revit API 與 Revit 工具的部分已改成 Archicad 做法。原文連結在頁首的 <code>sources</code>。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/structural-dxf-compare-archicad.md">domain/structural-dxf-compare-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-6 · 2026-12-22</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/dwg-column-import.html">dwg-column-import</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-structural-dwg-sync.md">BIM_MCP_study Archicad 結構 DWG/DXF 逐層同步與檢核</a></td></tr><tr><th>標籤</th><td><span class="tag plain">結構圖</span> <span class="tag plain">版次比對</span> <span class="tag plain">DXF</span> <span class="tag plain">柱</span> <span class="tag plain">梁</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

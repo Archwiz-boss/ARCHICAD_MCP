@@ -83,7 +83,7 @@
 </tbody>
 </table></div>
 <p>最低 Tapir 版本：3.0.0。Tapir 官方為 Archicad 25–29 的 Windows 與 macOS 都提供 Add-On。</p>
-<h2 id="_1">需要較新版本的工具</h2>
+<h2 id="需要較新版本的工具">需要較新版本的工具</h2>
 <p>依 multiconn_archicad 0.11.2 的指令說明與 Graphisoft <code>archicad</code> 套件的各版指令清單整理，正本是 <code>versions.py</code> 的 <code>TOOL_MIN_ARCHICAD</code>。在較舊的 Archicad 上呼叫這些工具，會直接告知需要哪一版，不會送出指令。<code>list_archicad_instances</code> 也會列出目前版本不能用的工具。</p>
 <div class="table"><table>
 <thead>
@@ -108,7 +108,7 @@
 </tbody>
 </table></div>
 <p>其他工具依說明可用於 25 以上。<code>preview_command_batch</code> 的還原，Tapir 只註明在 27 與 29 測過。</p>
-<h2 id="archicad-28">Archicad 28 實測結果</h2>
+<h2 id="archicad-28-實測結果">Archicad 28 實測結果</h2>
 <p>2026-12-22，Archicad 28 build 3001（Windows）、Tapir 3.0.0。測試在專案複本上進行，用尺寸已知的測試房間核對：10 × 6 m、兩個區域、五道牆、兩樘門、兩樘窗。另外在一個有 42 個區域的真實樓層跑過一次，數值沒有逐一核對。</p>
 <ul>
 <li>第一輪測 0.16.0，75 支工具都呼叫過。找出的問題在 0.17.0 修正。</li>
@@ -119,7 +119,7 @@
 <li>第六輪測 0.18.3（commit f120e50）的步行距離，指定的 5 項全部通過。走過 6 個樓層並和舊版比較，沒有距離變短，失去路徑的 13 個 Zone 全部恢復。</li>
 <li>第七輪（2026-12-23）測 0.19.0（commit b2ff246）的重疊檢查，指定的 5 項中 4 項實機通過，關鍵字排除只用模擬名稱測過。已知的 9 對重疊全部列出，另外 5 個樓層沒有誤報。其他數量與距離和前一版相同。</li>
 </ul>
-<h3 id="50">通過（50 支）</h3>
+<h3 id="通過50-支">通過（50 支）</h3>
 <p>讀取結果與已知答案一致，或寫入後讀回正確：</p>
 <p><code>list_archicad_instances</code>、<code>find_elements</code>、<code>list_layers</code>、<code>get_wall_takeoff</code>、<code>check_collisions</code>、<code>check_finish_codes</code>、<code>check_green_material_schema</code>、<code>read_dxf_layers</code>、<code>read_dxf_columns</code>、<code>read_dxf_beams</code>、<code>preview_zone_heights</code>、<code>apply_zone_heights</code>、<code>preview_zone_numbering</code>、<code>apply_zone_numbering</code>、<code>preview_finish_code_remap</code>、<code>apply_finish_code_remap</code>、<code>preview_beam_slab_alignment</code>、<code>apply_beam_slab_alignment</code>、<code>preview_command_batch</code>、<code>apply_command_batch</code>、<code>check_wall_orientation</code>、<code>get_zone_takeoff</code>、<code>get_green_material_info</code>、<code>preview_green_material_write</code>、<code>apply_green_material_write</code>、<code>preview_place_views</code>、<code>preview_create_columns</code>、<code>apply_create_columns</code>、<code>preview_create_beams</code>、<code>apply_create_beams</code>、<code>preview_create_grids</code>、<code>apply_create_grids</code>、<code>preview_wall_sections</code>、<code>apply_wall_sections</code>、<code>preview_wall_thickness_dimensions</code>、<code>apply_wall_thickness_dimensions</code>、<code>preview_facade_panels</code>、<code>apply_facade_panels</code>、<code>preview_curtain_panel_pattern</code>、<code>apply_curtain_panel_pattern</code>、<code>preview_text_edits</code>、<code>apply_text_edits</code>、<code>preview_layer_visibility</code>、<code>apply_layer_visibility</code>、<code>preview_table_worksheet</code>、<code>apply_table_worksheet</code>、<code>count_openings_by_zone</code>、<code>get_exterior_openings_by_zone</code>、<code>apply_place_views</code>、<code>check_walking_distance</code></p>
 <p>有些情境沒有測到：</p>
@@ -133,28 +133,28 @@
 <li><code>get_zone_takeoff</code>：用關鍵字排除重疊 Zone 中的一個，只用模擬名稱測過。真實模型裡每一對的兩個 Zone 名稱相同，關鍵字無法只排除其中一個，要先在 Archicad 改名或刪除。</li>
 <li><code>check_wall_orientation</code>、<code>get_zone_takeoff</code>：真實樓層的結果沒有逐一核對。</li>
 </ul>
-<h3 id="25">可執行，數值未核對（25 支）</h3>
+<h3 id="可執行數值未核對25-支">可執行，數值未核對（25 支）</h3>
 <p>指令正常回應，但沒有獨立核對數值：</p>
 <p><code>get_version_support</code>、<code>get_stories</code>、<code>list_properties</code>、<code>get_element_table</code>、<code>get_model_summary</code>、<code>check_duplicate_marks</code>、<code>check_zone_area_definitions</code>、<code>check_parking_spaces</code>、<code>find_tall_walls</code>、<code>list_building_materials</code>、<code>get_unused_attributes</code>、<code>get_mep_preference_tables</code>、<code>get_attribute_folders</code>、<code>get_classification_tree</code>、<code>get_profile_preview</code>、<code>get_layout_book</code>、<code>list_views</code>、<code>get_grids</code>、<code>find_ifc_structural_candidates</code>、<code>get_library_part_usage</code>、<code>get_zone_contents</code>、<code>get_curtain_wall_panels</code>、<code>check_detectors_by_zone</code>、<code>highlight_elements_by_value</code>、<code>clear_highlight</code></p>
 <ul>
 <li><code>check_detectors_by_zone</code> 只測到「數量不足」，沒有測到距離檢查。</li>
 <li>高亮與清除的指令成功，沒有用眼睛確認顏色。</li>
 </ul>
-<h3 id="0">待重測（0 支）</h3>
+<h3 id="待重測0-支">待重測（0 支）</h3>
 <p>目前沒有。工具改了行為，會移回這裡，直到再次實機通過。</p>
-<h3 id="_2">沒有測到的範圍</h3>
+<h3 id="沒有測到的範圍">沒有測到的範圍</h3>
 <ul>
 <li>Archicad 25、26、27、29 與 macOS。</li>
 <li>Teamwork 專案、同時開啟多個專案、大量寫入。</li>
 <li>曲牆、斜牆、多邊形牆、複合牆的數量計算。</li>
 </ul>
-<h2 id="_3">驗證等級</h2>
+<h2 id="驗證等級">驗證等級</h2>
 <ul>
 <li><code>offline</code>：只跑過離線單元測試，<strong>不代表</strong>該版本可用。</li>
 <li><code>partial-windows</code>：在 Windows 實機跑過，只有上面列為「通過」的工具有證據，其他工具視同 offline。</li>
 <li><code>live-windows</code> / <code>live-macos</code> / <code>live-both</code>：在實機 Archicad 上跑過該版本的驗收清單。</li>
 </ul>
-<h2 id="_4">升級驗證等級的條件</h2>
+<h2 id="升級驗證等級的條件">升級驗證等級的條件</h2>
 <ol>
 <li>在該版本開啟測試專案，執行 <code>list_archicad_instances</code>，確認版本號與 Tapir 版本讀回正確。</li>
 <li>逐支執行工具的驗收案例（每支工具的 skill 內列出）。</li>

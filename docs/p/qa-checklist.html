@@ -34,7 +34,7 @@
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
 </section><section class="doc-wrap"><div class="doc"><p>對應上游 QA/QC 的分段方式[^bim-qa]，依本 repo 的實際組成調整。</p>
-<h2 id="commit">每次 commit</h2>
+<h2 id="每次-commit">每次 commit</h2>
 <ul>
 <li>[ ] <code>uv run --with pytest --with pyyaml --with markdown==3.7 pytest -q</code> 全部通過</li>
 <li>[ ] <code>uv run --with pyyaml python scripts/validate_okf.py</code> 0 errors</li>
@@ -44,19 +44,19 @@
 <li>[ ] 知識站已重新產生：<code>python scripts/gen_site.py</code>，<code>--check</code> 通過</li>
 <li>[ ] <code>CHANGELOG.md</code> 已記錄</li>
 </ul>
-<h2 id="_1">發布版本</h2>
+<h2 id="發布版本">發布版本</h2>
 <ul>
 <li>[ ] <code>pyproject.toml</code> 與 <code>__init__.py</code> 版本一致</li>
 <li>[ ] stdio 啟動後 <code>tools/list</code> 與 <code>TOOL_POLICY</code> 一致</li>
 <li>[ ] <a href="../versions.html"><code>docs/version-support.md</code></a> 的驗證等級與 <code>versions.py</code> 一致，且每個非 offline 的版本都有證據列</li>
 </ul>
-<h2 id="_2">實機驗收（每支工具、每個版本）</h2>
+<h2 id="實機驗收每支工具每個版本">實機驗收（每支工具、每個版本）</h2>
 <ul>
 <li>[ ] 正常案例、空結果、錯誤案例各一</li>
 <li>[ ] 寫入工具：鎖定樓層（IsEditable 掉出）、逐筆失敗、read-back 不一致</li>
 <li>[ ] 記錄 Archicad 版本與 build、作業系統、Tapir 版本、日期、結果</li>
 </ul>
-<h2 id="repo">改成公開 repo 前</h2>
+<h2 id="改成公開-repo-前">改成公開 repo 前</h2>
 <ul>
 <li>[ ] 全歷史掃描公開安全（不只目前版本）</li>
 <li>[ ] 無私有 add-on、客戶資料、內部系統的描述</li>

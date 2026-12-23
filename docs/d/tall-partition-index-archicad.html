@@ -33,7 +33,7 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">方法</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="方法">方法</h2>
 <ol>
 <li>讀取該層的牆，高度取牆本身的高度設定（連結到上層樓的牆回傳計算後的高度）。</li>
 <li>留下高度 ≥ 門檻的牆。門檻預設 6 m，依結構回饋需求調整。</li>
@@ -41,9 +41,9 @@
 <li>排除：牆的邊界 Zone 名稱或號碼符合排除關鍵字（例如管道間、樓梯間、電梯間）就排除。</li>
 <li>輸出每道牆的 GUID、ID、高度、長度與相鄰 Zone，以及受影響的 Zone 清單。</li>
 </ol>
-<h2 id="_2">標示</h2>
+<h2 id="標示">標示</h2>
 <p>Revit 版以藍色房間與紅色牆線標示。Archicad 用 <code>highlight_elements_by_value</code> 暫時高亮這些 GUID；高亮不改模型，關掉即恢復。</p>
-<h2 id="_3">注意</h2>
+<h2 id="注意">注意</h2>
 <ul>
 <li>牆類型篩選依 Element ID 或屬性，不依 Revit 的類型名稱。</li>
 <li>不改模型、不建立索引圖面。</li>

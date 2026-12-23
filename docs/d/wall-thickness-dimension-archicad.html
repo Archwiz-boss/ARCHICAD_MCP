@@ -33,17 +33,17 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">範圍與對照</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="範圍與對照">範圍與對照</h2>
 <p>Revit 版的自動標註含射線、外框、整批牆段等方法。Archicad 這一版先做最穩定的一種：Tapir <code>CreateWallThicknessDimensions</code> 建立的<strong>關聯式牆厚尺寸</strong>，牆改厚度時尺寸跟著變。房間淨寬、軸線串接尺寸留待之後。</p>
-<h2 id="_2">方法</h2>
+<h2 id="方法">方法</h2>
 <ol>
 <li>讀取該層所有直牆（可指定牆 GUID）；弧牆與熱連結牆列為 skipped。</li>
 <li>每道牆一個尺寸：參考點在參考線上 <code>position_ratio</code>（預設 0.5，即中點），方向為牆的法向。</li>
 <li>可給尺寸最愛設定名稱（favorite_name）統一圖層、筆號與標記。</li>
 </ol>
-<h2 id="_3">待實機確認</h2>
+<h2 id="待實機確認">待實機確認</h2>
 <p><code>referencePoint</code> 與 <code>direction</code> 的意義是依 Tapir 參數名稱推定（尺寸線通過的點、尺寸線方向），尚未在實機上確認。實機驗證時要先對一道牆試做，確認尺寸位置正確再批次。</p>
-<h2 id="_4">關卡</h2>
+<h2 id="關卡">關卡</h2>
 <ul>
 <li>沒有 dryRun；預覽由讀取算出，附 plan_token。</li>
 <li>重複執行會在同一道牆上多一個尺寸；預覽提醒。</li>

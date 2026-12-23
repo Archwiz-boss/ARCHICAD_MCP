@@ -33,15 +33,15 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="對照">對照</h2>
 <p>Revit 版把 IFC 匯入的結構構件重建成原生結構構架與結構柱。Archicad 匯入 IFC 時多半已轉成原生梁、柱、樓板，但對應不到的會變成物件（Object）或造型（Morph）。所以 Archicad 版先做檢查：哪些元件以結構 IFC 類型輸出，卻不是對應的原生工具。</p>
-<h2 id="_2">方法</h2>
+<h2 id="方法">方法</h2>
 <ol>
 <li>讀取物件、造型、梁、柱、樓板、牆的 IFC 類型（<code>GetIFCTypeOfElements</code>）。</li>
 <li>依「Archicad 工具 × IFC 類型」計數，例如梁 × IfcBeam、物件 × IfcBeam。</li>
 <li>原生工具與 IFC 類型不對應的列為候選，例如物件 × IfcBeam、造型 × IfcColumn。</li>
 </ol>
-<h2 id="_3">後續</h2>
+<h2 id="後續">後續</h2>
 <p>重建候選元件為原生梁柱需要讀取幾何並建立新元件，屬於寫入，要另外設計預覽與確認，這一版不做。候選清單可用 <code>highlight_elements_by_value</code> 標示給使用者看。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/ifc-structural-review-archicad.md">domain/ifc-structural-review-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/ifc-structural-sync.html">ifc-structural-sync</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/ifc-structural-sync.md">BIM_MCP_study IFC 結構同步（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">IFC</span> <span class="tag plain">結構</span> <span class="tag plain">梁</span> <span class="tag plain">柱</span> <span class="tag plain">匯入</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

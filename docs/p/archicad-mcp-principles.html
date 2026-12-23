@@ -33,7 +33,7 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="bim_mcp_study">繼承自 BIM_MCP_study</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="繼承自-bim_mcp_study">繼承自 BIM_MCP_study</h2>
 <p>以下原則照上游執行，理念的完整論述請看上游原文[^bim-philosophy][^bim-three-constitutions]，本 repo 不複製。</p>
 <ol>
 <li><strong>三層分工</strong>：domain 定義方法，skill 編排工具，tool 只做一件事。skill 與 domain 衝突時以 domain 為準。</li>
@@ -43,7 +43,7 @@
 <li><strong>不繞過 MCP</strong>：不自己組 JSON 直接打 Archicad 的 API 連接埠；缺工具就補正式的工具。</li>
 <li><strong>限制隨工作一起傳遞</strong>：委派給 subagent 時，把適用的限制寫進委派訊息，對方看不到你的 system prompt。</li>
 </ol>
-<h2 id="archicad">Archicad 特有</h2>
+<h2 id="archicad-特有">Archicad 特有</h2>
 <ol start="7">
 <li><strong>只靠 Archicad + Tapir 就要能用</strong>：本 repo 不得依賴任何私有 add-on。需要私有能力的功能不放在這裡。</li>
 <li><strong>公開安全優先</strong>：任何追蹤中的檔案都不得出現客戶、專案代號、內部主機、個人路徑。每次 commit 前跑公開安全掃描。</li>

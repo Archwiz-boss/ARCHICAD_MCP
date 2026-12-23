@@ -33,9 +33,9 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="對照">對照</h2>
 <p>Revit 版以 Revit 路徑分析計算房間最不利點到樓梯的路徑，並畫在圖上。Archicad 沒有直接的路徑工具，這個版本用網格近似：</p>
-<h2 id="_2">方法</h2>
+<h2 id="方法">方法</h2>
 <ol>
 <li><strong>可走範圍</strong>：Zone 多邊形內的網格（扣除挖空）。Zone 之間隔著牆，只能經由門連通。</li>
 <li><strong>門</strong>：門中心 = 所屬牆參考線起點 + 方向 × 沿牆位置；在門的寬度內、垂直於牆的方向上，把跨過牆厚的格子設為可走。兩個 Zone 的邊界若貼在一起，跨過牆參考線的移動仍然只能從門通過。牆端停在另一道牆的牆面時，阻擋範圍延伸過那道牆的厚度。</li>
@@ -45,7 +45,7 @@
 <li><strong>距離</strong>：從所有出口同時向外做最短路徑（8 方向移動，斜向不得切過牆角）。每個 Zone 取格子中最大的距離即最不利點。</li>
 <li>給了上限就列出超過的量；沒有路徑的 Zone 標示出來。沒有任何門碰到的 Zone 另外說明：管道間是正常的，大空間則多半漏了通道，要補 <code>passages</code> 再算。店面的落地門常用「窗」建模，所以會列出這些 Zone 窗台高為 0 的窗；是不是出入口由建築師判斷，不自動當成出口。</li>
 </ol>
-<h2 id="_3">精度</h2>
+<h2 id="精度">精度</h2>
 <ul>
 <li>格子預設 0.25 m；8 方向移動在斜向路徑上會比真實直線略長。</li>
 <li>結果另加一格對角線（<code>grid_allowance_m</code>），抵銷格子中心的捨入。整體取向是寧可多算，不可少算。</li>
@@ -53,7 +53,7 @@
 <li>不考慮家具、走廊有效寬度、法規特定的量測規則（例如從居室最遠點量到樓梯口的哪一點）。</li>
 <li>上限與適用條件依建築技術規則與使用類別而定，由使用者提供；輸出狀態一律為待核驗。</li>
 </ul>
-<h2 id="_4">不做</h2>
+<h2 id="不做">不做</h2>
 <ul>
 <li>不在模型中繪製路徑或建立明細表（Revit 版的視覺化與排版）；最遠點座標可用來人工標示。</li>
 </ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/walking-distance-archicad.md">domain/walking-distance-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/walking-egress-review.html">walking-egress-review</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/walking-egress-review.md">BIM_MCP_study 避難步行距離檢討（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">避難</span> <span class="tag plain">步行距離</span> <span class="tag plain">egress</span> <span class="tag plain">逃生</span> <span class="tag plain">pending</span></td></tr></table></div></aside></section>

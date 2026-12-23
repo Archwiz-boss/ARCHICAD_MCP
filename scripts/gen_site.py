@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import markdown
+from markdown.extensions.toc import slugify_unicode  # same anchors as GitHub for Chinese headings
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -179,7 +180,7 @@ CODE_PATH = re.compile(r"<code>((?:domain|principles|docs|\.claude/skills)/[\w./
 
 def md_to_html(text: str, src_rel: str, page: str, site: Site) -> str:
     body = markdown.markdown(H1.sub("", text, count=1), extensions=MD_EXT,
-                             extension_configs={"toc": {"permalink": False}})
+                             extension_configs={"toc": {"permalink": False, "slugify": slugify_unicode}})
     src_dir = posixpath.dirname(src_rel)
     up = "../" * page.count("/")
 
@@ -429,10 +430,10 @@ def index_page(site: Site) -> str:
     steps = [
         ("1 · 認識", "先看懂三層分工", "Domain 定方法、Skill 編排流程、Tool 實際動 Archicad。", "#layers"),
         ("2 · 安裝", "裝 Tapir 與 MCP server", "Windows／macOS、Claude Desktop、Claude Code 的設定。", "install.html"),
-        ("3 · 第一次成功", "做一次唯讀查詢", "問 AI「列出目前開著的 Archicad 專案」，不會改動模型。", "install.html#4"),
+        ("3 · 第一次成功", "做一次唯讀查詢", "問 AI「列出目前開著的 Archicad 專案」，不會改動模型。", "install.html#4-確認連線"),
         ("4 · 找方法", "依任務找 Domain 與 Skill", "編號、樓層、內外牆、上色、一致性檢查……先找方法，再找流程。", "domain.html"),
         ("5 · 貢獻", "把方法送回上游", "domain 檔案可直接回貢獻 BIM_MCP_study。", "contributing.html"),
-        ("卡住了", "疑難排解", "找不到 Archicad、沒有 Tapir、寫入部分失敗，從症狀找入口。", "install.html#6"),
+        ("卡住了", "疑難排解", "找不到 Archicad、沒有 Tapir、寫入部分失敗，從症狀找入口。", "install.html#6-疑難排解"),
     ]
     step_cards = "".join(f'<a class="card step" href="{h}"><p class="card-meta mono">{esc(a)}</p><h3>{esc(b)}</h3><p>{esc(c)}</p></a>'
                          for a, b, c, h in steps)

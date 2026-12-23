@@ -33,11 +33,11 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="對照">對照</h2>
 <p>Revit 房間的粉刷參數 → Archicad Zone 的屬性（使用者自訂，例如「粉刷/地坪」、「粉刷/踢腳」、「粉刷/牆面」、「粉刷/天花」）。材料表族群在 Archicad 沒有對應，本方法只處理 Zone 上的代碼。</p>
-<h2 id="_2">代碼格式</h2>
+<h2 id="代碼格式">代碼格式</h2>
 <p><code>&lt;英文字首&gt;&lt;數字&gt;</code>，允許中間有 <code>-</code>、<code>_</code> 或空白，例如 <code>F01</code>、<code>W-12</code>。一個屬性值可放多個代碼，以逗號、斜線、分號、頓號或空白分隔。比對時 <code>W-01</code> 與 <code>W01</code> 視為同一個代碼 W01。</p>
-<h2 id="_3">檢查</h2>
+<h2 id="檢查">檢查</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -68,7 +68,7 @@
 </tr>
 </tbody>
 </table></div>
-<h2 id="_4">改代碼</h2>
+<h2 id="改代碼">改代碼</h2>
 <ol>
 <li>使用者給對照表，例如 <code>{"F03": "F02"}</code>；只換完整代碼，<code>F031</code> 不會被 <code>F03</code> 換到。</li>
 <li>預覽使用 Tapir 的 dryRun，並只處理可編輯的 Zone。</li>

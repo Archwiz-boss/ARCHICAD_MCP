@@ -33,9 +33,9 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="對照">對照</h2>
 <p>Revit Room → Archicad Zone；Level → Story；房號 → Zone 號碼屬性（預設內建屬性 <code>Zone_ZoneNumber</code>，可改用使用者指定的屬性）。</p>
-<h2 id="_2">輸入</h2>
+<h2 id="輸入">輸入</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -62,19 +62,19 @@
 </tr>
 </tbody>
 </table></div>
-<h2 id="_3">排序</h2>
+<h2 id="排序">排序</h2>
 <ol>
 <li>取該樓層所有 Zone（以元素歸屬 story 判斷）。</li>
 <li>位置用 Zone 多邊形的面積形心；沒有多邊形時用參考點或 Zone 戳記位置；都沒有就列入 skipped。</li>
 <li>Y 由大到小（圖面上方往下），容差內為同一列；同列內 X 由小到大。</li>
 <li>從起始號碼連續遞增。</li>
 </ol>
-<h2 id="_4">兩道強制關卡</h2>
+<h2 id="兩道強制關卡">兩道強制關卡</h2>
 <ol>
 <li><strong>寫入前</strong>：只處理通過 <code>IsEditable</code> 過濾的 Zone。鎖定樓層、Teamwork 未保留、熱連結內的 Zone 會掉出過濾，列為 skipped，<strong>不得硬寫</strong>。屬性本身的「可編輯」不代表元素現在能寫。</li>
 <li><strong>寫入後</strong>：逐筆檢查 <code>executionResults</code>（失敗只出現在逐筆結果，整體呼叫不會報錯），並且<strong>一定要 read-back</strong>。實測曾出現「全部批次回報成功、實際一筆都沒改」。</li>
 </ol>
-<h2 id="_5">流程</h2>
+<h2 id="流程">流程</h2>
 <ol>
 <li><strong>預覽</strong>（<code>preview_zone_numbering</code>）：用 Tapir 的 <code>dryRun</code>，不改模型。檢查：
    - 解析出的樓層是否正確、數量與號碼範圍是否合理、順序是否由上到下由左到右；
@@ -85,7 +85,7 @@
 <li><strong>寫入</strong>（<code>apply_zone_numbering</code>）：帶預覽回傳的 <code>plan_token</code>。模型在預覽後有變動時 token 不符，必須重新預覽。</li>
 <li><strong>驗證</strong>：<code>success</code> 為真才算完成；有 <code>write_failed</code> 或 <code>read_back_mismatch</code> 要逐筆回報。</li>
 </ol>
-<h2 id="_6">限制</h2>
+<h2 id="限制">限制</h2>
 <ul>
 <li>批次寫入沒有交易保證，無法假設全有或全無。寫入前要先告知使用者；結果不要時用 Archicad 的復原。</li>
 <li>同名屬性可能互為鏡像（例如不同群組的「區域號碼」指向同一份資料），換屬性前先用讀取確認。</li>

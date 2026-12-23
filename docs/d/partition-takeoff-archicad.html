@@ -33,7 +33,7 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">怎麼認出輕隔間牆</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="怎麼認出輕隔間牆">怎麼認出輕隔間牆</h2>
 <p>Revit 版靠牆類型名稱含 <code>TYPE</code>。Archicad 沒有牆類型，常見做法是用複合結構名稱、建築材料、分類或自訂屬性區分。<strong>先和使用者確認專案用哪個屬性、什麼關鍵字</strong>，再開始算：</p>
 <ol>
 <li>用屬性查詢找到那個屬性（例如複合結構名稱、分類）。</li>
@@ -41,7 +41,7 @@
 <li>分組通常用同一個屬性，讓每種隔間各自加總。</li>
 </ol>
 <p>熱連結內的牆一律不算。</p>
-<h2 id="_2">每道牆的算式</h2>
+<h2 id="每道牆的算式">每道牆的算式</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -74,7 +74,7 @@
 </table></div>
 <p><strong>開口只認宿主。</strong> 門窗的所在牆就是這道牆才扣；同一個房間裡、但開在別道牆上的門不扣。不可用距離或座標推定。</p>
 <p>多邊形牆等算不出長度的，列入警告並不計入合計。缺尺寸的門窗不扣，列入警告。</p>
-<h2 id="_3">輸出</h2>
+<h2 id="輸出">輸出</h2>
 <ul>
 <li>逐道牆：ID、分組、長度、高度、毛面積、開口、淨面積、警告</li>
 <li>分組合計：道數、長度、毛面積、開口面積、淨面積、未完成的道數</li>

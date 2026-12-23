@@ -33,7 +33,7 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="對照">對照</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -57,15 +57,15 @@
 </tbody>
 </table></div>
 <p>欄位名稱、槽位（Mat1–Mat6）與每個槽位的欄位完全沿用上游 v5：全域 3 欄（Certified、RecycledRatio、AcousticNRC），Mat1、Mat2、Mat4、Mat5、Mat6 各 11 欄，Mat3 只有 6 個識別欄位，共 64 欄。名稱一致，明細表與上游工具的資料可以互相對照。</p>
-<h2 id="_2">屬性建立</h2>
+<h2 id="屬性建立">屬性建立</h2>
 <p>Archicad 自訂屬性必須指定適用的分類，這要依專案的分類系統決定，所以這個 repo 不自動建立。先用 <code>check_green_material_schema</code> 檢查缺哪些，再由使用者在屬性管理員建立（或匯入屬性 XML）。</p>
-<h2 id="_3">查詢</h2>
+<h2 id="查詢">查詢</h2>
 <ul>
 <li>對指定元件或整類元件讀取 Certified 與各槽位的名稱、證號、類別、效期。</li>
 <li>依證號彙整：使用元件數、效期狀態。</li>
 <li>效期判定：取 ValidUntil；若是「起 ~ 迄」格式取迄日；接受西元與民國年。<strong>解析不了的日期列為「無法判定」，不視為過期</strong>（上游 6.1 規則：把資料品質問題當成合規問題會擋掉有效材料）。</li>
 </ul>
-<h2 id="_4">寫入</h2>
+<h2 id="寫入">寫入</h2>
 <ol>
 <li>使用者先選好要寫入的元件（例如用 <code>find_elements</code> 找出同一做法的牆）。</li>
 <li>預覽：用 Tapir dryRun，列出要寫的欄位與值、不可編輯而略過的元件，並標出已過期的標章。</li>
@@ -73,9 +73,9 @@
 <li>是／否與數字一律轉成文字再寫入（<code>true</code>、<code>0.3</code>），Tapir 的屬性寫入只收文字（AC28 實測）。</li>
 <li>寫入後逐筆讀回，依型別比對：是／否不分大小寫，數字依畫面顯示的小數位比對。</li>
 </ol>
-<h2 id="_5">資料來源</h2>
+<h2 id="資料來源">資料來源</h2>
 <p>TABC 資料的抓取、材料組（Set）規劃與比對（上游 <code>GM_update</code>、<code>GM_import</code>、<code>GM_set</code>）不碰模型，可直接沿用上游的工具與流程；這個 repo 不收錄第三方的 TABC 資料快照。使用資料快照時，依上游 6.2 規則先回報快照的抓取時間，超過 30 天建議更新。</p>
-<h2 id="_6">不做</h2>
+<h2 id="不做">不做</h2>
 <ul>
 <li>不建立構造層或複合結構（上游 Scenario 3 的建立組合牆）。</li>
 <li>不判斷綠建材使用率是否達標。</li>

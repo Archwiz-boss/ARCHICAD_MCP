@@ -33,7 +33,7 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">方法</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="方法">方法</h2>
 <ol>
 <li>取指定樓層的 Zone 與牆（以元素歸屬 story 判斷）。</li>
 <li>對 Zone 批次讀取邊界關係（每批 50 個），取 <code>wallParts</code>：哪一段牆構成這個 Zone 的哪一條邊。</li>
@@ -43,11 +43,11 @@
    - 0 個 → <strong>無 Zone 界定</strong></li>
 </ol>
 <p>弧牆、多邊形牆判斷不出側別時，退回用 Zone 數量判斷，並列在 <code>side_not_determined</code>。長牆只有部分長度是內牆時，整道列為內牆候選。</p>
-<h2 id="_2">路線選擇</h2>
+<h2 id="路線選擇">路線選擇</h2>
 <ul>
 <li>走邊界關係（可批次）。<strong>不要</strong>逐一呼叫 Zone 邊界幾何指令：AC28 實測同一 GUID 首次成功後重複呼叫持續逾時。</li>
 </ul>
-<h2 id="_3">回報規則</h2>
+<h2 id="回報規則">回報規則</h2>
 <ul>
 <li>一律稱「候選」，不宣稱正確／錯誤，<strong>不自動翻轉任何牆</strong>。</li>
 <li>「無 Zone 界定」與外牆分開回報，不可當成外牆；常見原因是該區域沒有放 Zone。</li>

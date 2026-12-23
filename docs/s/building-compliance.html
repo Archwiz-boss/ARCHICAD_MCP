@@ -34,14 +34,14 @@
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
 </section><section class="doc-wrap"><div class="doc"><p>Methods: <a href="../d/exterior-openings-review-archicad.html"><code>domain/exterior-openings-review-archicad.md</code></a>; zone area limits in <a href="../d/archicad-terminology-map.html"><code>domain/archicad-terminology-map.md</code></a> section 4; floor area in <a href="../d/floor-area-review-archicad.html"><code>domain/floor-area-review-archicad.md</code></a>; stairs in <a href="../d/stair-review-archicad.html"><code>domain/stair-review-archicad.md</code></a>. Look up article numbers in <a href="../d/building-code-lookup-tw.html"><code>domain/building-code-lookup-tw.md</code></a>; never quote code values from memory.</p>
-<h2 id="daylight">Daylight (採光)</h2>
+<h2 id="daylight-採光">Daylight (採光)</h2>
 <ol>
 <li><code>archicad-connect</code> → <code>port</code>; agree stories, habitable-room exclusions (e.g. 浴廁, 儲藏, 管道間, 陽台) and the ratio the user wants to review against (upstream used 1/8 for dwelling rooms; ask the user to confirm the current code).</li>
 <li><code>get_exterior_openings_by_zone(port, story, exclude_zone_keywords, required_ratio)</code>.</li>
 <li>Table per zone: area, exterior openings, opening area, ratio, <code>below_required</code>. Mark <code>uncertain</code> openings.</li>
 <li>Say clearly: nominal opening area, not glazing; status pending; a professional must verify.</li>
 </ol>
-<h2 id="preliminary-floor-area">Preliminary floor area (容積、樓地板面積)</h2>
+<h2 id="preliminary-floor-area-容積樓地板面積">Preliminary floor area (容積、樓地板面積)</h2>
 <ol>
 <li><code>get_zone_takeoff(port, story)</code> per story; sum <code>polygon_area_m2</code> (or the agreed area property). If <code>overlapping_zones</code> is not empty, name the pairs and settle them with the user before summing.</li>
 <li>Present only as a preliminary massing check. Never as permit area, FAR result or compliance.</li>

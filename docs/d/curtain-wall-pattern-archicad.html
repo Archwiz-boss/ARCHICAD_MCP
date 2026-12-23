@@ -33,23 +33,23 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="對照">對照</h2>
 <p>Revit 的帷幕面板類型 → Archicad 帷幕牆的面板類別（Panel Class，在該帷幕牆設定中定義，以編號 1、2、3… 識別）。Revit 版用網頁預覽樣式；Archicad 版以文字網格預覽，確認後直接套用。</p>
-<h2 id="_2">網格</h2>
+<h2 id="網格">網格</h2>
 <ol>
 <li>取帷幕牆的子元件面板（隱藏或已刪除的面板略過）。</li>
 <li>以面板中心沿參考線的距離分欄、以高度分列（容差預設 0.05 m）；列從上往下數，欄從參考線起點數。</li>
 <li>多段帷幕牆的面板若對齊，會落在同一個網格。</li>
 </ol>
-<h2 id="_3">樣式</h2>
+<h2 id="樣式">樣式</h2>
 <ul>
 <li>樣式是列的清單，每列是面板類別名稱或編號，例如 <code>[["Glass","Glass","Solid"],["Solid"]]</code>。</li>
 <li>第 r 列第 c 欄套用 <code>樣式[r mod 列數][c mod 該列長度]</code>；已是目標類別的格子計入 unchanged。</li>
 <li>類別名稱必須是這道帷幕牆已有的面板類別；新增類別請在 Archicad 設定中先建立。</li>
 </ul>
-<h2 id="_4">關卡</h2>
+<h2 id="關卡">關卡</h2>
 <p>沒有 dryRun；預覽由讀取算出並附 plan_token，帷幕牆變了就拒絕寫入。熱連結內的帷幕牆不處理。</p>
-<h2 id="_5">寫入路線</h2>
+<h2 id="寫入路線">寫入路線</h2>
 <p>AC28 實測：對單片面板指定類別（<code>ModifyCurtainWallPanels</code>）時，Archicad 接受指令但不套用。所以改寫帷幕牆自己的樣式格（<code>ModifyCurtainWalls</code> 的 <code>cells</code>）：</p>
 <ol>
 <li>要求的排列剛好隨現有樣式單元重複時，只改單元內各格的面板類別。</li>

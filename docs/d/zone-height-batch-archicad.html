@@ -33,9 +33,9 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">對照</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="對照">對照</h2>
 <p>Revit Room 的 Upper Limit + Limit Offset → Archicad Zone 的高度（height）與頂部連結樓層（relativeTopStory）。Archicad 的 Zone 高度是 Zone 幾何的高度，<strong>不是量測到的天花板高度</strong>。</p>
-<h2 id="_2">輸入</h2>
+<h2 id="輸入">輸入</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -59,24 +59,24 @@
 </tbody>
 </table></div>
 <p>關鍵字比對：英數字關鍵字需完整字詞，中日韓文字以子字串比對（同 <a href="../d/opening-count-by-zone.html"><code>opening-count-by-zone.md</code></a>）。</p>
-<h2 id="_3">頂部連結樓層</h2>
+<h2 id="頂部連結樓層">頂部連結樓層</h2>
 <p>Tapir 的 <code>ModifyZones</code> 寫入高度時，會把 Zone 的頂部連結改成「不連結」（relativeTopStory = 0）。原本連結到上層樓的 Zone，寫入後就不再跟著樓高變動。預覽必須逐筆列出這類 Zone 的警告，讓使用者決定是否接受。</p>
-<h2 id="_4">兩道強制關卡</h2>
+<h2 id="兩道強制關卡">兩道強制關卡</h2>
 <p>沿用 <a href="../d/zone-numbering.html"><code>zone-numbering.md</code></a>：</p>
 <ol>
 <li><strong>寫入前</strong>：只處理可編輯的 Zone。熱連結內、鎖定圖層、Teamwork 未保留的 Zone 列為 skipped，不得硬寫。</li>
 <li><strong>寫入後</strong>：逐筆檢查執行結果，並且一定要讀回高度比對。</li>
 </ol>
-<h2 id="_5">預覽與確認</h2>
+<h2 id="預覽與確認">預覽與確認</h2>
 <p><code>ModifyZones</code> 沒有 dryRun，所以預覽是<strong>讀取模型後算出的計畫</strong>，本身不碰模型。預覽附一個 plan_token（計畫內容的雜湊）；寫入時重算計畫，token 不同就拒絕寫入，代表模型在預覽後變過，要重新預覽給使用者看。</p>
-<h2 id="_6">輸出</h2>
+<h2 id="輸出">輸出</h2>
 <ul>
 <li>每個要改的 Zone：號碼名稱、舊高度、新高度、套用的規則、頂部連結警告。</li>
 <li>unchanged：高度已經等於目標值的數量。</li>
 <li>skipped 與原因。</li>
 <li>寫入後：attempted、write_failed、read_back_mismatch、success。</li>
 </ul>
-<h2 id="_7">不做</h2>
+<h2 id="不做">不做</h2>
 <ul>
 <li>不改 Zone 底部偏移或所在樓層。</li>
 <li>不推算天花板高度；要淨高請另外量測。</li>

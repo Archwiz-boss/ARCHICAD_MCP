@@ -33,9 +33,9 @@
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap"><div class="doc"><h2 id="_1">目的</h2>
+</section><section class="doc-wrap"><div class="doc"><h2 id="目的">目的</h2>
 <p>重點不是把數字填進表格，而是讓每個數字都回答三件事：來源元件是什麼、為什麼屬於這個 Zone、算式怎麼來的。</p>
-<h2 id="_2">逐區基礎紀錄</h2>
+<h2 id="逐區基礎紀錄">逐區基礎紀錄</h2>
 <p>每個 Zone 先建一筆可稽核的紀錄，再推算各工項：</p>
 <div class="table"><table>
 <thead>
@@ -76,11 +76,11 @@
 </tbody>
 </table></div>
 <p>全程保留完整精度，只在顯示時四捨五入。不要在相乘前先捨入，也不要用「面積 ÷ 周長」反推高度。</p>
-<h2 id="_3">面積要先選定定義</h2>
+<h2 id="面積要先選定定義">面積要先選定定義</h2>
 <p>Zone 多邊形的面積是幾何面積。Archicad 另有計算面積、被測量的面積等屬性，彼此可能不同（見 <a href="../d/archicad-terminology-map.html">archicad-terminology-map.md</a> 第 4 節）。需要用 Archicad 的面積屬性時，同時讀出來並列；加總前先確定用哪一個，並在報告中寫明。</p>
-<h2 id="zone">Zone 不可重疊</h2>
+<h2 id="zone-不可重疊">Zone 不可重疊</h2>
 <p>同一個位置有兩個 Zone 時，兩個都會計入，合計就會偏大。工具會提醒並列出每一對的共用面積、各自的高度與面積。先請使用者確認哪一個是多出來的，刪除或排除後再採用合計。兩個 Zone 名稱相同時，關鍵字無法只排除其中一個，要先在 Archicad 改名或刪除。高度和同樓層其他 Zone 不同，常是線索，但不可自行決定刪哪一個。相鄰的 Zone 只重疊一點點邊緣時不列。</p>
-<h2 id="_4">開口扣除：先證明宿主</h2>
+<h2 id="開口扣除先證明宿主">開口扣除：先證明宿主</h2>
 <p>一樘門窗只有同時符合兩個條件，才從某個 Zone 扣除：</p>
 <ol>
 <li>它的兩側 Zone 之一是這個 Zone；</li>
@@ -88,7 +88,7 @@
 </ol>
 <p>只符合第一項的（例如門開在 Zone 內部的隔間牆上），列在「不在邊界上的門窗」，不扣除。不可用距離最近、同樓層或座標接近來推定歸屬。</p>
 <p>圓形開口（圖庫元件名稱含「圓」、round、Ø）用 <code>π × 寬 × 高 ÷ 4</code>，不用 <code>寬 × 高</code>，否則多扣約 27%。缺尺寸的門窗不扣，列入警告。</p>
-<h2 id="_5">工項算式</h2>
+<h2 id="工項算式">工項算式</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -119,7 +119,7 @@
 </tr>
 </tbody>
 </table></div>
-<h2 id="_6">室內施工架的分類</h2>
+<h2 id="室內施工架的分類">室內施工架的分類</h2>
 <ul>
 <li><strong>樓梯、電梯類</strong>：Zone 名稱含 安全梯、無障礙梯、樓梯、電梯、貨梯、昇降機、升降機、客梯，用 長 × 寬 × 高。</li>
 <li><strong>一般</strong>：其他 Zone，用 周長 × 高。<code>梯廳</code> 不是樓梯，照一般計。</li>
@@ -128,14 +128,14 @@
 <li>高度用 Zone 高度時要在報告寫明；使用者指定施工架高度時改用指定值。</li>
 </ul>
 <p>室外施工架用人工描繪的外周長乘指定高度，不由 Zone 推算。</p>
-<h2 id="_7">輸出</h2>
+<h2 id="輸出">輸出</h2>
 <ul>
 <li>逐區表：號碼、名稱、面積、周長、高度、各工項數量與算式</li>
 <li>每個數字的單位（公尺、平方公尺、立方公尺）</li>
 <li>排除的 Zone 與原因、各種警告</li>
 <li>樓層順序依 <a href="../d/floor-level-ordering.html">floor-level-ordering.md</a></li>
 </ul>
-<h2 id="_8">區域圖層要顯示</h2>
+<h2 id="區域圖層要顯示">區域圖層要顯示</h2>
 <p><strong>區域</strong>的圖層隱藏時，門窗的兩側會少掉該區域，Archicad 也不會報錯，門窗看起來就不屬於任何區域（AC28 實測）。工具會檢查區域圖層並在 <code>warnings</code> 提醒；看到提醒就先請使用者顯示區域圖層再重跑，不可直接使用數字。只隱藏牆、門、窗的圖層沒有影響，數量與顯示時相同（AC28 實測）。</p>
 <p>區域邊界牆上有讀不到關係的門窗時，該區的踢腳與粉刷留空，不給偏大的數字，也不計入合計。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/zone-takeoff-archicad.md">domain/zone-takeoff-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/quantity-takeoff.html">quantity-takeoff</a> <a href="../s/scaffold-takeoff.html">scaffold-takeoff</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/quantity-takeoff-excel.md">BIM_MCP_study 數量計算 Excel 共通方法（Revit 版）</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/scaffold-takeoff.md">BIM_MCP_study 施工架算量（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad（GetDetailsOfElements、GetRelationsOfElements）</a></td></tr><tr><th>標籤</th><td><span class="tag plain">takeoff</span> <span class="tag plain">數量計算</span> <span class="tag plain">踢腳</span> <span class="tag plain">內牆粉刷</span> <span class="tag plain">施工架</span> <span class="tag plain">zone</span> <span class="tag plain">perimeter</span></td></tr></table></div></aside></section>
 </main>

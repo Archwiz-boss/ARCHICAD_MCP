@@ -36,7 +36,7 @@
 </section><section class="doc-wrap"><div class="doc"><blockquote>
 <p><strong>待核驗</strong>：本方法管理需求與假設，不取代機電技師的計算。法定通風量等數值要查建築技術規則建築設備編與用戶用電設備裝置規則的現行條文。</p>
 </blockquote>
-<h2 id="_1">五個原則</h2>
+<h2 id="五個原則">五個原則</h2>
 <ol>
 <li><strong>先算容量，再談配置。</strong> 順序是需求、容量、空間、配置。</li>
 <li><strong>需求不能直接相加。</strong> 要經過同時使用率、餘裕、備援。不同性質的排氣不可合併。</li>
@@ -44,9 +44,9 @@
 <li><strong>每個數字都有狀態</strong>：<code>Confirmed</code>（已確認）、<code>Provisional</code>（暫定假設）、<code>Derived</code>（由其他案推估）、<code>RFI</code>（待回覆）。</li>
 <li><strong>判斷要有決策者。</strong> 填不出決策者，表示這件事還沒有人有資格決定。AI 填的只能標「教學假設」或「暫定」。</li>
 </ol>
-<h2 id="archicad">Archicad 的對應</h2>
+<h2 id="archicad-的對應">Archicad 的對應</h2>
 <p>Revit 有 Room 與 Space 兩種元件，Archicad 只有 Zone。需求欄位可以用自訂屬性放在 Zone 上，或放在外部表格，以 Zone 編號對應。Archicad 不會自動計算實際送風量，實際值要另外彙總。</p>
-<h2 id="_2">步驟</h2>
+<h2 id="步驟">步驟</h2>
 <ol>
 <li>用 <code>get_zone_takeoff</code> 取得編號、名稱、樓層、面積、高度。前期沒有天花板時，用體積推算的換氣次數會偏低，要寫明高度假設。</li>
 <li>
@@ -90,18 +90,18 @@
 7. 建築改圖後，依變更的內容重算受影響的項目，並記錄版本與理由。</p>
 </li>
 </ol>
-<h2 id="_3">天花高度怎麼來</h2>
+<h2 id="天花高度怎麼來">天花高度怎麼來</h2>
 <p>天花高度 = 樓層高度 − 結構深度 − 天花內需要的淨空。機電要提出的是「天花內需要多少淨空」，不是建議一個天花高度。</p>
-<h2 id="_4">核對</h2>
+<h2 id="核對">核對</h2>
 <ul>
 <li>總計要用另一種方法重算一次，不可以拿同一張表的數字驗算自己。</li>
 <li>「0」與「還沒填」要分得出來。</li>
 <li>系統流量要和端點需求加總比對，才抓得到漏接的端點。</li>
 <li>比較方案時，先問用來判斷的量會不會隨假設改變。例如需不需要貫通的豎井，比風管塞不塞得下更可靠。</li>
 </ul>
-<h2 id="_5">不適用</h2>
+<h2 id="不適用">不適用</h2>
 <p>細部設計的管線走向與碰撞，見<a href="../d/clash-detection-archicad.html">碰撞檢查</a>。以製程設備為主的廠房，需求跟著設備走，不跟面積走，要另外建資料。</p>
-<h2 id="_6">來源</h2>
+<h2 id="來源">來源</h2>
 <p>改寫自 BIM_MCP_study 的同主題文件，只保留方法，Revit API 與 Revit 工具的部分已改成 Archicad 做法。原文連結在頁首的 <code>sources</code>。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/mep-space-demand-matrix-archicad.md">domain/mep-space-demand-matrix-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-6 · 2026-12-22</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/mep-space-demand-matrix.md">BIM_MCP_study MEP 空間需求矩陣</a></td></tr><tr><th>標籤</th><td><span class="tag plain">機電</span> <span class="tag plain">空間需求</span> <span class="tag plain">機房面積</span> <span class="tag plain">MEP</span> <span class="tag plain">前期規劃</span> <span class="tag plain">容量</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

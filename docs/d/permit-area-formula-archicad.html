@@ -36,9 +36,9 @@
 </section><section class="doc-wrap"><div class="doc"><blockquote>
 <p><strong>待核驗</strong>：本方法只整理模型資料與檢討步驟，不判定合規。條文的數值與適用條件，以現行條文和主管機關的認定為準。查條文的入口見<a href="../d/building-code-lookup-tw.html">建築法規查證入口</a>。</p>
 </blockquote>
-<h2 id="_1">現在能做到哪裡</h2>
+<h2 id="現在能做到哪裡">現在能做到哪裡</h2>
 <p>本 repo 目前沒有產生或寫回計算式的專用工具。本 repo 的工具只回傳面積等結果，不回傳多邊形座標。需要座標時，並行使用 <a href="https://github.com/SzamosiMate/tapir-archicad-MCP">tapir-archicad-MCP</a> 的 <code>GetDetailsOfElements</code>，或由使用者提供尺寸；沒有座標就停下來說明，不可推估。要把計算式寫進圖面文字，走<a href="../d/text-batch-edit-archicad.html">文字批次修改</a>或<a href="../d/guarded-batch-write-archicad.html">批次寫入閘門</a>，都要先預覽。</p>
-<h2 id="_2">算式</h2>
+<h2 id="算式">算式</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -76,7 +76,7 @@
 </tbody>
 </table></div>
 <p>弓形的 asin 用弧度計算，且只適用不超過半圓的弓形。不要用「弦長×矢高×2/3」，那是近似值，沒辦法對帳。</p>
-<h2 id="_3">捨入</h2>
+<h2 id="捨入">捨入</h2>
 <ol>
 <li>邊長以公尺表示，先四捨五入到固定位數（上游檢核預設 3 位）。</li>
 <li>用捨入後的邊長相乘，每一塊的面積各自四捨五入（預設 2 位）。</li>
@@ -85,7 +85,7 @@
 <li>同一份圖說只用一種位數規則。</li>
 </ol>
 <p>這樣審查人員拿計算機照圖上的數字按，就會得到圖上的答案。圖說與面積表都採用列式合計，不用軟體顯示的面積，兩者常差 0.01 m²。</p>
-<h2 id="_4">檢查既有計算式</h2>
+<h2 id="檢查既有計算式">檢查既有計算式</h2>
 <div class="table"><table>
 <thead>
 <tr>
@@ -121,9 +121,9 @@
 <li>合計相符不代表正確，窄條改了幾公分時合計可能不變，所以要核對每個長度。</li>
 <li>差額超過捨入能解釋的範圍時，回去查邊界，不要調整數字湊答案。</li>
 </ul>
-<h2 id="_5">更新順序</h2>
+<h2 id="更新順序">更新順序</h2>
 <p>先修面積線的破口與歪斜，再整理標籤位置，再更新計算式與編號，最後標尺寸與對帳。順序顛倒就要重做。</p>
-<h2 id="_6">來源</h2>
+<h2 id="來源">來源</h2>
 <p>改寫自 BIM_MCP_study 的同主題文件，只保留方法，Revit API 與 Revit 工具的部分已改成 Archicad 做法。原文連結在頁首的 <code>sources</code>。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/permit-area-formula-archicad.md">domain/permit-area-formula-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-6 · 2026-12-22</td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/permit-floor-area-formula.md">BIM_MCP_study 送照樓板面積計算式</a></td></tr><tr><th>標籤</th><td><span class="tag plain">面積計算式</span> <span class="tag plain">送照</span> <span class="tag plain">樓地板面積</span> <span class="tag plain">捨入</span> <span class="tag plain">對帳</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">
