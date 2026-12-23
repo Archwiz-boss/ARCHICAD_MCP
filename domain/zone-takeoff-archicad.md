@@ -16,9 +16,9 @@ sources:
 name: zone-takeoff-archicad
 description: "以 Archicad Zone 為基礎的數量計算共通方法：逐區保留來源、周長、面積、高度、邊界牆與邊界上的門窗，推出踢腳、內牆粉刷、室內施工架，每個數字都附算式與來源。使用者要算踢腳、粉刷、空間表、室內施工架時讀這份。"
 metadata:
-  version: "1.2"
+  version: "1.3"
   created: "2026-12-21"
-  updated: "2026-12-22"
+  updated: "2026-12-23"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [archicad-terminology-map.md, opening-count-by-zone.md, partition-takeoff-archicad.md, floor-level-ordering.md]
@@ -50,6 +50,10 @@ metadata:
 ## 面積要先選定定義
 
 Zone 多邊形的面積是幾何面積。Archicad 另有計算面積、被測量的面積等屬性，彼此可能不同（見 [archicad-terminology-map.md](archicad-terminology-map.md) 第 4 節）。需要用 Archicad 的面積屬性時，同時讀出來並列；加總前先確定用哪一個，並在報告中寫明。
+
+## Zone 不可重疊
+
+同一個位置有兩個 Zone 時，兩個都會計入，合計就會偏大。工具會提醒並列出每一對的共用面積、各自的高度與面積。先請使用者確認哪一個是多出來的，刪除或排除後再採用合計。高度和同樓層其他 Zone 不同，常是線索，但不可自行決定刪哪一個。相鄰的 Zone 只重疊一點點邊緣時不列。
 
 ## 開口扣除：先證明宿主
 

@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.4</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.19.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-242</b></div>
 <div class="tb-row"><span>圖名</span><b>quantity-takeoff</b></div>
 <div class="tb-row"><span>階段</span><b>Skill</b></div>
@@ -41,7 +41,7 @@
 <li><code>get_zone_takeoff(port, story, exclude_zone_keywords, area_property)</code> per story.</li>
 <li>Present a per-zone table with number, name, area, perimeter, height and the requested quantity, then totals. Keep full precision in calculations; round only for display.</li>
 <li>State the height source ("zone height, not measured ceiling height") and the area definition used.</li>
-<li>Relay the top-level <code>warnings</code> first; if they mention hidden layers, ask the user to show them and rerun. Empty baseboard or wall-finish values are unknown, not zero. Report <code>excluded</code>, each zone's <code>warnings</code>, <code>openings_not_on_boundary</code> counts and <code>unreadable</code>.</li>
+<li>Relay the top-level <code>warnings</code> first; if they mention hidden layers, ask the user to show them and rerun. If they mention overlapping zones, list each pair in <code>overlapping_zones</code> (names, heights, areas, shared area), ask which one is surplus, and do not present the totals as final until that is settled. Empty baseboard or wall-finish values are unknown, not zero. Report <code>excluded</code>, each zone's <code>warnings</code>, <code>openings_not_on_boundary</code> counts and <code>unreadable</code>.</li>
 </ol>
 <h2 id="rules">Rules</h2>
 <ul>

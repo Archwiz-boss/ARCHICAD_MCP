@@ -3,6 +3,7 @@ domain/partition-takeoff-archicad.md. Every quantity carries its source; nothing
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections import defaultdict
 from typing import Callable
@@ -17,6 +18,7 @@ from archicad_study_mcp.tools.stories import resolve_story
 RELATION_BATCH = 50
 ROUND_KEYWORDS = ["圓", "round", "circle", "circular", "ø"]
 MAX_ZONES = 1000
+OVERLAP_MIN_M2 = 0.25
 
 
 def _on_story(gw, port, etype: str, idx: int, fields: list[str]) -> tuple[list[str], dict[str, dict], int]:
@@ -56,6 +58,36 @@ def _relation_warnings(gw, port, idx: int, zones: list[str], openings: dict[str,
         out.append("None of the doors and windows on this story is related to a zone. Check that the "
                    "zones reach the walls and that their layers are shown before using these results.")
     return out
+
+
+def zone_overlaps(details: dict[str, dict]) -> tuple[list[dict], list[str]]:
+    """Pairs of zones that cover the same place, largest first, with a warning. Neighbours drawn slightly over each other
+    are left out: a pair counts from OVERLAP_MIN_M2, or from half of the smaller zone."""
+    edges = {z: geo.region_edges(d) for z, d in details.items()}
+    area = {z: geo.polygon(d.get("polygonOutline") or [], d.get("polygonArcs"), d.get("holes"))["area_m2"]
+            for z, d in details.items()}
+    box = {z: (min(min(e[0], e[2]) for e in es), min(min(e[1], e[3]) for e in es),
+               max(max(e[0], e[2]) for e in es), max(max(e[1], e[3]) for e in es)) for z, es in edges.items() if es}
+    found = []
+    for a, b in itertools.combinations(box, 2):
+        p, q = box[a], box[b]
+        if p[2] <= q[0] or q[2] <= p[0] or p[3] <= q[1] or q[3] <= p[1]:
+            continue
+        shared = geo.shared_area(edges[a], edges[b])
+        if shared > 0.0 and shared >= min(OVERLAP_MIN_M2, area[a] / 2, area[b] / 2):
+            found.append((shared, a, b))
+    found.sort(key=lambda f: -f[0])
+
+    def info(z):
+        d = details[z]
+        return {"guid": z, "zone": f"{d.get('numberStr') or ''} {d.get('name') or ''}".strip(),
+                "height_m": d.get("height"), "area_m2": round(area[z], 2)}
+
+    rows = [{"zones": [info(a), info(b)], "shared_m2": round(s, 2)} for s, a, b in found]
+    if not rows:
+        return [], []
+    return rows, [f"{len(rows)} pairs of zones cover the same place (overlapping_zones), so totals count that area more "
+                  "than once. Zones should not overlap: ask the user which one is surplus before using any total."]
 
 
 def _opening_area(o: dict) -> tuple[float | None, str]:
@@ -109,6 +141,8 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
     openings, opening_bad = _openings_on_story(gw, port, idx)
     orel = _relations(gw, port, list(openings), "openingRelations")
     warnings_all = _relation_warnings(gw, port, idx, zones, openings, orel)
+    overlaps, overlap_warnings = zone_overlaps({z: zone_rows[z].get("details") or {} for z in zones})
+    warnings_all += overlap_warnings
     unrelated: dict[str, list[dict]] = defaultdict(list)  # owner wall -> openings with no zone on either side
     for oid, o in openings.items():
         if o["owner"] and not _sides(orel.get(oid)):
@@ -210,6 +244,7 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
         "story": {"index": idx, "name": st.get("name")},
         "units": "SI: m, m², m³; full precision, round only for display",
         "warnings": warnings_all,
+        "overlapping_zones": overlaps,
         "zones": rows,
         "totals": dict(totals),
         "zones_missing_from_totals": sum(1 for r in rows if r["baseboard_m"] is None or r["wall_finish_m2"] is None),
@@ -326,7 +361,7 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                          area_property: str | None = None) -> dict:
         """Per-zone takeoff base records for one story: polygon area and perimeter, zone height, bounding walls,
         doors/windows on the zone boundary, and derived baseboard length, wall-finish area and volume, each with
-        its formula. Read-only. Use for finishes, baseboards, room tables and indoor scaffolding."""
+        its formula. Warns when zones overlap, because totals then count the same area more than once. Read-only. Use for finishes, baseboards, room tables and indoor scaffolding."""
         return get_zone_takeoff_impl(gateway_provider(), port, story, exclude_zone_keywords, area_property)
 
     def get_wall_takeoff(port: int, story: str, filter_property: str | None = None,

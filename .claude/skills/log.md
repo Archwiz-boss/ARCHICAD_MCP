@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-23
+* **Update**: quantity-takeoff, scaffold-takeoff and building-compliance settle overlapping zones before totals.
+
 ## 2026-12-22
 * **Update**: Skills follow 0.18.0 (passages, worksheet layer, window in front, zone layers).
 * **Update**: Skills follow the fixes from the Archicad 28 live run (building material for columns, hidden-layer warnings, curtain wall route, layout overlaps).

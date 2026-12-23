@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.4</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.19.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-152</b></div>
 <div class="tb-row"><span>圖名</span><b>以 Zone 為基礎的數量計算</b></div>
 <div class="tb-row"><span>階段</span><b>Domain</b></div>
@@ -78,6 +78,8 @@
 <p>全程保留完整精度，只在顯示時四捨五入。不要在相乘前先捨入，也不要用「面積 ÷ 周長」反推高度。</p>
 <h2 id="_3">面積要先選定定義</h2>
 <p>Zone 多邊形的面積是幾何面積。Archicad 另有計算面積、被測量的面積等屬性，彼此可能不同（見 <a href="../d/archicad-terminology-map.html">archicad-terminology-map.md</a> 第 4 節）。需要用 Archicad 的面積屬性時，同時讀出來並列；加總前先確定用哪一個，並在報告中寫明。</p>
+<h2 id="zone">Zone 不可重疊</h2>
+<p>同一個位置有兩個 Zone 時，兩個都會計入，合計就會偏大。工具會提醒並列出每一對的共用面積、各自的高度與面積。先請使用者確認哪一個是多出來的，刪除或排除後再採用合計。高度和同樓層其他 Zone 不同，常是線索，但不可自行決定刪哪一個。相鄰的 Zone 只重疊一點點邊緣時不列。</p>
 <h2 id="_4">開口扣除：先證明宿主</h2>
 <p>一樘門窗只有同時符合兩個條件，才從某個 Zone 扣除：</p>
 <ol>

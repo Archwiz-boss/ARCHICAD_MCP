@@ -19,9 +19,9 @@ sources:
 name: floor-area-review-archicad
 description: "把 Archicad 的 Zone 面積整理成容積與樓地板面積檢討用的分類彙總：面積來源、邊界定義、篩選與分類、對帳。使用者要做容積檢討或核對樓地板面積時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-22"
-  updated: "2026-12-22"
+  updated: "2026-12-23"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [building-code-lookup-tw.md, permit-area-decomposition-archicad.md, floor-level-ordering.md, archicad-terminology-map.md]
@@ -40,7 +40,7 @@ metadata:
 
 ## 步驟
 
-1. 用 `get_stories` 取得樓層，再逐層用 `get_zone_takeoff` 取得 Zone 面積。
+1. 用 `get_stories` 取得樓層，再逐層用 `get_zone_takeoff` 取得 Zone 面積。它提醒 Zone 重疊時，先處理重疊再加總，否則面積會重複計算。
 2. 依使用者的分類表標示每個 Zone。沒有對到分類的列為「未分類」，不可默默歸類。
 3. 逐層彙總：各類面積、未分類面積、Zone 數。
 4. 容積率 = 使用者確認計入的面積 ÷ 使用者提供的基地面積。基地面積不從模型推測。

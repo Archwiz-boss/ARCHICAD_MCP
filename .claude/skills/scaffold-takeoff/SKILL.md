@@ -20,7 +20,7 @@ Method: `domain/zone-takeoff-archicad.md`, section 室內施工架的分類.
 2. Ask whether to use zone height or a user-given scaffold height.
 3. For each remaining story: `get_zone_takeoff(port, story, exclude_zone_keywords=["戶外平台","戶外平臺","露台","露臺","陽台","陽臺","管道間","水箱"])` plus any project-specific words.
 4. Classify each zone: name contains 安全梯/無障礙梯/樓梯/電梯/貨梯/昇降機/升降機/客梯 → stair/lift (`extent_m.x_m × extent_m.y_m × height`); otherwise general (`perimeter_m × height`). 梯廳 is general.
-5. Present per-story tables and totals for the two classes, with the height basis stated.
+5. If `overlapping_zones` is not empty, list the pairs and ask which zone is surplus before giving totals. Present per-story tables and totals for the two classes, with the height basis stated.
 
 ## Rules
 

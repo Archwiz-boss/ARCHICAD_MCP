@@ -37,7 +37,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "read_dxf_columns", "read_dxf_beams", "preview_zone_heights", "apply_zone_heights",
                      "preview_zone_numbering", "apply_zone_numbering", "preview_finish_code_remap",
                      "apply_finish_code_remap", "preview_beam_slab_alignment", "apply_beam_slab_alignment",
-                     "preview_command_batch", "apply_command_batch", "check_wall_orientation", "get_zone_takeoff",
+                     "preview_command_batch", "apply_command_batch", "check_wall_orientation",
                      "get_green_material_info", "preview_green_material_write", "apply_green_material_write",
                      "preview_place_views", "preview_create_columns", "apply_create_columns", "preview_create_beams",
                      "apply_create_beams", "preview_create_grids", "apply_create_grids", "preview_wall_sections",
@@ -46,7 +46,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "apply_curtain_panel_pattern", "preview_text_edits", "apply_text_edits",
                      "preview_layer_visibility", "apply_layer_visibility", "preview_table_worksheet",
                      "apply_table_worksheet", "count_openings_by_zone", "get_exterior_openings_by_zone",
-                     "apply_place_views", "check_walking_distance"), "passed"),
+                     "apply_place_views"), "passed"),
     **dict.fromkeys(("get_version_support", "get_stories", "list_properties", "get_element_table",
                      "get_model_summary", "check_duplicate_marks", "check_zone_area_definitions",
                      "check_parking_spaces", "find_tall_walls", "list_building_materials", "get_unused_attributes",
@@ -55,6 +55,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "find_ifc_structural_candidates", "get_library_part_usage", "get_zone_contents",
                      "get_curtain_wall_panels", "check_detectors_by_zone", "highlight_elements_by_value",
                      "clear_highlight"), "ran"),
+    **dict.fromkeys(("get_zone_takeoff", "check_walking_distance"), "retest"),
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that

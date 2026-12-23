@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.4</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.19.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-121</b></div>
 <div class="tb-row"><span>圖名</span><b>容積與樓地板面積檢討資料（Archicad）</b></div>
 <div class="tb-row"><span>階段</span><b>Domain</b></div>
@@ -44,7 +44,7 @@
 </ol>
 <h2 id="_2">步驟</h2>
 <ol>
-<li>用 <code>get_stories</code> 取得樓層，再逐層用 <code>get_zone_takeoff</code> 取得 Zone 面積。</li>
+<li>用 <code>get_stories</code> 取得樓層，再逐層用 <code>get_zone_takeoff</code> 取得 Zone 面積。它提醒 Zone 重疊時，先處理重疊再加總，否則面積會重複計算。</li>
 <li>依使用者的分類表標示每個 Zone。沒有對到分類的列為「未分類」，不可默默歸類。</li>
 <li>逐層彙總：各類面積、未分類面積、Zone 數。</li>
 <li>容積率 = 使用者確認計入的面積 ÷ 使用者提供的基地面積。基地面積不從模型推測。</li>

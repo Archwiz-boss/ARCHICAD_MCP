@@ -449,3 +449,33 @@ def test_door_next_to_a_partition_does_not_reach_the_room_behind_it(street, cell
     out = egress.check_walking_distance_impl(street, 1, "1F", cell_m=cell, stair_zone_keywords=["樓梯"])
     assert next(d for d in out["doors"] if d["door"] == D_OUT)["zones"] == ["2 會議室"]
     assert next(z for z in out["zones"] if z["zone"][0] == "1")["max_walking_m"] is None
+
+
+# ---- zones on top of each other are counted twice in totals
+
+def test_takeoff_warns_about_zones_on_top_of_each_other(room):
+    clean = takeoff.get_zone_takeoff_impl(room, 1, "1F")
+    assert clean["overlapping_zones"] == [] and clean["warnings"] == []
+    room.add_element(g(40), "Zone", 0, {"numberStr": "9", "name": "重疊", "height": 3.4,
+                                        "polygonOutline": rect(0.2, 0.2, 2.2, 5.8)})
+    room.relations[g(40)] = room.relations[LEFT]
+    out = takeoff.get_zone_takeoff_impl(room, 1, "1F")
+    assert out["overlapping_zones"] == [{"shared_m2": 11.2, "zones": [
+        {"guid": LEFT, "zone": "1 辦公室", "height_m": 3.0, "area_m2": 26.32},
+        {"guid": g(40), "zone": "9 重疊", "height_m": 3.4, "area_m2": 11.2}]}]
+    assert any("more than once" in w for w in out["warnings"])
+    assert out["totals"]["polygon_area_m2"] == pytest.approx(clean["totals"]["polygon_area_m2"] + 11.2)
+    # The walking distance check names the same pair, and a zone left out of the totals is no reason to warn.
+    walk = egress.check_walking_distance_impl(room, 1, "1F", stair_zone_keywords=["樓梯"])
+    assert walk["overlapping_zones"] == out["overlapping_zones"]
+    left_out = takeoff.get_zone_takeoff_impl(room, 1, "1F", exclude_zone_keywords=["重疊"])
+    assert left_out["overlapping_zones"] == [] and left_out["warnings"] == []
+
+
+def test_neighbours_that_barely_overlap_are_not_reported(room):
+    room.elements[LEFT]["details"]["polygonOutline"] = rect(0.2, 0.2, 5.12, 5.8)  # 2 cm into the next zone
+    assert takeoff.get_zone_takeoff_impl(room, 1, "1F")["overlapping_zones"] == []
+    room.add_element(g(41), "Zone", 0, {"numberStr": "8", "name": "管道間", "height": 3.0,
+                                        "polygonOutline": rect(6, 1, 6.4, 1.4)})  # small, but wholly inside another one
+    found = takeoff.get_zone_takeoff_impl(room, 1, "1F")["overlapping_zones"]
+    assert [o["shared_m2"] for o in found] == [0.16]

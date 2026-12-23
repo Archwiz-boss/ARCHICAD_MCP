@@ -16,13 +16,12 @@ from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.openings import keyword_hit
 from archicad_study_mcp.tools.review import STATUS
 from archicad_study_mcp.tools.stories import resolve_story
-from archicad_study_mcp.tools.takeoff import _on_story, _relations, _sides
+from archicad_study_mcp.tools.takeoff import _on_story, _relations, _sides, zone_overlaps
 
 STAIR_KEYWORDS = ["樓梯", "梯間", "安全梯", "特別安全梯", "stair"]
 MAX_CELLS = 400_000
 SILL_MAX_M = 0.05
 HEAD_MIN_M = 1.8
-OVERLAP_MIN_M2 = 0.25
 
 
 def _distance(p: dict, b: dict, e: dict) -> float:
@@ -151,7 +150,6 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         raise ac.ArchicadDataError(f"Grid of {nx * ny} cells is too large; use a larger cell_m.")
     owner: dict[tuple[int, int], str] = {}  # one zone per cell, for walking
     zone_cells: dict[str, list[tuple[int, int]]] = {z: [] for z in zinfo}  # every zone keeps all its cells
-    shared: dict[tuple[str, str], int] = {}
     cell_zones: dict[tuple[int, int], list[str]] = {}
     for z, i in zinfo.items():
         xs = [p["x"] for p in i["outline"]]
@@ -162,9 +160,7 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                 if geo.point_in_ring(cx, cy, i["outline"]) and not any(geo.point_in_ring(cx, cy, h) for h in i["holes"]):
                     owner.setdefault((gx, gy), z)
                     zone_cells[z].append((gx, gy))
-                    for other in cell_zones.setdefault((gx, gy), []):
-                        shared[(other, z)] = shared.get((other, z), 0) + 1
-                    cell_zones[(gx, gy)].append(z)
+                    cell_zones.setdefault((gx, gy), []).append(z)
     # doors: bridge cells across the owner wall at the door centre
     doors, door_rows, dbad = _on_story(gw, port, "Door", idx, ["type", "id", "floorIndex", "details"])
     rels = _relations(gw, port, doors, "openingRelations")
@@ -283,9 +279,7 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
     dist = {c: v for (c, way), v in best.items() if way is None}
     # Distances run between cell centres; add the two half cells at the ends so that rounding never under-reports.
     allowance = cell_m * math.sqrt(2)
-    overlaps = [{"zones": [zinfo[a]["label"], zinfo[b]["label"]], "guids": [a, b], "shared_m2": round(n * cell_m ** 2, 1)}
-                for (a, b), n in shared.items() if n * cell_m ** 2 >= OVERLAP_MIN_M2]
-    overlaps.sort(key=lambda o: -o["shared_m2"])
+    overlaps, overlap_warnings = zone_overlaps({z: zrows[z]["details"] for z in zinfo})
     rows = []
     for z, i in zinfo.items():
         if z in stairs or (exclude_zone_keywords and keyword_hit(i["label"], exclude_zone_keywords)):
@@ -322,9 +316,7 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
     rows.sort(key=lambda r: -(math.inf if r.get("max_walking_m") is None else r["max_walking_m"]))
     return {"story": {"index": idx, "name": st.get("name")}, "status": STATUS, "cell_m": cell_m, "limit_m": limit_m,
             "grid_allowance_m": round(allowance, 3),
-            "warnings": ac.zone_layer_warnings(gw, port, idx) + ([
-                f"{len(overlaps)} pairs of zones cover the same place (overlapping_zones). Such zones count as one space "
-                "here, and their areas count twice in totals. Check whether they are meant to overlap."] if overlaps else []),
+            "warnings": ac.zone_layer_warnings(gw, port, idx) + overlap_warnings,
             "overlapping_zones": overlaps,
             "zones": rows, "stair_zones": sorted(zinfo[s]["label"] for s in stairs), "doors": door_report,
             "passages": passage_report, "opening_elements_ignored": len(ignored),

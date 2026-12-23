@@ -3,8 +3,12 @@
 ## Unreleased
 
 - Planned: `check_walking_distance` reports the unreachable area and the longest reachable distance when only part of a zone has no path. Today such a zone looks the same as one without any path.
-- Planned: `overlapping_zones` also gives the height and area of each zone, to help tell which one is surplus.
-- Planned: tools that add up zone areas, such as `get_zone_takeoff`, warn when zones overlap.
+
+## 0.19.0 — 2026-12-23
+
+- Added: `get_zone_takeoff` warns when zones cover the same place and lists the pairs in `overlapping_zones`, because its totals count that area more than once. Zones left out with `exclude_zone_keywords` are not compared.
+- Changed: `overlapping_zones` gives the name, height and area of each zone in a pair, to help tell which one is surplus. `check_walking_distance` uses the same list. The shared area is now calculated from the outlines, arcs and holes included, instead of counted in grid cells. The distances are calculated as before.
+- Both tools await a live retest of this part.
 
 ## 0.18.4 — 2026-12-22
 

@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.4</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.19.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-244</b></div>
 <div class="tb-row"><span>圖名</span><b>scaffold-takeoff</b></div>
 <div class="tb-row"><span>階段</span><b>Skill</b></div>
@@ -40,7 +40,7 @@
 <li>Ask whether to use zone height or a user-given scaffold height.</li>
 <li>For each remaining story: <code>get_zone_takeoff(port, story, exclude_zone_keywords=["戶外平台","戶外平臺","露台","露臺","陽台","陽臺","管道間","水箱"])</code> plus any project-specific words.</li>
 <li>Classify each zone: name contains 安全梯/無障礙梯/樓梯/電梯/貨梯/昇降機/升降機/客梯 → stair/lift (<code>extent_m.x_m × extent_m.y_m × height</code>); otherwise general (<code>perimeter_m × height</code>). 梯廳 is general.</li>
-<li>Present per-story tables and totals for the two classes, with the height basis stated.</li>
+<li>If <code>overlapping_zones</code> is not empty, list the pairs and ask which zone is surplus before giving totals. Present per-story tables and totals for the two classes, with the height basis stated.</li>
 </ol>
 <h2 id="rules">Rules</h2>
 <ul>

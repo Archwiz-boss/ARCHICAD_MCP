@@ -28,6 +28,26 @@ def test_polygon_rect_hole_and_arc():
     assert a == pytest.approx(4 + math.pi / 2) and per == pytest.approx(6 + math.pi)
 
 
+def test_shared_area_is_exact():
+    edges = lambda outline, **kw: geo.region_edges({"polygonOutline": outline, **kw})
+    sq = edges(rect(0, 0, 4, 4))
+    assert geo.shared_area(sq, edges(rect(4, 0, 2, 4))) == 0  # neighbours that only touch
+    assert geo.shared_area(sq, edges(rect(3, 1, 4, 2))) == pytest.approx(2)
+    assert geo.shared_area(sq, sq) == pytest.approx(16)
+    diamond = [{"x": 4, "y": 2}, {"x": 6, "y": 4}, {"x": 4, "y": 6}, {"x": 2, "y": 4}]
+    assert geo.shared_area(sq, edges(diamond)) == pytest.approx(2)
+    ell = [{"x": 0, "y": 0}, {"x": 4, "y": 0}, {"x": 4, "y": 1}, {"x": 1, "y": 1}, {"x": 1, "y": 4}, {"x": 0, "y": 4}]
+    assert geo.shared_area(edges(ell), edges(rect(0, 0, 3, 3))) == pytest.approx(5)
+    # A zone that fills the hole of another one does not overlap it.
+    ring = edges(rect(0, 0, 4, 4), holes=[{"polygonOutline": rect(1, 1, 2, 2)}])
+    assert geo.shared_area(ring, edges(rect(1, 1, 2, 2))) == pytest.approx(0)
+    assert geo.shared_area(ring, sq) == pytest.approx(12)
+    # The top edge bulges outward as a half circle, or inward with the opposite angle.
+    for sign in (1, -1):
+        bulge = edges(rect(0, 0, 2, 2), polygonArcs=[{"begIndex": 2, "endIndex": 3, "arcAngle": sign * math.pi}])
+        assert geo.shared_area(bulge, edges(rect(-1, -1, 5, 5))) == pytest.approx(4 + sign * math.pi / 2, abs=0.01)
+
+
 def test_wall_length_straight_and_curved():
     assert geo.wall_length({"begCoordinate": {"x": 0, "y": 0}, "endCoordinate": {"x": 3, "y": 4}}) == 5
     semi = geo.wall_length({"begCoordinate": {"x": 0, "y": 0}, "endCoordinate": {"x": 2, "y": 0}, "arcAngle": math.pi})

@@ -26,7 +26,7 @@ Methods: `domain/exterior-openings-review-archicad.md`; zone area limits in `dom
 
 ## Preliminary floor area (容積、樓地板面積)
 
-1. `get_zone_takeoff(port, story)` per story; sum `polygon_area_m2` (or the agreed area property).
+1. `get_zone_takeoff(port, story)` per story; sum `polygon_area_m2` (or the agreed area property). If `overlapping_zones` is not empty, name the pairs and settle them with the user before summing.
 2. Present only as a preliminary massing check. Never as permit area, FAR result or compliance.
 
 ## Parking

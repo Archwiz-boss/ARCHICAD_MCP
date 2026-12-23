@@ -26,7 +26,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.18.4</span></div>
+<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.19.0</span></div>
 <div class="tb-row"><span>圖號</span><b>A-211</b></div>
 <div class="tb-row"><span>圖名</span><b>building-compliance</b></div>
 <div class="tb-row"><span>階段</span><b>Skill</b></div>
@@ -43,7 +43,7 @@
 </ol>
 <h2 id="preliminary-floor-area">Preliminary floor area (容積、樓地板面積)</h2>
 <ol>
-<li><code>get_zone_takeoff(port, story)</code> per story; sum <code>polygon_area_m2</code> (or the agreed area property).</li>
+<li><code>get_zone_takeoff(port, story)</code> per story; sum <code>polygon_area_m2</code> (or the agreed area property). If <code>overlapping_zones</code> is not empty, name the pairs and settle them with the user before summing.</li>
 <li>Present only as a preliminary massing check. Never as permit area, FAR result or compliance.</li>
 </ol>
 <h2 id="parking">Parking</h2>
