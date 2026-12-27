@@ -29,9 +29,10 @@ def get_library_part_usage_impl(gw: ArchicadGateway, port: int, keyword: str | N
             if "error" in row:
                 bad += 1
                 continue
-            name = ((row.get("details") or {}).get("libPart") or {}).get("name") or "(unnamed)"
-            if keyword and not keyword_hit(name, [keyword]):
+            name = ((row.get("details") or {}).get("libPart") or {}).get("name") or ""
+            if keyword and not keyword_hit(name or "(unnamed)", [keyword]):
                 continue
+            name = ac.typed_label(name, r"\(unnamed\)") if name else "(unnamed)"
             used[name][etype] += 1
             if row.get("hotlinkId"):
                 hotlinked[name] += 1
@@ -48,7 +49,7 @@ def get_library_part_usage_impl(gw: ArchicadGateway, port: int, keyword: str | N
                 "unused_warnings": res.get("warnings") or []}
     out["note"] = ("Placed counts cover Objects, Doors, Windows, Lamps and Skylights in the model. 'Unused' means no "
                    "element in the floor plan, views or layouts is placed from it; if unused_list_complete is false a "
-                   "listed part may still be used. Nothing is deleted.")
+                   "listed part may still be used. Nothing is deleted." + ac.LABEL_NOTE)
     return out
 
 

@@ -21,7 +21,8 @@ def check_duplicate_marks_impl(gw: ArchicadGateway, port: int, element_types: li
     report = {}
     for t in types:
         guids = ac.elements_by_type(gw, port, t)
-        values = ac.property_values(gw, port, guids, [prop["guid"]], si_units=False) if guids else []
+        values = ac.property_values(gw, port, guids, [prop["guid"]], si_units=False,
+                                    availability=True) if guids else []
         by_mark: dict[str, list[str]] = {}
         empty, errors = [], []
         for g, cells in zip(guids, values):
@@ -33,9 +34,11 @@ def check_duplicate_marks_impl(gw: ArchicadGateway, port: int, element_types: li
             else:
                 by_mark.setdefault(c["value"].strip(), []).append(g)
         dups = [{"mark": m, "count": len(gs), "elements": gs} for m, gs in sorted(by_mark.items()) if len(gs) > 1]
-        report[t] = {"elements": len(guids), "duplicates": dups, "empty_mark": empty, "unreadable": errors}
+        report[t] = {"elements": len(guids), "duplicates": dups, "empty_mark": empty, "unreadable": errors,
+                     "not_available": [g for g, c in zip(guids, values) if c[0].get("not_available")]}
     return {"mark_property": prop["ref"], "by_type": report,
-            "note": "Same type only; a Door and a Window sharing a mark are not reported. Empty marks are listed separately."}
+            "note": "Same type only; a Door and a Window sharing a mark are not reported. Empty marks are "
+                    "listed separately. not_available names the unreadable ones the property does not exist for."}
 
 
 def check_zone_area_definitions_impl(gw: ArchicadGateway, port: int, area_property_a: str = DEFAULT_AREA_A,

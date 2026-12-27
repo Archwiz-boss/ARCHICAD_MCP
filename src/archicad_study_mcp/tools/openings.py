@@ -102,7 +102,7 @@ def count_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int
     prop_values: dict[str, object] = {}
     if prop:
         ids = list(openings)
-        for gid, cells in zip(ids, ac.property_values(gw, port, ids, [prop["guid"]], True)):
+        for gid, cells in zip(ids, ac.property_values(gw, port, ids, [prop["guid"]], True, availability=True)):
             prop_values[gid] = ac.value_or_error(cells[0])
 
     included, excluded, no_zone = [], [], []
@@ -127,10 +127,10 @@ def count_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int
         if prop:
             return ac.group_label(prop_values.get(o["guid"]))
         if group_by == "id":
-            return o["id"] or "(no id)"
+            return ac.typed_label(o["id"], r"\(no id\)") if o["id"] else "(no id)"
         if group_by == "width":
             return f"{round(o['width_m'] * 1000)} mm" if isinstance(o["width_m"], (int, float)) else "(no width)"
-        return o["libpart"] or "(no library part)"
+        return ac.typed_label(o["libpart"], r"\(no library part\)") if o["libpart"] else "(no library part)"
 
     groups: dict[str, dict] = {}
     for o in included:
@@ -143,15 +143,16 @@ def count_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int
     per_zone: dict[str, int] = defaultdict(int)
     for o in included:
         for z in o["zones"]:
-            per_zone[f"{z['number'] or ''} {z['name'] or ''}".strip() or "(unnamed zone)"] += 1
+            label = f"{z['number'] or ''} {z['name'] or ''}".strip()
+            per_zone[ac.typed_label(label, r"\(unnamed zone\)") if label else "(unnamed zone)"] += 1
 
     warnings = ac.zone_layer_warnings(gw, port, idx)
     if order and not zone_ids:
         warnings.append("None of the openings has a zone on either side. Check that zones exist and reach "
                         "the walls, and that their layers are shown, before using these counts.")
 
-    prop_bad = sum(1 for o in included if ac.is_unreadable(prop_values.get(o["guid"])))
-    warnings += ac.unreadable_warning(prop_bad, "counted openings", prop["ref"] if prop else "",
+    counted = [prop_values.get(o["guid"]) for o in included]
+    warnings += ac.unreadable_warning(counted, "counted openings", prop["ref"] if prop else "",
                                       "They are in the group '(unreadable)', apart from '(empty)'.")
 
     return {
@@ -169,11 +170,12 @@ def count_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int
         "no_relation": no_relation,
         "one_sided": sum(1 for o in included if len(o["zones"]) == 1),
         "unreadable": {"openings": unreadable, "zones": sum(1 for z in zones.values() if z["unreadable"]),
-                       "group_property": prop_bad},
+                       "group_property": sum(map(ac.is_unreadable, counted)),
+                       "group_property_not_available": ac.not_available_count(counted)},
         "by_type": dict(Counter(o["type"] for o in included)),
         "note": ("An opening touching an excluded zone on either side is excluded. Openings with no zone on either "
                  "side are listed in no_zone and not counted. opening_width_sum_m is the opening width in metres, "
-                 "not a threshold length; agree the length source with the user before using it."),
+                 "not a threshold length; agree the length source with the user before using it." + ac.LABEL_NOTE),
     }
 
 

@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-28
+* **Update**: skills follow the quoted labels, `not_available`, certificate `conflicts` and the area property warning.
 * **Update**: element-coloring shows empty values in deep purple.
 * **Update**: skills that read property values report unreadable values apart from empty ones; element-query, element-coloring and floor-level-ordering follow the undefined wording, `exact_values` and unknown story numbers.
 * **Update**: floor-level-ordering and element-query say that results are in metres while Archicad's screens follow the working units.

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fixed: a text a user typed that equals a label of the tool, such as `(empty)` or `(unreadable)`, was counted in the group of that label. It is now a group of its own, shown in quotation marks (`"(empty)"`). This covers `count_openings_by_zone` (also `(no id)`, `(no library part)` and `(unnamed zone)`), `check_parking_spaces`, `get_wall_takeoff`, `highlight_elements_by_value`, `get_library_part_usage` and `get_green_material_info`.
+- Fixed: `get_green_material_info` lost a certificate's name and category when another element gave the readable date. Each field now takes its own readable value. Different values on different elements are listed in `conflicts` with a warning, and none is chosen; before, the first element won.
+- Fixed: a property whose group name starts with `BuiltIn:` can be read with the reference `list_properties` gives. Archicad 28 allows such names.
+- Added: reading tools tell a property that does not exist for an element (`not_available`) from one that was not evaluated or failed to read. Warnings count both. No extra calls are made, and write tools send the same requests as before.
+- Added: `get_zone_takeoff` warns and counts when the area property cannot be read.
 - Fixed: an undefined property value (nobody filled it in, or a user set it to undefined) was read as the text `<Undefined>`. `get_element_table` now returns `{"undefined": true}` for it, `highlight_elements_by_value` puts it in the "(empty)" group, and `check_duplicate_marks` lists it under `empty_mark` instead of reporting a duplicate (seen when a custom property holds the mark; an empty Element ID was already handled). The other checks and takeoffs that read properties treat it as empty too. Text a user really typed as `<Undefined>` stays a value: the server asks Archicad for the status instead of comparing the text.
 - Fixed: `list_properties` references whose group or name contains a slash can be read back. A reference that fits several properties is refused with their GUIDs.
 - Fixed: `list_properties` and `find_elements` treat a negative `offset` as 0. Before, they returned an empty page that pointed to itself.

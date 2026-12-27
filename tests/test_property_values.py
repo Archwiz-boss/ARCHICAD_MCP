@@ -5,7 +5,7 @@ import pytest
 
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.archicad.common import ArchicadDataError
-from archicad_study_mcp.tools import batch, checks, consistency, openings, query, review, stories, takeoff, visual
+from archicad_study_mcp.tools import batch, checks, consistency, library, openings, query, review, stories, takeoff, visual
 from archicad_study_mcp.tools import greenmaterial as gm
 from fake_archicad import FakeArchicad, g
 
@@ -213,7 +213,7 @@ def test_green_material_unreadable_fields_are_not_missing_data(model):
     p = gm.PREFIX + "Mat1_"
     for guid, fields in ((B, ("Name", "CertNo")), (C, ("ValidUntil",)), (D, ("CertNo",))):
         for f in fields:
-            del model.elements[guid]["props"][ids[p + f]]
+            model.read_errors.add((guid, ids[p + f]))
     out = gm.get_green_material_info_impl(model, 1, [A, B, C, D, E])
     assert (out["with_data"], out["without_data"], out["data_unknown"], out["properties_unavailable"]) == (2, 1, 1, 1)
     rows = {r["guid"]: r for r in out["elements"]}
@@ -227,7 +227,7 @@ def test_green_material_certificate_takes_the_date_another_element_gives(model):
     props, ids = _green(model)
     for guid in (A, B):
         model.elements[guid]["props"] = props(Mat1_Name="N", Mat1_CertNo="C-1", Mat1_ValidUntil="2001-01-01")
-    del model.elements[A]["props"][ids[gm.PREFIX + "Mat1_ValidUntil"]]
+    model.read_errors.add((A, ids[gm.PREFIX + "Mat1_ValidUntil"]))
     out = gm.get_green_material_info_impl(model, 1, [A, B])
     assert out["expired"] == ["C-1"] and out["certificates"][0]["elements"] == 2
 
@@ -349,3 +349,227 @@ def test_legend_gives_the_exact_values_merged_into_other(model):
         ids_all = ids + [g(320 + k) for k in range(n + 1)]
     row = next(r for r in visual.highlight_elements_by_value_impl(model, 1, ids_all, TEXT)["legend"] if "values" in r)
     assert row["values"] == ["a7", "b", "1.2345"] and row["exact_values"] == ["a7", "b", "1.2344999999999999"]
+
+
+# ---- the labels for empty and unreadable are not values a user typed ----
+
+LABELS = {"(empty)": 1, "(unreadable)": 1, '"(empty)"': 1, '"(unreadable)"': 1, '""(empty)""': 1, "x": 1}
+TYPED = ({TEXT: "x"}, {TEXT: ""}, {}, {TEXT: "(empty)"}, {TEXT: "(unreadable)"}, {TEXT: '"(empty)"'})
+
+
+@pytest.fixture
+def labels(model):
+    model.add_story(1, "2F")
+    model.add_element(g(100), "Zone", details={"numberStr": "1", "name": "Hall"})
+    wall = {"geometryType": "Straight", "begCoordinate": {"x": 0, "y": 0}, "endCoordinate": {"x": 1, "y": 0}, "height": 3.0}
+    for i, props in enumerate(TYPED):
+        model.add_element(g(210 + i), "Door", details={"width": 0.9}, props=dict(props))
+        model.relations[g(210 + i)] = {"openingRelations": {"fromRoom": {"guid": g(100)}}}
+        model.add_element(g(220 + i), "Object", props=dict(props), details={"libPart": {"name": "parking"}})
+        model.add_element(g(230 + i), "Wall", floor=1, details=wall, props=dict(props))
+    return model
+
+
+def test_openings_keep_typed_labels_apart(labels):
+    out = openings.count_openings_by_zone_impl(labels, 1, 0, group_by=TEXT)
+    assert {k: v["count"] for k, v in out["groups"].items()} == LABELS and "quotation marks" in out["note"]
+
+
+def test_parking_keeps_typed_labels_apart(labels):
+    out = review.check_parking_spaces_impl(labels, 1, 0, group_property=TEXT)
+    assert out["groups"] == LABELS and "quotation marks" in out["note"]
+    assert {s["guid"]: s["group"] for s in out["spaces"]}[g(223)] == '"(empty)"'
+
+
+def test_wall_takeoff_keeps_typed_labels_apart(labels):
+    out = takeoff.get_wall_takeoff_impl(labels, 1, 1, group_property=TEXT)
+    assert {k: v["walls"] for k, v in out["groups"].items()} == LABELS and "quotation marks" in out["note"]
+
+
+def test_highlight_keeps_typed_labels_apart(labels):
+    ids = [g(230 + i) for i in range(6)]
+    out = visual.highlight_elements_by_value_impl(labels, 1, ids, TEXT)
+    assert {r["value"]: r["count"] for r in out["legend"]} == LABELS
+    assert {r["value"]: r.get("exact_value") for r in out["legend"]} == {
+        "x": None, "(empty)": None, "(unreadable)": None, '"(empty)"': "(empty)", '"(unreadable)"': "(unreadable)",
+        '""(empty)""': '"(empty)"'}
+
+
+def test_highlight_keeps_the_merged_row_apart_from_the_same_typed_text(model):
+    ids = [g(300 + i) for i in range(12)]
+    for i, guid in enumerate(ids):
+        model.add_element(guid, "Slab", props={TEXT: "(other: 4 values)" if i < 2 else f"v{i}"})
+    legend = visual.highlight_elements_by_value_impl(model, 1, ids, TEXT)["legend"]
+    assert legend[0]["value"] == '"(other: 4 values)"' and legend[-1]["value"] == "(other: 4 values)"
+    assert len({r["value"] for r in legend}) == len(legend)
+
+
+@pytest.mark.parametrize("group_by, details, eid, key", [
+    ("libpart", {"libPart": {"name": "(no library part)"}}, "", "(no library part)"), ("id", {}, "(no id)", "(no id)")])
+def test_openings_without_a_name_stay_apart_from_the_same_typed_text(model, group_by, details, eid, key):
+    for i, name in enumerate(("", "(unnamed zone)")):
+        model.add_element(g(100 + i), "Zone", details={"numberStr": "", "name": name})
+        model.add_element(g(110 + i), "Door", details=details if i else {}, eid=eid if i else "")
+        model.relations[g(110 + i)] = {"openingRelations": {"fromRoom": {"guid": g(100 + i)}}}
+    out = openings.count_openings_by_zone_impl(model, 1, 0, group_by=group_by)
+    assert {k: v["count"] for k, v in out["groups"].items()} == {key: 1, f'"{key}"': 1}
+    assert out["per_zone"] == {"(unnamed zone)": 1, '"(unnamed zone)"': 1}
+
+
+def test_library_part_without_a_name_stays_apart_from_the_same_typed_text(model):
+    model.add_element(g(110), "Object")
+    model.add_element(g(111), "Object", details={"libPart": {"name": "(unnamed)"}})
+    out = library.get_library_part_usage_impl(model, 1, include_unused=False)
+    assert {r["libpart"]: r["count"] for r in out["placed"]} == {"(unnamed)": 1, '"(unnamed)"': 1}
+
+
+# ---- one certificate on several elements ----
+
+FULL = dict(Mat1_Name="N", Mat1_CertNo="C-1", Mat1_Category="K", Mat1_ValidUntil="2099-01-01")
+
+
+def _certificate(model, *elements, lost=()):
+    """The merged certificates of elements with the given Mat1 values; lost: (element number, field) not readable."""
+    props, ids = _green(model)
+    guids = [A, B, C, D][:len(elements)]
+    for guid, values in zip(guids, elements):
+        model.elements[guid]["props"] = props(**values)
+    for i, f in lost:
+        model.read_errors.add((guids[i], ids[f"{gm.PREFIX}Mat1_{f}"]))
+    return gm.get_green_material_info_impl(model, 1, guids)
+
+
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+def test_each_certificate_field_takes_its_own_readable_value(model, order):
+    lost = [(order[0], "ValidUntil"), (order[1], "Name"), (order[1], "Category")]
+    out = _certificate(model, FULL, FULL, lost=lost)
+    assert out["certificates"] == [{"cert_no": "C-1", "name": "N", "category": "K", "valid_until": "2099-01-01",
+                                    "licence": "valid", "elements": 2}]
+    assert out["conflicting_validity"] == [] and len(out["warnings"]) == 1
+
+
+def test_contradicting_certificate_values_are_listed_not_chosen(model):
+    out = _certificate(model, FULL, FULL | {"Mat1_Name": "M", "Mat1_ValidUntil": "2001-01-01"})
+    c = out["certificates"][0]
+    assert (c["name"], c["category"], c["valid_until"], c["licence"]) == (None, "K", None, "conflicting")
+    assert c["conflicts"] == {"name": ["N", "M"], "valid_until": ["2099-01-01", "2001-01-01"]}
+    assert out["conflicting_validity"] == ["C-1"] and out["expired"] == []
+    assert len(out["warnings"]) == 1 and "C-1 (name, valid_until)" in out["warnings"][0]
+
+
+def test_different_dates_with_one_verdict_keep_the_verdict(model):
+    out = _certificate(model, FULL | {"Mat1_ValidUntil": "2001-01-01"}, FULL | {"Mat1_ValidUntil": "2002-01-01"})
+    assert out["expired"] == ["C-1"] and out["certificates"][0]["valid_until"] is None and out["warnings"]
+
+
+def test_the_same_date_written_differently_and_an_empty_field_are_no_contradiction(model):
+    out = _certificate(model, FULL | {"Mat1_Name": ""}, FULL | {"Mat1_ValidUntil": "188/01/01"})
+    c = out["certificates"][0]
+    assert (c["name"], c["valid_until"], c["licence"]) == ("N", "2099-01-01", "valid")
+    assert "conflicts" not in c and out["warnings"] == []
+
+
+def test_a_certificate_field_nobody_could_read_says_so(model):
+    out = _certificate(model, FULL, lost=[(0, "Name"), (0, "ValidUntil")])
+    c = out["certificates"][0]
+    assert c["unreadable_fields"] == ["name", "valid_until"] and c["licence"] == "unreadable"
+
+
+def test_typed_number_that_looks_like_no_number_stays_apart(model):
+    out = _certificate(model, {"Mat1_Name": "N"}, {"Mat1_CertNo": "(no number) N"})
+    assert [(c["cert_no"], c["elements"]) for c in out["certificates"]] == [('"(no number) N"', 1), ("(no number) N", 1)]
+
+
+# ---- references that start with BuiltIn: ----
+
+def test_group_name_that_starts_with_builtin_resolves_from_the_listed_ref(model):
+    model.add_property(g(46), "BuiltIn:Mine", "Width")
+    model.elements[A]["props"][g(46)] = "7"
+    ref = query.list_properties_impl(model, 1, search="Mine")["properties"][0]["ref"]
+    assert ref == "BuiltIn:Mine/Width"
+    assert query.get_element_table_impl(model, 1, [A], [ref])["rows"][0][ref] == "7"
+    assert ac.resolve_property(model, 1, "BuiltIn:General_ElementID")["guid"] == MARK
+    with pytest.raises(ArchicadDataError, match="not found"):
+        ac.resolve_property(model, 1, "BuiltIn:Mine/Height")
+
+
+# ---- not available on the element, or a failed read ----
+
+def test_table_tells_not_available_from_a_failed_read(model):
+    model.read_errors.add((A, TEXT))
+    rows = query.get_element_table_impl(model, 1, [A, B, E], [TEXT])["rows"]
+    assert "read failed" in rows[0][TEXT]["error"] and "not_available" not in rows[0][TEXT]
+    assert rows[1][TEXT] == {"undefined": True}
+    assert "error" in rows[2][TEXT] and rows[2][TEXT]["not_available"] is True
+
+
+def test_warnings_count_not_available_and_failed_reads(unreadable):
+    for guid in (g(110), g(120), g(130)):
+        unreadable.read_errors.add((guid, TEXT))
+    unreadable.add_element(g(150), "Wall", floor=1, details={"height": 3.0})
+    want = "1 not available for the element, 1 available but not evaluated, or a read error"
+    out = openings.count_openings_by_zone_impl(unreadable, 1, 0, group_by=TEXT)
+    assert want in out["warnings"][0] and out["unreadable"]["group_property_not_available"] == 1
+    out = review.check_parking_spaces_impl(unreadable, 1, 0, group_property=TEXT)
+    assert want in out["warnings"][0] and out["group_property_not_available"] == 1
+    out = takeoff.get_wall_takeoff_impl(unreadable, 1, 1, group_property=TEXT)
+    assert "2 not available for the element, 1 available but not evaluated, or a read error" in out["warnings"][0]
+    assert out["unreadable"]["property_not_available"] == {TEXT: 2}
+    out = checks.find_tall_walls_impl(unreadable, 1, 1, 2.0, wall_keywords=["x"], wall_property=TEXT)
+    assert "2 not available for the element, 1 available but not evaluated, or a read error" in out["warnings"][0]
+    out = visual.highlight_elements_by_value_impl(unreadable, 1, [g(130), g(132)], TEXT)
+    assert out["legend"] == [{"value": "(unreadable)", "count": 2, "rgba": visual.ERROR_COLOR, "not_available": 1}]
+    out = consistency.check_duplicate_marks_impl(unreadable, 1, ["Door"], TEXT)["by_type"]["Door"]
+    assert out["unreadable"] == [g(110), g(112)] and out["not_available"] == [g(112)]
+
+
+def test_finish_codes_mark_zones_the_property_does_not_apply_to(model):
+    for i in (0, 1):
+        model.add_element(g(140 + i), "Zone", details={"name": "AB"[i]}, props={TEXT: "F01"} if i else {})
+    model.read_errors.add((g(141), TEXT))
+    out = checks.check_finish_codes_impl(model, 1, [TEXT])["unreadable"]
+    assert [r.get("not_available") for r in out] == [True, None]
+
+
+def test_green_material_total_read_failure_is_not_unavailable(model):
+    props, ids = _green(model)
+    for guid in (A, B):
+        model.elements[guid]["props"] = props()
+    model.read_errors |= {(A, i) for i in ids.values()}
+    model.elements[C]["props"] = {}
+    del model.elements[B]["props"][ids[gm.PREFIX + "Mat2_CertNo"]]
+    out = gm.get_green_material_info_impl(model, 1, [A, B, C])
+    assert (out["data_unknown"], out["without_data"], out["properties_unavailable"]) == (1, 1, 1)
+    rows = {r["guid"]: r for r in out["elements"]}
+    assert rows[B]["not_available_fields"] == [gm.PREFIX + "Mat2_CertNo"] and "unreadable_fields" not in rows[B]
+
+
+def test_only_read_tools_ask_for_availability(model):
+    """Batch previews, plans and read-backs of write tools send the request they always sent."""
+    model.add_element(g(140), "Zone", details={"name": "A"}, props={TEXT: "F03"})
+    cmd = {"command": "SetPropertyValuesOfElements", "parameters": {"elementPropertyValues": [
+        {"elementId": {"guid": A}, "propertyId": {"guid": TEXT}, "propertyValue": {"value": "x"}}]}}
+    batch.preview_command_batch_impl(model, 1, [cmd])
+    p = checks.preview_finish_code_remap_impl(model, 1, [TEXT], {"F03": "F02"})
+    checks.apply_finish_code_remap_impl(model, 1, [TEXT], {"F03": "F02"}, p["plan_token"])
+    assert model.value_requests and not any("includeAvailability" in r for r in model.value_requests)
+
+
+# ---- an area property that cannot be read ----
+
+def test_zone_takeoff_warns_when_the_area_property_cannot_be_read(model):
+    outline = [{"x": 0, "y": 0}, {"x": 2, "y": 0}, {"x": 2, "y": 3}, {"x": 0, "y": 3}]
+    for i, props in enumerate(({TEXT: "6"}, {TEXT: None}, {}, {TEXT: "6"}, {})):
+        model.add_element(g(140 + i), "Zone", props=props, details={
+            "name": "skip" if i == 4 else f"Z{i}", "height": 3.0,
+            "polygonOutline": [{"x": p["x"] + 10 * i, "y": p["y"]} for p in outline]})
+    model.read_errors.add((g(143), TEXT))
+    out = takeoff.get_zone_takeoff_impl(model, 1, 0, exclude_zone_keywords=["skip"], area_property=TEXT)
+    assert (out["unreadable"]["area_property"], out["unreadable"]["area_property_not_available"]) == (2, 1)
+    assert "could not be read on 2 zones (1 not available for the element, 1 available but not evaluated, or a read error)" in " ".join(out["warnings"])
+    rows = {r["guid"]: r for r in out["zones"]}
+    assert rows[g(140)]["area_property"]["value"] == "6" and rows[g(141)]["area_property"]["value"] is None
+    assert out["totals"]["polygon_area_m2"] == 24
+    assert any("area property" in w for w in rows[g(142)]["warnings"]) and not any("area property" in w for w in rows[g(141)]["warnings"])
+    out = takeoff.get_zone_takeoff_impl(model, 1, 0)
+    assert out["unreadable"]["area_property"] == 0 and not any("could not be read" in w for w in out["warnings"])

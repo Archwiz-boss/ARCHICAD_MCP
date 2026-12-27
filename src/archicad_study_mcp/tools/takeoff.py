@@ -158,8 +158,11 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
     prop = None
     if area_property:
         prop = ac.resolve_property(gw, port, area_property, {})
-        for z, cells in zip(zones, ac.property_values(gw, port, zones, [prop["guid"]], True)):
+        for z, cells in zip(zones, ac.property_values(gw, port, zones, [prop["guid"]], True, availability=True)):
             prop_vals[z] = ac.value_or_error(cells[0])
+        warnings_all += ac.unreadable_warning(
+            prop_vals.values(), "zones", prop["ref"], "Their area_property holds the error instead of an area; do not "
+            "count it as zero or empty. polygon_area_m2 and the totals come from the zone polygon and do not use it.")
 
     rows, totals = [], defaultdict(float)
     for z in zones:
@@ -234,6 +237,8 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
         }
         if prop:
             row["area_property"] = {"ref": prop["ref"], "value": prop_vals.get(z)}
+            if ac.is_unreadable(prop_vals.get(z)):
+                warnings.append("the area property could not be read")
         rows.append(row)
         for k in ("polygon_area_m2", "perimeter_m", "baseboard_m", "wall_finish_m2", "volume_m3"):
             if isinstance(row[k], (int, float)):
@@ -249,7 +254,9 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
         "totals": dict(totals),
         "zones_missing_from_totals": sum(1 for r in rows if r["baseboard_m"] is None or r["wall_finish_m2"] is None),
         "excluded": excluded,
-        "unreadable": {"zones": zone_bad, "openings": opening_bad},
+        "unreadable": {"zones": zone_bad, "openings": opening_bad,
+                       "area_property": sum(map(ac.is_unreadable, prop_vals.values())),
+                       "area_property_not_available": ac.not_available_count(prop_vals.values())},
         "note": ("Perimeter and area come from the zone polygon (arcs included, holes subtracted); compare with "
                  "area_property before summing. An opening is deducted from a zone only when its owner wall bounds "
                  "that zone. Height is the zone height, not a measured ceiling; say so in the report."),
@@ -270,7 +277,8 @@ def get_wall_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
     vals: dict[str, dict[str, object]] = {r: {} for r in resolved}
     if resolved and walls:
         cols = list(resolved)
-        for w, cells in zip(walls, ac.property_values(gw, port, walls, [resolved[c]["guid"] for c in cols], True)):
+        for w, cells in zip(walls, ac.property_values(gw, port, walls, [resolved[c]["guid"] for c in cols], True,
+                                                      availability=True)):
             for c, cell in zip(cols, cells):
                 vals[c][w] = ac.value_or_error(cell)
 
@@ -345,23 +353,24 @@ def get_wall_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
             gtot["opening_area_m2"] += op_area
             gtot["net_area_m2"] += net
 
-    prop_bad = {r: sum(1 for w in walls if not rows[w].get("hotlinkId") and ac.is_unreadable(vals[r].get(w)))
-                for r in resolved}
+    read = {r: [vals[r].get(w) for w in walls if not rows[w].get("hotlinkId")] for r in resolved}
     effect = ("Walls without a readable filter property are in 'skipped' with an include filter, and kept with a warning "
               "otherwise; without a readable group property they are in the group '(unreadable)', apart from '(empty)'.")
     return {
         "story": {"index": idx, "name": st.get("name")},
-        "warnings": [w for r, n in prop_bad.items() for w in ac.unreadable_warning(n, "walls", r, effect)],
+        "warnings": [w for r, v in read.items() for w in ac.unreadable_warning(v, "walls", r, effect)],
         "units": "SI: m, m²; full precision, round only for display",
         "rules": {"filter_property": filter_property, "include_keywords": inc, "exclude_keywords": exc,
                   "group_property": group_property},
         "walls": out_rows,
         "groups": groups,
         "skipped": skipped,
-        "unreadable": {"walls": wall_bad, "openings": opening_bad, "property_values": prop_bad},
+        "unreadable": {"walls": wall_bad, "openings": opening_bad,
+                       "property_values": {r: sum(map(ac.is_unreadable, v)) for r, v in read.items()},
+                       "property_not_available": {r: ac.not_available_count(v) for r, v in read.items()}},
         "note": ("Length is the wall reference line, not either face; net area = length × height − areas of doors "
                  "and windows whose owner is this wall. Openings are never assigned by proximity. Round openings "
-                 "(library part name contains 圓/round/Ø) use π·w·h/4."),
+                 "(library part name contains 圓/round/Ø) use π·w·h/4." + ac.LABEL_NOTE),
     }
 
 

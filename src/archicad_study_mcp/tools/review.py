@@ -179,7 +179,7 @@ def check_parking_spaces_impl(gw: ArchicadGateway, port: int, story: str | int |
     if group_property and spaces:
         prop = ac.resolve_property(gw, port, group_property, {})
         ids = [s["guid"] for s in spaces]
-        for gid, cells in zip(ids, ac.property_values(gw, port, ids, [prop["guid"]], True)):
+        for gid, cells in zip(ids, ac.property_values(gw, port, ids, [prop["guid"]], True, availability=True)):
             prop_vals[gid] = ac.value_or_error(cells[0])
 
     groups: dict[str, int] = defaultdict(int)
@@ -195,7 +195,6 @@ def check_parking_spaces_impl(gw: ArchicadGateway, port: int, story: str | int |
             no_size.append(s)
         elif s["width_m"] + 1e-6 < need_w or s["length_m"] + 1e-6 < min_length_m:
             undersized.append(s | {"required": {"width_m": need_w, "length_m": min_length_m}})
-    prop_bad = sum(1 for v in prop_vals.values() if ac.is_unreadable(v))
 
     return {
         "story": {"index": idx, "name": st.get("name")} if st else None,
@@ -203,7 +202,7 @@ def check_parking_spaces_impl(gw: ArchicadGateway, port: int, story: str | int |
         "rules": {"libpart_keywords": lib_kw, "accessible_keywords": acc_kw, "min_width_m": min_width_m,
                   "min_length_m": min_length_m, "accessible_min_width_m": accessible_min_width_m,
                   "group_by": prop["ref"] if prop else "accessible/standard"},
-        "warnings": ac.unreadable_warning(prop_bad, "parking spaces", prop["ref"] if prop else "",
+        "warnings": ac.unreadable_warning(prop_vals.values(), "parking spaces", prop["ref"] if prop else "",
                                           "They are in the group '(unreadable)', apart from '(empty)'."),
         "total": len(spaces),
         "groups": dict(sorted(groups.items())),
@@ -211,11 +210,12 @@ def check_parking_spaces_impl(gw: ArchicadGateway, port: int, story: str | int |
         "size_unknown": no_size,
         "hotlinked": sum(1 for s in spaces if s["hotlinked"]),
         "unreadable": unreadable,
-        "unreadable_group_property": prop_bad,
+        "unreadable_group_property": sum(map(ac.is_unreadable, prop_vals.values())),
+        "group_property_not_available": ac.not_available_count(prop_vals.values()),
         "spaces": spaces,
         "note": ("Parking spaces are Objects whose library part name matches a keyword; their footprint is the "
                  "object's bounding dimensions (short side = width). Minimums are design-review inputs, not a "
-                 "verified code reading. Headroom (2.1 m) is not checked here."),
+                 "verified code reading. Headroom (2.1 m) is not checked here." + ac.LABEL_NOTE),
     }
 
 

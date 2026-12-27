@@ -61,7 +61,7 @@
 `get_version_support`、`get_model_summary`、`check_zone_area_definitions`、`check_parking_spaces`、`find_tall_walls`、`list_building_materials`、`get_unused_attributes`、`get_mep_preference_tables`、`get_attribute_folders`、`get_classification_tree`、`get_profile_preview`、`get_layout_book`、`list_views`、`get_grids`、`find_ifc_structural_candidates`、`get_library_part_usage`、`get_zone_contents`、`get_curtain_wall_panels`、`check_detectors_by_zone`
 
 - `check_detectors_by_zone` 只測到「數量不足」，沒有測到距離檢查。
-- `check_parking_spaces`、`find_tall_walls` 這一輪改了讀不到屬性時的處理。`find_tall_walls` 新舊版在實機比較過，有填值的結果相同，但數值沒有逐一核對；測試模型沒有車位，`check_parking_spaces` 的新處理只有離線測試。
+- `check_parking_spaces`、`find_tall_walls` 這一輪改了讀不到屬性時的處理。`find_tall_walls` 新舊版在實機比較過，有填值的結果相同，但數值沒有逐一核對；第八輪的模型沒有車位；之後另放 6 個車位補測，分組、數量與寬長不足都和手算相同，熱連結與讀不到尺寸的車位沒有測到，所以維持未核對。
 
 ### 待重測（0 支）
 
@@ -87,9 +87,18 @@
 - `preview_green_material_write`、`apply_green_material_write`：3 道牆 27 格，起始值分別為有填、未定義、空字串，官方 API 讀回相同；過期標章會被擋下。
 - 以上三支寫入工具的「讀回不符」，是在寫入與讀回之間真的改掉模型值（別的值、未定義、空字串），工具都列為不符。
 - `apply_command_batch`：把 21 格設為未定義，官方狀態確認後不再誤報；測完副本的值與寫入前相同。
-- `get_wall_takeoff`、`count_openings_by_zone`、`get_green_material_info`、`check_finish_codes`、`get_zone_takeoff`：和修正前的版本比較，有填值的結果相同，讀不到的屬性另外列出並有警告或計數。同一輪較早的 133 項手算比對也都相符。
+- `get_wall_takeoff`、`count_openings_by_zone`、`get_green_material_info`、`check_finish_codes`、`get_zone_takeoff`：和修正前的版本比較，有填值的結果相同，讀不到的屬性另外列出並有計數；除了 `check_finish_codes` 只列出，其餘都附警告。`get_zone_takeoff` 的面積屬性警告是第八輪之後才補上，見下方。同一輪較早的 133 項手算比對也都相符。
 
-只有離線測試：同一元件只有部分綠建材欄位讀不到、讀取狀態或屬性型別的指令整個失敗、清單型是／否屬性、停車位分組，以及 500 個元件以上的分批。
+只有離線測試：同一元件只有部分綠建材欄位讀不到、讀取狀態或屬性型別的指令整個失敗、清單型是／否屬性，以及 500 個元件以上的分批。
+
+第八輪之後的補測（同一模型的另一份副本，指令經過預覽與確認，測完已把改過的值還原）：
+
+- 分組標籤：真的輸入「(empty)」「(unreadable)」「"(empty)"」的門、牆、車位，都和沒填、讀不到分開。`count_openings_by_zone`、`get_wall_takeoff`、`highlight_elements_by_value`、`check_parking_spaces` 都測過。Archicad 沒有接受空白的元件 ID，所以沒有 ID 的門只有離線測試；沒有名稱的圖庫元件也只有離線測試。
+- 不適用與沒讀到：16 個元件、269 個屬性共 4304 格，官方 API 回報「不適用」的 1980 格，Tapir 的 `isAvailable` 全部是 false；「適用但未計算」的 85 格全部是 true，錯誤文字卻相同。同一次呼叫就能取得，沒有增加呼叫次數。`get_element_table`、`check_duplicate_marks`、`find_tall_walls`、`check_finish_codes` 也測過。真正的讀取失敗在實機沒有遇到，只有離線測試。
+- `get_zone_takeoff`：面積屬性不適用的 Zone 有警告與計數，面積合計和手算相同。
+- `get_green_material_info`：同一標章的名稱與效期互相矛盾時列出所有值、不選；同一天的不同寫法不算矛盾。部分欄位讀不到時的合併只有離線測試。
+- 屬性群組：Archicad 28 可以建立名稱以「BuiltIn:」開頭的屬性群組，照抄 `list_properties` 的 `ref` 可以讀到值。
+- 沒有改動的資料，新舊版的讀取結果除了新欄位都相同；`preview_command_batch`、`preview_zone_numbering`、`preview_finish_code_remap` 的預覽與 token 完全相同。
 
 觀察到的情況：用 API 切換工作單位後，樓層設定畫面中正在編輯的那一列仍顯示原單位，其他列才是新單位，原因未查。上表的核對用非編輯的列。
 

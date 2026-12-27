@@ -18,7 +18,7 @@ description: "以 Archicad Zone 為基礎的數量計算共通方法：逐區保
 metadata:
   version: "1.3"
   created: "2026-12-21"
-  updated: "2026-12-23"
+  updated: "2026-12-28"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [archicad-terminology-map.md, opening-count-by-zone.md, partition-takeoff-archicad.md, floor-level-ordering.md]
@@ -98,3 +98,7 @@ Zone 多邊形的面積是幾何面積。Archicad 另有計算面積、被測量
 **區域**的圖層隱藏時，門窗的兩側會少掉該區域，Archicad 也不會報錯，門窗看起來就不屬於任何區域（AC28 實測）。工具會檢查區域圖層並在 `warnings` 提醒；看到提醒就先請使用者顯示區域圖層再重跑，不可直接使用數字。只隱藏牆、門、窗的圖層沒有影響，數量與顯示時相同（AC28 實測）。
 
 區域邊界牆上有讀不到關係的門窗時，該區的踢腳與粉刷留空，不給偏大的數字，也不計入合計。
+
+## 指定面積屬性時
+
+面積屬性讀不到的 Zone，該欄會是錯誤，不是 0 也不是未填；`warnings` 寫出數量與原因（不適用，或適用但沒讀到），`unreadable.area_property` 是總數。Zone 多邊形的面積與合計不使用這個屬性，不受影響。
