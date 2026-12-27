@@ -15,7 +15,7 @@ description: "Archicad 停車位的數量分類與尺寸檢討：用圖庫元件
 metadata:
   version: "1.0"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-28"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [element-query.md, clash-detection-archicad.md]
@@ -30,7 +30,7 @@ Archicad 的車位通常是物件。本方法以圖庫元件名稱的關鍵字�
 
 ## 分類
 
-預設分成一般與無障礙兩類。專案若有車位類別屬性（例如法定、增設、獎勵、機車），用該屬性分組。
+預設分成一般與無障礙兩類。專案若有車位類別屬性（例如法定、增設、獎勵、機車），用該屬性分組。未填歸「(empty)」，讀不到或不適用歸「(unreadable)」並附警告，兩者不可合計。
 
 ## 尺寸
 

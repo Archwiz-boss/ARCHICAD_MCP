@@ -181,7 +181,7 @@ def resolve_property(gw: ArchicadGateway, port: int, ref: str, cache: dict | Non
       - 'BuiltIn:<nonLocalizedName>'   e.g. BuiltIn:General_ElementID
       - '<group>/<name>'               as shown by list_properties (localized)
     """
-    ref = ref.strip()
+    as_given, ref = ref, ref.strip()
     if GUID_RE.match(ref):
         return {"guid": ref, "name": None, "group": None, "ref": ref}
     if ref.lower().startswith("builtin:"):
@@ -201,8 +201,10 @@ def resolve_property(gw: ArchicadGateway, port: int, ref: str, cache: dict | Non
         def loose(text: str) -> list[str]:
             return [s.strip() for s in text.split("/")]
 
-        # compare whole references: the first slash is not always the one between group and name
-        hits = [p for p in props if property_ref(p).strip() == ref] or \
+        # compare whole references: the first slash is not always the one between group and name. The exact text comes
+        # first, then one that differs only in spaces at the ends (some built-in names end with a space)
+        hits = [p for p in props if property_ref(p) == as_given] or \
+               [p for p in props if property_ref(p).strip() == ref] or \
                [p for p in props if loose(property_ref(p)) == loose(ref)]
         if not hits:
             raise ArchicadDataError(f"Property {ref!r} not found. Use list_properties to search.")
@@ -216,14 +218,16 @@ def resolve_property(gw: ArchicadGateway, port: int, ref: str, cache: dict | Non
     raise ArchicadDataError(f"Unrecognised property reference {ref!r}. Use a GUID, 'BuiltIn:<name>' or '<group>/<name>'.")
 
 
-# Tapir writes a value the user left undefined as this text. The text alone proves nothing: a user can type it too.
+# Tapir writes an undefined value as this text: nobody filled it in, or a user set it to undefined. The text alone
+# proves nothing: a user can type it too.
 UNDEFINED_TEXT = "<Undefined>"
 
 
 def _mark_undefined(gw: ArchicadGateway, port: int, guids: list[str], prop_guids: list[str],
                     rows: list[list[dict]]) -> None:
     """Replace, in place, the texts that stand for an undefined value by {'value': None, 'undefined': True}.
-    The typed command gives the real status; it is asked only for elements and properties with a <...> text."""
+    The typed command gives the real status; it is asked only for elements and properties with a <...> text. When it
+    fails, only the cells with the undefined mark become errors; every other value was read and stays."""
     def suspect(cell: dict) -> bool:
         v = cell.get("value")
         return isinstance(v, str) and v.startswith("<") and v.endswith(">")
@@ -233,26 +237,31 @@ def _mark_undefined(gw: ArchicadGateway, port: int, guids: list[str], prop_guids
         return
     rs = {r: i for i, r in enumerate(sorted({r for r, _ in at}))}  # row -> place in the typed answer
     cs = {c: i for i, c in enumerate(sorted({c for _, c in at}))}
-    res = gw.tapir(port, "GetTypedPropertyValuesOfElements", {
-        "elements": [eid(guids[r]) for r in rs], "properties": [pid(prop_guids[c]) for c in cs]})
-    typed = res.get("propertyValuesForElements", [])
-    if len(typed) != len(rs):
-        raise ArchicadDataError("GetTypedPropertyValuesOfElements returned a list not aligned with the input.")
+    try:
+        typed = gw.tapir(port, "GetTypedPropertyValuesOfElements", {
+            "elements": [eid(guids[r]) for r in rs], "properties": [pid(prop_guids[c]) for c in cs],
+        }).get("propertyValuesForElements", [])
+        failure = None if len(typed) == len(rs) else "the answer is not aligned with the input"
+    except Exception as e:  # any failure of this extra call; the values themselves are already here
+        typed, failure = [], f"{type(e).__name__}: {e}"
     for r, c in at:
-        cells = typed[rs[r]].get("propertyValues") or []
+        row = {} if failure else typed[rs[r]]
+        cells = row.get("propertyValues") or []
         cell = cells[cs[c]] if len(cells) == len(cs) else {}
         status = (cell.get("propertyValue") or {}).get("status")
         if status == "userUndefined":
             rows[r][c] = {"value": None, "undefined": True}
         elif status != "normal" and rows[r][c]["value"] == UNDEFINED_TEXT:
             rows[r][c] = {"error": f"Archicad gives the text {UNDEFINED_TEXT}, and its status could not be read "
-                                   f"({error_text(cell) or status}): undefined, or text a user typed."}
+                                   f"({failure or error_text(row) or error_text(cell) or status}): undefined, or "
+                                   "text a user typed."}
 
 
 def property_values(gw: ArchicadGateway, port: int, guids: list[str], prop_guids: list[str],
                     si_units: bool = True, raw: bool = False) -> list[list[dict]]:
-    """Return per element a list of {'value': str} or {'error': str}, aligned with inputs. A value the user left
-    undefined is {'value': None, 'undefined': True}; raw=True keeps Tapir's text for it instead."""
+    """Return per element a list of {'value': str} or {'error': str}, aligned with inputs. An undefined
+    value (nobody filled it in, or a user set it to undefined) is {'value': None, 'undefined': True}; raw=True keeps
+    Tapir's text for it instead."""
     out: list[list[dict]] = []
     for part in chunks(guids):
         res = gw.tapir(port, "GetPropertyValuesOfElements", {
@@ -283,6 +292,27 @@ def property_values(gw: ArchicadGateway, port: int, guids: list[str], prop_guids
             _mark_undefined(gw, port, part, prop_guids, table)
         out.extend(table)
     return out
+
+
+def value_or_error(cell: dict) -> Any:
+    """The value of a property_values cell, None when empty by definition (undefined), or {'error': ...} when it could
+    not be read. Use this instead of .get('value'), which turns a failed read into a missing value."""
+    return {"error": cell["error"]} if "error" in cell else cell.get("value")
+
+
+def is_unreadable(value: Any) -> bool:
+    return isinstance(value, dict) and "error" in value
+
+
+def group_label(value: Any) -> str:
+    """Group name of a value_or_error result."""
+    return "(unreadable)" if is_unreadable(value) else "(empty)" if value in (None, "") else str(value)
+
+
+def unreadable_warning(count: int, what: str, ref: str, effect: str) -> list[str]:
+    """A warning for values that could not be read, or nothing."""
+    return [f"The property {ref!r} could not be read on {count} {what} (not available on the element, or a read "
+            f"error). {effect}"] if count else []
 
 
 def property_text(value: Any) -> str:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from decimal import Decimal
 from typing import Callable
 
 from archicad_study_mcp.archicad import common as ac
@@ -20,13 +21,24 @@ ERROR_COLOR = [0, 0, 0, 255]
 EMPTY_COLOR = [85, 0, 119, 255]  # deep purple: stands out on a white plan, also with colour vision deficiency
 
 
-_FLOAT_TAIL = re.compile(r"-?\d+\.\d{13,}")
+_DECIMAL = re.compile(r"-?(\d+\.\d+)(e[+-]?\d+)?", re.IGNORECASE)
+
+
+def _short(value: str) -> str:
+    """A number without the tail of binary rounding: 1.2344999999999999 -> 1.2345. Only decimals of 16 or more
+    significant digits have such a tail; they are rounded to 12. Small numbers stay plain decimals unless they came
+    with an exponent."""
+    m = _DECIMAL.fullmatch(value)
+    if not m or len(m.group(1).replace(".", "").lstrip("0")) < 16:
+        return value
+    text = format(float(value), ".12g")
+    return text if m.group(2) else format(Decimal(text), "f")
 
 
 def _shown(values: list[str]) -> dict[str, str]:
-    """{value: text for the legend}. Numbers lose the tail of binary rounding (1.2344999999999999 -> 1.2345), unless
-    two groups would then look the same. The groups themselves are made from the exact text."""
-    short = {v: format(float(v), ".12g") if _FLOAT_TAIL.fullmatch(v) else v for v in values}
+    """{value: text for the legend}, shortened unless two groups would then look the same. The groups themselves are
+    made from the exact text."""
+    short = {v: _short(v) for v in values}
     seen = Counter(short.values())
     return {v: s if seen[s] == 1 else v for v, s in short.items()}
 
@@ -65,7 +77,8 @@ def highlight_elements_by_value_impl(gw: ArchicadGateway, port: int, element_gui
         rest = ordered[len(PALETTE) - 1 :]
         other = [g for _, gs in rest for g in gs]
         legend.append({"value": f"(other: {len(rest)} values)", "count": len(other), "rgba": PALETTE[-1],
-                       "values": [shown[v] for v, _ in rest]})
+                       "values": [shown[v] for v, _ in rest]}
+                      | ({"exact_values": [v for v, _ in rest]} if any(shown[v] != v for v, _ in rest) else {}))
         elements += other
         colors += [PALETTE[-1]] * len(other)
     for guids, color, label in ((empty, EMPTY_COLOR, "(empty)"), (errors, ERROR_COLOR, "(unreadable)")):
@@ -93,7 +106,8 @@ def clear_highlight_impl(gw: ArchicadGateway, port: int) -> dict:
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
     def highlight_elements_by_value(port: int, element_guids: list[str], property_ref: str, wireframe_3d: bool = False) -> dict:
         """Temporarily highlight elements in Archicad, one colour per distinct value of a property (SI units).
-        Returns the colour legend; exact_value is added where the legend shortens a number. Values that are empty or
+        Returns the colour legend; exact_value (exact_values for the merged "other" row) is added where
+        the legend shortens a number. Values that are empty or
         undefined share deep purple, unreadable ones are black. Does not change the model."""
         return highlight_elements_by_value_impl(gateway_provider(), port, element_guids, property_ref, wireframe_3d)
 

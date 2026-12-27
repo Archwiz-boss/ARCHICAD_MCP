@@ -109,18 +109,21 @@ def find_tall_walls_impl(gw: ArchicadGateway, port: int, story: str | int, min_h
         for wp in (rel or {}).get("wallParts") or []:
             if (w := ac.guid_of(wp)):
                 wall_zones[w].append(_zone_label(zrows[z].get("details") or {}))
-    prop_vals: dict[str, str | None] = {}
+    prop_vals: dict[str, object] = {}
     if wall_property:
         prop = ac.resolve_property(gw, port, wall_property)
         for w, cells in zip(walls, ac.property_values(gw, port, walls, [prop["guid"]], True)):
-            prop_vals[w] = cells[0].get("value")
-    hits, filtered_out = [], 0
+            prop_vals[w] = ac.value_or_error(cells[0])
+    hits, unjudged, filtered_out = [], [], 0
     for w in walls:
         d = wrows[w].get("details") or {}
         h = d.get("height")
         if not isinstance(h, (int, float)) or h < min_height_m:
             continue
         text = prop_vals.get(w) if wall_property else (wrows[w].get("id") or "")
+        if wall_keywords and ac.is_unreadable(text):
+            unjudged.append(w)
+            continue
         if wall_keywords and not keyword_hit(text, wall_keywords):
             filtered_out += 1
             continue
@@ -133,8 +136,10 @@ def find_tall_walls_impl(gw: ArchicadGateway, port: int, story: str | int, min_h
                      "zones": names, "length_m": geo.wall_length(d)})
     zones_hit = sorted({n for h in hits for n in h["zones"]})
     return {"story": {"index": idx, "name": st.get("name")}, "min_height_m": min_height_m, "walls": hits,
-            "warnings": ac.zone_layer_warnings(gw, port, idx),
-            "zones": zones_hit, "filtered_out": filtered_out, "unreadable": wbad,
+            "warnings": ac.zone_layer_warnings(gw, port, idx) + ac.unreadable_warning(
+                len(unjudged), "walls that are tall enough", wall_property or "",
+                "The keywords could not be checked; these walls are in property_unreadable, not in walls."),
+            "zones": zones_hit, "filtered_out": filtered_out, "property_unreadable": unjudged, "unreadable": wbad,
             "note": "Height is the wall's own height setting; walls linked to a top story report their computed height. "
                     "Use highlight_elements_by_value or the GUIDs to mark them."}
 
@@ -197,11 +202,13 @@ def build_remap_plan(gw, port, code_properties: list[str], mapping: dict[str, st
         raise ac.ArchicadDataError("mapping is empty, e.g. {\"F03\": \"F02\"}.")
     resolved, zones, zrows, values = _zone_codes(gw, port, story, code_properties)
     editable = set(ac.elements_by_type(gw, port, "Zone", ["IsEditable"]))
-    plan, skipped = [], []
+    plan, skipped, unreadable = [], [], []
     for z, cells in zip(zones, values):
         label = _zone_label((zrows.get(z) or {}).get("details") or {})
         for prop, cell in zip(resolved, cells):
             if "error" in cell:
+                unreadable.append({"guid": z, "zone": label, "property": prop.get("name") or prop["ref"],
+                                   "error": cell["error"]})
                 continue
             old = cell.get("value") or ""
             codes = split_codes(old)
@@ -216,7 +223,7 @@ def build_remap_plan(gw, port, code_properties: list[str], mapping: dict[str, st
             (plan if z in editable else skipped).append(item if z in editable else item | {"reason": "not editable"})
     ac.explain_not_editable(gw, port, "Zone", skipped)
     token = plan_token("remap", [(p["guid"], p["property_guid"], p["new"]) for p in plan])
-    return {"plan": plan, "skipped": skipped, "plan_token": token}
+    return {"plan": plan, "skipped": skipped, "unreadable": unreadable, "plan_token": token}
 
 
 def preview_finish_code_remap_impl(gw, port, code_properties, mapping, story=None) -> dict:
@@ -243,9 +250,10 @@ def apply_finish_code_remap_impl(gw, port, code_properties, mapping, plan_token_
     for r in p["plan"]:
         cell = back[r["guid"]][props.index(r["property_guid"])]
         if cell.get("value") != r["new"]:
-            mismatched.append({"zone": r["zone"], "expected": r["new"], "read_back": cell.get("value")})
+            mismatched.append({"zone": r["zone"], "expected": r["new"], "read_back": cell.get("value")}
+                              | ({"error": cell["error"]} if "error" in cell else {}))
     return {"attempted": len(p["plan"]), "write_failed": failed, "read_back_mismatch": mismatched,
-            "skipped": p["skipped"], "success": not failed and not mismatched,
+            "skipped": p["skipped"], "unreadable": p["unreadable"], "success": not failed and not mismatched,
             "note": "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."}
 
 

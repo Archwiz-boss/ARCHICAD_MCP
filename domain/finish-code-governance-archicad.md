@@ -15,7 +15,7 @@ description: "檢查 Zone 屬性中的粉刷材料代碼（F/B/W/C 等）：每�
 metadata:
   version: "1.0"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-28"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [zone-takeoff-archicad.md, element-query.md]
@@ -40,11 +40,12 @@ Revit 房間的粉刷參數 → Archicad Zone 的屬性（使用者自訂，例�
 | 跳號 | 字首內最小到最大號之間沒用到的號碼；跳號不一定是錯，交使用者判斷 |
 | 使用數 | 每個代碼用在幾個 Zone，只用一次的代碼常是打錯 |
 | 格式錯誤 | 不符合代碼格式的值，例如直接寫材料名稱 |
-| 缺漏 | 屬性值為空的 Zone |
+| 缺漏 | 屬性值為空或未定義的 Zone |
+| 讀不到 | 屬性讀取錯誤或不適用的 Zone，不算缺漏 |
 
 ## 改代碼
 
 1. 使用者給對照表，例如 `{"F03": "F02"}`；只換完整代碼，`F031` 不會被 `F03` 換到。
-2. 預覽使用 Tapir 的 dryRun，並只處理可編輯的 Zone。
+2. 預覽使用 Tapir 的 dryRun，並只處理可編輯的 Zone。代碼讀不到的 Zone 不會改，列在 `unreadable`。
 3. 寫入後讀回逐筆比對。
 4. 材料表、圖例等其他地方的代碼不會跟著改，要提醒使用者。

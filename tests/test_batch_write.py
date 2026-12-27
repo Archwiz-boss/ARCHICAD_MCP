@@ -132,3 +132,70 @@ def test_dropped_yes_no_write_is_still_a_mismatch():
     token = batch.preview_command_batch_impl(gw, 1, [prop("true")])["plan_token"]
     gw.silently_drop_writes = True
     assert not batch.apply_command_batch_impl(gw, 1, [prop("true")], token)["success"]
+
+
+def test_yes_no_list_is_compared_with_letter_case():
+    gw = model()
+    gw.add_property(PROP, "Test", "Flags", value_type="Boolean", collection="List")
+    token = batch.preview_command_batch_impl(gw, 1, [prop("true")])["plan_token"]
+    out = batch.apply_command_batch_impl(gw, 1, [prop("true")], token)
+    assert not out["success"] and out["property_mismatch"][0]["read_back"] == {"value": "True"}
+
+
+def test_result_survives_when_the_property_types_cannot_be_read():
+    gw = model()
+    gw.add_property(PROP, "Test", "Flag", value_type="Boolean")
+    token = batch.preview_command_batch_impl(gw, 1, [prop("true"), MORPH])["plan_token"]
+    gw.failing.add("GetAllProperties")
+    out = batch.apply_command_batch_impl(gw, 1, [prop("true"), MORPH], token)
+    assert len(out["created"]) == 1 and not out["success"]
+    assert out["property_mismatch"][0]["expected"] == "true"
+    assert "type" in out["property_mismatch"][0]["reason"] and "GetAllProperties failed" in out["property_mismatch"][0]["reason"]
+
+
+def undefine(**extra):
+    return {"command": "SetPropertyValuesOfElements", "parameters": {"elementPropertyValues": [
+        {"elementId": {"guid": ZONE}, "propertyId": {"guid": PROP}, "valueStatus": "UserUndefined", **extra}]}}
+
+
+@pytest.mark.parametrize("extra", [{}, {"propertyValue": {"value": "ignored"}}])
+def test_setting_a_property_to_undefined_matches_when_archicad_confirms_it(extra):
+    gw = model()
+    token = batch.preview_command_batch_impl(gw, 1, [undefine(**extra)])["plan_token"]
+    out = batch.apply_command_batch_impl(gw, 1, [undefine(**extra)], token)
+    assert gw.elements[ZONE]["props"][PROP] is None and out["success"] and out["property_mismatch"] == []
+
+
+def test_undefined_that_did_not_arrive_or_cannot_be_confirmed_is_a_mismatch():
+    # still the old value; a text that only looks undefined; a status that cannot be read
+    for left, fails in (("a", None), ("<Undefined>", None), (None, "API.GetPropertyValuesOfElements")):
+        gw = model()
+        token = batch.preview_command_batch_impl(gw, 1, [undefine()])["plan_token"]
+        gw.silently_drop_writes = left is not None
+        real = gw._t_ExecuteCommands
+        gw._t_ExecuteCommands = lambda p: (real(p), gw.elements[ZONE]["props"].update({PROP: left}))[0]
+        gw.failing |= {fails} if fails else set()
+        out = batch.apply_command_batch_impl(gw, 1, [undefine()], token)
+        assert not out["success"] and out["property_mismatch"][0]["expected_status"] == "userUndefined"
+        assert out["property_mismatch"][0]["reason"]
+
+
+def test_ignored_value_that_happens_to_match_does_not_hide_a_dropped_undefine():
+    gw = model()
+    cmd = undefine(propertyValue={"value": "a"})
+    token = batch.preview_command_batch_impl(gw, 1, [cmd])["plan_token"]
+    gw.silently_drop_writes = True
+    assert not batch.apply_command_batch_impl(gw, 1, [cmd], token)["success"]
+
+
+def test_a_later_value_in_the_batch_replaces_the_undefined():
+    gw = model()
+    cmds = [undefine(), prop("b")]
+    token = batch.preview_command_batch_impl(gw, 1, cmds)["plan_token"]
+    assert batch.apply_command_batch_impl(gw, 1, cmds, token)["success"]
+
+
+def test_real_text_with_the_undefined_mark_is_a_mismatch_only_when_it_differs():
+    gw = model()
+    token = batch.preview_command_batch_impl(gw, 1, [prop("<Undefined>")])["plan_token"]
+    assert batch.apply_command_batch_impl(gw, 1, [prop("<Undefined>")], token)["success"]

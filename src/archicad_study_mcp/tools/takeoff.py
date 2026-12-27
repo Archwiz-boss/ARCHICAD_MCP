@@ -159,7 +159,7 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
     if area_property:
         prop = ac.resolve_property(gw, port, area_property, {})
         for z, cells in zip(zones, ac.property_values(gw, port, zones, [prop["guid"]], True)):
-            prop_vals[z] = cells[0].get("value") if "value" in cells[0] else {"error": cells[0].get("error")}
+            prop_vals[z] = ac.value_or_error(cells[0])
 
     rows, totals = [], defaultdict(float)
     for z in zones:
@@ -272,7 +272,7 @@ def get_wall_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
         cols = list(resolved)
         for w, cells in zip(walls, ac.property_values(gw, port, walls, [resolved[c]["guid"] for c in cols], True)):
             for c, cell in zip(cols, cells):
-                vals[c][w] = cell.get("value") if "value" in cell else None
+                vals[c][w] = ac.value_or_error(cell)
 
     inc, exc = list(include_keywords or []), list(exclude_keywords or [])
     if (inc or exc) and not filter_property:
@@ -291,7 +291,10 @@ def get_wall_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
             continue
         if filter_property:
             text = vals[filter_property].get(w)
-            text = "" if text is None else str(text)
+            if inc and ac.is_unreadable(text):
+                skipped.append({"guid": w, "reason": f"filter property could not be read ({text['error']})"})
+                continue
+            text = "" if text is None or ac.is_unreadable(text) else str(text)
             if inc and not keyword_hit(text, inc):
                 skipped.append({"guid": w, "reason": f"'{text}' matches no include keyword"})
                 continue
@@ -305,6 +308,8 @@ def get_wall_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
     for w in kept:
         d = rows[w].get("details") or {}
         warnings = []
+        if exc and ac.is_unreadable(vals[filter_property].get(w)):
+            warnings.append("filter property could not be read, so the exclude keywords were not checked")
         length = geo.wall_length(d) if d.get("geometryType") in (None, "Straight", "Trapezoid") else None
         if length is None:
             warnings.append(f"length not computed for geometryType {d.get('geometryType')}")
@@ -322,8 +327,7 @@ def get_wall_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
             op_rows.append({"guid": o["guid"], "id": o["id"], "type": o["type"], "libpart": o["libpart"],
                             "width_m": o["width_m"], "height_m": o["height_m"], "area_m2": a, "area_formula": how})
         net = gross - op_area if gross is not None else None
-        group = str(vals[group_property].get(w)) if group_property and vals[group_property].get(w) not in (None, "") \
-            else ("(empty)" if group_property else "(all)")
+        group = ac.group_label(vals[group_property].get(w)) if group_property else "(all)"
         row = {"guid": w, "id": rows[w].get("id"), "group": group, "length_m": length, "height_m": height,
                "gross_area_m2": gross, "openings": op_rows, "opening_area_m2": op_area, "net_area_m2": net,
                "thickness_m": d.get("begThickness"), "warnings": warnings}
@@ -341,15 +345,20 @@ def get_wall_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
             gtot["opening_area_m2"] += op_area
             gtot["net_area_m2"] += net
 
+    prop_bad = {r: sum(1 for w in walls if not rows[w].get("hotlinkId") and ac.is_unreadable(vals[r].get(w)))
+                for r in resolved}
+    effect = ("Walls without a readable filter property are in 'skipped' with an include filter, and kept with a warning "
+              "otherwise; without a readable group property they are in the group '(unreadable)', apart from '(empty)'.")
     return {
         "story": {"index": idx, "name": st.get("name")},
+        "warnings": [w for r, n in prop_bad.items() for w in ac.unreadable_warning(n, "walls", r, effect)],
         "units": "SI: m, m²; full precision, round only for display",
         "rules": {"filter_property": filter_property, "include_keywords": inc, "exclude_keywords": exc,
                   "group_property": group_property},
         "walls": out_rows,
         "groups": groups,
         "skipped": skipped,
-        "unreadable": {"walls": wall_bad, "openings": opening_bad},
+        "unreadable": {"walls": wall_bad, "openings": opening_bad, "property_values": prop_bad},
         "note": ("Length is the wall reference line, not either face; net area = length × height − areas of doors "
                  "and windows whose owner is this wall. Openings are never assigned by proximity. Round openings "
                  "(library part name contains 圓/round/Ø) use π·w·h/4."),

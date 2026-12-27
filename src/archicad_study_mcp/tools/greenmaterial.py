@@ -93,32 +93,46 @@ def get_green_material_info_impl(gw: ArchicadGateway, port: int, element_guids: 
     today = dt.date.fromisoformat(as_of) if as_of else dt.date.today()
     vals = ac.property_values(gw, port, guids, [pid[n] for n in names], True) if guids else []
     certs: dict[str, dict] = {}
-    rows, without, unavailable = [], 0, 0
+    rows, without, unknown, partly, unavailable = [], 0, 0, 0, 0
     for gid, cells in zip(guids, vals):
         cell = dict(zip(names, cells))
         if all("error" in c for c in cells):
             unavailable += 1
             continue
+        bad = [n for n, c in cell.items() if "error" in c]
         slots = []
         for s in SLOTS:
             v = {f: cell[f"{PREFIX}{s}_{f}"].get("value") for f in SUMMARY_FIELDS}
             if not v["CertNo"] and not v["Name"]:
                 continue
             end = parse_valid_until(v["ValidUntil"])
-            state = "unparsed" if end is None else ("expired" if end < today else "valid")
+            state = "unreadable" if f"{PREFIX}{s}_ValidUntil" in bad else "unparsed" if end is None else \
+                ("expired" if end < today else "valid")
             slots.append({"slot": s, **v, "licence": state})
-            c = certs.setdefault(v["CertNo"] or f"(no number) {v['Name']}",
-                                 {"name": v["Name"], "category": v["Category"], "valid_until": v["ValidUntil"],
-                                  "licence": state, "elements": 0})
+            no_number = "unreadable number" if f"{PREFIX}{s}_CertNo" in bad else "no number"
+            rec = {"name": v["Name"], "category": v["Category"], "valid_until": v["ValidUntil"], "licence": state}
+            c = certs.setdefault(v["CertNo"] or f"({no_number}) {v['Name']}", rec | {"elements": 0})
+            if c["licence"] == "unreadable" and state != "unreadable":
+                c.update(rec)  # another element carries the same certificate with a readable date
             c["elements"] += 1
         if not slots:
-            without += 1
-        rows.append({"guid": gid, "certified": _flag(cell[PREFIX + "Certified"].get("value")), "slots": slots})
-    return {"as_of": today.isoformat(), "elements_checked": len(guids), "with_data": len(rows) - without,
-            "without_data": without, "properties_unavailable": unavailable,
+            if any(n.endswith(("_CertNo", "_Name")) for n in bad):
+                unknown += 1
+            else:
+                without += 1
+        partly += bool(bad)
+        rows.append({"guid": gid, "certified": _flag(cell[PREFIX + "Certified"].get("value")), "slots": slots}
+                    | ({"unreadable_fields": bad} if bad else {}))
+    return {"as_of": today.isoformat(), "elements_checked": len(guids), "with_data": len(rows) - without - unknown,
+            "without_data": without, "data_unknown": unknown, "partly_unreadable": partly,
+            "properties_unavailable": unavailable,
+            "warnings": [f"Some green material properties could not be read on {partly} elements; see unreadable_fields. "
+                         "A field listed there is not an empty field. Elements in data_unknown may carry data."]
+                        if partly else [],
             "certificates": [{"cert_no": k, **v} for k, v in sorted(certs.items())],
             "expired": sorted(k for k, v in certs.items() if v["licence"] == "expired"),
             "unparsed_validity": sorted(k for k, v in certs.items() if v["licence"] == "unparsed"),
+            "unreadable_validity": sorted(k for k, v in certs.items() if v["licence"] == "unreadable"),
             "elements": rows[:300],
             "note": "Validity is judged on ValidUntil (a period 'a ~ b' uses its end; ROC years accepted). An unparsed "
                     "date is reported, not treated as expired."}
@@ -203,9 +217,11 @@ def apply_green_material_write_impl(gw, port, element_guids, plan_token_: str, c
     back = dict(zip(ids, ac.property_values(gw, port, ids, props, True))) if ids else {}
     mismatched = []
     for g, pg, v in p["items"]:
-        got = back[g][props.index(pg)].get("value")
+        cell = back[g][props.index(pg)]
+        got = cell.get("value")
         if not ac.same_property_value(v, got):
-            mismatched.append({"guid": g, "property_guid": pg, "expected": v, "read_back": got})
+            mismatched.append({"guid": g, "property_guid": pg, "expected": v, "read_back": got}
+                              | ({"error": cell["error"]} if "error" in cell else {}))
     return {"attempted": len(p["items"]), "write_failed": failed[:50], "read_back_mismatch": mismatched[:50],
             "skipped_not_editable": p["skipped_not_editable"],
             "written_with_expired_licence": p["expired_licences"] if allow_expired else [],

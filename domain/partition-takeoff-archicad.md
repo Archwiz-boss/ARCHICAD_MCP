@@ -15,7 +15,7 @@ description: "Archicad 輕隔間牆數量：依使用者指定的屬性與關鍵
 metadata:
   version: "1.0"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-28"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [zone-takeoff-archicad.md, archicad-terminology-map.md, element-query.md]
@@ -33,6 +33,8 @@ Revit 版靠牆類型名稱含 `TYPE`。Archicad 沒有牆類型，常見做法�
 3. 分組通常用同一個屬性，讓每種隔間各自加總。
 
 熱連結內的牆一律不算。
+
+屬性**讀不到或不適用**的牆不是未填：有納入關鍵字時列入排除清單並寫明原因；只有排除關鍵字時保留並附警告；分組時歸「(unreadable)」，和「(empty)」分開。看到這類警告要先查原因，再使用合計。
 
 ## 每道牆的算式
 

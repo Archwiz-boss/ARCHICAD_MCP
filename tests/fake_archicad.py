@@ -32,8 +32,9 @@ class FakeArchicad:
         self.hidden: set[str] = set()  # elements on hidden layers
         self.hidden_text_layer = False  # the Text tool default layer is hidden
         self.profile_tool_default = False  # Column/Beam tool default uses a complex profile
-        self.skip_null_floor = False  # Story Settings: the story numbers shown have no 0
+        self.skip_null_floor = False  # Story Settings: the story numbers shown have no 0; None: not reported
         self.typed_unreadable: set[str] = set()  # properties whose typed value Archicad does not give
+        self.failing: set[str] = set()  # commands that fail as a whole
         self._n = 10_000
 
     # -- builders --
@@ -41,9 +42,10 @@ class FakeArchicad:
         self.stories.append({"index": index, "floorId": index + 100, "dispOnSections": True, "level": level,
                              "height": 3.0, "name": name})
 
-    def add_property(self, guid, group, name, builtin=None, editable=True, value_type="String"):
+    def add_property(self, guid, group, name, builtin=None, editable=True, value_type="String",
+                     collection="Single"):
         self.properties.append({"propertyId": {"guid": guid}, "propertyType": "StaticBuiltIn" if builtin else "Custom",
-                                "propertyGroupName": group, "propertyName": name, "propertyCollectionType": "Single",
+                                "propertyGroupName": group, "propertyName": name, "propertyCollectionType": collection,
                                 "propertyValueType": value_type, "propertyMeasureType": "Default",
                                 "propertyIsEditable": editable, "isExpressionBased": False})
         if builtin:
@@ -59,9 +61,13 @@ class FakeArchicad:
 
     def tapir(self, port, command, parameters=None):
         p = parameters or {}
+        if command in self.failing:
+            raise RuntimeError(f"{command} failed")
         return getattr(self, "_t_" + command)(p)
 
     def official(self, port, command, parameters=None):
+        if command in self.failing:
+            raise RuntimeError(f"{command} failed")
         return getattr(self, "_o_" + command.split(".", 1)[1])(parameters or {})
 
     # -- Tapir --
@@ -109,8 +115,9 @@ class FakeArchicad:
         return {"detailsOfElements": rows}
 
     def _t_GetStories(self, p):
-        return {"firstStory": 0, "lastStory": len(self.stories) - 1, "actStory": 0, "skipNullFloor": self.skip_null_floor,
-                "stories": self.stories} | ({"actStory": self.shown_story})
+        skip = {} if self.skip_null_floor is None else {"skipNullFloor": self.skip_null_floor}
+        return {"firstStory": 0, "lastStory": len(self.stories) - 1, "stories": self.stories,
+                "actStory": self.shown_story} | skip
 
     def _t_GetAllProperties(self, p):
         return {"properties": self.properties}
@@ -161,12 +168,13 @@ class FakeArchicad:
         for item in p["elementPropertyValues"]:
             e = self.elements[item["elementId"]["guid"]]
             key = self._prop_key(item["propertyId"]["guid"])
-            new = item["propertyValue"]["value"]
-            assert isinstance(new, str), "Tapir takes property values as text only"
+            undefine = item.get("valueStatus") == "UserUndefined"  # propertyValue is then ignored
+            new = None if undefine else item["propertyValue"]["value"]
+            assert undefine or isinstance(new, str), "Tapir takes property values as text only"
             if not e["editable"]:
                 results.append({"success": False, "error": {"code": -2130312909, "message": "Failed to set property value for element"}})
                 continue
-            if any(d["propertyId"]["guid"] == key and d["propertyValueType"] == "Boolean" for d in self.properties):
+            if new and any(d["propertyId"]["guid"] == key and d["propertyValueType"] == "Boolean" for d in self.properties):
                 new = new.capitalize()  # Archicad reads a yes/no value back as True or False
             if dry:
                 results.append({"success": True, "wouldChange": {"oldValue": e["props"].get(key), "newValue": new}})
@@ -472,6 +480,17 @@ class FakeArchicad:
             gid = self.builtins.get(q.get("nonLocalizedName"))
             out.append({"propertyId": {"guid": gid}} if gid else {"error": {"code": 4001, "message": "not found"}})
         return {"properties": out}
+
+    def _o_GetPropertyValuesOfElements(self, p):
+        def cell(e, key):
+            if key not in e["props"]:
+                return {"error": {"code": -2, "message": "not available"}}
+            v = e["props"][key]
+            return {"propertyValue": {"status": "userUndefined"} if v is None else
+                    {"status": "normal", "type": "string", "value": v}}
+        return {"propertyValuesForElements": [
+            {"propertyValues": [cell(self.elements[i["elementId"]["guid"]], self._prop_key(x["propertyId"]["guid"]))
+                                for x in p["properties"]]} for i in p["elements"]]}
 
     def _o_GetTypesOfElements(self, p):
         out = []

@@ -44,7 +44,7 @@
 <li>Show the user the commands, the elements and the old and new values. Wait for confirmation.</li>
 <li>If <code>deletes</code> is not empty, name what will be deleted and ask for that approval explicitly before setting <code>allow_delete</code>.</li>
 <li><code>apply_command_batch</code> with the same commands, <code>undo_name</code> and <code>plan_token</code>.</li>
-<li>Report <code>created_but_missing</code>, <code>deleted_but_present</code>, <code>property_mismatch</code> and <code>no_visible_change</code>. Tell the user one Ctrl+Z undoes the batch.</li>
+<li>Report <code>created_but_missing</code>, <code>deleted_but_present</code>, <code>property_mismatch</code> (with its <code>reason</code> when given) and <code>no_visible_change</code>. Tell the user one Ctrl+Z undoes the batch.</li>
 </ol>
 <h2 id="acceptance-cases">Acceptance cases</h2>
 <ul>

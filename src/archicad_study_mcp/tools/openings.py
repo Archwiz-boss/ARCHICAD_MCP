@@ -103,7 +103,7 @@ def count_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int
     if prop:
         ids = list(openings)
         for gid, cells in zip(ids, ac.property_values(gw, port, ids, [prop["guid"]], True)):
-            prop_values[gid] = cells[0].get("value") if "value" in cells[0] else None
+            prop_values[gid] = ac.value_or_error(cells[0])
 
     included, excluded, no_zone = [], [], []
     for gid in order:
@@ -125,8 +125,7 @@ def count_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int
 
     def key(o: dict) -> str:
         if prop:
-            v = prop_values.get(o["guid"])
-            return "(empty)" if v in (None, "") else str(v)
+            return ac.group_label(prop_values.get(o["guid"]))
         if group_by == "id":
             return o["id"] or "(no id)"
         if group_by == "width":
@@ -151,6 +150,10 @@ def count_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int
         warnings.append("None of the openings has a zone on either side. Check that zones exist and reach "
                         "the walls, and that their layers are shown, before using these counts.")
 
+    prop_bad = sum(1 for o in included if ac.is_unreadable(prop_values.get(o["guid"])))
+    warnings += ac.unreadable_warning(prop_bad, "counted openings", prop["ref"] if prop else "",
+                                      "They are in the group '(unreadable)', apart from '(empty)'.")
+
     return {
         "story": {"index": idx, "name": st.get("name")} if st else None,
         "opening_types": types,
@@ -165,7 +168,8 @@ def count_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int
         "no_zone": no_zone,
         "no_relation": no_relation,
         "one_sided": sum(1 for o in included if len(o["zones"]) == 1),
-        "unreadable": {"openings": unreadable, "zones": sum(1 for z in zones.values() if z["unreadable"])},
+        "unreadable": {"openings": unreadable, "zones": sum(1 for z in zones.values() if z["unreadable"]),
+                       "group_property": prop_bad},
         "by_type": dict(Counter(o["type"] for o in included)),
         "note": ("An opening touching an excluded zone on either side is excluded. Openings with no zone on either "
                  "side are listed in no_zone and not counted. opening_width_sum_m is the opening width in metres, "

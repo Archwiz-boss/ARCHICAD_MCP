@@ -12,7 +12,7 @@ description: "Archicad Story 名稱的棟別判別、樓層記號解析與排序
 metadata:
   version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-27"
+  updated: "2026-12-28"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [zone-numbering.md]
@@ -31,7 +31,8 @@ metadata:
 ## Archicad 差異
 
 - Archicad 的 Story 本身有 **index**（由下而上的固定順序）與標高。報表樓層順序以名稱解析為準，但工具同時回報**名稱順序是否與 story index 順序一致**；不一致通常代表樓層命名錯誤，須請使用者確認，不自行更正。
-- **index 和畫面上的樓層序號可能差 1。** 樓層設定開啟「跳過 0」時，Archicad 畫面把 index 0 顯示為 1，往上依序加 1；地下層不變。`get_stories` 的 `index` 是其他工具要的 `story_index`，`shown_number` 才是畫面上看到的數字，`archicad_skips_zero` 說明專案是否開啟這個設定。使用者說「第 3 層」時，先用名稱確認是哪一層，再傳 `index`。
+- **index 和畫面上的樓層序號可能差 1。** 樓層設定開啟「跳過 0」時，Archicad 畫面把 index 0 顯示為 1，往上依序加 1；地下層不變。`get_stories` 的 `index` 是其他工具要的 `story_index`，`shown_number` 才是畫面上看到的數字，`archicad_skips_zero` 說明專案是否開啟這個設定；Archicad 沒有回報時是 `null`，地面層以上的 `shown_number` 也是 `null`，這時只說樓層名稱，不說序號。使用者說「第 3 層」時，先用名稱確認是哪一層，再傳 `index`。
+- **標高與層高固定是公尺。** `get_stories` 的 `level_m`、`height_m` 不受專案單位影響；Archicad 樓層設定畫面依專案的「工作單位」顯示（例如 `4.2` 顯示為 `4200` 公釐或 `420.0` 公分，AC28 實測）。核對時先看專案的工作單位，換算後再比，不要把 `4.2` 和 `4200` 當成不一致。
 - 指定樓層時可用 index、完整名稱或可唯一對應的別名（例如 `1樓` 對到 `1F`）。多棟專案中 `1F` 同時對到 `A-1F`、`B-1F` 屬多義，必須請使用者指定。
 - 元素的樓層一律用元素本身的歸屬 story（`floorIndex`），不以標高推算。
 

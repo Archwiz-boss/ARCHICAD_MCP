@@ -2,6 +2,8 @@
 
 ## 2026-12-28
 * **Update**: element-coloring shows empty values in deep purple.
+* **Update**: skills that read property values report unreadable values apart from empty ones; element-query, element-coloring and floor-level-ordering follow the undefined wording, `exact_values` and unknown story numbers.
+* **Update**: floor-level-ordering and element-query say that results are in metres while Archicad's screens follow the working units.
 
 ## 2026-12-27
 * **Update**: element-query, element-coloring, floor-level-ordering and model-consistency-checks follow the fixes from the first live test batch (undefined values, shown story numbers, legend numbers, ambiguous property references).
