@@ -108,3 +108,27 @@ def test_dropped_writes_are_not_success():
     gw.silently_drop_writes = True
     out = batch.apply_command_batch_impl(gw, 1, cmds, token)
     assert not out["success"] and out["property_mismatch"] and out["created_but_missing"]
+
+
+@pytest.mark.parametrize("value_type, sent, ok", [
+    ("Boolean", "true", True), ("Boolean", "false", True), ("String", "true", False)])
+def test_yes_no_values_match_whatever_the_case_but_text_does_not(value_type, sent, ok):
+    gw = model()
+    gw.add_property(PROP, "Test", "Flag", value_type=value_type)
+    if value_type == "String":  # a text property that comes back in another case really differs
+        gw._t_SetPropertyValuesOfElements = lambda p, real=gw._t_SetPropertyValuesOfElements: real(
+            {**p, "elementPropertyValues": [{**i, "propertyValue": {"value": i["propertyValue"]["value"].capitalize()}}
+                                            for i in p["elementPropertyValues"]]})
+    token = batch.preview_command_batch_impl(gw, 1, [prop(sent)])["plan_token"]
+    out = batch.apply_command_batch_impl(gw, 1, [prop(sent)], token)
+    assert gw.elements[ZONE]["props"][PROP] == sent.capitalize()
+    assert out["success"] is ok and bool(out["property_mismatch"]) is not ok
+
+
+def test_dropped_yes_no_write_is_still_a_mismatch():
+    gw = model()
+    gw.add_property(PROP, "Test", "Flag", value_type="Boolean")
+    gw.elements[ZONE]["props"][PROP] = "False"
+    token = batch.preview_command_batch_impl(gw, 1, [prop("true")])["plan_token"]
+    gw.silently_drop_writes = True
+    assert not batch.apply_command_batch_impl(gw, 1, [prop("true")], token)["success"]
