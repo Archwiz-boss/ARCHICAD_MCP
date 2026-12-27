@@ -573,3 +573,47 @@ def test_zone_takeoff_warns_when_the_area_property_cannot_be_read(model):
     assert any("area property" in w for w in rows[g(142)]["warnings"]) and not any("area property" in w for w in rows[g(141)]["warnings"])
     out = takeoff.get_zone_takeoff_impl(model, 1, 0)
     assert out["unreadable"]["area_property"] == 0 and not any("could not be read" in w for w in out["warnings"])
+
+
+# ---- an opening with the same zone on both sides counts once in that zone ----
+
+@pytest.fixture
+def two_sided(model):
+    """Doors, windows and skylights: zone 1 on both sides, zones 1 and 2, zone 1 only. Zone 3 has the name of zone 1."""
+    for i, name in enumerate(("Hall", "Room", "Hall")):
+        model.add_element(g(400 + i), "Zone", details={"numberStr": "2" if i == 1 else "1", "name": name})
+    sides = [(400, 400), (400, 401), (400, None), (400, 402)]
+    for t, etype in enumerate(("Door", "Window", "Skylight")):
+        for i, pair in enumerate(sides):
+            guid = g(410 + 10 * t + i)
+            model.add_element(guid, etype, eid=f"{etype[0]}{i}", details={"width": 0.9, "libPart": {"name": "Leaf"}})
+            model.relations[guid] = {"openingRelations": {
+                k: {"guid": g(z)} for k, z in zip(("fromRoom", "toRoom"), pair) if z}}
+    return model
+
+
+@pytest.mark.parametrize("etype, first", [("Door", 410), ("Window", 420), ("Skylight", 430)])
+def test_opening_with_one_zone_on_both_sides_counts_once_there(two_sided, etype, first):
+    out = openings.count_openings_by_zone_impl(two_sided, 1, 0, opening_types=[etype])
+    # zones 1 and 3 share a label: told apart by GUID, never added together
+    assert out["per_zone"] == {f"1 Hall [{g(400)}]": 4, "2 Room": 1, f"1 Hall [{g(402)}]": 1}
+    same = out["same_zone_both_sides"]
+    assert same["count"] == 1 and same["truncated"] is False and "boundary" in same["note"] and "user" in same["note"]
+    assert same["openings"] == [{"guid": g(first), "type": etype, "id": f"{etype[0]}0", "libpart": "Leaf",
+                                 "zone": {"guid": g(400), "number": "1", "name": "Hall"}}]
+    # what does not change
+    assert (out["total_openings"], out["included"], out["one_sided"]) == (4, 4, 1)
+    assert out["groups"] == {"Leaf": {"count": 4, "opening_width_sum_m": 3.6, "missing_width": 0}}
+
+
+def test_excluded_opening_is_not_listed_as_same_zone(two_sided):
+    out = openings.count_openings_by_zone_impl(two_sided, 1, 0, exclude_zone_keywords=["Hall"])
+    assert out["included"] == 0 and len(out["excluded"]) == 4
+    assert out["same_zone_both_sides"] == {"count": 0, "openings": [], "truncated": False}
+
+
+def test_long_same_zone_list_is_cut_but_counted(two_sided, monkeypatch):
+    monkeypatch.setattr(openings, "MAX_LIST", 2)
+    out = openings.count_openings_by_zone_impl(two_sided, 1, 0, opening_types=["Door", "Window", "Skylight"])
+    same = out["same_zone_both_sides"]
+    assert (same["count"], len(same["openings"]), same["truncated"]) == (3, 2, True)

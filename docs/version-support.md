@@ -97,6 +97,7 @@
 - 不適用與沒讀到：16 個元件、269 個屬性共 4304 格，官方 API 回報「不適用」的 1980 格，Tapir 的 `isAvailable` 全部是 false；「適用但未計算」的 85 格全部是 true，錯誤文字卻相同。同一次呼叫就能取得，沒有增加呼叫次數。`get_element_table`、`check_duplicate_marks`、`find_tall_walls`、`check_finish_codes` 也測過。真正的讀取失敗在實機沒有遇到，只有離線測試。
 - `get_zone_takeoff`：面積屬性不適用的 Zone 有警告與計數，面積合計和手算相同。
 - `get_green_material_info`：同一標章的名稱與效期互相矛盾時列出所有值、不選；同一天的不同寫法不算矛盾。部分欄位讀不到時的合併只有離線測試。
+- `count_openings_by_zone` 的各 Zone 數量改為同一樘只算一次，用 6 樘門、2 樘窗和手算核對：兩側不同 Zone 的門 2 樘、只有一側有 Zone 的門 2 樘、兩側是同一個 Zone 的門 2 樘與窗 1 樘，都相符。把兩個 Zone 改成同號同名後仍分開計數。總數、分組、寬度合計與排除規則不變。天窗只有離線測試。
 - 屬性群組：Archicad 28 可以建立名稱以「BuiltIn:」開頭的屬性群組，照抄 `list_properties` 的 `ref` 可以讀到值。
 - 沒有改動的資料，新舊版的讀取結果除了新欄位都相同；`preview_command_batch`、`preview_zone_numbering`、`preview_finish_code_remap` 的預覽與 token 完全相同。
 

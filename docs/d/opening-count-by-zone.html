@@ -71,7 +71,10 @@
 <li>兩種排除互相獨立，任一命中即排除；排除清單附原因。</li>
 <li>只有一側有 Zone、且沒被排除的，照常計入，並回報這類的數量。</li>
 <li>剩下的依分組方式計數。</li>
+<li><strong>各 Zone 的數量</strong>：一樘開口在同一個 Zone 只算一次，門、窗、天窗規則相同。兩側是不同 Zone 時，兩個 Zone 各算一次，所以各 Zone 相加可能大於總數。同一個 Zone 以 GUID 判斷，不看名稱；號碼與名稱都相同的不同 Zone 分開列，並附 GUID。</li>
+<li><strong>兩側都是同一個 Zone 的開口另外列出</strong>（<code>same_zone_both_sides</code>），請使用者確認。可能是 Zone 邊界沒有把兩個房間分開，也可能這樘門窗本來就在房間裡面。Archicad 28 實測還有第三種：牆的另一側沒有 Zone，Archicad 仍回報兩側都是同一個 Zone，原因未查；所以這類開口不一定是室內門窗。這類開口照常計入總數與分組。被排除的開口不列入，只在排除清單。</li>
 </ol>
+<p>第 9 點在 2026-12-28 改過：之前兩側是同一個 Zone 時，該 Zone 會算 2 樘。用舊結果比對時，Zone 的數量可能變少；總數、分組、寬度合計都沒有變。</p>
 <h2 id="關鍵字比對規則">關鍵字比對規則</h2>
 <ul>
 <li><strong>英數關鍵字要有字詞邊界</strong>：先把空白、<code>-</code>、<code>_</code> 等分隔符號換成空白再比對。<code>ups</code> 命中 <code>UPS room</code>、<code>ups-room</code>，但不能命中 <code>GROUPS ROOM</code>。</li>
@@ -112,6 +115,7 @@
 <li>規則摘要：排除關鍵字與分組方式</li>
 <li>分組表：分組、數量、開口寬度合計</li>
 <li>各 Zone 的門窗數</li>
+<li>兩側是同一個 Zone 的開口：數量、GUID、元件 ID、圖庫元件名稱、所屬 Zone</li>
 <li>排除清單（含原因）、兩側無 Zone 清單、單側數量、讀不到的數量</li>
 </ul>
 <p>規則有變更時，在報告開頭用一句話說明目前生效的規則。</p>

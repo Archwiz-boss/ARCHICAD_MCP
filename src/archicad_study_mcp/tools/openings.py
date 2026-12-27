@@ -4,7 +4,7 @@ Method: domain/opening-count-by-zone.md."""
 from __future__ import annotations
 
 import re
-from collections import Counter, defaultdict
+from collections import Counter
 from typing import Callable
 
 from archicad_study_mcp.archicad import common as ac
@@ -13,6 +13,7 @@ from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.stories import resolve_story
 
 RELATION_BATCH = 50
+MAX_LIST = 300
 OPENING_TYPES = {"Door", "Window", "Skylight"}
 GROUP_MODES = ("libpart", "id", "width")
 _SEP = re.compile(r"[\s\-_/．.、,，()（）]+")
@@ -140,11 +141,21 @@ def count_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int
             gk["opening_width_sum_m"] = round(gk["opening_width_sum_m"] + o["width_m"], 6)
         else:
             gk["missing_width"] += 1
-    per_zone: dict[str, int] = defaultdict(int)
+    # Counted by zone GUID: an opening with one zone on both sides counts once there.
+    by_guid: Counter = Counter()
+    same_zone = []
     for o in included:
-        for z in o["zones"]:
-            label = f"{z['number'] or ''} {z['name'] or ''}".strip()
-            per_zone[ac.typed_label(label, r"\(unnamed zone\)") if label else "(unnamed zone)"] += 1
+        ends = [z for z in sides[o["guid"]] if z in zones]
+        by_guid.update(set(ends))
+        if len(ends) == 2 and ends[0] == ends[1]:
+            same_zone.append({k: o[k] for k in ("guid", "type", "id", "libpart")}
+                             | {"zone": {k: zones[ends[0]][k] for k in ("guid", "number", "name")}})
+    labels = {}
+    for zid in by_guid:
+        label = f"{zones[zid]['number'] or ''} {zones[zid]['name'] or ''}".strip()
+        labels[zid] = ac.typed_label(label, r"\(unnamed zone\)") if label else "(unnamed zone)"
+    shared = Counter(labels.values())
+    per_zone = {label if shared[label] == 1 else f"{label} [{zid}]": by_guid[zid] for zid, label in labels.items()}
 
     warnings = ac.zone_layer_warnings(gw, port, idx)
     if order and not zone_ids:
@@ -165,6 +176,11 @@ def count_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int
         "included": len(included),
         "groups": dict(sorted(groups.items(), key=lambda kv: (-kv[1]["count"], kv[0]))),
         "per_zone": dict(sorted(per_zone.items())),
+        "same_zone_both_sides": {
+            "count": len(same_zone), "openings": same_zone[:MAX_LIST], "truncated": len(same_zone) > MAX_LIST}
+            | ({"note": "Archicad gives the same zone on both sides of these openings; each counts once in per_zone. Ask "
+                        "the user to check them: the zone boundary may not separate two rooms, the opening may "
+                        "really be inside one room, or its other side may have no zone."} if same_zone else {}),
         "excluded": excluded,
         "no_zone": no_zone,
         "no_relation": no_relation,
@@ -173,7 +189,8 @@ def count_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int
                        "group_property": sum(map(ac.is_unreadable, counted)),
                        "group_property_not_available": ac.not_available_count(counted)},
         "by_type": dict(Counter(o["type"] for o in included)),
-        "note": ("An opening touching an excluded zone on either side is excluded. Openings with no zone on either "
+        "note": ("per_zone counts an opening once per zone, and in both zones when its sides differ, so its sum can "
+                 "exceed included. Zones with the same number and name carry their GUID. An opening touching an excluded zone on either side is excluded. Openings with no zone on either "
                  "side are listed in no_zone and not counted. opening_width_sum_m is the opening width in metres, "
                  "not a threshold length; agree the length source with the user before using it." + ac.LABEL_NOTE),
     }
@@ -185,7 +202,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                                exclude_libpart_keywords: list[str] | None = None,
                                group_by: str = "libpart") -> dict:
         """Count doors (or windows/skylights) by the zones on their two sides, for threshold and opening takeoffs.
-        Excludes an opening when either side's zone number/name or its library part name matches a keyword.
+        per_zone counts an opening once per zone, also when the same zone is on both sides; those are listed in
+        same_zone_both_sides for the user to check. Excludes an opening when either side's zone number/name or its library part name matches a keyword.
         group_by: 'libpart', 'id', 'width', or a property reference. Read-only."""
         return count_openings_by_zone_impl(gateway_provider(), port, story, opening_types, exclude_zone_keywords,
                                            exclude_libpart_keywords, group_by)
