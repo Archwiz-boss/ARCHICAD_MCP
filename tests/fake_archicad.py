@@ -168,9 +168,9 @@ class FakeArchicad:
         for item in p["elementPropertyValues"]:
             e = self.elements[item["elementId"]["guid"]]
             key = self._prop_key(item["propertyId"]["guid"])
-            undefine = item.get("valueStatus") == "UserUndefined"  # propertyValue is then ignored
-            new = None if undefine else item["propertyValue"]["value"]
-            assert undefine or isinstance(new, str), "Tapir takes property values as text only"
+            status = item.get("valueStatus", "Value")  # propertyValue is ignored for the other two
+            new = {"UserUndefined": None, "Default": "default"}[status] if status != "Value" else item["propertyValue"]["value"]
+            assert new is None or isinstance(new, str), "Tapir takes property values as text only"
             if not e["editable"]:
                 results.append({"success": False, "error": {"code": -2130312909, "message": "Failed to set property value for element"}})
                 continue

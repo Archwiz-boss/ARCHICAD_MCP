@@ -1,3 +1,5 @@
+import copy
+
 import pytest
 from fake_archicad import FakeArchicad, g
 
@@ -158,11 +160,10 @@ def undefine(**extra):
         {"elementId": {"guid": ZONE}, "propertyId": {"guid": PROP}, "valueStatus": "UserUndefined", **extra}]}}
 
 
-@pytest.mark.parametrize("extra", [{}, {"propertyValue": {"value": "ignored"}}])
-def test_setting_a_property_to_undefined_matches_when_archicad_confirms_it(extra):
+def test_setting_a_property_to_undefined_matches_when_archicad_confirms_it():
     gw = model()
-    token = batch.preview_command_batch_impl(gw, 1, [undefine(**extra)])["plan_token"]
-    out = batch.apply_command_batch_impl(gw, 1, [undefine(**extra)], token)
+    token = batch.preview_command_batch_impl(gw, 1, [undefine()])["plan_token"]
+    out = batch.apply_command_batch_impl(gw, 1, [undefine()], token)
     assert gw.elements[ZONE]["props"][PROP] is None and out["success"] and out["property_mismatch"] == []
 
 
@@ -180,12 +181,75 @@ def test_undefined_that_did_not_arrive_or_cannot_be_confirmed_is_a_mismatch():
         assert out["property_mismatch"][0]["reason"]
 
 
-def test_ignored_value_that_happens_to_match_does_not_hide_a_dropped_undefine():
+def recording(gw):
+    """Record every call that reaches Archicad, reads included."""
+    calls = []
+    for route in ("tapir", "official"):
+        real = getattr(gw, route)
+        setattr(gw, route, lambda port, cmd, params=None, real=real: (calls.append(cmd), real(port, cmd, params))[1])
+    return calls
+
+
+@pytest.mark.parametrize("status", ["Default", "UserUndefined"])
+@pytest.mark.parametrize("value", [{"value": "b"}, {"value": "a"}, {"value": ""}, {}, None])
+def test_a_value_archicad_would_ignore_is_refused_before_any_call(status, value):
     gw = model()
-    cmd = undefine(propertyValue={"value": "a"})
-    token = batch.preview_command_batch_impl(gw, 1, [cmd])["plan_token"]
-    gw.silently_drop_writes = True
-    assert not batch.apply_command_batch_impl(gw, 1, [cmd], token)["success"]
+    good = [height(ZONE, 3.5), undefine(valueStatus=status)]
+    token = batch.preview_command_batch_impl(gw, 1, good)["plan_token"]
+    calls, bad = recording(gw), [height(ZONE, 3.5), undefine(valueStatus=status, propertyValue=value)]
+    sent = copy.deepcopy(bad)
+    for run in (lambda: batch.preview_command_batch_impl(gw, 1, bad),
+                lambda: batch.apply_command_batch_impl(gw, 1, bad, token, allow_delete=True)):
+        with pytest.raises(ArchicadDataError) as e:
+            run()
+        for part in ("Command 1 (SetPropertyValuesOfElements)", "elementPropertyValues[0]", ZONE, PROP, status,
+                     "remove propertyValue", "Nothing was run"):
+            assert part in str(e.value)
+    assert calls == [] and bad == sent
+    assert gw.elements[ZONE]["props"][PROP] == "a" and gw.elements[ZONE]["details"]["height"] == 3.0
+
+
+def test_refusal_names_every_contradicting_entry_even_without_a_guid():
+    entries = prop("b")["parameters"]["elementPropertyValues"] + [
+        {"elementId": {"resultOf": {"commandIndex": 0, "path": "elements[0].elementId"}}, "propertyId": {"guid": PROP},
+         "propertyValue": {"value": "x"}, "valueStatus": "Default"}]
+    cmds = [MORPH, {"command": "SetPropertyValuesOfElements", "parameters": {"elementPropertyValues": entries}},
+            undefine(propertyValue={"value": "y"})]
+    with pytest.raises(ArchicadDataError) as e:
+        batch.preview_command_batch_impl(model(), 1, cmds)
+    text = str(e.value)
+    assert "Command 1 (SetPropertyValuesOfElements), elementPropertyValues[1]" in text and "resultOf" in text
+    assert "Command 2 (SetPropertyValuesOfElements), elementPropertyValues[0]" in text
+    assert "elementPropertyValues[0]: element" in text
+    assert "Command 0" not in text and "Command 1 (SetPropertyValuesOfElements), elementPropertyValues[0]" not in text
+
+
+# Tokens made by the version before contradicting entries were refused (commit 0dd6c80), with the same fake model.
+TOKENS = {
+    "default": "8c134073674c1ff4",
+    "delete": "921efb834c7f300f",
+    "empty text": "69ca3c5b1fdd0342",
+    "explicit Value": "3df9a553765d622b",
+    "mixed": "135b45e122f862d8",
+    "undefined": "41684cbe49c9f0f8",
+    "value": "f9077c53d129ba80",
+}
+
+
+def unchanged_batches():
+    explicit = prop("b")
+    explicit["parameters"]["elementPropertyValues"][0]["valueStatus"] = "Value"
+    return {"value": [prop("b")], "empty text": [prop("")], "explicit Value": [explicit], "undefined": [undefine()],
+            "default": [undefine(valueStatus="Default")], "mixed": [height(ZONE, 3.5), prop("b"), undefine(), MORPH],
+            "delete": [DELETE]}
+
+
+@pytest.mark.parametrize("name", list(unchanged_batches()))
+def test_batches_without_a_contradiction_keep_their_plan_token(name):
+    gw, cmds = model(), unchanged_batches()[name]
+    p = batch.preview_command_batch_impl(gw, 1, cmds)
+    assert p["success"] and p["plan_token"] == TOKENS[name]
+    assert gw.batches[-1]["commands"] == cmds
 
 
 def test_a_later_value_in_the_batch_replaces_the_undefined():
