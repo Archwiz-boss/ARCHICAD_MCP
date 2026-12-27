@@ -91,7 +91,7 @@ def test_batch_preview_keeps_the_raw_text_it_always_had(model):
 # ---- references ----
 
 def test_group_name_with_a_slash_resolves_from_the_listed_ref(model):
-    model.add_property(g(40), "Window/Door", "Width/Height")
+    model.add_property(g(40), "Window/Door", "Width/Height ")  # built-in names with a trailing space exist
     model.elements[A]["props"][g(40)] = "7"
     ref = query.list_properties_impl(model, 1, search="Window")["properties"][0]["ref"]
     assert query.get_element_table_impl(model, 1, [A], [ref])["rows"][0][ref] == "7"

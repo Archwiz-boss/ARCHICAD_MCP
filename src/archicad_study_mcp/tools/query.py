@@ -87,7 +87,7 @@ def get_element_table_impl(gw: ArchicadGateway, port: int, guids: list[str], pro
     cache: dict = {}
     resolved = [ac.resolve_property(gw, port, p, cache) for p in properties]
     values = ac.property_values(gw, port, guids, [r["guid"] for r in resolved], si_units)
-    columns = [r["ref"] for r in resolved]
+    columns = list(properties)  # as the caller wrote them, so a listed ref finds its own column
     rows = []
     for g, cells in zip(guids, values):
         row: dict[str, Any] = {"guid": g}
