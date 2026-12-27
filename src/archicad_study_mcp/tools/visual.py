@@ -17,7 +17,7 @@ PALETTE = [
     [0, 114, 178, 255], [213, 94, 0, 255], [204, 121, 167, 255], [120, 120, 120, 255],
 ]
 ERROR_COLOR = [0, 0, 0, 255]
-EMPTY_COLOR = [200, 200, 200, 255]
+EMPTY_COLOR = [85, 0, 119, 255]  # deep purple: stands out on a white plan, also with colour vision deficiency
 
 
 _FLOAT_TAIL = re.compile(r"-?\d+\.\d{13,}")
@@ -94,7 +94,7 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
     def highlight_elements_by_value(port: int, element_guids: list[str], property_ref: str, wireframe_3d: bool = False) -> dict:
         """Temporarily highlight elements in Archicad, one colour per distinct value of a property (SI units).
         Returns the colour legend; exact_value is added where the legend shortens a number. Values that are empty or
-        undefined share light grey, unreadable ones are black. Does not change the model."""
+        undefined share deep purple, unreadable ones are black. Does not change the model."""
         return highlight_elements_by_value_impl(gateway_provider(), port, element_guids, property_ref, wireframe_3d)
 
     def clear_highlight(port: int) -> dict:

@@ -41,13 +41,14 @@ def test_typed_values_are_read_only_when_needed(model):
     assert not hasattr(model, "typed_calls")
 
 
-def test_highlight_puts_undefined_in_the_light_grey_empty_group(model):
+def test_highlight_puts_undefined_in_the_deep_purple_empty_group(model):
     out = visual.highlight_elements_by_value_impl(model, 1, [A, B, C, D, E], TEXT)
     assert out["groups"] == 2 and {r["value"]: r["count"] for r in out["legend"]} == {
         "north": 1, "<Undefined>": 1, "(empty)": 2, "(unreadable)": 1}
     call = model.highlight_calls[-1]
     colour = dict(zip((e["elementId"]["guid"] for e in call["elements"]), call["highlightedColors"]))
-    assert colour[B] == colour[C] == visual.EMPTY_COLOR
+    assert colour[B] == colour[C] == [85, 0, 119, 255]
+    assert colour[E] == [0, 0, 0, 255] and [85, 0, 119, 255] not in visual.PALETTE
 
 
 def test_undefined_marks_are_not_duplicates(model):
