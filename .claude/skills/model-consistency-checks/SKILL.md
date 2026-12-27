@@ -19,7 +19,7 @@ Method: `domain/model-consistency-archicad.md`.
 1. `archicad-connect` → `port`.
 2. `check_duplicate_marks(port)` (defaults: Door + Window, Element ID). Use another `mark_property` if the office numbers doors in a custom property.
 3. `check_zone_area_definitions(port)`. If it fails on the default built-in names, use `list_properties(port, search="面積")` (or "Area") and pass the two property GUIDs.
-4. Report duplicates (mark, count, GUIDs), empty marks (empty or undefined, never duplicates), inconsistent zones with both values, and unreadable items separately (`not_available` names those the property does not exist for).
+4. Report duplicates (mark, count, GUIDs), empty marks (empty or undefined, never duplicates), inconsistent zones with both values, and unreadable items separately (`not_available` names those the property does not exist for; for zones, the side `a` or `b`).
 
 ## Rules
 

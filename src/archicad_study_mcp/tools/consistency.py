@@ -46,12 +46,15 @@ def check_zone_area_definitions_impl(gw: ArchicadGateway, port: int, area_proper
     pa = ac.resolve_property(gw, port, area_property_a)
     pb = ac.resolve_property(gw, port, area_property_b)
     zones = ac.elements_by_type(gw, port, "Zone")
-    values = ac.property_values(gw, port, zones, [pa["guid"], pb["guid"]], si_units=True) if zones else []
+    values = ac.property_values(gw, port, zones, [pa["guid"], pb["guid"]], si_units=True,
+                                availability=True) if zones else []
     differ, unreadable, same = [], [], 0
     for z, (a, b) in zip(zones, values):
         va, vb = ac.numeric(a.get("value")), ac.numeric(b.get("value"))
         if va is None or vb is None:
-            unreadable.append({"guid": z, "a": a.get("value", a.get("error")), "b": b.get("value", b.get("error"))})
+            absent = [side for side, c in (("a", a), ("b", b)) if c.get("not_available")]
+            unreadable.append({"guid": z, "a": a.get("value", a.get("error")), "b": b.get("value", b.get("error"))}
+                              | ({"not_available": absent} if absent else {}))
         elif abs(va - vb) > tolerance_m2:
             differ.append({"guid": z, "a_m2": va, "b_m2": vb, "diff_m2": round(va - vb, 4)})
         else:
@@ -59,7 +62,9 @@ def check_zone_area_definitions_impl(gw: ArchicadGateway, port: int, area_proper
     return {"property_a": pa["ref"], "property_b": pb["ref"], "zones": len(zones), "consistent": same,
             "inconsistent": differ, "unreadable": unreadable, "tolerance_m2": tolerance_m2,
             "note": ("Differences mean the model has no single area definition. Decide gross vs net in modelling "
-                     "before any area summary. Zone areas are never a building-permit basis.")}
+                     "before any area summary. Zone areas are never a building-permit basis. In unreadable, not_available "
+                     "names the sides whose property does not exist for that zone; on the other sides null means empty, "
+                     "and a text means a value that is no number, or why it was not read.")}
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:

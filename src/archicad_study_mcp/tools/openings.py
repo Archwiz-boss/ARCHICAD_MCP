@@ -150,12 +150,15 @@ def count_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int
         if len(ends) == 2 and ends[0] == ends[1]:
             same_zone.append({k: o[k] for k in ("guid", "type", "id", "libpart")}
                              | {"zone": {k: zones[ends[0]][k] for k in ("guid", "number", "name")}})
-    labels = {}
+    labels: dict[str, str] = {}
     for zid in by_guid:
         label = f"{zones[zid]['number'] or ''} {zones[zid]['name'] or ''}".strip()
         labels[zid] = ac.typed_label(label, r"\(unnamed zone\)") if label else "(unnamed zone)"
-    shared = Counter(labels.values())
-    per_zone = {label if shared[label] == 1 else f"{label} [{zid}]": by_guid[zid] for zid, label in labels.items()}
+    # Repeat until every zone has its own key: a zone's real name can equal another zone's name with its GUID added.
+    while len(set(labels.values())) < len(labels):
+        shared = Counter(labels.values())
+        labels = {zid: label if shared[label] == 1 else f"{label} [{zid}]" for zid, label in labels.items()}
+    per_zone = {label: by_guid[zid] for zid, label in labels.items()}
 
     warnings = ac.zone_layer_warnings(gw, port, idx)
     if order and not zone_ids:

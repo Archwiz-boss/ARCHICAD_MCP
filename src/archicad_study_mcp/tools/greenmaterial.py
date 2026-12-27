@@ -103,7 +103,7 @@ def _merge_certificate(uses: list[dict]) -> dict:
             unread.append(key)
     states = {u["licence"] for u in uses if u["ValidUntil"]} or \
         {"unreadable" if "valid_until" in unread else "unparsed"}
-    return out | {"licence": states.pop() if len(states) == 1 else "conflicting", "elements": len(uses)} \
+    return out | {"licence": states.pop() if len(states) == 1 else "conflicting", "elements": len({u["guid"] for u in uses})} \
         | ({"conflicts": conflicts} if conflicts else {}) | ({"unreadable_fields": unread} if unread else {})
 
 
@@ -136,7 +136,7 @@ def get_green_material_info_impl(gw: ArchicadGateway, port: int, element_guids: 
             slots.append({"slot": s, **v, "licence": state})
             no_number = "unreadable number" if f"{PREFIX}{s}_CertNo" in bad else "no number"
             label = ac.typed_label(v["CertNo"], NO_NUMBER) if v["CertNo"] else f"({no_number}) {v['Name']}"
-            uses[label].append(v | {"licence": state, "bad": {f for f in v if f"{PREFIX}{s}_{f}" in bad}})
+            uses[label].append(v | {"guid": gid, "licence": state, "bad": {f for f in v if f"{PREFIX}{s}_{f}" in bad}})
         if not slots:
             if any(n.endswith(("_CertNo", "_Name")) for n in bad):
                 unknown += 1
@@ -165,7 +165,7 @@ def get_green_material_info_impl(gw: ArchicadGateway, port: int, element_guids: 
             "elements": rows[:300],
             "note": "Validity is judged on ValidUntil (a period 'a ~ b' uses its end; ROC years accepted). An unparsed "
                     "date is reported, not treated as expired. A certificate takes each field from the elements it could "
-                    "be read on. not_available_fields are properties that do not exist for that element."
+                    "be read on, and its elements counts each element once. not_available_fields are properties that do not exist for that element."
                     + ac.LABEL_NOTE.replace("(empty)", "(no number)")}
 
 

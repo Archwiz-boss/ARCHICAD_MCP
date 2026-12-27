@@ -87,7 +87,7 @@
 - `preview_green_material_write`、`apply_green_material_write`：3 道牆 27 格，起始值分別為有填、未定義、空字串，官方 API 讀回相同；過期標章會被擋下。
 - 以上三支寫入工具的「讀回不符」，是在寫入與讀回之間真的改掉模型值（別的值、未定義、空字串），工具都列為不符。
 - `apply_command_batch`：把 21 格設為未定義，官方狀態確認後不再誤報；測完副本的值與寫入前相同。
-- `get_wall_takeoff`、`count_openings_by_zone`、`get_green_material_info`、`check_finish_codes`、`get_zone_takeoff`：和修正前的版本比較，有填值的結果相同，讀不到的屬性另外列出並有計數；除了 `check_finish_codes` 只列出，其餘都附警告。`get_zone_takeoff` 的面積屬性警告是第八輪之後才補上，見下方。同一輪較早的 133 項手算比對也都相符。
+- `get_wall_takeoff`、`count_openings_by_zone`、`get_green_material_info`、`check_finish_codes`、`get_zone_takeoff`：和修正前的版本比較，有填值的結果相同。讀不到的屬性，前三支另外計數並附警告，`check_finish_codes` 只列出，`get_zone_takeoff` 只在該 Zone 的欄位顯示錯誤，當時沒有警告或計數。同一輪較早的 133 項手算比對也都相符。
 
 只有離線測試：同一元件只有部分綠建材欄位讀不到、讀取狀態或屬性型別的指令整個失敗、清單型是／否屬性，以及 500 個元件以上的分批。
 
@@ -100,6 +100,12 @@
 - `count_openings_by_zone` 的各 Zone 數量改為同一樘只算一次，用 6 樘門、2 樘窗和手算核對：兩側不同 Zone 的門 2 樘、只有一側有 Zone 的門 2 樘、兩側是同一個 Zone 的門 2 樘與窗 1 樘，都相符。把兩個 Zone 改成同號同名後仍分開計數。總數、分組、寬度合計與排除規則不變。天窗只有離線測試。
 - 屬性群組：Archicad 28 可以建立名稱以「BuiltIn:」開頭的屬性群組，照抄 `list_properties` 的 `ref` 可以讀到值。
 - 沒有改動的資料，新舊版的讀取結果除了新欄位都相同；`preview_command_batch`、`preview_zone_numbering`、`preview_finish_code_remap` 的預覽與 token 完全相同。
+
+補測之後又改了下列行為，**只有離線測試**，還沒有在 Archicad 上重測：
+
+- `count_openings_by_zone`：Zone 的真實名稱剛好等於另一個 Zone 加上 GUID 的名稱時，各自保留小計。
+- `get_green_material_info`：標章的元件數不重複計算；整列讀取失敗的元件計入 `data_unknown`。
+- `check_zone_area_definitions`：分出屬性不適用的那一邊。
 
 觀察到的情況：用 API 切換工作單位後，樓層設定畫面中正在編輯的那一列仍顯示原單位，其他列才是新單位，原因未查。上表的核對用非編輯的列。
 

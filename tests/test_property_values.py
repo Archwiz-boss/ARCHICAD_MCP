@@ -617,3 +617,45 @@ def test_long_same_zone_list_is_cut_but_counted(two_sided, monkeypatch):
     out = openings.count_openings_by_zone_impl(two_sided, 1, 0, opening_types=["Door", "Window", "Skylight"])
     same = out["same_zone_both_sides"]
     assert (same["count"], len(same["openings"]), same["truncated"]) == (3, 2, True)
+
+
+# ---- review of the labels, certificates and area definitions ----
+
+@pytest.mark.parametrize("names", [
+    ("Hall", "Hall", f"Hall [{g(500)}]"),
+    ("Hall", "Hall", f"Hall [{g(500)}]", f"Hall [{g(500)}] [{g(500)}]"),
+    (f"Hall [{g(501)}]", "Hall", "Hall")])
+def test_every_zone_keeps_its_own_subtotal(model, names):
+    want = {}
+    for i, name in enumerate(names):
+        model.add_element(g(500 + i), "Zone", details={"numberStr": "", "name": name})
+        want[g(500 + i)] = i + 1
+        for n in range(i + 1):
+            door = g(600 + 10 * i + n)
+            model.add_element(door, "Door", details={"width": 0.9})
+            model.relations[door] = {"openingRelations": {"fromRoom": {"guid": g(500 + i)}}}
+    out = openings.count_openings_by_zone_impl(model, 1, 0)["per_zone"]
+    assert len(out) == len(names) and sum(out.values()) == sum(want.values())
+    # a zone whose name had to be told apart ends with its own GUID
+    assert out == {next(k for k in out if k.endswith(f"[{z}]") and out[k] == n): n for z, n in want.items()}
+
+
+def test_certificate_counts_elements_not_slots(model):
+    twice = FULL | {k.replace("Mat1", "Mat2"): v for k, v in FULL.items()}
+    c = _certificate(model, twice, FULL)["certificates"][0]
+    assert c["cert_no"] == "C-1" and c["elements"] == 2 and c["licence"] == "valid"
+
+
+def test_area_definitions_tell_not_available_from_a_failed_read(model):
+    other = g(9003)
+    model.add_property(other, "Test", "Other")
+    for i, props in enumerate(({TEXT: "5", other: "5"}, {TEXT: "5"}, {}, {TEXT: "5", other: "5"}, {TEXT: "5", other: None})):
+        model.add_element(g(510 + i), "Zone", props=props)
+    model.read_errors.add((g(513), TEXT))
+    out = consistency.check_zone_area_definitions_impl(model, 1, TEXT, other)
+    assert (out["consistent"], out["inconsistent"]) == (1, [])
+    rows = {r["guid"]: r for r in out["unreadable"]}
+    assert {k: r.get("not_available") for k, r in rows.items()} == {
+        g(511): ["b"], g(512): ["a", "b"], g(513): None, g(514): None}
+    assert "read failed" in rows[g(513)]["a"] and rows[g(513)]["b"] == "5" and rows[g(514)]["b"] is None
+    assert "not_available" in out["note"]

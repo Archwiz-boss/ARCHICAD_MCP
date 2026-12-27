@@ -40,7 +40,7 @@
 <li><code>archicad-connect</code> → <code>port</code>.</li>
 <li><code>check_duplicate_marks(port)</code> (defaults: Door + Window, Element ID). Use another <code>mark_property</code> if the office numbers doors in a custom property.</li>
 <li><code>check_zone_area_definitions(port)</code>. If it fails on the default built-in names, use <code>list_properties(port, search="面積")</code> (or "Area") and pass the two property GUIDs.</li>
-<li>Report duplicates (mark, count, GUIDs), empty marks (empty or undefined, never duplicates), inconsistent zones with both values, and unreadable items separately (<code>not_available</code> names those the property does not exist for).</li>
+<li>Report duplicates (mark, count, GUIDs), empty marks (empty or undefined, never duplicates), inconsistent zones with both values, and unreadable items separately (<code>not_available</code> names those the property does not exist for; for zones, the side <code>a</code> or <code>b</code>).</li>
 </ol>
 <h2 id="rules">Rules</h2>
 <ul>
