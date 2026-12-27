@@ -40,13 +40,13 @@
 <li>Get element GUIDs with the <code>element-query</code> skill (<code>find_elements</code>).</li>
 <li>Pick the property with <code>list_properties</code>.</li>
 <li><code>highlight_elements_by_value(port, element_guids, property_ref)</code>.</li>
-<li>Show the legend (value, count, colour). Mention merged "other" values if present.</li>
+<li>Show the legend (value, count, colour). Light grey "(empty)" covers empty and undefined values, black is unreadable. Mention merged "other" values if present.</li>
 <li>When done, or before a new highlight, <code>clear_highlight(port)</code>.</li>
 </ol>
 <h2 id="rules">Rules</h2>
 <ul>
 <li>Say clearly that the highlight is temporary and not saved in the model.</li>
-<li>Values are grouped in SI units; do not regroup by formatted display strings.</li>
+<li>Values are grouped in SI units; do not regroup by formatted display strings. When a legend row has <code>exact_value</code>, <code>value</code> was only shortened for display.</li>
 </ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/element-coloring/SKILL.md">.claude/skills/element-coloring/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#clear_highlight">clear_highlight</a> <a class="mono" href="../tools.html#find_elements">find_elements</a> <a class="mono" href="../tools.html#highlight_elements_by_value">highlight_elements_by_value</a> <a class="mono" href="../tools.html#list_properties">list_properties</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/element-highlight-by-value.md">ARCHICAD_MCP domain/element-highlight-by-value.md</a></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

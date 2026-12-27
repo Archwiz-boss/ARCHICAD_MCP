@@ -94,7 +94,7 @@ def _state(gw: ArchicadGateway, port: int, commands: list[dict]) -> dict:
         by_props.setdefault(tuple(sorted(p for x, p in pairs if x == e)), []).append(e)
     values = {}
     for props, elements in by_props.items():
-        for e, cells in zip(elements, ac.property_values(gw, port, elements, list(props))):
+        for e, cells in zip(elements, ac.property_values(gw, port, elements, list(props), raw=True)):
             values.update({(e, p): cell for p, cell in zip(props, cells)})
     # copied, so a later read can be compared even if the gateway hands out live objects
     return copy.deepcopy({"elements": dict(zip(guids, rows)), "properties": values})

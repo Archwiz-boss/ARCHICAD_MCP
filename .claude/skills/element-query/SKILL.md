@@ -17,16 +17,17 @@ Method: `domain/element-query.md`. Read it first.
 ## Steps
 
 1. Run the `archicad-connect` skill to get `port`.
-2. Explore: `list_properties(port, search=...)`. Pick the property by its `ref` or GUID; never guess names.
+2. Explore: `list_properties(port, search=...)`. Pick the property by its `ref` or GUID; never guess names. Copy the whole `ref`, slashes included; if a `ref` is refused as ambiguous, use one of the GUIDs it lists.
 3. Align scope with `find_elements(port, element_type, ...)`:
-   - story → first `get_stories(port)`, then pass `story_index`;
+   - story → first `get_stories(port)`, then pass its `index` as `story_index` (not `shown_number`, the number the user sees in Archicad);
    - selection → `selection_only=true`; if it returns 0, tell the user nothing is selected. Do not widen.
 4. Extract: `get_element_table(port, element_guids, properties, si_units=true)` in pages of ≤200 (use `next_offset`).
-5. Report the scope, totals, `unavailable_count` and any per-cell errors separately from empty values.
+5. Report the scope, totals, `unavailable_count` and, separately: cells with `{"undefined": true}` (never filled in), empty text, and per-cell errors.
 
 ## Rules
 
 - If a tool says a section, layout or worksheet is in front, ask the user to bring the floor plan or 3D window forward; never work around it.
 
 - Every GUID, name and number in the answer comes from this turn's tool results.
-- Use `si_units=true` for any maths, grouping or comparison.
+- Use `si_units=true` for any maths, grouping or comparison. Angles are in degrees.
+- `si_units=false` follows the project's calculation units. It need not match the element settings dialog, which uses working units; say so when the user compares the two.

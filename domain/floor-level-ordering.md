@@ -10,9 +10,9 @@ sources:
 name: floor-level-ordering
 description: "Archicad Story 名稱的棟別判別、樓層記號解析與排序通則（基礎 FN/BS → 地下 → 地上與夾層 → 屋突 → 未解析），並核對名稱順序與 Archicad story index 是否一致。報表依樓層排列、10F 排在 2F 前面、判別 B-1F 與 B1F 時使用。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-27"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [zone-numbering.md]
@@ -31,6 +31,7 @@ metadata:
 ## Archicad 差異
 
 - Archicad 的 Story 本身有 **index**（由下而上的固定順序）與標高。報表樓層順序以名稱解析為準，但工具同時回報**名稱順序是否與 story index 順序一致**；不一致通常代表樓層命名錯誤，須請使用者確認，不自行更正。
+- **index 和畫面上的樓層序號可能差 1。** 樓層設定開啟「跳過 0」時，Archicad 畫面把 index 0 顯示為 1，往上依序加 1；地下層不變。`get_stories` 的 `index` 是其他工具要的 `story_index`，`shown_number` 才是畫面上看到的數字，`archicad_skips_zero` 說明專案是否開啟這個設定。使用者說「第 3 層」時，先用名稱確認是哪一層，再傳 `index`。
 - 指定樓層時可用 index、完整名稱或可唯一對應的別名（例如 `1樓` 對到 `1F`）。多棟專案中 `1F` 同時對到 `A-1F`、`B-1F` 屬多義，必須請使用者指定。
 - 元素的樓層一律用元素本身的歸屬 story（`floorIndex`），不以標高推算。
 
@@ -38,4 +39,5 @@ metadata:
 
 - `FN → BS → B5F → B1F → 1F → 2F → 2MF → 3F → 10F → R1F → R2F → RF → 未解析`。
 - `B-1F` 與 `B1F` 不合併；`A-1F` 與 `B-1F` 保留兩列。
+- 跳過 0 時：B1F 為 index -1／序號 -1，1F 為 0／1，2F 為 1／2；沒有跳過時兩者相同。
 - `地下一層` → `B1F`；`屋頂詳圖` 不轉；`R-1F` 是 R 棟地上 1F。

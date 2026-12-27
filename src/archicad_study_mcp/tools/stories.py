@@ -11,12 +11,14 @@ from archicad_study_mcp.tools.base import add_tools
 
 
 def get_stories_impl(gw: ArchicadGateway, port: int, use_preprocess: bool = True) -> dict:
-    raw = ac.stories(gw, port)
+    res = ac.story_settings(gw, port)
+    raw, skips_zero = list(res.get("stories", [])), bool(res.get("skipNullFloor"))
     rows = []
     for s in raw:
         p = parse_floor(s.get("name", ""), use_preprocess)
         rows.append({
             "index": s.get("index"),
+            "shown_number": s["index"] + 1 if skips_zero and s["index"] >= 0 else s["index"],
             "name": s.get("name"),
             "level_m": s.get("level"),
             "height_m": s.get("height"),
@@ -36,6 +38,7 @@ def get_stories_impl(gw: ArchicadGateway, port: int, use_preprocess: bool = True
         r.pop("_key")
     return {
         "stories": by_index,
+        "archicad_skips_zero": skips_zero,
         "report_order": [r["name"] for r in by_name],
         "unresolved": [r["name"] for r in rows if r["category"] == "unresolved"],
         "name_order_matches_story_index": not order_mismatch,
@@ -72,7 +75,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
     def get_stories(port: int, use_preprocess: bool = True) -> dict:
         """List Archicad stories with index, level and height, plus the floor-level-ordering parse of each name
         (building prefix, basement/above/roof, sort value) and the report order. Flags names that cannot be parsed
-        and whether name order agrees with Archicad's story order."""
+        and whether name order agrees with Archicad's story order. 'index' is what other tools take as story_index;
+        'shown_number' is the number Archicad shows, one higher from the ground floor up when the project skips 0."""
         return get_stories_impl(gateway_provider(), port, use_preprocess)
 
     return add_tools(server, [(get_stories, "Get Stories (Ordered)")])

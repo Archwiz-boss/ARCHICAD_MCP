@@ -68,13 +68,13 @@
 </table></div>
 <h2 id="三階段">三階段</h2>
 <ol>
-<li><strong>探索</strong>：<code>list_properties</code> 依關鍵字找屬性，記下 <code>ref</code>（群組/名稱）或 GUID。不要從名稱猜屬性。</li>
+<li><strong>探索</strong>：<code>list_properties</code> 依關鍵字找屬性，記下 <code>ref</code>（群組/名稱）或 GUID。不要從名稱猜屬性。群組或名稱本身含「/」時照抄整段 <code>ref</code>；同一個 <code>ref</code> 對到多個屬性時工具會拒絕並列出 GUID，請改用 GUID。</li>
 <li><strong>對齊</strong>：<code>find_elements</code> 決定範圍。
-   - 範圍只有三種：全案、指定樓層（<code>story_index</code>，由 <code>get_stories</code> 取得）、目前選取（<code>selection_only</code>）。
+   - 範圍只有三種：全案、指定樓層（<code>story_index</code>，用 <code>get_stories</code> 的 <code>index</code>，不是 <code>shown_number</code>）、目前選取（<code>selection_only</code>）。
    - <strong>選取為空時回傳空結果，不得自動擴大成全案。</strong>
    - Tapir filter 之間是 AND。要寫入前一定加 <code>IsEditable</code>。</li>
 <li>
-<p><strong>擷取</strong>：<code>get_element_table</code> 每次最多 200 個元素，超過就用 <code>find_elements</code> 的 <code>offset</code>／<code>limit</code> 分頁。</p>
+<p><strong>擷取</strong>：<code>get_element_table</code> 每次最多 200 個元素，超過就用 <code>find_elements</code> 的 <code>offset</code>／<code>limit</code> 分頁。負的 <code>offset</code> 當成 0，過大的 <code>limit</code> 降到 200。</p>
 </li>
 <li>
 <p><strong>視窗</strong>：Archicad 依前景視窗列出元件。前景是剖面時，只會列出剖面看得到的少數元件，而且不報錯（AC28 實測：某層 124 道牆變成 0）。工具只接受平面圖或 3D 視窗在前景。</p>
@@ -82,11 +82,39 @@
 </ol>
 <h2 id="數值與單位">數值與單位</h2>
 <ul>
-<li>要計算或比較時用 <code>si_units=true</code>：回傳不受專案小數位與地區設定影響的 SI 數字字串（長度 m、面積 m²、體積 m³，角度為度）。</li>
-<li>不開 SI 時回傳的是畫面上的格式化字串，小數位來自專案設定，<strong>不同數值可能被顯示成同一個字串</strong>，不可用來分組或加總。</li>
+<li>要計算或比較時用 <code>si_units=true</code>：回傳不受專案小數位與地區設定影響的 SI 數字字串（長度 m、面積 m²、體積 m³，角度為<strong>度</strong>，不是弧度）。數字可能帶二進位捨入的尾數（例如 <code>29.999999999999996</code>），計算時照用，給人看時再取位數。</li>
+<li>不開 SI 時回傳的是依專案「計算單位」格式化的字串，<strong>不等於元件設定畫面</strong>：那個畫面用「工作單位」，單位與小數位都可能不同。小數位來自專案設定，<strong>不同數值可能被顯示成同一個字串</strong>，不可用來分組或加總。</li>
 </ul>
 <h2 id="錯誤與空值">錯誤與空值</h2>
+<p>一格有四種狀態，統計時分開計數：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>回傳</th>
+<th>意思</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>文字</td>
+<td>有值</td>
+</tr>
+<tr>
+<td><code>""</code></td>
+<td>填了空白文字</td>
+</tr>
+<tr>
+<td><code>{"undefined": true}</code></td>
+<td>未定義，沒有人填過</td>
+</tr>
+<tr>
+<td><code>{"error": ...}</code></td>
+<td>讀不到，或屬性不適用於這個元件</td>
+</tr>
+</tbody>
+</table></div>
 <ul>
+<li>Tapir 用 <code>&lt;Undefined&gt;</code> 這串字表示未定義（Archicad 28 實測），使用者也可能真的輸入同一串字。工具遇到 <code>&lt;...&gt;</code> 的值時，會另外查 Archicad 記錄的狀態，不靠字串猜；查不到狀態就回錯誤。</li>
 <li>讀不到的值以 <code>{"error": ...}</code> 保留在該格，<strong>錯誤不是空值</strong>，統計時分開計數。</li>
 <li>已刪除或不屬於本專案的 GUID 計入 <code>unavailable_count</code>，不列為命中。</li>
 </ul>

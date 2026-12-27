@@ -16,9 +16,9 @@ sources:
 name: element-query
 description: "Archicad 元素查詢三階段協議（探索 → 對齊 → 擷取）：先找屬性、再確認範圍、最後分頁讀值。使用者要依類型、樓層、選取或屬性查元素、列表或統計時讀這份。"
 metadata:
-  version: "1.1"
+  version: "1.2"
   created: "2026-12-21"
-  updated: "2026-12-22"
+  updated: "2026-12-27"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [floor-level-ordering.md]
@@ -38,22 +38,32 @@ metadata:
 
 ## 三階段
 
-1. **探索**：`list_properties` 依關鍵字找屬性，記下 `ref`（群組/名稱）或 GUID。不要從名稱猜屬性。
+1. **探索**：`list_properties` 依關鍵字找屬性，記下 `ref`（群組/名稱）或 GUID。不要從名稱猜屬性。群組或名稱本身含「/」時照抄整段 `ref`；同一個 `ref` 對到多個屬性時工具會拒絕並列出 GUID，請改用 GUID。
 2. **對齊**：`find_elements` 決定範圍。
-   - 範圍只有三種：全案、指定樓層（`story_index`，由 `get_stories` 取得）、目前選取（`selection_only`）。
+   - 範圍只有三種：全案、指定樓層（`story_index`，用 `get_stories` 的 `index`，不是 `shown_number`）、目前選取（`selection_only`）。
    - **選取為空時回傳空結果，不得自動擴大成全案。**
    - Tapir filter 之間是 AND。要寫入前一定加 `IsEditable`。
-3. **擷取**：`get_element_table` 每次最多 200 個元素，超過就用 `find_elements` 的 `offset`／`limit` 分頁。
+3. **擷取**：`get_element_table` 每次最多 200 個元素，超過就用 `find_elements` 的 `offset`／`limit` 分頁。負的 `offset` 當成 0，過大的 `limit` 降到 200。
 
 4. **視窗**：Archicad 依前景視窗列出元件。前景是剖面時，只會列出剖面看得到的少數元件，而且不報錯（AC28 實測：某層 124 道牆變成 0）。工具只接受平面圖或 3D 視窗在前景。
 
 ## 數值與單位
 
-- 要計算或比較時用 `si_units=true`：回傳不受專案小數位與地區設定影響的 SI 數字字串（長度 m、面積 m²、體積 m³，角度為度）。
-- 不開 SI 時回傳的是畫面上的格式化字串，小數位來自專案設定，**不同數值可能被顯示成同一個字串**，不可用來分組或加總。
+- 要計算或比較時用 `si_units=true`：回傳不受專案小數位與地區設定影響的 SI 數字字串（長度 m、面積 m²、體積 m³，角度為**度**，不是弧度）。數字可能帶二進位捨入的尾數（例如 `29.999999999999996`），計算時照用，給人看時再取位數。
+- 不開 SI 時回傳的是依專案「計算單位」格式化的字串，**不等於元件設定畫面**：那個畫面用「工作單位」，單位與小數位都可能不同。小數位來自專案設定，**不同數值可能被顯示成同一個字串**，不可用來分組或加總。
 
 ## 錯誤與空值
 
+一格有四種狀態，統計時分開計數：
+
+| 回傳 | 意思 |
+|---|---|
+| 文字 | 有值 |
+| `""` | 填了空白文字 |
+| `{"undefined": true}` | 未定義，沒有人填過 |
+| `{"error": ...}` | 讀不到，或屬性不適用於這個元件 |
+
+- Tapir 用 `<Undefined>` 這串字表示未定義（Archicad 28 實測），使用者也可能真的輸入同一串字。工具遇到 `<...>` 的值時，會另外查 Archicad 記錄的狀態，不靠字串猜；查不到狀態就回錯誤。
 - 讀不到的值以 `{"error": ...}` 保留在該格，**錯誤不是空值**，統計時分開計數。
 - 已刪除或不屬於本專案的 GUID 計入 `unavailable_count`，不列為命中。
 

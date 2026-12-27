@@ -19,7 +19,7 @@ description: "Archicad 官方 JSON API 與 Tapir 能做與不能做的事、已�
 
 # 工具能力邊界（Archicad）
 
-編號 A 開頭，與上游 Revit 側的 L 編號[^bim-tool-boundary]區隔。每條標明證據來源；「上游實測」指 BIM_MCP_study 在 AC28 的紀錄[^bim-adapter-boundary]，「規格」指 Tapir 指令說明[^tapir]，尚未在本 repo 實機重現；「AC28 實測」指本 repo 2026-12-22 在 Archicad 28（Windows）的測試。
+編號 A 開頭，與上游 Revit 側的 L 編號[^bim-tool-boundary]區隔。每條標明證據來源；「上游實測」指 BIM_MCP_study 在 AC28 的紀錄[^bim-adapter-boundary]，「規格」指 Tapir 指令說明[^tapir]，尚未在本 repo 實機重現；「AC28 實測」指本 repo 在 Archicad 28（Windows）的測試，未註明日期的是 2026-12-22。
 
 ### A1：寫入回報成功不等於有寫入（上游實測）
 
@@ -104,3 +104,12 @@ property 不適用於某元件時讀回空值，回應中沒有欄位區分「�
 ### A21：以喜好設定建柱失敗（AC28 實測，原因未查）
 
 `GetFavoritesByType` 列出的名稱，交給 `CreateColumns` 卻回報找不到。柱請改用建築材料。
+
+### A22：未定義的屬性值讀回來是一串字（AC28 實測，2026-12-27）
+
+`GetPropertyValuesOfElements` 對未定義的屬性回 `<Undefined>` 文字，而且標示為可用，介面語言是中文也一樣；不適用的屬性則回錯誤。這串字和使用者自己輸入的相同文字分不出來。`GetTypedPropertyValuesOfElements` 會回 `userUndefined`，可以分辨。官方的 `API.GetPropertyValuesOfElements` 也有這個狀態，但部分內建屬性回「不支援」。**處理**：遇到 `<...>` 的值才查有型別的讀值；查不到狀態就回錯誤，不猜。
+
+### A23：樓層序號可以跳過 0（AC28 實測，2026-12-27）
+
+`GetStories` 的 `index` 從 0 起算，樓層設定開啟跳過 0（`skipNullFloor`）時，畫面上的序號從地面層起加 1。**處理**：指令一律用 `index`，對使用者說樓層時用名稱，或用 `get_stories` 的 `shown_number`。
+

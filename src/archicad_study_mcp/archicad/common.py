@@ -131,9 +131,13 @@ def explain_not_editable(gw: ArchicadGateway, port: int, etype: str, skipped: li
 
 # ---- stories --------------------------------------------------------------
 
+def story_settings(gw: ArchicadGateway, port: int) -> dict:
+    """GetStories as Tapir answers it: the stories plus skipNullFloor, which changes the numbers Archicad shows."""
+    return gw.tapir(port, "GetStories", {})
+
+
 def stories(gw: ArchicadGateway, port: int) -> list[dict]:
-    res = gw.tapir(port, "GetStories", {})
-    return list(res.get("stories", []))
+    return list(story_settings(gw, port).get("stories", []))
 
 
 def show_story(gw: ArchicadGateway, port: int, index: int) -> None:
@@ -164,6 +168,11 @@ def all_properties(gw: ArchicadGateway, port: int) -> list[dict]:
     return list(res.get("properties", []))
 
 
+def property_ref(prop: dict) -> str:
+    """The '<group>/<name>' reference of a GetAllProperties item. Either part may hold a slash itself."""
+    return f"{prop.get('propertyGroupName')}/{prop.get('propertyName')}"
+
+
 def resolve_property(gw: ArchicadGateway, port: int, ref: str, cache: dict | None = None) -> dict:
     """Resolve a property reference to {'guid','name','group'}.
 
@@ -183,26 +192,67 @@ def resolve_property(gw: ArchicadGateway, port: int, ref: str, cache: dict | Non
             raise ArchicadDataError(f"Built-in property {name!r} not found ({err}). Use list_properties to pick one.")
         return {"guid": item["propertyId"]["guid"], "name": name, "group": "BuiltIn", "ref": ref}
     if "/" in ref:
-        group, name = (s.strip() for s in ref.split("/", 1))
         props = cache.setdefault("all", None) if cache is not None else None
         if props is None:
             props = all_properties(gw, port)
             if cache is not None:
                 cache["all"] = props
-        hits = [p for p in props if p.get("propertyGroupName") == group and p.get("propertyName") == name]
+
+        def loose(text: str) -> list[str]:
+            return [s.strip() for s in text.split("/")]
+
+        # compare whole references: the first slash is not always the one between group and name
+        hits = [p for p in props if property_ref(p).strip() == ref] or \
+               [p for p in props if loose(property_ref(p)) == loose(ref)]
         if not hits:
             raise ArchicadDataError(f"Property {ref!r} not found. Use list_properties to search.")
         if len(hits) > 1:
-            raise ArchicadDataError(f"Property {ref!r} is ambiguous ({len(hits)} matches); pass its GUID.")
+            guids = ", ".join(p["propertyId"]["guid"] for p in hits[:10])
+            raise ArchicadDataError(f"Property {ref!r} is ambiguous ({len(hits)} matches); pass its GUID instead. "
+                                    f"Candidates: {guids}.")
         p = hits[0]
-        return {"guid": p["propertyId"]["guid"], "name": name, "group": group, "ref": ref,
-                "editable": p.get("propertyIsEditable"), "measure": p.get("propertyMeasureType")}
+        return {"guid": p["propertyId"]["guid"], "name": p.get("propertyName"), "group": p.get("propertyGroupName"),
+                "ref": ref, "editable": p.get("propertyIsEditable"), "measure": p.get("propertyMeasureType")}
     raise ArchicadDataError(f"Unrecognised property reference {ref!r}. Use a GUID, 'BuiltIn:<name>' or '<group>/<name>'.")
 
 
+# Tapir writes a value the user left undefined as this text. The text alone proves nothing: a user can type it too.
+UNDEFINED_TEXT = "<Undefined>"
+
+
+def _mark_undefined(gw: ArchicadGateway, port: int, guids: list[str], prop_guids: list[str],
+                    rows: list[list[dict]]) -> None:
+    """Replace, in place, the texts that stand for an undefined value by {'value': None, 'undefined': True}.
+    The typed command gives the real status; it is asked only for elements and properties with a <...> text."""
+    def suspect(cell: dict) -> bool:
+        v = cell.get("value")
+        return isinstance(v, str) and v.startswith("<") and v.endswith(">")
+
+    at = [(r, c) for r, row in enumerate(rows) for c, cell in enumerate(row) if suspect(cell)]
+    if not at:
+        return
+    rs = {r: i for i, r in enumerate(sorted({r for r, _ in at}))}  # row -> place in the typed answer
+    cs = {c: i for i, c in enumerate(sorted({c for _, c in at}))}
+    res = gw.tapir(port, "GetTypedPropertyValuesOfElements", {
+        "elements": [eid(guids[r]) for r in rs], "properties": [pid(prop_guids[c]) for c in cs]})
+    typed = res.get("propertyValuesForElements", [])
+    if len(typed) != len(rs):
+        raise ArchicadDataError("GetTypedPropertyValuesOfElements returned a list not aligned with the input.")
+    for r, c in at:
+        cells = typed[rs[r]].get("propertyValues") or []
+        cell = cells[cs[c]] if len(cells) == len(cs) else {}
+        status = (cell.get("propertyValue") or {}).get("status")
+        if status == "userUndefined":
+            rows[r][c] = {"value": None, "undefined": True}
+        elif status != "normal" and rows[r][c]["value"] == UNDEFINED_TEXT:
+            rows[r][c] = {"error": f"Archicad gives the text {UNDEFINED_TEXT}, and its status could not be read "
+                                   f"({error_text(cell) or status}): undefined, or text a user typed."}
+
+
 def property_values(gw: ArchicadGateway, port: int, guids: list[str], prop_guids: list[str],
-                    si_units: bool = True) -> list[list[dict]]:
-    """Return per element a list of {'value': str} or {'error': str}, aligned with inputs."""
+                    si_units: bool = True, raw: bool = False) -> list[list[dict]]:
+    """Return per element a list of {'value': str} or {'error': str}, aligned with inputs. A value the user left
+    undefined is {'value': None, 'undefined': True}; raw=True keeps Tapir's text for it instead."""
     out: list[list[dict]] = []
     for part in chunks(guids):
         res = gw.tapir(port, "GetPropertyValuesOfElements", {
@@ -215,9 +265,10 @@ def property_values(gw: ArchicadGateway, port: int, guids: list[str], prop_guids
         rows = res.get("propertyValuesForElements", [])
         if len(rows) != len(part):
             raise ArchicadDataError("GetPropertyValuesOfElements returned a list not aligned with the input.")
+        table: list[list[dict]] = []
         for row in rows:
             if err := error_text(row):
-                out.append([{"error": err}] * len(prop_guids))
+                table.append([{"error": err} for _ in prop_guids])
                 continue
             cells = []
             for cell in row.get("propertyValues", []):
@@ -227,7 +278,10 @@ def property_values(gw: ArchicadGateway, port: int, guids: list[str], prop_guids
                     cells.append({"value": (cell.get("propertyValue") or {}).get("value")})
             if len(cells) != len(prop_guids):
                 raise ArchicadDataError("Property value row not aligned with requested properties.")
-            out.append(cells)
+            table.append(cells)
+        if not raw:
+            _mark_undefined(gw, port, part, prop_guids, table)
+        out.extend(table)
     return out
 
 
