@@ -16,6 +16,7 @@
 - Fixed: `apply_command_batch` reported a mismatch after setting a property to undefined. It now counts as written when Archicad's own API gives the status undefined, and stays a mismatch otherwise.
 - Changed: `get_stories` returns `null` for `archicad_skips_zero` and for the numbers from the ground floor up when Archicad does not report the setting.
 - Changed: the highlight legend also shortens long numbers with a 12-decimal tail (`29999.999999999996`), keeps small numbers as plain decimals, and gives `exact_values` for the values merged into "other".
+- Docs: `get_stories` always gives metres, while Archicad's Story Settings shows the project's working units; convert before comparing. `si_units=false` follows the calculation units only.
 - Docs: SI angles of properties are degrees, not radians. `si_units=false` follows the calculation units and need not match the element settings dialog.
 - Updated `docs/install.md`, `README.md`, `README.en.md`, and `CLAUDE.md` to add a copy-ready AI Agent setup prompt and checklist (clone repo, install Tapir Add-On, configure MCP server, verify connection) and put local `git clone` setup ahead of the `uvx`-only option.
 - Added an English homepage (`en/index.html`) and a `中 / EN` language switch in the knowledge site header.

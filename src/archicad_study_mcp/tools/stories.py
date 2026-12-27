@@ -76,8 +76,9 @@ def resolve_story(gw: ArchicadGateway, port: int, story: str | int) -> dict:
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
     def get_stories(port: int, use_preprocess: bool = True) -> dict:
         """List Archicad stories with index, level and height, plus the floor-level-ordering parse of each name
-        (building prefix, basement/above/roof, sort value) and the report order. Flags names that cannot be parsed
-        and whether name order agrees with Archicad's story order. 'index' is what other tools take as story_index;
+        (building prefix, basement/above/roof, sort value) and the report order. level_m and height_m are
+        always metres; Archicad's Story Settings shows them in the project's working units. Flags names that cannot be
+        parsed and whether name order agrees with Archicad's story order. 'index' is what other tools take as story_index;
         'shown_number' is the number Archicad shows, one higher from the ground floor up when the project skips 0
         (null when Archicad does not say whether it does)."""
         return get_stories_impl(gateway_provider(), port, use_preprocess)

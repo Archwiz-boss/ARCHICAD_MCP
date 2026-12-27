@@ -30,4 +30,4 @@ Method: `domain/element-query.md`. Read it first.
 
 - Every GUID, name and number in the answer comes from this turn's tool results.
 - Use `si_units=true` for any maths, grouping or comparison. Angles are in degrees.
-- `si_units=false` follows the project's calculation units. It need not match the element settings dialog, which uses working units; say so when the user compares the two.
+- `si_units=false` follows the project's calculation units. It need not match the element settings dialog, which uses working units; say so when the user compares the two. SI values never change with project units; convert them before comparing with the screen.

@@ -21,4 +21,5 @@ Method: `domain/floor-level-ordering.md`.
 3. If `unresolved` is non-empty, list those names and ask the user how to map them; do not guess.
 4. If `name_order_matches_story_index` is false, tell the user which names look out of order; do not rename stories.
 5. When `archicad_skips_zero` is true, the user sees `shown_number` in Archicad, not `index`. Give the story name with any number, and pass `index` to other tools. When it is `null`, Archicad did not say; use story names only, never a number.
-6. When the user names a floor, pass that text to tools as-is; they resolve aliases and refuse ambiguous ones (e.g. `1F` in a multi-building project). Relay the ambiguity and ask.
+6. `level_m` and `height_m` are always metres. Archicad's Story Settings shows the project's working units, so convert before comparing with what the user reads on screen (4.2 is 4200 in millimetres).
+7. When the user names a floor, pass that text to tools as-is; they resolve aliases and refuse ambiguous ones (e.g. `1F` in a multi-building project). Relay the ambiguity and ask.

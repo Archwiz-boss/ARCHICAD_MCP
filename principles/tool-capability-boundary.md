@@ -113,3 +113,10 @@ property 不適用於某元件時讀回空值，回應中沒有欄位區分「�
 
 `GetStories` 的 `index` 從 0 起算，樓層設定開啟跳過 0（`skipNullFloor`）時，畫面上的序號從地面層起加 1。**處理**：指令一律用 `index`，對使用者說樓層時用名稱，或用 `get_stories` 的 `shown_number`。沒有回報 `skipNullFloor` 時，序號視為不明。
 
+### A24：畫面數值依工作單位，工具固定用公尺（AC28 實測，2026-12-28）
+
+`GetStories` 的標高、層高與 `useSIUnits` 的屬性值不受專案單位影響。樓層設定等畫面依「工作單位」顯示；不開 SI 的屬性字串依「計算單位」。**處理**：和畫面核對前先換算。用 API（`SetProjectPreferences`）切換工作單位後，樓層設定中正在編輯的那一列仍顯示原單位的數字，其他列才是新單位；核對時看非編輯的列。
+
+### A25：內建的 Zone 編號不能用屬性清空（AC28 實測，2026-12-28）
+
+以 `SetPropertyValuesOfElements` 把內建 Zone 編號寫成空字串，回報成功但編號不變；`ModifyZones` 可以清空。**處理**：寫入後一定讀回，不只看回報。
