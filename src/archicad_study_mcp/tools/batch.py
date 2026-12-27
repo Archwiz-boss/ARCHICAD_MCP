@@ -94,7 +94,7 @@ def _state(gw: ArchicadGateway, port: int, commands: list[dict]) -> dict:
         by_props.setdefault(tuple(sorted(p for x, p in pairs if x == e)), []).append(e)
     values = {}
     for props, elements in by_props.items():
-        for e, cells in zip(elements, ac.property_values(gw, port, elements, list(props))):
+        for e, cells in zip(elements, ac.property_values(gw, port, elements, list(props), raw=True)):
             values.update({(e, p): cell for p, cell in zip(props, cells)})
     # copied, so a later read can be compared even if the gateway hands out live objects
     return copy.deepcopy({"elements": dict(zip(guids, rows)), "properties": values})
@@ -167,6 +167,21 @@ def _same_value(a, b) -> bool:
     return isinstance(x, (int, float)) and isinstance(y, (int, float)) and abs(x - y) < 1e-6
 
 
+def _drop_yes_no_case(gw: ArchicadGateway, port: int, mismatched: list[dict]) -> list[dict]:
+    """Leave out mismatches of yes/no properties that differ only in letter case: Archicad takes true and reads back
+    True. The property's own type decides, so a text property with the same words still counts as a mismatch."""
+    def only_case(m: dict) -> bool:
+        sent, got = m["expected"], (m["read_back"] or {}).get("value")
+        return isinstance(sent, str) and isinstance(got, str) and sent.lower() in ("true", "false") \
+            and sent.lower() == got.lower()
+
+    if not any(only_case(m) for m in mismatched):
+        return mismatched
+    yes_no = {p["propertyId"]["guid"].lower() for p in ac.all_properties(gw, port)
+              if p.get("propertyValueType") == "Boolean" and p.get("propertyCollectionType") == "Single"}
+    return [m for m in mismatched if not (only_case(m) and m["property_guid"] in yes_no)]
+
+
 def apply_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[dict], plan_token_: str,
                              undo_name: str | None = None, allow_delete: bool = False) -> dict:
     commands, undo_name, before = _prepare(gw, port, commands, undo_name)
@@ -190,6 +205,7 @@ def apply_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[dict
     mismatched = [{"guid": e, "property_guid": p, "expected": v, "read_back": after["properties"].get((e, p))}
                   for (e, p), v in _property_writes(commands).items()
                   if e not in deleted and not _same_value((after["properties"].get((e, p)) or {}).get("value"), v)]
+    mismatched = _drop_yes_no_case(gw, port, mismatched)
     wrote_props = {e for e, _ in _property_writes(commands)}
     unchanged = [g for g, r in after["elements"].items()
                  if g not in deleted and g not in wrote_props and r == before["elements"][g]]

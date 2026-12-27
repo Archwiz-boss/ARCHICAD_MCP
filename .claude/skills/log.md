@@ -1,5 +1,11 @@
 # Directory Update Log
 
+## 2026-12-28
+* **Update**: element-coloring shows empty values in deep purple.
+
+## 2026-12-27
+* **Update**: element-query, element-coloring, floor-level-ordering and model-consistency-checks follow the fixes from the first live test batch (undefined values, shown story numbers, legend numbers, ambiguous property references).
+
 ## 2026-12-23
 * **Update**: quantity-takeoff, scaffold-takeoff and building-compliance settle overlapping zones before totals.
 

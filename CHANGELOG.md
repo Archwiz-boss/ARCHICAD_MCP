@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Fixed: a property value nobody filled in was read as the text `<Undefined>`. `get_element_table` now returns `{"undefined": true}` for it, `highlight_elements_by_value` puts it in the "(empty)" group, and `check_duplicate_marks` lists it under `empty_mark` instead of reporting a duplicate (seen when a custom property holds the mark; an empty Element ID was already handled). The other checks and takeoffs that read properties treat it as empty too. Text a user really typed as `<Undefined>` stays a value: the server asks Archicad for the status instead of comparing the text.
+- Fixed: `list_properties` references whose group or name contains a slash can be read back. A reference that fits several properties is refused with their GUIDs.
+- Fixed: `list_properties` and `find_elements` treat a negative `offset` as 0. Before, they returned an empty page that pointed to itself.
+- Added: `get_stories` gives `shown_number`, the story number Archicad shows, and `archicad_skips_zero`. `index` keeps its meaning and stays the `story_index` of other tools.
+- Changed: `highlight_elements_by_value` colours the "(empty)" group deep purple instead of light grey, which was easy to miss on a white floor plan. The other colours are the same.
+- Changed: the legend of `highlight_elements_by_value` drops the binary rounding tail of numbers (`1.2344999999999999` is shown as `1.2345`, with the original in `exact_value`). Grouping still uses the exact value.
+- Fixed: `apply_command_batch` reported a mismatch for a yes/no property that was written correctly, because Archicad reads `true` back as `True`. Only yes/no properties are compared without letter case. Preview, confirmation, undo and deletion approval are unchanged.
+- Docs: SI angles of properties are degrees, not radians. `si_units=false` follows the calculation units and need not match the element settings dialog.
 - Updated `docs/install.md`, `README.md`, `README.en.md`, and `CLAUDE.md` to add a copy-ready AI Agent setup prompt and checklist (clone repo, install Tapir Add-On, configure MCP server, verify connection) and put local `git clone` setup ahead of the `uvx`-only option.
 - Added an English homepage (`en/index.html`) and a `中 / EN` language switch in the knowledge site header.
 - Added a full English README (`README.en.md`) with a matching English banner (`site/readme/banner-en.html`), generated English buttons and status badges, and language switch buttons in both README files.

@@ -16,9 +16,9 @@ sources:
 name: archicad-terminology-map
 description: "Revit 名詞對應到 Archicad 的說法、資料由哪一套系統擁有、數值的單位基準，以及 Zone 面積能用在哪裡。把 Revit 的 Skill 或需求轉成 Archicad 做法、或要讀 Archicad 數值做計算時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-27"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [element-query.md, model-consistency-archicad.md, zone-numbering.md]
@@ -59,7 +59,7 @@ Revit 把元件資料幾乎都收進參數。Archicad 拆成四套系統，各�
 
 三條 Revit 沒有的規則：
 
-1. **Property 能不能用，由元件的分類決定。** 專案裡有這個 property，元件上仍可能不適用，讀回來是空值。上游實測：把門窗群組的面積 property 讀在 Zone 上，回傳空值，回應中沒有欄位區分「沒有值」和「不適用」。空值不可當 0，也不可直接報成缺資料。
+1. **Property 能不能用，由元件的分類決定。** 專案裡有這個 property，元件上仍可能不適用，讀回來是空值。上游實測：把門窗群組的面積 property 讀在 Zone 上，回傳空值，回應中沒有欄位區分「沒有值」和「不適用」。空值不可當 0，也不可直接報成缺資料。Archicad 28 實測可以分辨未定義、空白與不適用，做法見 [element-query.md](element-query.md) 的「錯誤與空值」。
 2. **不要手打 property 名稱。** 先用 `list_properties` 依關鍵字找到定義，再用 `get_element_table` 讀值。內建 property 用 `BuiltIn:<非在地化名稱>` 指定，不受介面語言影響。
 3. **單一指令回錯，不等於 property 不存在。** 上游實測同一批 property，一支指令回「不支援此屬性定義」，另一支能完整解析。
 
@@ -69,17 +69,17 @@ Archicad 的數值有兩種回傳方式：
 
 | 方式 | 回傳內容 | 單位 |
 |---|---|---|
-| 顯示字串（預設） | 依專案「計算單位」格式化的字串，可能帶單位符號，小數位數來自專案設定 | 專案計算單位 |
-| SI 數值（Tapir `useSIUnits`） | 公尺、平方公尺、立方公尺、弧度 | SI |
+| 顯示字串（預設） | 依專案「計算單位」格式化的字串，可能帶單位符號，小數位數來自專案設定。不等於元件設定畫面，那裡用的是工作單位 | 專案計算單位 |
+| SI 數值（Tapir `useSIUnits`） | 公尺、平方公尺、立方公尺；**角度是度，不是弧度**（Archicad 28 實測） | 長度、面積、體積為 SI |
 
-上游實測：同一個 Zone 的面積 property 宣告型別是 Real，預設回傳卻是 `'3.46'` 這種字串；同一面牆的傾斜角，幾何層回 `1.570796327`（弧度），屬性層回 `"90°"`。
+上游實測：同一個 Zone 的面積 property 宣告型別是 Real，預設回傳卻是 `'3.46'` 這種字串；同一面牆的傾斜角，幾何層回 `1.570796327`（弧度），屬性層回 `"90°"`。角度要看來源：屬性值用度，元件幾何（`GetDetailsOfElements`）與有型別的屬性讀值（`GetTypedPropertyValuesOfElements`）用弧度。
 
 規則：
 
 - **計算、分組、比較一律用 SI 數值。** 本 repo 的 `get_element_table`、上色與一致性檢查都預設帶 `useSIUnits`。顯示字串只拿來給人看。
 - **不可把顯示字串當數字運算或分組。** 兩個不同的值可能格式化成同一個字串而被併成一組。
 - **BIM_MCP_study 的算量方法多以 mm 計算。** 把 Archicad 的公尺值直接代進那些公式會差 1000 倍，而且不會有任何錯誤訊息。
-- **Archicad 的「工作單位」是第三種設定**，只管繪圖介面，和 API 回傳無關。使用者說「我的專案是公分」通常是指它。
+- **Archicad 的「工作單位」是第三種設定**，只管繪圖介面與元件設定畫面，和 API 回傳無關。同一個長度在畫面上可能是公釐、API 回公尺，角度的小數位也可能不同，核對時先換算。使用者說「我的專案是公分」通常是指它。
 - **離開本層的每一個數字都要附單位。** 沒有單位的數字不算證據。
 
 ## 4. Zone 面積能用在哪 ⚠️ 讀得到 ≠ 可以用

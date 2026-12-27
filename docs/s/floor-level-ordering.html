@@ -41,6 +41,7 @@
 <li>Use <code>report_order</code> for any per-floor table. Never sort floor names as strings.</li>
 <li>If <code>unresolved</code> is non-empty, list those names and ask the user how to map them; do not guess.</li>
 <li>If <code>name_order_matches_story_index</code> is false, tell the user which names look out of order; do not rename stories.</li>
+<li>When <code>archicad_skips_zero</code> is true, the user sees <code>shown_number</code> in Archicad, not <code>index</code>. Give the story name with any number, and pass <code>index</code> to other tools.</li>
 <li>When the user names a floor, pass that text to tools as-is; they resolve aliases and refuse ambiguous ones (e.g. <code>1F</code> in a multi-building project). Relay the ambiguity and ask.</li>
 </ol></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/floor-level-ordering/SKILL.md">.claude/skills/floor-level-ordering/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#get_stories">get_stories</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/floor-level-ordering.md">ARCHICAD_MCP domain/floor-level-ordering.md</a></td></tr></table></div></aside></section>
 </main>

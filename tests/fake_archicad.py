@@ -32,6 +32,8 @@ class FakeArchicad:
         self.hidden: set[str] = set()  # elements on hidden layers
         self.hidden_text_layer = False  # the Text tool default layer is hidden
         self.profile_tool_default = False  # Column/Beam tool default uses a complex profile
+        self.skip_null_floor = False  # Story Settings: the story numbers shown have no 0
+        self.typed_unreadable: set[str] = set()  # properties whose typed value Archicad does not give
         self._n = 10_000
 
     # -- builders --
@@ -39,10 +41,10 @@ class FakeArchicad:
         self.stories.append({"index": index, "floorId": index + 100, "dispOnSections": True, "level": level,
                              "height": 3.0, "name": name})
 
-    def add_property(self, guid, group, name, builtin=None, editable=True):
+    def add_property(self, guid, group, name, builtin=None, editable=True, value_type="String"):
         self.properties.append({"propertyId": {"guid": guid}, "propertyType": "StaticBuiltIn" if builtin else "Custom",
                                 "propertyGroupName": group, "propertyName": name, "propertyCollectionType": "Single",
-                                "propertyValueType": "String", "propertyMeasureType": "Default",
+                                "propertyValueType": value_type, "propertyMeasureType": "Default",
                                 "propertyIsEditable": editable, "isExpressionBased": False})
         if builtin:
             self.builtins[builtin] = guid
@@ -107,7 +109,7 @@ class FakeArchicad:
         return {"detailsOfElements": rows}
 
     def _t_GetStories(self, p):
-        return {"firstStory": 0, "lastStory": len(self.stories) - 1, "actStory": 0, "skipNullFloor": False,
+        return {"firstStory": 0, "lastStory": len(self.stories) - 1, "actStory": 0, "skipNullFloor": self.skip_null_floor,
                 "stories": self.stories} | ({"actStory": self.shown_story})
 
     def _t_GetAllProperties(self, p):
@@ -126,10 +128,30 @@ class FakeArchicad:
             cells = []
             for prop in p["properties"]:
                 key = self._prop_key(prop["propertyId"]["guid"])
-                if key in e["props"]:
-                    cells.append({"propertyValue": {"value": e["props"][key]}})
+                if key in e["props"]:  # None: the user left it undefined, which Tapir writes as this text
+                    text = "<Undefined>" if e["props"][key] is None else e["props"][key]
+                    cells.append({"propertyValue": {"value": text}})
                 else:
                     cells.append({"error": {"code": -2, "message": "not available"}})
+            rows.append({"propertyValues": cells})
+        return {"propertyValuesForElements": rows}
+
+    def _t_GetTypedPropertyValuesOfElements(self, p):
+        self.typed_calls = getattr(self, "typed_calls", 0) + 1
+        rows = []
+        for item in p["elements"]:
+            props = self.elements[item["elementId"]["guid"]]["props"]
+            cells = []
+            for prop in p["properties"]:
+                key = self._prop_key(prop["propertyId"]["guid"])
+                if key in self.typed_unreadable:
+                    cells.append({"error": {"code": -2130312312, "message": "no valid value"}})
+                elif key not in props:
+                    cells.append({"propertyValue": {"status": "notAvailable"}})
+                elif props[key] is None:
+                    cells.append({"propertyValue": {"status": "userUndefined"}})
+                else:
+                    cells.append({"propertyValue": {"status": "normal", "type": "string", "value": props[key]}})
             rows.append({"propertyValues": cells})
         return {"propertyValuesForElements": rows}
 
@@ -144,6 +166,8 @@ class FakeArchicad:
             if not e["editable"]:
                 results.append({"success": False, "error": {"code": -2130312909, "message": "Failed to set property value for element"}})
                 continue
+            if any(d["propertyId"]["guid"] == key and d["propertyValueType"] == "Boolean" for d in self.properties):
+                new = new.capitalize()  # Archicad reads a yes/no value back as True or False
             if dry:
                 results.append({"success": True, "wouldChange": {"oldValue": e["props"].get(key), "newValue": new}})
             else:

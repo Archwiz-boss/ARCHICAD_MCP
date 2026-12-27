@@ -13,9 +13,9 @@ sources:
 name: model-consistency-archicad
 description: "Archicad 模型一致性唯讀檢查（第一批）：同類型門窗編號重複、Zone 兩種面積定義不一致。只報告不修改。模型稽核、門窗編號重複、面積定義不一致時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-27"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [element-query.md]
@@ -29,7 +29,7 @@ metadata:
 - 預設檢查 Door、Window，屬性預設為元素 ID（內建 `General_ElementID`），可改用專案自訂的編號屬性。
 - **只比對同一類型內**：門與窗同號不報。
 - 以原始字串比對（去頭尾空白），不轉 SI。
-- 空編號、讀取錯誤分開列出，不算重複。
+- 空編號、讀取錯誤分開列出，不算重複。空編號包含空白文字與未定義：好幾樘門都沒填編號，不是編號重複。
 
 ## 2. Zone 面積定義不一致
 

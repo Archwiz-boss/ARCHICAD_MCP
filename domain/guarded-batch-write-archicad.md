@@ -13,9 +13,9 @@ sources:
 name: guarded-batch-write-archicad
 description: "沒有專用工具可用時，把一批 Tapir 寫入指令先在 Archicad 內試跑並還原，使用者確認後再以單一復原步驟寫入、讀回核對。使用者要做專用工具以外的批次建立、修改、移動或刪除時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-22"
-  updated: "2026-12-22"
+  updated: "2026-12-27"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [archicad-terminology-map.md]
@@ -34,7 +34,7 @@ metadata:
 2. 試跑：Archicad 真的執行整批，再全部還原。工具隨後重新讀取相關元件，確認模型和試跑前相同。
 3. 給使用者看：指令、涉及的元件、屬性的舊值與新值、試跑的回應。試跑回應中的新 GUID 已經不存在，不能拿來用。
 4. 使用者確認後寫入。指令或相關元件在預覽後有任何改變，就要重新預覽。
-5. 讀回：新元件存在、刪除的元件已消失、屬性值相符。讀回和之前相同的元件會另外列出，請使用者在 Archicad 查看。
+5. 讀回：新元件存在、刪除的元件已消失、屬性值相符。是／否屬性寫 `true`、讀回 `True` 算相符；文字屬性的大小寫不同仍算不符。讀回和之前相同的元件會另外列出，請使用者在 Archicad 查看。
 
 ## 規則
 

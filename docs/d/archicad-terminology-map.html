@@ -150,7 +150,7 @@
 </table></div>
 <p>三條 Revit 沒有的規則：</p>
 <ol>
-<li><strong>Property 能不能用，由元件的分類決定。</strong> 專案裡有這個 property，元件上仍可能不適用，讀回來是空值。上游實測：把門窗群組的面積 property 讀在 Zone 上，回傳空值，回應中沒有欄位區分「沒有值」和「不適用」。空值不可當 0，也不可直接報成缺資料。</li>
+<li><strong>Property 能不能用，由元件的分類決定。</strong> 專案裡有這個 property，元件上仍可能不適用，讀回來是空值。上游實測：把門窗群組的面積 property 讀在 Zone 上，回傳空值，回應中沒有欄位區分「沒有值」和「不適用」。空值不可當 0，也不可直接報成缺資料。Archicad 28 實測可以分辨未定義、空白與不適用，做法見 <a href="../d/element-query.html">element-query.md</a> 的「錯誤與空值」。</li>
 <li><strong>不要手打 property 名稱。</strong> 先用 <code>list_properties</code> 依關鍵字找到定義，再用 <code>get_element_table</code> 讀值。內建 property 用 <code>BuiltIn:&lt;非在地化名稱&gt;</code> 指定，不受介面語言影響。</li>
 <li><strong>單一指令回錯，不等於 property 不存在。</strong> 上游實測同一批 property，一支指令回「不支援此屬性定義」，另一支能完整解析。</li>
 </ol>
@@ -167,23 +167,23 @@
 <tbody>
 <tr>
 <td>顯示字串（預設）</td>
-<td>依專案「計算單位」格式化的字串，可能帶單位符號，小數位數來自專案設定</td>
+<td>依專案「計算單位」格式化的字串，可能帶單位符號，小數位數來自專案設定。不等於元件設定畫面，那裡用的是工作單位</td>
 <td>專案計算單位</td>
 </tr>
 <tr>
 <td>SI 數值（Tapir <code>useSIUnits</code>）</td>
-<td>公尺、平方公尺、立方公尺、弧度</td>
-<td>SI</td>
+<td>公尺、平方公尺、立方公尺；<strong>角度是度，不是弧度</strong>（Archicad 28 實測）</td>
+<td>長度、面積、體積為 SI</td>
 </tr>
 </tbody>
 </table></div>
-<p>上游實測：同一個 Zone 的面積 property 宣告型別是 Real，預設回傳卻是 <code>'3.46'</code> 這種字串；同一面牆的傾斜角，幾何層回 <code>1.570796327</code>（弧度），屬性層回 <code>"90°"</code>。</p>
+<p>上游實測：同一個 Zone 的面積 property 宣告型別是 Real，預設回傳卻是 <code>'3.46'</code> 這種字串；同一面牆的傾斜角，幾何層回 <code>1.570796327</code>（弧度），屬性層回 <code>"90°"</code>。角度要看來源：屬性值用度，元件幾何（<code>GetDetailsOfElements</code>）與有型別的屬性讀值（<code>GetTypedPropertyValuesOfElements</code>）用弧度。</p>
 <p>規則：</p>
 <ul>
 <li><strong>計算、分組、比較一律用 SI 數值。</strong> 本 repo 的 <code>get_element_table</code>、上色與一致性檢查都預設帶 <code>useSIUnits</code>。顯示字串只拿來給人看。</li>
 <li><strong>不可把顯示字串當數字運算或分組。</strong> 兩個不同的值可能格式化成同一個字串而被併成一組。</li>
 <li><strong>BIM_MCP_study 的算量方法多以 mm 計算。</strong> 把 Archicad 的公尺值直接代進那些公式會差 1000 倍，而且不會有任何錯誤訊息。</li>
-<li><strong>Archicad 的「工作單位」是第三種設定</strong>，只管繪圖介面，和 API 回傳無關。使用者說「我的專案是公分」通常是指它。</li>
+<li><strong>Archicad 的「工作單位」是第三種設定</strong>，只管繪圖介面與元件設定畫面，和 API 回傳無關。同一個長度在畫面上可能是公釐、API 回公尺，角度的小數位也可能不同，核對時先換算。使用者說「我的專案是公分」通常是指它。</li>
 <li><strong>離開本層的每一個數字都要附單位。</strong> 沒有單位的數字不算證據。</li>
 </ul>
 <h2 id="4-zone-面積能用在哪-讀得到-可以用">4. Zone 面積能用在哪 ⚠️ 讀得到 ≠ 可以用</h2>
