@@ -87,6 +87,7 @@
 - `preview_green_material_write`、`apply_green_material_write`：3 道牆 27 格，起始值分別為有填、未定義、空字串，官方 API 讀回相同；過期標章會被擋下。
 - 以上三支寫入工具的「讀回不符」，是在寫入與讀回之間真的改掉模型值（別的值、未定義、空字串），工具都列為不符。
 - `apply_command_batch`：把 21 格設為未定義，官方狀態確認後不再誤報；測完副本的值與寫入前相同。
+- `preview_command_batch`、`apply_command_batch`：第八輪之後改為拒絕附了值的 `Default` 與 `UserUndefined`，並在同一份副本重測。兩種狀態各試一般值、空字串、與現值相同的值，預覽和套用都拒絕，沒有送出寫入指令，模型不變。一般寫值、明寫 `Value`、空字串、不附值的設為未定義照常寫入並讀回相符，測完已還原。不附值的 `Default` 會寫入，但讀回仍誤報不符，尚未修正。
 - `get_wall_takeoff`、`count_openings_by_zone`、`get_green_material_info`、`check_finish_codes`、`get_zone_takeoff`：和修正前的版本比較，有填值的結果相同，讀不到的屬性另外列出並有警告或計數。同一輪較早的 133 項手算比對也都相符。
 
 只有離線測試：同一元件只有部分綠建材欄位讀不到、讀取狀態或屬性型別的指令整個失敗、清單型是／否屬性、停車位分組，以及 500 個元件以上的分批。
