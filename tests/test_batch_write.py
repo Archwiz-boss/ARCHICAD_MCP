@@ -1,9 +1,16 @@
+import asyncio
 import copy
+import socket
+import sys
 
 import pytest
 from fake_archicad import FakeArchicad, g
+from mcp.server.mcpserver.exceptions import ToolError
 
+from archicad_study_mcp import server
 from archicad_study_mcp.archicad.common import ArchicadDataError
+from archicad_study_mcp.connection import MultiConnGateway
+from archicad_study_mcp.server import _default_gateway, build_server
 from archicad_study_mcp.tools import batch
 
 ZONE, LOCKED, LINKED, PROP = g(1), g(2), g(3), g(50)
@@ -263,3 +270,55 @@ def test_real_text_with_the_undefined_mark_is_a_mismatch_only_when_it_differs():
     gw = model()
     token = batch.preview_command_batch_impl(gw, 1, [prop("<Undefined>")])["plan_token"]
     assert batch.apply_command_batch_impl(gw, 1, [prop("<Undefined>")], token)["success"]
+
+
+# ---- through the MCP tools: a contradiction is refused before a gateway exists ----
+
+CONTRADICTION = [height(ZONE, 3.5), undefine(propertyValue={"value": "b"})]
+CALLS = [("preview_command_batch", {}), ("apply_command_batch", {"plan_token": "x", "allow_delete": True})]
+
+
+def call_tool(mcp_server, name, **args):
+    return asyncio.run(mcp_server.call_tool(name, args))
+
+
+@pytest.mark.parametrize("tool, extra", CALLS)
+def test_contradiction_is_refused_before_the_gateway_is_asked_for(tool, extra):
+    asked = []
+    mcp_server = build_server(lambda: (asked.append(1), model())[1])
+    with pytest.raises(ToolError, match=r"elementPropertyValues\[0\].*Nothing was run"):
+        call_tool(mcp_server, tool, port=1, commands=CONTRADICTION, **extra)
+    assert asked == []
+
+
+@pytest.mark.parametrize("commands, connects", [(CONTRADICTION, False), ([height(ZONE, 3.5)], True)])
+@pytest.mark.parametrize("tool, extra", CALLS)
+def test_first_call_with_a_port_argument_connects_only_without_a_contradiction(
+        monkeypatch, tool, extra, commands, connects):
+    """The real, not yet created gateway of a server started with --port. The valid batch shows that the traps work."""
+    from multiconn_archicad.orchestration.system import cli_parser
+
+    port, tried, created = 19743, [], []
+
+    def trap(name):
+        real = getattr(socket.socket, name)
+
+        def connect(self, address):
+            if isinstance(address, tuple) and address[1] in range(19723, 19744):
+                tried.append(address[1])
+                raise ConnectionRefusedError("no Archicad in this test")
+            return real(self, address)
+        monkeypatch.setattr(socket.socket, name, connect)
+
+    trap("connect")
+    trap("connect_ex")
+    monkeypatch.setattr(server, "MultiConnGateway", lambda: (created.append(1), MultiConnGateway())[1])
+    monkeypatch.setattr(sys, "argv", ["archicad-study-mcp", "--port", str(port)])
+    monkeypatch.setattr(cli_parser, "_parsed_cli_args_cache", None)
+    _default_gateway.cache_clear()
+    try:
+        with pytest.raises(ToolError, match="19743 is closed" if connects else "Nothing was run"):
+            call_tool(build_server(), tool, port=port, commands=commands, **extra)
+        assert bool(created) == connects and bool(tried) == connects
+    finally:
+        _default_gateway.cache_clear()
