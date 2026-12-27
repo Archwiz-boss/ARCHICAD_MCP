@@ -180,14 +180,13 @@ def check_parking_spaces_impl(gw: ArchicadGateway, port: int, story: str | int |
         prop = ac.resolve_property(gw, port, group_property, {})
         ids = [s["guid"] for s in spaces]
         for gid, cells in zip(ids, ac.property_values(gw, port, ids, [prop["guid"]], True)):
-            prop_vals[gid] = cells[0].get("value") if "value" in cells[0] else None
+            prop_vals[gid] = ac.value_or_error(cells[0])
 
     groups: dict[str, int] = defaultdict(int)
     undersized, no_size = [], []
     for s in spaces:
         if prop:
-            v = prop_vals.get(s["guid"])
-            s["group"] = "(empty)" if v in (None, "") else str(v)
+            s["group"] = ac.group_label(prop_vals.get(s["guid"]))
         else:
             s["group"] = "accessible" if s["accessible"] else "standard"
         groups[s["group"]] += 1
@@ -196,6 +195,7 @@ def check_parking_spaces_impl(gw: ArchicadGateway, port: int, story: str | int |
             no_size.append(s)
         elif s["width_m"] + 1e-6 < need_w or s["length_m"] + 1e-6 < min_length_m:
             undersized.append(s | {"required": {"width_m": need_w, "length_m": min_length_m}})
+    prop_bad = sum(1 for v in prop_vals.values() if ac.is_unreadable(v))
 
     return {
         "story": {"index": idx, "name": st.get("name")} if st else None,
@@ -203,12 +203,15 @@ def check_parking_spaces_impl(gw: ArchicadGateway, port: int, story: str | int |
         "rules": {"libpart_keywords": lib_kw, "accessible_keywords": acc_kw, "min_width_m": min_width_m,
                   "min_length_m": min_length_m, "accessible_min_width_m": accessible_min_width_m,
                   "group_by": prop["ref"] if prop else "accessible/standard"},
+        "warnings": ac.unreadable_warning(prop_bad, "parking spaces", prop["ref"] if prop else "",
+                                          "They are in the group '(unreadable)', apart from '(empty)'."),
         "total": len(spaces),
         "groups": dict(sorted(groups.items())),
         "below_minimum": undersized,
         "size_unknown": no_size,
         "hotlinked": sum(1 for s in spaces if s["hotlinked"]),
         "unreadable": unreadable,
+        "unreadable_group_property": prop_bad,
         "spaces": spaces,
         "note": ("Parking spaces are Objects whose library part name matches a keyword; their footprint is the "
                  "object's bounding dimensions (short side = width). Minimums are design-review inputs, not a "

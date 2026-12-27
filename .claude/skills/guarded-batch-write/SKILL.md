@@ -23,7 +23,7 @@ Method: `domain/guarded-batch-write-archicad.md`.
 5. Show the user the commands, the elements and the old and new values. Wait for confirmation.
 6. If `deletes` is not empty, name what will be deleted and ask for that approval explicitly before setting `allow_delete`.
 7. `apply_command_batch` with the same commands, `undo_name` and `plan_token`.
-8. Report `created_but_missing`, `deleted_but_present`, `property_mismatch` and `no_visible_change`. Tell the user one Ctrl+Z undoes the batch.
+8. Report `created_but_missing`, `deleted_but_present`, `property_mismatch` (with its `reason` when given) and `no_visible_change`. Tell the user one Ctrl+Z undoes the batch.
 
 ## Acceptance cases
 

@@ -107,9 +107,9 @@ property 不適用於某元件時讀回空值，回應中沒有欄位區分「�
 
 ### A22：未定義的屬性值讀回來是一串字（AC28 實測，2026-12-27）
 
-`GetPropertyValuesOfElements` 對未定義的屬性回 `<Undefined>` 文字，而且標示為可用，介面語言是中文也一樣；不適用的屬性則回錯誤。這串字和使用者自己輸入的相同文字分不出來。`GetTypedPropertyValuesOfElements` 會回 `userUndefined`，可以分辨。官方的 `API.GetPropertyValuesOfElements` 也有這個狀態，但部分內建屬性回「不支援」。**處理**：遇到 `<...>` 的值才查有型別的讀值；查不到狀態就回錯誤，不猜。
+`GetPropertyValuesOfElements` 對未定義的屬性回 `<Undefined>` 文字，而且標示為可用，介面語言是中文也一樣；不適用的屬性則回錯誤。這串字和使用者自己輸入的相同文字分不出來。`GetTypedPropertyValuesOfElements` 會回 `userUndefined`，可以分辨。官方的 `API.GetPropertyValuesOfElements` 也有這個狀態，但部分內建屬性回「不支援」。**處理**：遇到 `<...>` 的值才查有型別的讀值；查不到狀態就回錯誤，不猜。未定義可能是沒有人填過，也可能是使用者主動設為未定義，兩者讀回來相同。
 
 ### A23：樓層序號可以跳過 0（AC28 實測，2026-12-27）
 
-`GetStories` 的 `index` 從 0 起算，樓層設定開啟跳過 0（`skipNullFloor`）時，畫面上的序號從地面層起加 1。**處理**：指令一律用 `index`，對使用者說樓層時用名稱，或用 `get_stories` 的 `shown_number`。
+`GetStories` 的 `index` 從 0 起算，樓層設定開啟跳過 0（`skipNullFloor`）時，畫面上的序號從地面層起加 1。**處理**：指令一律用 `index`，對使用者說樓層時用名稱，或用 `get_stories` 的 `shown_number`。沒有回報 `skipNullFloor` 時，序號視為不明。
 

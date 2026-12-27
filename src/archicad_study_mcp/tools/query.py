@@ -96,7 +96,8 @@ def get_element_table_impl(gw: ArchicadGateway, port: int, guids: list[str], pro
                 cell["value"] if "value" in cell else {"error": cell["error"]}
         rows.append(row)
     return {"columns": columns, "si_units": si_units, "rows": rows,
-            "note": "Per cell: text is a value, \"\" is an empty text, {\"undefined\": true} means nobody filled it in, "
+            "note": "Per cell: text is a value, \"\" is an empty text, {\"undefined\": true} means undefined (nobody "
+                    "filled it in, or a user set it to undefined), "
                     "{\"error\": ...} means it could not be read. Do not count one as another."}
 
 

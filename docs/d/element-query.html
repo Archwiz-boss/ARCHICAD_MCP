@@ -68,7 +68,7 @@
 </table></div>
 <h2 id="三階段">三階段</h2>
 <ol>
-<li><strong>探索</strong>：<code>list_properties</code> 依關鍵字找屬性，記下 <code>ref</code>（群組/名稱）或 GUID。不要從名稱猜屬性。群組或名稱本身含「/」時照抄整段 <code>ref</code>；同一個 <code>ref</code> 對到多個屬性時工具會拒絕並列出 GUID，請改用 GUID。</li>
+<li><strong>探索</strong>：<code>list_properties</code> 依關鍵字找屬性，記下 <code>ref</code>（群組/名稱）或 GUID。不要從名稱猜屬性。群組或名稱本身含「/」時照抄整段 <code>ref</code>；工具先找完全相同的 <code>ref</code>，再找只差前後空白的；仍對到多個屬性時會拒絕並列出 GUID，請改用 GUID。</li>
 <li><strong>對齊</strong>：<code>find_elements</code> 決定範圍。
    - 範圍只有三種：全案、指定樓層（<code>story_index</code>，用 <code>get_stories</code> 的 <code>index</code>，不是 <code>shown_number</code>）、目前選取（<code>selection_only</code>）。
    - <strong>選取為空時回傳空結果，不得自動擴大成全案。</strong>
@@ -105,7 +105,7 @@
 </tr>
 <tr>
 <td><code>{"undefined": true}</code></td>
-<td>未定義，沒有人填過</td>
+<td>未定義：沒有人填過，或使用者主動設為未定義。兩者讀回來相同，分不出來</td>
 </tr>
 <tr>
 <td><code>{"error": ...}</code></td>
@@ -114,8 +114,8 @@
 </tbody>
 </table></div>
 <ul>
-<li>Tapir 用 <code>&lt;Undefined&gt;</code> 這串字表示未定義（Archicad 28 實測），使用者也可能真的輸入同一串字。工具遇到 <code>&lt;...&gt;</code> 的值時，會另外查 Archicad 記錄的狀態，不靠字串猜；查不到狀態就回錯誤。</li>
-<li>讀不到的值以 <code>{"error": ...}</code> 保留在該格，<strong>錯誤不是空值</strong>，統計時分開計數。</li>
+<li>Tapir 用 <code>&lt;Undefined&gt;</code> 這串字表示未定義（Archicad 28 實測），使用者也可能真的輸入同一串字。工具遇到 <code>&lt;...&gt;</code> 的值時，會另外查 Archicad 記錄的狀態，不靠字串猜；查不到狀態時，只有這些格子回錯誤，其他格照常回傳。</li>
+<li>讀不到的值以 <code>{"error": ...}</code> 保留在該格，<strong>錯誤不是空值</strong>，統計時分開計數。數量、篩選與檢查類工具也一樣：讀不到的歸「(unreadable)」或另外列出，並在 <code>warnings</code> 提醒，不算進「(empty)」。</li>
 <li>已刪除或不屬於本專案的 GUID 計入 <code>unavailable_count</code>，不列為命中。</li>
 </ul>
 <h2 id="回報">回報</h2>

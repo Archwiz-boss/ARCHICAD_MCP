@@ -15,7 +15,7 @@ description: "依門窗兩側的 Zone 統計門、窗、天窗數量：套用區
 metadata:
   version: "1.2"
   created: "2026-12-21"
-  updated: "2026-12-22"
+  updated: "2026-12-28"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [archicad-terminology-map.md, element-query.md]
@@ -56,7 +56,7 @@ metadata:
 | 圖庫元件名稱（預設） | 看各種門的數量 |
 | Element ID | 一樘一列 |
 | 寬度（mm） | 門檻長度的前置資料 |
-| 使用者指定的屬性 | 專案自訂的門編號 |
+| 使用者指定的屬性 | 專案自訂的門編號。未填歸「(empty)」，讀不到或不適用歸「(unreadable)」並附警告 |
 
 ## 寬度與門檻長度
 

@@ -18,7 +18,7 @@ description: "把綠建材標章資料以 Archicad 自訂屬性（沿用 BIM_MCP
 metadata:
   version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-22"
+  updated: "2026-12-28"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [building-material-review-archicad.md, finish-code-governance-archicad.md]
@@ -44,6 +44,7 @@ Archicad 自訂屬性必須指定適用的分類，這要依專案的分類系�
 ## 查詢
 
 - 對指定元件或整類元件讀取 Certified 與各槽位的名稱、證號、類別、效期。
+- 讀不到的欄位列在 `unreadable_fields`，不當成未填；名稱或證號讀不到、又沒有其他資料的元件計入 `data_unknown`，不計入 `without_data`。效期讀不到標為 `unreadable`，和「無法判定」分開。
 - 依證號彙整：使用元件數、效期狀態。
 - 效期判定：取 ValidUntil；若是「起 ~ 迄」格式取迄日；接受西元與民國年。**解析不了的日期列為「無法判定」，不視為過期**（上游 6.1 規則：把資料品質問題當成合規問題會擋掉有效材料）。
 

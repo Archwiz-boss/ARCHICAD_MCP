@@ -43,7 +43,7 @@
    - story → first <code>get_stories(port)</code>, then pass its <code>index</code> as <code>story_index</code> (not <code>shown_number</code>, the number the user sees in Archicad);
    - selection → <code>selection_only=true</code>; if it returns 0, tell the user nothing is selected. Do not widen.</li>
 <li>Extract: <code>get_element_table(port, element_guids, properties, si_units=true)</code> in pages of ≤200 (use <code>next_offset</code>).</li>
-<li>Report the scope, totals, <code>unavailable_count</code> and, separately: cells with <code>{"undefined": true}</code> (never filled in), empty text, and per-cell errors.</li>
+<li>Report the scope, totals, <code>unavailable_count</code> and, separately: cells with <code>{"undefined": true}</code> (undefined: nobody filled it in, or a user set it to undefined; the two cannot be told apart), empty text, and per-cell errors.</li>
 </ol>
 <h2 id="rules">Rules</h2>
 <ul>

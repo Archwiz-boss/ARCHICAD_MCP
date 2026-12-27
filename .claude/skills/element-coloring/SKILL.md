@@ -25,4 +25,4 @@ Method: `domain/element-highlight-by-value.md`.
 ## Rules
 
 - Say clearly that the highlight is temporary and not saved in the model.
-- Values are grouped in SI units; do not regroup by formatted display strings. When a legend row has `exact_value`, `value` was only shortened for display.
+- Values are grouped in SI units; do not regroup by formatted display strings. When a legend row has `exact_value`, `value` was only shortened for display; `exact_values` does the same for the merged "other" row, in the order of `values`.

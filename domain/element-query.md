@@ -18,7 +18,7 @@ description: "Archicad 元素查詢三階段協議（探索 → 對齊 → 擷�
 metadata:
   version: "1.2"
   created: "2026-12-21"
-  updated: "2026-12-27"
+  updated: "2026-12-28"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [floor-level-ordering.md]
@@ -38,7 +38,7 @@ metadata:
 
 ## 三階段
 
-1. **探索**：`list_properties` 依關鍵字找屬性，記下 `ref`（群組/名稱）或 GUID。不要從名稱猜屬性。群組或名稱本身含「/」時照抄整段 `ref`；同一個 `ref` 對到多個屬性時工具會拒絕並列出 GUID，請改用 GUID。
+1. **探索**：`list_properties` 依關鍵字找屬性，記下 `ref`（群組/名稱）或 GUID。不要從名稱猜屬性。群組或名稱本身含「/」時照抄整段 `ref`；工具先找完全相同的 `ref`，再找只差前後空白的；仍對到多個屬性時會拒絕並列出 GUID，請改用 GUID。
 2. **對齊**：`find_elements` 決定範圍。
    - 範圍只有三種：全案、指定樓層（`story_index`，用 `get_stories` 的 `index`，不是 `shown_number`）、目前選取（`selection_only`）。
    - **選取為空時回傳空結果，不得自動擴大成全案。**
@@ -60,11 +60,11 @@ metadata:
 |---|---|
 | 文字 | 有值 |
 | `""` | 填了空白文字 |
-| `{"undefined": true}` | 未定義，沒有人填過 |
+| `{"undefined": true}` | 未定義：沒有人填過，或使用者主動設為未定義。兩者讀回來相同，分不出來 |
 | `{"error": ...}` | 讀不到，或屬性不適用於這個元件 |
 
-- Tapir 用 `<Undefined>` 這串字表示未定義（Archicad 28 實測），使用者也可能真的輸入同一串字。工具遇到 `<...>` 的值時，會另外查 Archicad 記錄的狀態，不靠字串猜；查不到狀態就回錯誤。
-- 讀不到的值以 `{"error": ...}` 保留在該格，**錯誤不是空值**，統計時分開計數。
+- Tapir 用 `<Undefined>` 這串字表示未定義（Archicad 28 實測），使用者也可能真的輸入同一串字。工具遇到 `<...>` 的值時，會另外查 Archicad 記錄的狀態，不靠字串猜；查不到狀態時，只有這些格子回錯誤，其他格照常回傳。
+- 讀不到的值以 `{"error": ...}` 保留在該格，**錯誤不是空值**，統計時分開計數。數量、篩選與檢查類工具也一樣：讀不到的歸「(unreadable)」或另外列出，並在 `warnings` 提醒，不算進「(empty)」。
 - 已刪除或不屬於本專案的 GUID 計入 `unavailable_count`，不列為命中。
 
 ## 回報

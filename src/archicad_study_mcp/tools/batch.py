@@ -85,6 +85,44 @@ def _property_writes(commands: list[dict]) -> dict[tuple[str, str], Any]:
     return out
 
 
+def _undefined_writes(commands: list[dict]) -> set[tuple[str, str]]:
+    """The (element, property) pairs whose last write sets the property to undefined. Tapir ignores propertyValue then."""
+    out: dict[tuple[str, str], bool] = {}
+    for c in commands:
+        if c["command"] != "SetPropertyValuesOfElements":
+            continue
+        for it in (c.get("parameters") or {}).get("elementPropertyValues") or []:
+            for pair in _property_writes([{"command": c["command"], "parameters": {"elementPropertyValues": [it]}}]):
+                out[pair] = it.get("valueStatus") == "UserUndefined"
+    return {pair for pair, undefined in out.items() if undefined}
+
+
+def _not_undefined(gw: ArchicadGateway, port: int, pairs: list[tuple[str, str]]) -> dict[tuple[str, str], str]:
+    """{pair: why} for the pairs Archicad's own API does not confirm as undefined. The text Tapir reads back is no
+    proof: a user can type the same text."""
+    out = {}
+    by_prop: dict[str, list[str]] = {}
+    for e, p in pairs:
+        by_prop.setdefault(p, []).append(e)
+    for p, elements in by_prop.items():
+        for part in ac.chunks(elements):
+            try:
+                rows = gw.official(port, "API.GetPropertyValuesOfElements", {
+                    "elements": [ac.eid(e) for e in part], "properties": [ac.pid(p)]}).get("propertyValuesForElements", [])
+                failure = None if len(rows) == len(part) else "the answer is not aligned with the input"
+            except Exception as e:  # the batch is already applied: report, never lose its result
+                rows, failure = [], f"{type(e).__name__}: {e}"
+            for i, e in enumerate(part):
+                row = {} if failure else rows[i]
+                cell = (row.get("propertyValues") or [{}])[0]
+                status = (cell.get("propertyValue") or {}).get("status")
+                if status != "userUndefined":
+                    why = failure or ac.error_text(row) or ac.error_text(cell)
+                    out[(e, p)] = f"Archicad could not confirm that the value is undefined ({why})" if why else \
+                        f"Archicad gives the status {status!r}, not userUndefined"
+    return out
+
+
 def _state(gw: ArchicadGateway, port: int, commands: list[dict]) -> dict:
     guids = _element_guids(commands)
     rows = ac.details_of(gw, port, guids, FIELDS) if guids else []
@@ -169,7 +207,8 @@ def _same_value(a, b) -> bool:
 
 def _drop_yes_no_case(gw: ArchicadGateway, port: int, mismatched: list[dict]) -> list[dict]:
     """Leave out mismatches of yes/no properties that differ only in letter case: Archicad takes true and reads back
-    True. The property's own type decides, so a text property with the same words still counts as a mismatch."""
+    True. The property's own type decides, so a text property with the same words still counts as a mismatch. When the
+    types cannot be read, every mismatch stays and says so."""
     def only_case(m: dict) -> bool:
         sent, got = m["expected"], (m["read_back"] or {}).get("value")
         return isinstance(sent, str) and isinstance(got, str) and sent.lower() in ("true", "false") \
@@ -177,8 +216,13 @@ def _drop_yes_no_case(gw: ArchicadGateway, port: int, mismatched: list[dict]) ->
 
     if not any(only_case(m) for m in mismatched):
         return mismatched
-    yes_no = {p["propertyId"]["guid"].lower() for p in ac.all_properties(gw, port)
-              if p.get("propertyValueType") == "Boolean" and p.get("propertyCollectionType") == "Single"}
+    try:
+        yes_no = {p["propertyId"]["guid"].lower() for p in ac.all_properties(gw, port)
+                  if p.get("propertyValueType") == "Boolean" and p.get("propertyCollectionType") == "Single"}
+    except Exception as e:  # the batch is already applied: report, never lose its result
+        why = ("Differs only in letter case, which is no difference for a yes/no property, but the property type could "
+               f"not be read ({type(e).__name__}: {e})")
+        return [m | {"reason": why} if only_case(m) else m for m in mismatched]
     return [m for m in mismatched if not (only_case(m) and m["property_guid"] in yes_no)]
 
 
@@ -202,10 +246,15 @@ def apply_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[dict
     after = _state(gw, port, commands)
     still_there = [g for g in deleted if "error" not in after["elements"].get(g, {"error": None})]
     lost = [g for g, r in after["elements"].items() if "error" in r and g not in deleted]
+    undefined = _undefined_writes(commands)
     mismatched = [{"guid": e, "property_guid": p, "expected": v, "read_back": after["properties"].get((e, p))}
                   for (e, p), v in _property_writes(commands).items()
-                  if e not in deleted and not _same_value((after["properties"].get((e, p)) or {}).get("value"), v)]
+                  if e not in deleted and (e, p) not in undefined
+                  and not _same_value((after["properties"].get((e, p)) or {}).get("value"), v)]
     mismatched = _drop_yes_no_case(gw, port, mismatched)
+    mismatched += [{"guid": e, "property_guid": p, "expected": None, "expected_status": "userUndefined",
+                    "read_back": after["properties"].get((e, p)), "reason": why}
+                   for (e, p), why in _not_undefined(gw, port, sorted(x for x in undefined if x[0] not in deleted)).items()]
     wrote_props = {e for e, _ in _property_writes(commands)}
     unchanged = [g for g, r in after["elements"].items()
                  if g not in deleted and g not in wrote_props and r == before["elements"][g]]

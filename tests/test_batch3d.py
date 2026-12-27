@@ -21,6 +21,8 @@ def model():
     m.add_element(g(1), "Wall", 0, {}, full)
     m.add_element(g(2), "Wall", 0, {}, {P("Mat1_CertNo"): "GBM0000001", P("Mat1_ValidUntil"): "不明"})
     m.add_element(g(3), "Wall", 0, {}, {P("Certified"): "false"})
+    for e in m.elements.values():  # not filled in: undefined, which is not the same as not available
+        e["props"] = dict.fromkeys(pids.values()) | e["props"]
     m.add_element(g(4), "Wall", 0, {}, {}, editable=False)
     return m
 

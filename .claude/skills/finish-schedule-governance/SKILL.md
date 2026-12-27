@@ -19,6 +19,6 @@ Method: `domain/finish-code-governance-archicad.md`.
 1. `archicad-connect` → `port`; find the zone properties that hold the codes with `list_properties`.
 2. `check_finish_codes(port, code_properties, story)`; present gaps, single-use codes, malformed and missing values.
 3. If the user wants to renumber: agree a mapping, e.g. `{"F03": "F02"}`; check it does not merge two codes by accident.
-4. `preview_finish_code_remap(port, code_properties, mapping, story)`; show old → new per zone, `skipped`, `dry_run_failures`.
+4. `preview_finish_code_remap(port, code_properties, mapping, story)`; show old → new per zone, `skipped`, `unreadable` (zones whose codes could not be read; they are not changed), `dry_run_failures`.
 5. After explicit confirmation: `apply_finish_code_remap(...)` with the same arguments plus `plan_token`.
 6. Report `success`, failures and mismatches; remind that materials boards and legends are not updated.
