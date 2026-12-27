@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Fixed: a property value nobody filled in was read as the text `<Undefined>`. `get_element_table` now returns `{"undefined": true}` for it, `highlight_elements_by_value` puts it in the light grey "(empty)" group, and `check_duplicate_marks` lists it under `empty_mark` instead of reporting a duplicate. The other checks and takeoffs that read properties treat it as empty too. Text a user really typed as `<Undefined>` stays a value: the server asks Archicad for the status instead of comparing the text.
+- Fixed: a property value nobody filled in was read as the text `<Undefined>`. `get_element_table` now returns `{"undefined": true}` for it, `highlight_elements_by_value` puts it in the light grey "(empty)" group, and `check_duplicate_marks` lists it under `empty_mark` instead of reporting a duplicate (seen when a custom property holds the mark; an empty Element ID was already handled). The other checks and takeoffs that read properties treat it as empty too. Text a user really typed as `<Undefined>` stays a value: the server asks Archicad for the status instead of comparing the text.
 - Fixed: `list_properties` references whose group or name contains a slash can be read back. A reference that fits several properties is refused with their GUIDs.
 - Fixed: `list_properties` and `find_elements` treat a negative `offset` as 0. Before, they returned an empty page that pointed to itself.
 - Added: `get_stories` gives `shown_number`, the story number Archicad shows, and `archicad_skips_zero`. `index` keeps its meaning and stays the `story_index` of other tools.
