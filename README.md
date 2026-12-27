@@ -47,13 +47,50 @@ archicad-study-mcp (Python, 本 repo)
 
 ## 安裝
 
-需求：
+### 最快方式：直接貼給 AI Agent 幫你裝
 
-1. Archicad 25–29，並開啟要處理的專案
-2. [Tapir Add-On](https://github.com/ENZYME-APD/tapir-archicad-automation)（3.0.0 以上，安裝程式會自動對應 Archicad 版本）
-3. [uv](https://docs.astral.sh/uv/getting-started/installation/)
+如果你使用 Claude Code、Codex、Cursor、Gemini CLI 或其他支援終端機的 AI Agent，把下面這段貼給它，即可自動完成 clone、Tapir Add-On 安裝與 MCP server 設定：
 
-MCP client 設定（以 Claude Code 的 `.mcp.json` 為例）：
+```text
+請幫我安裝並設定 https://github.com/Archwiz-boss/ARCHICAD_MCP.git ：
+1. 把這個 repo clone 到本機，並完成 Python 環境同步（uv sync）
+2. 檢查我電腦上安裝的 Archicad 版本（25–29），下載並安裝對應的 Tapir Add-On（3.0.0 以上）
+3. 把 archicad-study MCP server 設定到我正在使用的 AI client，指向剛 clone 下來的本機 repo
+4. 完成後帶我做第一次連線測試（list_archicad_instances）
+請依照該 repo 的 docs/install.md 執行；需要我輸入密碼、點選安裝程式或重開 Archicad／client 時再提醒我。
+```
+
+> **給 AI Agent 的提示**：完整的環境檢查、Tapir 安裝程式參數、各 client 設定路徑與驗證步驟都在 [docs/install.md](docs/install.md)。
+
+### 手動安裝：Clone 本 repo（推薦）
+
+需求：Archicad 25–29（開著要處理的專案）、[Tapir Add-On](https://github.com/ENZYME-APD/tapir-archicad-automation/releases) 3.0.0 以上、[Git](https://git-scm.com/)、[uv](https://docs.astral.sh/uv/getting-started/installation/)。
+
+建議把整個 repo clone 到本機，這樣 AI 才能同時讀到 55 份 `domain/` SOP、45 支 `.claude/skills/`、`principles/` 與內建的 `.mcp.json`：
+
+```bash
+git clone https://github.com/Archwiz-boss/ARCHICAD_MCP.git
+cd ARCHICAD_MCP
+uv sync
+```
+
+- **Claude Code**：直接開啟 `ARCHICAD_MCP` 資料夾即可使用內建的 `.mcp.json`。
+- **Claude Desktop／其他 MCP client**：將 `<repo>` 換成 clone 下來的絕對路徑，加入 `mcpServers`：
+
+```json
+{
+  "mcpServers": {
+    "archicad-study": {
+      "command": "uv",
+      "args": ["--directory", "<repo>", "run", "archicad-study-mcp"]
+    }
+  }
+}
+```
+
+### 免 clone 快速試用（僅 MCP 工具）
+
+若暫時不需要本機的 `domain/` 與 `skills/`，只想透過 `uvx` 直接啟動 MCP server：
 
 ```json
 {
@@ -68,7 +105,7 @@ MCP client 設定（以 Claude Code 的 `.mcp.json` 為例）：
 
 開啟 Archicad 後問 AI：「列出目前開著的 Archicad 專案」。
 
-各 client 的設定檔位置、macOS、從原始碼執行與疑難排解見 [docs/install.md](docs/install.md)。從 Revit 轉過來的使用者，先看 [名詞與資料對照](domain/archicad-terminology-map.md)。
+Tapir 安裝程式、各 client 設定檔位置、macOS、DXF 選用套件與疑難排解見 [docs/install.md](docs/install.md)（[線上閱讀](https://mcp.archwiz.net/install.html)）。從 Revit 轉過來的使用者，先看 [名詞與資料對照](domain/archicad-terminology-map.md)。
 
 ## 目前的工具
 

@@ -482,11 +482,11 @@ def index_page(site: Site) -> str:
 
     steps = [
         ("1 · 認識", "先看懂三層分工", "Domain 定方法、Skill 編排流程、Tool 實際動 Archicad。", "#layers"),
-        ("2 · 安裝", "裝 Tapir 與 MCP server", "Windows／macOS、Claude Desktop、Claude Code 的設定。", "install.html"),
-        ("3 · 第一次成功", "做一次唯讀查詢", "問 AI「列出目前開著的 Archicad 專案」，不會改動模型。", "install.html#4-確認連線"),
+        ("2 · 安裝", "交給 AI 安裝，或手動 clone", "直接貼 repo 網址讓 AI Agent 幫你 clone、裝 Tapir 與設定 MCP，或手動操作。", "install.html"),
+        ("3 · 第一次成功", "做一次唯讀查詢", "問 AI「列出目前開著的 Archicad 專案」，不會改動模型。", "install.html#5-確認連線與第一次使用"),
         ("4 · 找方法", "依任務找 Domain 與 Skill", "編號、樓層、內外牆、上色、一致性檢查……先找方法，再找流程。", "domain.html"),
         ("5 · 貢獻", "把方法送回上游", "domain 檔案可直接回貢獻 BIM_MCP_study。", "contributing.html"),
-        ("卡住了", "疑難排解", "找不到 Archicad、沒有 Tapir、寫入部分失敗，從症狀找入口。", "install.html#6-疑難排解"),
+        ("卡住了", "疑難排解", "找不到 Archicad、沒有 Tapir、寫入部分失敗，從症狀找入口。", "install.html#7-疑難排解"),
     ]
     step_cards = "".join(f'<a class="card step" href="{h}"><p class="card-meta mono">{esc(a)}</p><h3>{esc(b)}</h3><p>{esc(c)}</p></a>'
                          for a, b, c, h in steps)
@@ -565,11 +565,11 @@ def index_page_en(site: Site) -> str:
 
     steps = [
         ("1 · Overview", "Understand the three layers", "Domain defines the method, Skill orchestrates the workflow, Tool calls Archicad.", "#layers"),
-        ("2 · Install", "Set up Tapir & MCP server", "Quick setup in the English README, or full client guides for Windows and macOS.", f"{BLOB}README.en.md#installation"),
-        ("3 · First query", "Run a read-only check", "Ask AI to “list open Archicad projects” to verify the connection without touching the model.", "../install.html#4-確認連線"),
+        ("2 · Install", "Clone repo, Tapir & MCP", "Paste the repo URL to let an AI agent install everything, or follow the manual guide.", f"{BLOB}README.en.md#installation"),
+        ("3 · First query", "Run a read-only check", "Ask AI to “list open Archicad projects” to verify the connection without touching the model.", "../install.html#5-確認連線與第一次使用"),
         ("4 · Workflows", "Browse Skills & Tools", f"{len(site.skills)} AI skills in English and {len(site.tools)} named tools with dry-run previews before writes.", "../skills.html"),
         ("5 · Terminology", "Archicad EN ↔ ZH glossary", "Map official Archicad English and Traditional Chinese UI terms and Revit equivalents.", f"{BLOB}README.en.md#archicad-terminology"),
-        ("Need help?", "Troubleshooting (ZH)", "Archicad not found, Tapir missing, or partial write failures—look up by symptom.", "../install.html#6-疑難排解"),
+        ("Need help?", "Troubleshooting (ZH)", "Archicad not found, Tapir missing, or partial write failures—look up by symptom.", "../install.html#7-疑難排解"),
     ]
     step_cards = "".join(f'<a class="card step" href="{h}"><p class="card-meta mono">{esc(a)}</p><h3>{esc(b)}</h3><p>{esc(c)}</p></a>'
                          for a, b, c, h in steps)

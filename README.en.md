@@ -47,13 +47,50 @@ archicad-study-mcp (Python, this repository)
 
 ## Installation
 
-### Requirements
+### Quickest way: Let an AI Agent install it for you
 
-1. Archicad 25–29 with the project you want to work on open.
-2. [Tapir Add-On](https://github.com/ENZYME-APD/tapir-archicad-automation) 3.0.0 or later. The installer matches your Archicad version automatically.
-3. [uv](https://docs.astral.sh/uv/getting-started/installation/).
+If you use an AI agent with shell and file access (Claude Code, Codex, Cursor, Gemini CLI, etc.), paste the prompt below to have it clone this repository, install Tapir Add-On, and configure the MCP server:
 
-Add the server to your MCP client configuration. The example below uses Claude Code's `.mcp.json`.
+```text
+Please install and set up https://github.com/Archwiz-boss/ARCHICAD_MCP.git for me:
+1. Clone this repository locally and sync the Python environment (`uv sync`).
+2. Check which Archicad versions (25–29) are installed on my machine, then download and install Tapir Add-On 3.0.0+.
+3. Configure the `archicad-study` MCP server in my active AI client, pointing to the cloned local repository.
+4. Walk me through the first connection check (`list_archicad_instances`).
+Follow `docs/install.md` in that repository, and pause to ask me whenever admin privileges, installer dialogs, or restarting Archicad / the client are needed.
+```
+
+> **Note for AI Agents**: See [docs/install.md](docs/install.md) for the complete setup checklist, Tapir installer options, per-client configuration paths, and verification steps.
+
+### Manual setup: Clone this repository (Recommended)
+
+Requirements: Archicad 25–29 (with a project open), [Tapir Add-On](https://github.com/ENZYME-APD/tapir-archicad-automation/releases) 3.0.0+, [Git](https://git-scm.com/), and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+
+Cloning the full repository gives your AI agent access to all 55 `domain/` SOPs, 45 `.claude/skills/`, `principles/`, and the built-in `.mcp.json` (not just the MCP tools):
+
+```bash
+git clone https://github.com/Archwiz-boss/ARCHICAD_MCP.git
+cd ARCHICAD_MCP
+uv sync
+```
+
+- **Claude Code**: Open the cloned `ARCHICAD_MCP` folder directly to use the built-in `.mcp.json`.
+- **Claude Desktop / other MCP clients**: Add the entry below to `mcpServers`, replacing `<repo>` with the absolute path to your cloned folder:
+
+```json
+{
+  "mcpServers": {
+    "archicad-study": {
+      "command": "uv",
+      "args": ["--directory", "<repo>", "run", "archicad-study-mcp"]
+    }
+  }
+}
+```
+
+### Run without cloning (`uvx`, MCP tools only)
+
+If you want to try the 75 MCP tools without cloning the repository (without local `domain/` guides or `.claude/skills/`):
 
 ```json
 {
@@ -68,7 +105,7 @@ Add the server to your MCP client configuration. The example below uses Claude C
 
 With Archicad open, ask your AI client “List the Archicad projects that are currently open.”
 
-The [installation guide](docs/install.md) (Traditional Chinese) covers client configuration file locations, macOS setup, running from source, and troubleshooting. If you are coming from Revit, see the [Archicad terminology and data mapping](domain/archicad-terminology-map.md) (Traditional Chinese) or jump to the [Archicad English–Chinese terminology table](#archicad-terminology) below.
+The [installation guide](docs/install.md) ([web version](https://mcp.archwiz.net/install.html), Traditional Chinese) covers the Tapir installer, client configuration file locations, macOS setup, optional DXF dependencies, and troubleshooting. If you are coming from Revit, see the [Archicad terminology and data mapping](domain/archicad-terminology-map.md) (Traditional Chinese) or jump to the [Archicad English–Chinese terminology table](#archicad-terminology) below.
 
 ## Available tools
 

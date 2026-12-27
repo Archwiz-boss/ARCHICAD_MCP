@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Canonical AI instruction file for ARCHICAD_MCP. `AGENTS.md` redirects here. Human onboarding lives in `README.md`.
+Canonical AI instruction file for ARCHICAD_MCP. `AGENTS.md` redirects here. Human onboarding lives in `README.md`. When a user asks an AI agent to install or set up this repository (including cloning, Tapir Add-On installation, and MCP client configuration), follow `docs/install.md`.
 
 ## Project overview
 

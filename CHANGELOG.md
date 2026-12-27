@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Updated `docs/install.md`, `README.md`, `README.en.md`, and `CLAUDE.md` to add a copy-ready AI Agent setup prompt and checklist (clone repo, install Tapir Add-On, configure MCP server, verify connection) and put local `git clone` setup ahead of the `uvx`-only option.
 - Added an English homepage (`en/index.html`) and a `中 / EN` language switch in the knowledge site header.
 - Added a full English README (`README.en.md`) with a matching English banner (`site/readme/banner-en.html`), generated English buttons and status badges, and language switch buttons in both README files.
 - The README opens with a banner, buttons to the knowledge site and status badges. `gen_site.py` generates the buttons and badges, so version and live-test numbers follow the sources. The banner source is `site/readme/banner.html`.
