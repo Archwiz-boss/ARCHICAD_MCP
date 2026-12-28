@@ -921,8 +921,8 @@ def test_openings_of_another_story_are_compared_with_the_zone_top_archicad_shows
 @BOTH_TOOLS
 @pytest.mark.parametrize("bottom,height,zone,listed,unknown", [
     (2.0, 0.5, {}, True, 0),                         # inside the zone height for certain
-    (2.72, 0.06, {}, False, 1),                      # only inside with the floor thickness
-    (2.85, 0.5, {}, False, 0),                       # above the floor thickness too
+    (2.72, 0.06, {}, False, 1),                      # only between the zone height and the next story line
+    (2.85, 0.5, {}, False, 0),                       # above the next story line
     (-1.0, 0.9, {}, False, 0),                       # below
     (2.72, 0.06, {"floorThickness": None}, False, 1),
     (3.9, 1.2, {"floorThickness": None}, False, 0),  # an ordinary window one story up
@@ -931,9 +931,31 @@ def test_openings_of_another_story_are_compared_with_the_zone_top_archicad_shows
 ])
 def test_openings_of_another_story_without_a_zone_top(room, tool, bottom, height, zone, listed, unknown):
     _window_near_the_top(room, bottom, height, None, **zone)
+    room.add_story(1, "2F", 2.8)  # without the top, the next story line is the highest it is taken to be
     out = tool(room, 1, 0)
     assert _others(out) == (REACHES if listed else [], unknown)
     assert any("cannot be placed" in w and "zone top" in w for w in out["warnings"]) is bool(unknown)
+
+
+@BOTH_TOOLS
+@pytest.mark.parametrize("levels,unknown", [
+    ([], 1),             # no story above: no limit
+    ([None], 1),
+    ([3.6], 1),
+    ([None, 3.6], 1),
+    ([3.0, 6.0], 0),     # starts above the nearest story line
+    ([2.7, 6.0], 1),     # a line at offset + height is not above it
+])
+def test_zone_top_that_cannot_be_read_is_taken_to_end_at_the_next_story_line(room, tool, levels, unknown):
+    """The floor is 0.7 thick, so the zone really ends at 3.4, but neither the top nor the thickness can be read."""
+    _window_near_the_top(room, 3.25, 0.5, None, floorThickness=None)
+    for s in room.stories:
+        s["level"] += 10.0  # the levels are converted to this story
+    for i, level in enumerate(levels):
+        room.add_story(1 + i, f"{2 + i}F", None if level is None else 10.0 + level)
+    out = tool(room, 1, 0)
+    assert _others(out) == ([], unknown)
+    assert any("top of 1 zones could not be read" in w and "next story line" in w for w in out["warnings"])
 
 
 def test_openings_of_another_story_do_not_change_the_quantities(room):

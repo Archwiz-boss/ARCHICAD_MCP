@@ -22,8 +22,6 @@ OVERLAP_MIN_M2 = 0.25
 REACH_MIN_M = 0.01
 # Zone height is measured from the top of the floor finish, so offset + height falls short by the floor thickness.
 ZONE_TOP_PROPERTY = "BuiltIn:General_TopElevationToHomeStory"
-# Only for a zone whose top and floor thickness are both missing: how far above offset + height its top may still be.
-FLOOR_THICKNESS_GUESS_M = 0.5
 
 
 def _on_story(gw, port, etype: str, idx: int, fields: list[str],
@@ -110,16 +108,17 @@ def zone_tops(gw: ArchicadGateway, port: int, zone_ids: list[str]) -> dict[str, 
     return out
 
 
-def _zone_span(d: dict, top: float | None) -> tuple[float, float, float]:
+def _zone_span(d: dict, top: float | None, lines: list[float]) -> tuple[float, float, float]:
     """Bottom of a zone above its story, the top it has for certain and the highest top it may have. Without the top Archicad
-    shows, the zone height gives the first and the floor thickness on top of it the second."""
+    shows, the zone height gives the first. The second is then an assumption: the nearest story line above that, out of
+    lines (story levels above this story), or no limit when there is none."""
     low, height = ac.plain_number(d.get("bottomOffset")) or 0.0, ac.plain_number(d.get("height"))
     if top is not None:
         return low, top, top
     if height is None:
         return low, low, math.inf
-    floor = ac.plain_number(d.get("floorThickness"))
-    return low, low + height, low + height + (FLOOR_THICKNESS_GUESS_M if floor is None else max(0.0, floor))
+    sure = low + height
+    return low, sure, min((x for x in lines if x > sure + 1e-6), default=math.inf)
 
 
 def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dict[str, dict],
@@ -151,7 +150,9 @@ def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dic
                 [f"Doors and windows left out because of a story were not checked, because {why}. other_story_openings is null, "
                  "which does not mean there are none. The other results do not need this check."])
     bases = wall_bases(wall_rows, idx, levels)
-    spans = [_zone_span(d, tops.get(z, (None, None))[0]) for z, d in zones.items()]
+    here = levels.get(idx)
+    lines = [] if here is None else [x - here for x in levels.values() if x is not None]
+    spans = [_zone_span(d, tops.get(z, (None, None))[0], lines) for z, d in zones.items()]
     rows, unknown, wall_unknown, compared = [], 0, 0, False
 
     def add(g, o, floor, reason):
@@ -201,8 +202,9 @@ def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dic
     no_top = [why for top, why in (tops.get(z, (None, None)) for z in zones) if top is None]
     if compared and no_top:
         warnings.append(f"The top of {len(no_top)} zones could not be read from Archicad ({no_top[0]}), so openings of other "
-                        "stories were compared with their zone height instead. Those that only may reach these zones are not "
-                        "listed; height_unknown counts them.")
+                        "stories were compared with their zone height instead. height_unknown counts those that start above it but "
+                        "below the next story line; the zones are assumed not to reach past that line, so openings above it "
+                        "are neither listed nor counted.")
     return same_zone_report(rows, report_note) | {"height_unknown": unknown, "wall_story_unknown": wall_unknown}, warnings
 
 
