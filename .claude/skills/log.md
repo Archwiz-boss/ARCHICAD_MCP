@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-29
+* **Update**: guarded-batch-write says that the actual story of new elements is not checked, and warns about walls with both a favorite and a written story.
 * **Update**: guarded-batch-write names the commands that decide the story of new doors and windows when their host wall is changed earlier in the same batch (offline tests).
 
 ## 2026-12-28
