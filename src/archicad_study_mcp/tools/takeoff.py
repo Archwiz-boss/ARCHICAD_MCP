@@ -212,6 +212,10 @@ def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dic
                         "stories were compared with their zone height instead. height_unknown counts those that start above it but "
                         "below the next story line; the zones are assumed not to reach past that line, so openings above it "
                         "are neither listed nor counted.")
+    no_offset = sum(ac.plain_number(d.get("bottomOffset")) is None for d in zones.values())
+    if compared and no_offset:
+        warnings.append(f"The bottom offset of {no_offset} zones is missing; 0 was used to compare them with openings of other "
+                        "stories, so other_story_openings may be wrong for them.")
     return same_zone_report(rows, report_note) | {"height_unknown": unknown, "wall_story_unknown": wall_unknown}, warnings
 
 

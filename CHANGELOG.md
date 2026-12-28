@@ -25,6 +25,7 @@
 - Fixed: doors and windows of the story with no zone on either side were left out of `other_story_openings` without a warning when their wall could not be read. They now count in the new `wall_story_unknown`, with a warning. Offline tests only.
 - Fixed: an opening size or zone height that is not a finite number (NaN, infinity) counts as missing, with the usual warning, in `get_zone_takeoff` and in the `same_zone_both_sides` list of `get_exterior_openings_by_zone`. Before, wall finish, skirting and their totals could become NaN without a warning. `get_wall_takeoff` treats such opening sizes the same way. Offline tests only.
 - Added: `get_exterior_openings_by_zone` and `get_zone_takeoff` warn when doors or windows could not be read at all. Before, they were only counted in `unreadable.openings`. Offline tests only.
+- Added: `get_exterior_openings_by_zone` and `get_zone_takeoff` warn when a zone has no bottom offset and 0 is used to compare it with openings of other stories. Offline tests only.
 - Fixed: an element that Archicad lists twice with its GUID in upper and lower case counts once in every tool that lists elements by type. The first spelling is kept.
 - Changed: the warning of `get_zone_takeoff` for a door or window without a size says what is and is not deducted. A door without a height still shortens the skirting, as before.
 - Changed: `get_zone_takeoff`, `get_exterior_openings_by_zone` and `count_openings_by_zone` compare the GUIDs of related zones and walls without letter case. Answers keep the GUIDs as Archicad gives them.

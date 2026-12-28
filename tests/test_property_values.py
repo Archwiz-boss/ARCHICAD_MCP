@@ -1138,6 +1138,15 @@ def test_openings_that_cannot_be_read_are_warned_about(room, tool):
     assert len([w for w in out["warnings"] if "1 doors and windows could not be read" in w]) == 1
 
 
+@BOTH_TOOLS
+@pytest.mark.parametrize("offset,warned", [(0.0, False), (0.3, False), (None, True), (float("nan"), True)])
+def test_zone_without_a_bottom_offset_is_warned_about(room, tool, offset, warned):
+    _window_near_the_top(room, 2.0, 0.5, bottomOffset=offset)
+    out = tool(room, 1, 0)
+    assert _others(out) == (REACHES, 0)  # compared from 0, as before
+    assert any("bottom offset of 1 zones is missing" in w for w in out["warnings"]) is warned
+
+
 def test_exterior_openings_count_those_without_a_zone(room):
     assert review.get_exterior_openings_by_zone_impl(room, 1, 0)["openings_without_zone"] == 0
     room.relations[WINDOW] = {"openingRelations": {}}
