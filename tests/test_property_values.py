@@ -1071,6 +1071,41 @@ def test_opening_without_zone_whose_wall_cannot_be_read_is_warned_about(room, to
     assert len([w for w in out["warnings"] if "1 doors and windows of this story have no zone" in w and "wall" in w]) == 1
 
 
+NOT_FINITE = pytest.mark.parametrize("bad", [float("nan"), float("inf")])
+
+
+@NOT_FINITE
+def test_zone_takeoff_treats_an_opening_size_that_is_not_finite_as_missing(room, bad):
+    room.elements[WINDOW]["details"]["height"] = bad
+    out = takeoff.get_zone_takeoff_impl(room, 1, 0)
+    z = _zone(out)
+    assert z["wall_finish_m2"] == pytest.approx(17.2 * 2.7 - 1.89) and z["baseboard_m"] == pytest.approx(16.3)
+    assert out["totals"]["wall_finish_m2"] == pytest.approx(z["wall_finish_m2"] + _zone(out, OTHER)["wall_finish_m2"])
+    assert any("width or height missing" in w for w in z["warnings"])
+    row = {o["guid"]: o for o in out["same_zone_both_sides"]["openings"]}[WINDOW]
+    assert row["height_m"] is None and row["area_m2"] is None
+    room.elements[DOOR]["details"]["width"] = bad
+    assert _zone(takeoff.get_zone_takeoff_impl(room, 1, 0))["baseboard_m"] == pytest.approx(17.2)
+
+
+@NOT_FINITE
+def test_zone_takeoff_treats_a_zone_height_that_is_not_finite_as_missing(room, bad):
+    room.elements[ROOM]["details"]["height"] = bad
+    out = takeoff.get_zone_takeoff_impl(room, 1, 0)
+    z = _zone(out)
+    assert (z["height_m"], z["wall_finish_m2"], z["volume_m3"]) == (None, None, None)
+    assert "zone height missing" in z["warnings"]
+    assert out["totals"]["wall_finish_m2"] == pytest.approx(_zone(out, OTHER)["wall_finish_m2"])
+
+
+@NOT_FINITE
+def test_exterior_openings_list_no_area_for_a_same_zone_size_that_is_not_finite(room, bad):
+    room.elements[WINDOW]["details"]["height"] = bad
+    out = review.get_exterior_openings_by_zone_impl(room, 1, 0)
+    row = {o["guid"]: o for o in out["same_zone_both_sides"]["openings"]}[WINDOW]
+    assert row["height_m"] is None and row["area_m2"] is None and row["width_m"] == 1.0
+
+
 def test_exterior_openings_count_those_without_a_zone(room):
     assert review.get_exterior_openings_by_zone_impl(room, 1, 0)["openings_without_zone"] == 0
     room.relations[WINDOW] = {"openingRelations": {}}

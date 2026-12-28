@@ -239,8 +239,8 @@ def zone_overlaps(details: dict[str, dict]) -> tuple[list[dict], list[str]]:
 
 
 def _opening_area(o: dict) -> tuple[float | None, str]:
-    w, h = o.get("width_m"), o.get("height_m")
-    if not isinstance(w, (int, float)) or not isinstance(h, (int, float)):
+    w, h = ac.plain_number(o.get("width_m")), ac.plain_number(o.get("height_m"))
+    if w is None or h is None:
         return None, "missing size"
     if keyword_hit(o.get("libpart"), ROUND_KEYWORDS):
         return math.pi * w * h / 4, "round: π·w·h/4"
@@ -263,8 +263,8 @@ def _openings_on_story(gw, port, idx: int, others: dict[str, dict] | None = None
             out[gid] = {"guid": gid, "type": etype, "id": rows[gid].get("id"),
                         "libpart": (d.get("libPart") or {}).get("name"),
                         "owner": ((d.get("ownerElementId") or {}).get("guid")),
-                        "width_m": d.get("width"), "height_m": d.get("height"),
-                        "center_offset_m": d.get("centerOffset")}
+                        "width_m": ac.plain_number(d.get("width")), "height_m": ac.plain_number(d.get("height")),
+                        "center_offset_m": ac.plain_number(d.get("centerOffset"))}
     return out, bad
 
 
@@ -327,10 +327,9 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
         d = zone_rows[z].get("details") or {}
         warnings: list[str] = []
         poly = geo.polygon(d.get("polygonOutline") or [], d.get("polygonArcs"), d.get("holes"))
-        height = d.get("height")
-        if not isinstance(height, (int, float)):
+        height = ac.plain_number(d.get("height"))
+        if height is None:
             warnings.append("zone height missing")
-            height = None
         rel = zrel.get(z)
         if rel is None:
             warnings.append("no zone relations")
@@ -344,7 +343,7 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
                 boundary_walls[w] += hi - lo
                 for o in unrelated.get(w, []):
                     c = o["center_offset_m"]
-                    if not isinstance(c, (int, float)) or lo <= c <= hi:
+                    if c is None or lo <= c <= hi:
                         lost[o["guid"]] = o
         if lost:
             warnings.append(f"{len(lost)} openings on the bounding walls have no zone relation (hidden zone layer?); "
@@ -369,7 +368,7 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
                                 "wall_finish_m2 (a door with a width still shortens baseboard_m)")
             else:
                 opening_area += area
-            if o["type"] == "Door" and isinstance(o["width_m"], (int, float)):
+            if o["type"] == "Door" and o["width_m"] is not None:
                 door_width += o["width_m"]
             opening_rows.append({"guid": o["guid"], "id": o["id"], "type": o["type"], "libpart": o["libpart"],
                                  "width_m": o["width_m"], "height_m": o["height_m"], "area_m2": area,

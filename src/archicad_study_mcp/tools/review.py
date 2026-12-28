@@ -82,8 +82,9 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         if len(sides) == 2 and sides[0] == sides[1] and sides[0] in zone_rows:
             d = zone_rows[sides[0]].get("details") or {}
             if not keyword_hit(f"{d.get('numberStr') or ''} {d.get('name') or ''}".strip(), kw):
-                sized = all(isinstance(o[k], (int, float)) for k in ("width_m", "height_m"))
-                same_zone.append(same_zone_row(o, o["width_m"] * o["height_m"] if sized else None, sides[0], d)
+                w, h = ac.plain_number(o["width_m"]), ac.plain_number(o["height_m"])
+                area = None if w is None or h is None else w * h
+                same_zone.append(same_zone_row(o | {"width_m": w, "height_m": h}, area, sides[0], d)
                                  | {"skipped_as_interior": not wall_one_side})
         if wall_one_side and one_side:
             evidence = ("exterior candidate: every zone along the owner wall is on one side of it, "
