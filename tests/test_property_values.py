@@ -1147,6 +1147,22 @@ def test_zone_without_a_bottom_offset_is_warned_about(room, tool, offset, warned
     assert any("bottom offset of 1 zones is missing" in w for w in out["warnings"]) is warned
 
 
+@BOTH_TOOLS
+@pytest.mark.parametrize("bottom,thickness,unknown", [
+    (3.25, 0.7, 1),            # the zone ends at 3.4, past the story line at 3.0
+    (3.45, 0.7, 0),            # above both
+    (2.85, 0.1, 1),            # the story line is the higher one
+    (3.25, 0.1, 0),
+    (3.25, 0.0, 0), (3.25, -0.7, 0), (3.25, float("nan"), 0), (3.25, float("inf"), 0),  # not usable
+])
+def test_floor_thickness_raises_the_limit_of_a_zone_top_that_cannot_be_read(room, tool, bottom, thickness, unknown):
+    _window_near_the_top(room, bottom, 0.5, None, floorThickness=thickness)
+    room.add_story(1, "2F", 3.0)
+    out = tool(room, 1, 0)
+    assert _others(out) == ([], unknown)  # never listed as certain
+    assert any("top of 1 zones could not be read" in w and "floor thickness" in w for w in out["warnings"])
+
+
 def test_exterior_openings_count_those_without_a_zone(room):
     assert review.get_exterior_openings_by_zone_impl(room, 1, 0)["openings_without_zone"] == 0
     room.relations[WINDOW] = {"openingRelations": {}}

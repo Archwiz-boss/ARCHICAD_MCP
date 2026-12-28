@@ -111,14 +111,16 @@ def zone_tops(gw: ArchicadGateway, port: int, zone_ids: list[str]) -> dict[str, 
 def _zone_span(d: dict, top: float | None, lines: list[float]) -> tuple[float, float, float]:
     """Bottom of a zone above its story, the top it has for certain and the highest top it may have. Without the top Archicad
     shows, the zone height gives the first. The second is then an assumption: the nearest story line above that, out of
-    lines (story levels above this story), or no limit when there is none."""
+    lines (story levels above this story), or the zone height plus the floor thickness when that is higher. Without a line
+    there is no limit."""
     low, height = ac.plain_number(d.get("bottomOffset")) or 0.0, ac.plain_number(d.get("height"))
     if top is not None:
         return low, top, top
     if height is None:
         return low, low, math.inf
     sure = low + height
-    return low, sure, min((x for x in lines if x > sure + 1e-6), default=math.inf)
+    line = min((x for x in lines if x > sure + 1e-6), default=math.inf)
+    return low, sure, max(line, sure + max(0.0, ac.plain_number(d.get("floorThickness")) or 0.0))
 
 
 def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dict[str, dict],
@@ -210,8 +212,8 @@ def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dic
     if compared and no_top:
         warnings.append(f"The top of {len(no_top)} zones could not be read from Archicad ({no_top[0]}), so openings of other "
                         "stories were compared with their zone height instead. height_unknown counts those that start above it but "
-                        "below the next story line; the zones are assumed not to reach past that line, so openings above it "
-                        "are neither listed nor counted.")
+                        "below the next story line, or below the zone height plus the floor thickness when that is higher. The "
+                        "zones are assumed not to reach past that limit, so openings above it are neither listed nor counted.")
     no_offset = sum(ac.plain_number(d.get("bottomOffset")) is None for d in zones.values())
     if compared and no_offset:
         warnings.append(f"The bottom offset of {no_offset} zones is missing; 0 was used to compare them with openings of other "
