@@ -263,8 +263,8 @@ def _openings_on_story(gw, port, idx: int, others: dict[str, dict] | None = None
             out[gid] = {"guid": gid, "type": etype, "id": rows[gid].get("id"),
                         "libpart": (d.get("libPart") or {}).get("name"),
                         "owner": ((d.get("ownerElementId") or {}).get("guid")),
-                        "width_m": ac.plain_number(d.get("width")), "height_m": ac.plain_number(d.get("height")),
-                        "center_offset_m": ac.plain_number(d.get("centerOffset"))}
+                        "width_m": d.get("width"), "height_m": d.get("height"),
+                        "center_offset_m": d.get("centerOffset")}
     return out, bad
 
 
@@ -295,6 +295,8 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
     same = ac.guid_spelling(zone_ids)
     others: dict[str, dict] = {}
     openings, opening_bad = _openings_on_story(gw, port, idx, others)
+    for o in openings.values():  # here, not in the reader: the section preview uses it too
+        o |= {k: ac.plain_number(o[k]) for k in ("width_m", "height_m", "center_offset_m")}
     orel = _relations(gw, port, list(openings), "openingRelations")
     warnings_all = _relation_warnings(gw, port, idx, zones, openings, orel)
     other_story, other_warnings = other_story_openings(
