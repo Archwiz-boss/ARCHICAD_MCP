@@ -37,11 +37,11 @@
 - 第七輪（2026-12-23）測 0.19.0（commit b2ff246）的重疊檢查，指定的 5 項中 4 項實機通過，關鍵字排除只用模擬名稱測過。已知的 9 對重疊全部列出，另外 5 個樓層沒有誤報。其他數量與距離和前一版相同。
 - 第八輪（2026-12-27 至 12-28）改用另一個專門建立的小型測試模型（6 個樓層、虛構資料），對照官方 JSON API、手算與固定規則。最後一次測的是 commit 2df8c96。6 支由「未核對」改為通過，3 支寫入工具與改過讀值方式的工具重測後維持通過。範圍見[第八輪的範圍](#第八輪的範圍)。
 
-### 通過（54 支）
+### 通過（52 支）
 
 讀取結果與已知答案一致，或寫入後讀回正確：
 
-`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`preview_zone_heights`、`apply_zone_heights`、`preview_zone_numbering`、`apply_zone_numbering`、`preview_finish_code_remap`、`apply_finish_code_remap`、`preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`check_wall_orientation`、`get_zone_takeoff`、`get_green_material_info`、`preview_green_material_write`、`apply_green_material_write`、`preview_place_views`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_create_grids`、`apply_create_grids`、`preview_wall_sections`、`apply_wall_sections`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_text_edits`、`apply_text_edits`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_table_worksheet`、`apply_table_worksheet`、`count_openings_by_zone`、`get_exterior_openings_by_zone`、`apply_place_views`、`check_walking_distance`、`get_stories`、`list_properties`、`get_element_table`、`check_duplicate_marks`、`highlight_elements_by_value`、`clear_highlight`
+`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`preview_zone_heights`、`apply_zone_heights`、`preview_zone_numbering`、`apply_zone_numbering`、`preview_finish_code_remap`、`apply_finish_code_remap`、`preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`check_wall_orientation`、`get_green_material_info`、`preview_green_material_write`、`apply_green_material_write`、`preview_place_views`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_create_grids`、`apply_create_grids`、`preview_wall_sections`、`apply_wall_sections`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_text_edits`、`apply_text_edits`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_table_worksheet`、`apply_table_worksheet`、`count_openings_by_zone`、`apply_place_views`、`check_walking_distance`、`get_stories`、`list_properties`、`get_element_table`、`check_duplicate_marks`、`highlight_elements_by_value`、`clear_highlight`
 
 有些情境沒有測到：
 
@@ -51,8 +51,7 @@
 - `apply_wall_sections`：剖面的高度限制正確，但放到圖紙上的圖面高度沒有變小，原因未查。
 - `apply_table_worksheet`：文字是否看得見，用 API 的可見性篩選確認，沒有用眼睛確認。
 - `check_walking_distance`：距離是網格估算。以直線距離下限、不同格子大小、新舊版比較與追蹤路徑確認，沒有用量測工具逐一核對。前後兩層牆各有一扇門的情況只有離線測試。Zone 只有一部分走不到時，目前和完全沒有路徑顯示同樣的訊息，之後會改成分開列出。
-- `get_zone_takeoff`：用關鍵字排除重疊 Zone 中的一個，只用模擬名稱測過。真實模型裡每一對的兩個 Zone 名稱相同，關鍵字無法只排除其中一個，要先在 Archicad 改名或刪除。
-- `check_wall_orientation`、`get_zone_takeoff`：真實樓層的結果沒有逐一核對。
+- `check_wall_orientation`：真實樓層的結果沒有逐一核對。
 
 ### 可執行，數值未核對（19 支）
 
@@ -63,7 +62,7 @@
 - `check_detectors_by_zone` 只測到「數量不足」，沒有測到距離檢查。
 - `check_parking_spaces`、`find_tall_walls` 這一輪改了讀不到屬性時的處理。`find_tall_walls` 新舊版在實機比較過，有填值的結果相同，但數值沒有逐一核對；測試模型沒有車位，`check_parking_spaces` 的新處理只有離線測試。
 
-### 待重測（2 支）
+### 待重測（4 支）
 
 `preview_command_batch`、`apply_command_batch` 的下列問題由離線測試重現。修正前，建議避免在正式專案使用這兩支工具。
 
@@ -72,6 +71,18 @@
 - 文字欄位中的「001」和「1」等看起來像數字的文字，可能被當成相同值。
 - 屬性已恢復預設值時，工具仍可能回報失敗。
 - 寫入後如果讀回失敗，工具可能只顯示錯誤，讓使用者看不到批次寫入結果。
+
+`get_exterior_openings_by_zone`、`get_zone_takeoff` 在 Archicad 28 測試模型上發現重複計算。同一個門或窗的兩側都回報為同一個 Zone 時：
+
+- `get_exterior_openings_by_zone`（採光、排煙檢討用）把開口面積算兩次，開口面積與開口比偏大。
+- `get_zone_takeoff` 把開口扣兩次，踢腳長度與粉刷面積偏小。
+
+**修好前，這兩支工具算出的外部開口面積、開口比、踢腳與粉刷數量，請人工複核。** 開口兩側是不同 Zone，或只有一側有 Zone 時，不受這個問題影響。
+
+`get_zone_takeoff` 原本就沒有測到的情境：
+
+- 用關鍵字排除重疊 Zone 中的一個，只用模擬名稱測過。真實模型裡每一對的兩個 Zone 名稱相同，關鍵字無法只排除其中一個，要先在 Archicad 改名或刪除。
+- 真實樓層的結果沒有逐一核對。
 
 ### 第八輪的範圍
 

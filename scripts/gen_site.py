@@ -24,6 +24,7 @@ import html
 import posixpath
 import re
 import sys
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -551,7 +552,8 @@ def index_page_en(site: Site) -> str:
     from archicad_study_mcp.versions import LIVE_TOOLS, MIN_TAPIR_VERSION, SUPPORTED_ARCHICAD_VERSIONS, VERIFICATION
 
     vers = f"{SUPPORTED_ARCHICAD_VERSIONS[0]}–{SUPPORTED_ARCHICAD_VERSIONS[-1]}"
-    ac28_passed = sum(r == "passed" for r in LIVE_TOOLS.get(28, {}).values())
+    ac28 = Counter(LIVE_TOOLS.get(28, {}).values())
+    passed, ran, retest = ac28["passed"], ac28["ran"], ac28["retest"]
     hero = f"""<section class="hero">
 <div class="hero-text">
 <p class="eyebrow mono">ARCHICAD × MCP｜WORKFLOWS × METHODS</p>
@@ -623,7 +625,7 @@ def index_page_en(site: Site) -> str:
         sec("02", "A-002", "Three layers: Domain, Skill, Tool", f'<div class="grid three">{layer_cards}</div>', "layers"),
         sec("03", "A-003", "Browse by purpose", f'<div class="refs">{ref_html}</div>'),
         sec("04", "A-004", "Versions & verification", '<div class="split"><div class="table"><table class="matrix">' + matrix
-            + f'</table></div><p class="note">On Archicad 28 (Windows), {ac28_passed} of {len(site.tools)} tools passed live testing and the rest ran without output value verification. Other versions are offline-tested only. See per-tool evidence in <a href="../versions.html">Version support (ZH)</a>. The title block progress bar counts only versions with full live verification.</p></div>'),
+            + f'</table></div><p class="note">On Archicad 28 (Windows), {passed} of {len(site.tools)} tools passed live testing, {ran} ran without output value verification and {retest} need retesting. Other versions are offline-tested only. See per-tool evidence in <a href="../versions.html">Version support (ZH)</a>. The title block progress bar counts only versions with full live verification.</p></div>'),
         sec("05", "A-005", "Recent updates", f'<div class="updates">{updates}</div><p class="note">Full history in <a href="{BLOB}CHANGELOG.md">CHANGELOG.md</a>.</p>'),
     ])
     return layout("en/index.html", "ARCHICAD_MCP Knowledge Site", "A-000", body, site,
