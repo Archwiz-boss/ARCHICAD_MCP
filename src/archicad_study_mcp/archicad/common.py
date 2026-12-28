@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Any, Callable, Iterable, Iterator
 
@@ -79,7 +80,12 @@ def elements_by_type(gw: ArchicadGateway, port: int, element_type: str, filters:
     res = gw.tapir(port, "GetElementsByType", params)
     if res.get("cancelled"):
         raise ArchicadDataError("GetElementsByType was cancelled in Archicad; the list is incomplete.")
-    return [g for g in (guid_of(e) for e in res.get("elements", [])) if g]
+    # one element listed again in other letter case is still one element: keep the first spelling
+    first: dict[str, str] = {}
+    for g in map(guid_of, res.get("elements", [])):
+        if g:
+            first.setdefault(g.lower(), g)
+    return list(first.values())
 
 
 def selected_elements(gw: ArchicadGateway, port: int) -> list[str]:
@@ -113,8 +119,8 @@ def element_types(gw: ArchicadGateway, port: int, guids: list[str]) -> list[str 
 def zone_layer_warnings(gw: ArchicadGateway, port: int, story_index: int | None) -> list[str]:
     """Archicad leaves zones on hidden layers out of the two sides of an opening, without an error. Hidden walls, doors and windows
     do not matter: their relations stay complete (checked on Archicad 28). story_index None means every story."""
-    visible = set(elements_by_type(gw, port, "Zone", ["IsVisibleByLayer"]))
-    hidden = [g for g in elements_by_type(gw, port, "Zone") if g not in visible]
+    visible = {g.lower() for g in elements_by_type(gw, port, "Zone", ["IsVisibleByLayer"])}
+    hidden = [g for g in elements_by_type(gw, port, "Zone") if g.lower() not in visible]
     if story_index is not None and hidden:
         hidden = [g for g, row in zip(hidden, details_of(gw, port, hidden, ["floorIndex"]))
                   if "error" in row or row.get("floorIndex") is None or int(row["floorIndex"]) == story_index]
@@ -305,6 +311,14 @@ def property_values(gw: ArchicadGateway, port: int, guids: list[str], prop_guids
             _mark_undefined(gw, port, part, prop_guids, table)
         out.extend(table)
     return out
+
+
+def plain_number(value: Any) -> float | None:
+    """A finite number, or a text that can only mean one ('2.8'). None for NaN, infinity, yes/no values and texts with a
+    comma or a space, which could be a decimal mark or a thousands separator."""
+    if isinstance(value, str) and re.fullmatch(r"[+-]?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?", value.strip()):
+        value = float(value)
+    return float(value) if type(value) in (int, float) and math.isfinite(value) else None
 
 
 def value_or_error(cell: dict) -> Any:
