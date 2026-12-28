@@ -943,6 +943,79 @@ def test_openings_of_another_story_do_not_change_the_quantities(room):
     assert _zone(takeoff.get_zone_takeoff_impl(room, 1, 0)) == with_window
 
 
+def _fail_when(room, command, condition):
+    """The command fails whenever condition(parameters, number of the call) holds. Returns the list of its calls."""
+    answer, calls = getattr(room, "_t_" + command), []
+
+    def call(p):
+        calls.append(p)
+        if condition(p, len(calls)):
+            raise ConnectionError("timed out")
+        return answer(p)
+    setattr(room, "_t_" + command, call)
+    return calls
+
+
+def _asks_for(guid):
+    return lambda p, n: any(e["elementId"]["guid"] == guid for e in p["elements"])
+
+
+@BOTH_TOOLS
+def test_story_table_is_read_once(room, tool):
+    _window_near_the_top(room, 2.0, 0.5)
+    plain = tool(room, 1, 0)
+    calls = _fail_when(room, "GetStories", lambda p, n: n > 1)
+    assert tool(room, 1, 0) == plain and len(calls) == 1 and _others(plain) == (REACHES, 0)
+
+
+@BOTH_TOOLS
+@pytest.mark.parametrize("command,guid", [("GetRelationsOfElements", WINDOW), ("GetDetailsOfElements", WALL)])
+def test_failed_check_of_other_stories_keeps_the_result_and_is_not_zero(room, tool, command, guid):
+    _window_near_the_top(room, 2.0, 0.5)
+    plain = tool(room, 1, 0)
+    _fail_when(room, command, _asks_for(guid))
+    out = tool(room, 1, 0)
+    assert out["zones"] == plain["zones"] and out.get("totals") == plain.get("totals")
+    other = out["other_story_openings"]
+    assert (other["count"], other["openings"], other["truncated"], other["height_unknown"]) == (None, None, None, None)
+    assert "timed out" in other["not_checked"]
+    assert len([w for w in out["warnings"] if "were not checked" in w and "timed out" in w]) == 1
+
+
+@BOTH_TOOLS
+def test_failed_read_of_the_zone_tops_keeps_the_result_and_is_warned_about(room, tool):
+    _window_near_the_top(room, 2.72, 0.06)
+    plain = tool(room, 1, 0)
+    _fail_when(room, "GetPropertyValuesOfElements", lambda p, n: True)
+    out = tool(room, 1, 0)
+    if tool is takeoff.get_zone_takeoff_impl:
+        assert (out["zones"], out["totals"]) == (plain["zones"], plain["totals"])
+    else:
+        assert _zone(out)["opening_area_m2"] == _zone(plain)["opening_area_m2"] and _zone(out)["zone_top_m"] is None
+    assert _others(plain) == (REACHES, 0) and _others(out) == ([], 1)
+    assert len([w for w in out["warnings"] if "top of 1 zones could not be read" in w and "timed out" in w]) == 1
+
+
+@BOTH_TOOLS
+def test_failed_check_for_hidden_zone_layers_keeps_the_result(room, tool):
+    plain = tool(room, 1, 0)
+    _fail_when(room, "GetElementsByType", lambda p, n: "filters" in p)
+    out = tool(room, 1, 0)
+    assert out["zones"] == plain["zones"]
+    assert any("hidden layers was not checked" in w and "timed out" in w for w in out["warnings"])
+
+
+@BOTH_TOOLS
+@pytest.mark.parametrize("command,condition", [
+    ("GetStories", lambda p, n: True), ("GetElementsByType", lambda p, n: p["elementType"] == "Window"),
+    ("GetRelationsOfElements", _asks_for(ROOM)), ("GetRelationsOfElements", _asks_for(DOOR)),
+    ("GetDetailsOfElements", _asks_for(ROOM))])
+def test_failed_read_the_result_needs_is_still_an_error(room, tool, command, condition):
+    _fail_when(room, command, condition)
+    with pytest.raises(ConnectionError):
+        tool(room, 1, 0)
+
+
 @pytest.mark.parametrize("tool", [review.get_exterior_openings_by_zone_impl, takeoff.get_zone_takeoff_impl])
 def test_opening_without_zone_in_a_wall_of_another_story_is_reported(room, tool):
     _move_wall_down(room)

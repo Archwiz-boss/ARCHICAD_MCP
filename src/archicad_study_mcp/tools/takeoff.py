@@ -62,7 +62,11 @@ def _sides(rel: dict | None) -> list[str]:
 
 def _relation_warnings(gw, port, idx: int, zones: list[str], openings: dict[str, dict], orel: dict) -> list[str]:
     """Why zone relations may be incomplete for one story: hidden layers, or no opening related to any zone."""
-    out = ac.zone_layer_warnings(gw, port, idx)
+    try:
+        out = ac.zone_layer_warnings(gw, port, idx)
+    except Exception as e:  # only a reminder: the results already read stay
+        out = [f"Whether zones are on hidden layers was not checked, because a read failed ({type(e).__name__}: {e}). Archicad "
+               "does not relate doors and windows to hidden zones, so this result may be incomplete."]
     if zones and openings and not any(_sides(orel.get(g)) for g in openings):
         out.append("None of the doors and windows on this story is related to a zone. Check that the "
                    "zones reach the walls and that their layers are shown before using these results.")
@@ -85,8 +89,8 @@ def wall_bases(rows: dict[str, dict], idx: int, levels: dict) -> dict[str, tuple
     return out
 
 
-def story_levels(gw, port) -> dict:
-    return {s.get("index"): ac.plain_number(s.get("level")) for s in ac.stories(gw, port)}
+def story_levels(table: list[dict]) -> dict:
+    return {s.get("index"): ac.plain_number(s.get("level")) for s in table}
 
 
 def zone_tops(gw: ArchicadGateway, port: int, zone_ids: list[str]) -> dict[str, tuple[float | None, str | None]]:
@@ -120,12 +124,12 @@ def _zone_span(d: dict, top: float | None) -> tuple[float, float, float]:
 
 def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dict[str, dict],
                          openings: dict[str, dict], orel: dict,
-                         tops: dict[str, tuple[float | None, str | None]]) -> tuple[dict, list[str]]:
+                         tops: dict[str, tuple[float | None, str | None]], levels: dict) -> tuple[dict, list[str]]:
     """Doors and windows left out although they may belong to these zones (guid -> details): those with another home story
     that Archicad relates to one of them or that reach their height, and those of this story with no zone on either side
     in a wall of another story. Archicad relates an opening only to zones of the stories it is shown on, so the height is
     checked too, against the tops of zone_tops. An opening that only may reach a zone whose top is missing counts in
-    height_unknown."""
+    height_unknown. This is only a reminder: when one of its own reads fails, the list is null, not empty, with a warning."""
     report_note = ("Not counted here. related_zone: the home story is another one, but Archicad relates the opening to a zone "
                    "of this story. reaches_zone_height: the home story is another one and the opening reaches the height of "
                    "the zones here; the plan position is not checked. no_zone_relation: an opening of this story in a wall "
@@ -133,15 +137,21 @@ def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dic
     if not zones:
         return same_zone_report([], report_note) | {"height_unknown": 0}, []
     inside = {z.lower() for z in zones}
-    rel = _relations(gw, port, list(others), "openingRelations")
     lone = [g for g in openings if not _sides(orel.get(g))]
     owner = {g: ((others[g].get("details") or {}).get("ownerElementId") or {}).get("guid") for g in others} \
         | {g: openings[g]["owner"] for g in lone}
     walls = {w.lower(): w for w in owner.values() if w}
-    wall_rows = dict(zip(walls, ac.details_of(gw, port, list(walls.values()), ["floorIndex", "details"])))
-    bases = wall_bases(wall_rows, idx, story_levels(gw, port))
+    try:
+        rel = _relations(gw, port, list(others), "openingRelations")
+        wall_rows = dict(zip(walls, ac.details_of(gw, port, list(walls.values()), ["floorIndex", "details"])))
+    except Exception as e:
+        why = f"a read failed ({type(e).__name__}: {e})"
+        return ({"count": None, "openings": None, "truncated": None, "height_unknown": None, "not_checked": why},
+                [f"Doors and windows left out because of a story were not checked, because {why}. other_story_openings is null, "
+                 "which does not mean there are none. The other results do not need this check."])
+    bases = wall_bases(wall_rows, idx, levels)
     spans = [_zone_span(d, tops.get(z, (None, None))[0]) for z, d in zones.items()]
-    rows, unknown = [], 0
+    rows, unknown, compared = [], 0, False
 
     def add(g, o, floor, reason):
         rows.append({"guid": g, "type": o.get("type"), "id": o.get("id"),
@@ -151,6 +161,7 @@ def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dic
         if any(s.lower() in inside for s in _sides(rel.get(g))):
             add(g, o, o.get("floorIndex"), "related_zone")
             continue
+        compared = True
         d = o.get("details") or {}
         base = bases.get((owner[g] or "").lower(), (None, None))[0]
         sill, height = ac.plain_number(d.get("sillHeight")), ac.plain_number(d.get("height"))
@@ -181,6 +192,11 @@ def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dic
     if unknown:
         warnings.append(f"{unknown} doors and windows with another home story cannot be placed in height (size, sill, wall base, "
                         "story level or zone top missing), so it is unknown whether they reach the zones of this story.")
+    no_top = [why for top, why in (tops.get(z, (None, None)) for z in zones) if top is None]
+    if compared and no_top:
+        warnings.append(f"The top of {len(no_top)} zones could not be read from Archicad ({no_top[0]}), so openings of other "
+                        "stories were compared with their zone height instead. Those that only may reach these zones are not "
+                        "listed; height_unknown counts them.")
     return same_zone_report(rows, report_note) | {"height_unknown": unknown}, warnings
 
 
@@ -249,7 +265,8 @@ def _openings_on_story(gw, port, idx: int, others: dict[str, dict] | None = None
 def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
                           exclude_zone_keywords: list[str] | None = None,
                           area_property: str | None = None) -> dict:
-    st = resolve_story(gw, port, story)
+    table = ac.stories(gw, port)
+    st = resolve_story(gw, port, story, table)
     idx = st["index"]
     zone_ids, zone_rows, zone_bad = _on_story(gw, port, "Zone", idx, ["type", "floorIndex", "details"])
     if len(zone_ids) > MAX_ZONES:
@@ -274,7 +291,7 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
     warnings_all = _relation_warnings(gw, port, idx, zones, openings, orel)
     other_story, other_warnings = other_story_openings(
         gw, port, idx, others, {z: zone_rows[z].get("details") or {} for z in zones}, openings, orel,
-        zone_tops(gw, port, zones if others else []))
+        zone_tops(gw, port, zones if others else []), story_levels(table))
     warnings_all += other_warnings
     overlaps, overlap_warnings = zone_overlaps({z: zone_rows[z].get("details") or {} for z in zones})
     warnings_all += overlap_warnings

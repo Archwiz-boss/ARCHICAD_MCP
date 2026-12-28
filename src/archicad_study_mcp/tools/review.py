@@ -25,7 +25,8 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                                        exclude_zone_keywords: list[str] | None = None,
                                        required_ratio: float | None = None,
                                        band_below_top_m: float | None = None) -> dict:
-    st = resolve_story(gw, port, story)
+    table = ac.stories(gw, port)
+    st, levels = resolve_story(gw, port, story, table), story_levels(table)
     idx = st["index"]
     zone_ids, zone_rows, zone_bad = _on_story(gw, port, "Zone", idx, ["type", "floorIndex", "details"])
     zrel = _relations(gw, port, zone_ids, "zoneRelations")
@@ -63,7 +64,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                 sides_of[w].add(_side(wall_d[w], zone_rows[z].get("details") or {},
                                       float(wp.get("begDistance") or 0.0), float(wp.get("endDistance") or 0.0)))
     # A wall base is given above the wall's own home story, a zone top above the zone's: bring both to the zone's story.
-    wall_base = wall_bases(dict(zip(owners, owner_details)), idx, story_levels(gw, port))
+    wall_base = wall_bases(dict(zip(owners, owner_details)), idx, levels)
 
     kw = list(exclude_zone_keywords or [])
     per_zone: dict[str, list[dict]] = defaultdict(list)
@@ -151,7 +152,8 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         out_zones.append(rec)
 
     other_story, other_warnings = other_story_openings(
-        gw, port, idx, others, {r["guid"]: zone_rows[r["guid"]].get("details") or {} for r in out_zones}, openings, orel, tops)
+        gw, port, idx, others, {r["guid"]: zone_rows[r["guid"]].get("details") or {} for r in out_zones}, openings, orel,
+        tops, levels)
     return {
         "story": {"index": idx, "name": st.get("name")},
         "status": STATUS,
