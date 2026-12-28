@@ -41,6 +41,7 @@
 <li><code>get_exterior_openings_by_zone(port, story, exclude_zone_keywords, required_ratio)</code>.</li>
 <li>Table per zone: area, exterior openings, opening area, ratio, <code>below_required</code>. Mark <code>uncertain</code> openings.</li>
 <li>Say clearly: nominal opening area, not glazing; status pending; a professional must verify.</li>
+<li>If <code>same_zone_both_sides.count</code> is not 0, list those openings (GUID, ID, width, height, area, zone) and ask the user to check them. Each counts once in its zone, or not at all when <code>skipped_as_interior</code> is true. Do not guess the reason or what it means for the code.</li>
 </ol>
 <h2 id="preliminary-floor-area-容積樓地板面積">Preliminary floor area (容積、樓地板面積)</h2>
 <ol>

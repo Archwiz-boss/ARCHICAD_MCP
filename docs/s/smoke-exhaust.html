@@ -42,6 +42,7 @@
 <li>Table per zone: area, band opening area, band ratio; list openings with <code>opening_bottom_m</code> / <code>opening_top_m</code> and <code>zone_top_m</code>.</li>
 <li>Flag zones with zero band area as "no effective opening found (pending)".</li>
 <li>State the assumptions: zone top stands in for the ceiling; sill reference unverified; nominal, not openable, area.</li>
+<li>If <code>same_zone_both_sides.count</code> is not 0, list those openings (GUID, ID, width, height, area, zone) and ask the user to check them. Each counts once in its zone, or not at all when <code>skipped_as_interior</code> is true. Do not guess the reason or what it means for the code.</li>
 </ol>
 <h2 id="rules">Rules</h2>
 <ul>

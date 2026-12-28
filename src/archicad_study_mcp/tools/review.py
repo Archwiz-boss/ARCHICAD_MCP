@@ -10,9 +10,9 @@ from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.archicad import geometry as geo
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
-from archicad_study_mcp.tools.openings import keyword_hit
+from archicad_study_mcp.tools.openings import keyword_hit, same_zone_report
 from archicad_study_mcp.tools.stories import resolve_story
-from archicad_study_mcp.tools.takeoff import _on_story, _relation_warnings, _relations
+from archicad_study_mcp.tools.takeoff import _on_story, _relation_warnings, _relations, same_zone_row
 from archicad_study_mcp.tools.walls import _side
 
 STATUS = "pending: design-review data only; verify the rule, ratio and area basis against the official code"
@@ -64,7 +64,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
 
     kw = list(exclude_zone_keywords or [])
     per_zone: dict[str, list[dict]] = defaultdict(list)
-    interior = 0
+    interior, same_zone = 0, []
     for oid, o in openings.items():
         rel = orel.get(oid) or {}
         sides = [s for s in (((rel.get("fromRoom") or {}).get("guid")), ((rel.get("toRoom") or {}).get("guid"))) if s]
@@ -73,6 +73,12 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         one_side = len(sides) == 1
         if not sides:
             continue
+        if len(sides) == 2 and sides[0] == sides[1] and sides[0] in zone_rows:
+            d = zone_rows[sides[0]].get("details") or {}
+            if not keyword_hit(f"{d.get('numberStr') or ''} {d.get('name') or ''}".strip(), kw):
+                sized = all(isinstance(o[k], (int, float)) for k in ("width_m", "height_m"))
+                same_zone.append(same_zone_row(o, o["width_m"] * o["height_m"] if sized else None, sides[0], d)
+                                 | {"skipped_as_interior": not wall_one_side})
         if wall_one_side and one_side:
             evidence = ("exterior candidate: every zone along the owner wall is on one side of it, "
                         "and the other side of the opening has no zone")
@@ -81,7 +87,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         else:
             interior += 1
             continue
-        for z in sides:
+        for z in dict.fromkeys(sides):  # once per zone, also when the zone is on both sides
             per_zone[z].append(o | {"evidence": evidence})
 
     out_zones = []
@@ -133,6 +139,9 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         "parameters": {"required_ratio": required_ratio, "band_below_top_m": band_below_top_m,
                        "exclude_zone_keywords": kw},
         "zones": sorted(out_zones, key=lambda r: (str(r["number"] or ""), str(r["name"] or ""))),
+        "same_zone_both_sides": same_zone_report(
+            same_zone, "Archicad gives the same zone on both sides of these openings. Each counts once in that zone, or not "
+                       "at all when skipped_as_interior is true. Ask the user to check them."),
         "interior_openings_skipped": interior,
         "unreadable": {"zones": zone_bad, "openings": opening_bad},
         "note": ("Opening area is the nominal width × height, not glazing or openable area. Exterior status comes "
@@ -225,7 +234,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                                       band_below_top_m: float | None = None) -> dict:
         """Per-zone exterior window/door evidence for daylight and smoke-exhaust reviews on one story: opening
         sizes, exterior evidence from zone relations, opening-to-floor-area ratio and, with band_below_top_m,
-        the opening area inside a band below the zone top. Read-only; returns pending design-review data,
+        the opening area inside a band below the zone top. An opening with the same zone on both sides counts once and is
+        listed in same_zone_both_sides for the user to check. Read-only; returns pending design-review data,
         never a compliance verdict."""
         return get_exterior_openings_by_zone_impl(gateway_provider(), port, story, exclude_zone_keywords,
                                                   required_ratio, band_below_top_m)

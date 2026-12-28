@@ -64,6 +64,7 @@
 </tr>
 </tbody>
 </table></div>
+<p>Archicad 把兩側都回報為同一個 Zone 的開口，判斷條件不變，在該 Zone 只算一次面積，並另外列在 <code>same_zone_both_sides</code>，附 GUID、寬、高、面積與所屬 Zone，請使用者確認。<code>skipped_as_interior</code> 為 true 的，依上表歸為內部開口，沒有計入面積。</p>
 <p>開口兩側都沒有 Zone 的不列入。帷幕牆板與天窗目前不在範圍內，要另行處理。</p>
 <h2 id="面積">面積</h2>
 <ul>
@@ -84,6 +85,7 @@
 <h2 id="輸出">輸出</h2>
 <ul>
 <li>每個 Zone：號碼、名稱、面積、外部開口清單（含判斷依據）、開口面積合計、比率、高度帶面積與比率、警告</li>
+<li>兩側是同一個 Zone 的開口清單</li>
 <li>被略過的內部開口數、讀不到的數量</li>
 <li>狀態：待核驗</li>
 </ul>

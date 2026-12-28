@@ -43,7 +43,7 @@
 <li>Report the legend (value → count, including empty and unreadable) and remind the user to <code>clear_highlight</code>.</li>
 </ol>
 <h2 id="exterior-openings">Exterior openings</h2>
-<p><code>get_exterior_openings_by_zone(port, story)</code> lists exterior opening candidates per zone for a manual review.</p>
+<p><code>get_exterior_openings_by_zone(port, story)</code> lists exterior opening candidates per zone for a manual review. If <code>same_zone_both_sides.count</code> is not 0, list those openings (GUID, ID, width, height, area, zone) and ask the user to check them. Each counts once in its zone, or not at all when <code>skipped_as_interior</code> is true. Do not guess the reason or what it means for the code.</p>
 <h2 id="not-supported">Not supported</h2>
 <ul>
 <li>Distance from exterior openings to the site boundary or neighbouring buildings (Articles 45 and 110): no site-boundary data in these tools. Say so; do not estimate. The manual method is <a href="../d/exterior-wall-opening-distance-archicad.html"><code>domain/exterior-wall-opening-distance-archicad.md</code></a>.</li>

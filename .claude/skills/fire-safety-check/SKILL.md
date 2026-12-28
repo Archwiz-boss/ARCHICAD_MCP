@@ -26,7 +26,7 @@ Methods: `domain/element-highlight-by-value.md`, `domain/exterior-openings-revie
 
 ## Exterior openings
 
-`get_exterior_openings_by_zone(port, story)` lists exterior opening candidates per zone for a manual review.
+`get_exterior_openings_by_zone(port, story)` lists exterior opening candidates per zone for a manual review. If `same_zone_both_sides.count` is not 0, list those openings (GUID, ID, width, height, area, zone) and ask the user to check them. Each counts once in its zone, or not at all when `skipped_as_interior` is true. Do not guess the reason or what it means for the code.
 
 ## Not supported
 

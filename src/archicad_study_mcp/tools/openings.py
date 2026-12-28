@@ -44,6 +44,12 @@ def _room(ref) -> str | None:
     return ref.get("guid") if isinstance(ref, dict) else None
 
 
+def same_zone_report(rows: list[dict], note: str) -> dict:
+    """The openings with the same zone on both sides, for the user to check: cut to MAX_LIST, all of them counted."""
+    return {"count": len(rows), "openings": rows[:MAX_LIST], "truncated": len(rows) > MAX_LIST} \
+        | ({"note": note} if rows else {})
+
+
 def count_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int | None = None,
                                 opening_types: list[str] | None = None,
                                 exclude_zone_keywords: list[str] | None = None,
@@ -179,11 +185,10 @@ def count_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int
         "included": len(included),
         "groups": dict(sorted(groups.items(), key=lambda kv: (-kv[1]["count"], kv[0]))),
         "per_zone": dict(sorted(per_zone.items())),
-        "same_zone_both_sides": {
-            "count": len(same_zone), "openings": same_zone[:MAX_LIST], "truncated": len(same_zone) > MAX_LIST}
-            | ({"note": "Archicad gives the same zone on both sides of these openings; each counts once in per_zone. Ask "
-                        "the user to check them: the zone boundary may not separate two rooms, the opening may "
-                        "really be inside one room, or its other side may have no zone."} if same_zone else {}),
+        "same_zone_both_sides": same_zone_report(
+            same_zone, "Archicad gives the same zone on both sides of these openings; each counts once in per_zone. Ask "
+                       "the user to check them: the zone boundary may not separate two rooms, the opening may "
+                       "really be inside one room, or its other side may have no zone."),
         "excluded": excluded,
         "no_zone": no_zone,
         "no_relation": no_relation,

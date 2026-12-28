@@ -680,3 +680,100 @@ def test_finish_codes_count_zones_not_zone_names(model):
     out = checks.check_finish_codes_impl(model, 1, [TEXT, other])
     assert out["by_prefix"] == {"F": {"codes": ["F01", "F03"], "count": 2, "gaps": ["F02"],
                                       "zones_per_code": {"F01": 3, "F03": 2}}}
+
+
+# ---- the same zone on both sides: exterior openings and zone takeoff ----
+
+ROOM, OTHER, WALL, DOOR, WINDOW = (g(700 + i) for i in range(5))
+
+
+@pytest.fixture
+def room(model):
+    """Room F of the live test: 4.8 x 3.8 m, 2.7 m high, one door and one window in its wall. Both sides are F."""
+    rect = [{"x": x, "y": y} for x, y in ((0, 0), (4.8, 0), (4.8, 3.8), (0, 3.8))]
+    model.add_element(WALL, "Wall", details={"begCoordinate": {"x": 0, "y": 0}, "endCoordinate": {"x": 4.8, "y": 0},
+                                             "bottomOffset": 0.0})
+    for z, name in ((ROOM, "F"), (OTHER, "G")):
+        model.add_element(z, "Zone", details={"numberStr": "1", "name": name, "polygonOutline": rect, "height": 2.7})
+    model.relations[ROOM] = {"zoneRelations": {"wallParts": [
+        {"elementId": {"guid": WALL}, "begDistance": 0.0, "endDistance": 4.8}]}}
+    for guid, etype, w, h, sill in ((DOOR, "Door", 0.9, 2.1, 0.0), (WINDOW, "Window", 1.0, 1.2, 0.9)):
+        model.add_element(guid, etype, eid=etype[0], details={
+            "width": w, "height": h, "sillHeight": sill, "ownerElementId": {"guid": WALL}, "libPart": {"name": "Leaf"}})
+        _sides(model, guid, ROOM, ROOM)
+    return model
+
+
+def _sides(model, opening, a, b=None):
+    model.relations[opening] = {"openingRelations": {k: {"guid": z} for k, z in (("fromRoom", a), ("toRoom", b)) if z}}
+
+
+def _zone(out, guid=ROOM):
+    return next(z for z in out["zones"] if z["guid"] == guid)
+
+
+NO_SAME_ZONE = {"count": 0, "openings": [], "truncated": False}
+
+
+def test_exterior_openings_count_a_same_zone_opening_once(room):
+    out = review.get_exterior_openings_by_zone_impl(room, 1, 0, band_below_top_m=0.8)
+    z = _zone(out)
+    assert z["opening_area_m2"] == pytest.approx(3.09) and round(z["ratio"], 3) == 0.169
+    assert z["band_area_m2"] == pytest.approx(0.9 * 0.2 + 1.0 * 0.2)
+    assert sorted(o["guid"] for o in z["openings"]) == [DOOR, WINDOW]
+    assert all(o["evidence"].startswith("uncertain") for o in z["openings"])  # judged as before
+    same = out["same_zone_both_sides"]
+    assert same["count"] == 2 and same["truncated"] is False and "same zone on both sides" in same["note"]
+    assert {o["guid"]: o for o in same["openings"]}[DOOR] == {
+        "guid": DOOR, "type": "Door", "id": "D", "libpart": "Leaf", "width_m": 0.9, "height_m": 2.1,
+        "area_m2": pytest.approx(1.89), "zone": {"guid": ROOM, "number": "1", "name": "F"}, "skipped_as_interior": False}
+
+
+def test_zone_takeoff_deducts_a_same_zone_opening_once(room):
+    out = takeoff.get_zone_takeoff_impl(room, 1, 0)
+    z = _zone(out)
+    assert z["baseboard_m"] == pytest.approx(16.3) and z["wall_finish_m2"] == pytest.approx(43.35)
+    assert sorted(o["guid"] for o in z["openings_on_boundary"]) == [DOOR, WINDOW]
+    same = out["same_zone_both_sides"]
+    assert same["count"] == 2 and same["truncated"] is False and "same zone on both sides" in same["note"]
+    assert {o["guid"]: o for o in same["openings"]}[WINDOW] == {
+        "guid": WINDOW, "type": "Window", "id": "W", "libpart": "Leaf", "width_m": 1.0, "height_m": 1.2,
+        "area_m2": pytest.approx(1.2), "zone": {"guid": ROOM, "number": "1", "name": "F"}, "on_boundary": True}
+
+
+def test_same_zone_opening_off_the_boundary_is_listed_but_not_deducted(room):
+    other_wall = g(705)
+    room.add_element(other_wall, "Wall", details={})
+    room.elements[DOOR]["details"]["ownerElementId"] = {"guid": other_wall}
+    out = takeoff.get_zone_takeoff_impl(room, 1, 0)
+    assert _zone(out)["baseboard_m"] == pytest.approx(17.2)
+    assert [o["guid"] for o in _zone(out)["openings_not_on_boundary"]] == [DOOR]
+    assert {o["guid"]: o["on_boundary"] for o in out["same_zone_both_sides"]["openings"]} == {DOOR: False, WINDOW: True}
+    out = review.get_exterior_openings_by_zone_impl(room, 1, 0)
+    assert out["interior_openings_skipped"] == 1 and _zone(out)["opening_area_m2"] == pytest.approx(1.2)
+    assert {o["guid"]: o["skipped_as_interior"] for o in out["same_zone_both_sides"]["openings"]} == {
+        DOOR: True, WINDOW: False}
+
+
+def test_openings_between_two_zones_or_with_one_side_are_as_before(room):
+    room.relations[OTHER] = room.relations[ROOM]
+    _sides(room, DOOR, ROOM, OTHER)
+    _sides(room, WINDOW, ROOM)
+    out = takeoff.get_zone_takeoff_impl(room, 1, 0)
+    assert (_zone(out)["baseboard_m"], _zone(out, OTHER)["baseboard_m"]) == (pytest.approx(16.3), pytest.approx(16.3))
+    assert _zone(out)["wall_finish_m2"] == pytest.approx(43.35)
+    assert _zone(out, OTHER)["wall_finish_m2"] == pytest.approx(17.2 * 2.7 - 1.89)
+    assert out["same_zone_both_sides"] == NO_SAME_ZONE
+    out = review.get_exterior_openings_by_zone_impl(room, 1, 0)
+    assert _zone(out)["opening_area_m2"] == pytest.approx(3.09)
+    assert _zone(out, OTHER)["opening_area_m2"] == pytest.approx(1.89)
+    assert out["same_zone_both_sides"] == NO_SAME_ZONE
+
+
+def test_same_zone_openings_of_an_excluded_zone_are_not_listed_and_long_lists_are_cut(room, monkeypatch):
+    for call in (takeoff.get_zone_takeoff_impl, review.get_exterior_openings_by_zone_impl):
+        assert call(room, 1, 0, exclude_zone_keywords=["F"])["same_zone_both_sides"] == NO_SAME_ZONE
+    monkeypatch.setattr(openings, "MAX_LIST", 1)
+    for call in (takeoff.get_zone_takeoff_impl, review.get_exterior_openings_by_zone_impl):
+        same = call(room, 1, 0)["same_zone_both_sides"]
+        assert (same["count"], len(same["openings"]), same["truncated"]) == (2, 1, True)

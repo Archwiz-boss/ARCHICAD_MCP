@@ -22,6 +22,7 @@ Method: `domain/zone-takeoff-archicad.md`.
 4. Present a per-zone table with number, name, area, perimeter, height and the requested quantity, then totals. Keep full precision in calculations; round only for display.
 5. State the height source ("zone height, not measured ceiling height") and the area definition used.
 6. Relay the top-level `warnings` first; if they mention hidden layers, ask the user to show them and rerun. If they mention overlapping zones, list each pair in `overlapping_zones` (names, heights, areas, shared area), ask which one is surplus, and do not present the totals as final until that is settled. If they say the area property could not be read, name those zones; an error there is not zero or empty. Empty baseboard or wall-finish values are unknown, not zero. Report `excluded`, each zone's `warnings`, `openings_not_on_boundary` counts and `unreadable`.
+7. If `same_zone_both_sides.count` is not 0, list those openings (GUID, ID, width, height, area, zone) and ask the user to check them. Each is deducted once, or not at all when `on_boundary` is false. Do not guess why Archicad gives the same zone twice.
 
 ## Rules
 

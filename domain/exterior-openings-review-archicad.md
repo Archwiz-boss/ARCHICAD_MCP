@@ -18,7 +18,7 @@ description: "從 Archicad 取得各 Zone 的外部門窗證據，供居室採�
 metadata:
   version: "1.2"
   created: "2026-12-21"
-  updated: "2026-12-22"
+  updated: "2026-12-28"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [wall-interior-exterior-candidates.md, zone-takeoff-archicad.md, archicad-terminology-map.md]
@@ -43,6 +43,8 @@ Archicad 的牆沒有可靠的「外牆」屬性。本方法用兩個訊號判�
 | 都成立 | 外部開口候選 |
 | 只成立一個 | 不確定，列出但標示 |
 | 都不成立 | 內部開口，不列入，只計數 |
+
+Archicad 把兩側都回報為同一個 Zone 的開口，判斷條件不變，在該 Zone 只算一次面積，並另外列在 `same_zone_both_sides`，附 GUID、寬、高、面積與所屬 Zone，請使用者確認。`skipped_as_interior` 為 true 的，依上表歸為內部開口，沒有計入面積。
 
 開口兩側都沒有 Zone 的不列入。帷幕牆板與天窗目前不在範圍內，要另行處理。
 
@@ -69,6 +71,7 @@ BIM_MCP_study 的方法曾使用：住宅居室採光面積不小於樓地板面
 ## 輸出
 
 - 每個 Zone：號碼、名稱、面積、外部開口清單（含判斷依據）、開口面積合計、比率、高度帶面積與比率、警告
+- 兩側是同一個 Zone 的開口清單
 - 被略過的內部開口數、讀不到的數量
 - 狀態：待核驗
 

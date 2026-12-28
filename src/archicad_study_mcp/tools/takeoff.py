@@ -12,7 +12,7 @@ from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.archicad import geometry as geo
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
-from archicad_study_mcp.tools.openings import keyword_hit
+from archicad_study_mcp.tools.openings import keyword_hit, same_zone_report
 from archicad_study_mcp.tools.stories import resolve_story
 
 RELATION_BATCH = 50
@@ -99,6 +99,11 @@ def _opening_area(o: dict) -> tuple[float | None, str]:
     return w * h, "w·h"
 
 
+def same_zone_row(o: dict, area: float | None, zone: str, details: dict) -> dict:
+    return {k: o[k] for k in ("guid", "type", "id", "libpart", "width_m", "height_m")} | {
+        "area_m2": area, "zone": {"guid": zone, "number": details.get("numberStr"), "name": details.get("name")}}
+
+
 def _openings_on_story(gw, port, idx: int) -> tuple[dict[str, dict], int]:
     out: dict[str, dict] = {}
     bad = 0
@@ -149,10 +154,8 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
             unrelated[o["owner"]].append(o)
     zone_openings: dict[str, list[str]] = defaultdict(list)
     for oid, rel in orel.items():
-        for side in ("fromRoom", "toRoom"):
-            zg = ((rel or {}).get(side) or {}).get("guid")
-            if zg:
-                zone_openings[zg].append(oid)
+        for zg in dict.fromkeys(_sides(rel)):  # once per zone, also when the zone is on both sides
+            zone_openings[zg].append(oid)
 
     prop_vals: dict[str, object] = {}
     prop = None
@@ -164,7 +167,7 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
             prop_vals.values(), "zones", prop["ref"], "Their area_property holds the error instead of an area; do not "
             "count it as zero or empty. polygon_area_m2 and the totals come from the zone polygon and do not use it.")
 
-    rows, totals = [], defaultdict(float)
+    rows, totals, same_zone = [], defaultdict(float), []
     for z in zones:
         d = zone_rows[z].get("details") or {}
         warnings: list[str] = []
@@ -197,6 +200,8 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
         for oid in zone_openings.get(z, []):
             o = openings[oid]
             (on_boundary if o["owner"] in boundary_walls else off_boundary).append(o)
+            if len(_sides(orel[oid])) == 2 and len(set(_sides(orel[oid]))) == 1:
+                same_zone.append(same_zone_row(o, _opening_area(o)[0], z, d) | {"on_boundary": o["owner"] in boundary_walls})
         door_width = 0.0
         opening_area = 0.0
         opening_rows = []
@@ -253,6 +258,9 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
         "zones": rows,
         "totals": dict(totals),
         "zones_missing_from_totals": sum(1 for r in rows if r["baseboard_m"] is None or r["wall_finish_m2"] is None),
+        "same_zone_both_sides": same_zone_report(
+            same_zone, "Archicad gives the same zone on both sides of these openings. Each is deducted from that zone once, "
+                       "or not at all when on_boundary is false. Ask the user to check them."),
         "excluded": excluded,
         "unreadable": {"zones": zone_bad, "openings": opening_bad,
                        "area_property": sum(map(ac.is_unreadable, prop_vals.values())),
