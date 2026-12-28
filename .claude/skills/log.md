@@ -2,7 +2,7 @@
 
 ## 2026-12-29
 * **Update**: guarded-batch-write says that the actual story of new elements is not checked, and warns about walls with both a favorite and a written story.
-* **Update**: guarded-batch-write names the commands that decide the story of new doors and windows when their host wall is changed earlier in the same batch (offline tests).
+* **Update**: guarded-batch-write names all commands that decide the story of new elements when other commands of the same batch, before or after, change them or their host wall (offline tests).
 
 ## 2026-12-28
 * **Update**: guarded-batch-write names the host wall of new doors and windows, says when a wall created in the same batch decides their story, and handles refusals after story elevations or a host wall changed (offline tests).

@@ -457,57 +457,74 @@ def _placement_changed(was, was_stories, now, now_stories) -> str:
             "confirmation.")
 
 
-def _new_element_stories(commands, previewed, state) -> dict:
-    """Where the new elements of the batch will be, grouped by command, story and what decides it."""
+def _new_element_stories(commands, previewed, answers, state) -> dict:
+    """Where the new elements of the batch will be, grouped by command, story and what decides it. No story is given
+    for an element that another command of the batch, before or after, may move or put on another story, itself or its
+    host wall."""
     current, stories = state["story"], state["stories"]
     layout = _story_layout(stories)
     hosts = _opening_hosts(commands)
-    rows = []
-    for i, openings in hosts.items():
-        for guid, source in openings:
-            changed = _changed_by(previewed[:i], guid) if guid else ()
-            if changed:  # the wall as read is not the wall the opening goes into
-                rows.append((i, "owner_wall_changed", None, guid, changed))
-                continue
-            wall = state["elements"].get(guid, {})
-            rows.append((i, "owner_wall" if guid else "owner_wall_command", _whole(wall.get("floorIndex")),
-                         guid, source))
+    created: dict[int, list] = {}
     for i, story, basis, item in _new_elements(previewed):
-        if i in hosts:
-            continue
-        if basis == "current_story":
-            story = current
-        elif basis == _ELEVATION_FIELDS.get(commands[i]["command"]):
-            selected = _story_at(_elevation(item, basis), layout)
-            story = selected[0] if selected else None
-            basis = "elevation"
-        rows.append((i, basis, story, None, None))
+        created.setdefault(i, []).append((story, basis, item))
+    rows = []
+    for i, items in created.items():
+        for n, (story, basis, item) in enumerate(items):
+            guid = source = None
+            wall_changed = ()
+            changed = () if basis == "copy" else _changed_by(previewed, i, _created_guids(answers, i, n, len(items)))
+            if i in hosts:
+                guid, source = hosts[i][n]
+                story = _whole(state["elements"].get(guid, {}).get("floorIndex"))
+                wall = guid or (_literal_guid(item.get("ownerWallId")) if isinstance(item, dict) else None)
+                wall_changed = tuple(j for j in _changed_by(previewed, i, [wall]) if j != source)
+                basis = "owner_wall_command" if guid is None else "owner_wall_changed" if wall_changed else "owner_wall"
+            elif basis == "current_story":
+                story = current
+            elif basis == _ELEVATION_FIELDS.get(commands[i]["command"]):
+                selected = _story_at(_elevation(item, basis), layout)
+                story = selected[0] if selected else None
+                basis = "elevation"
+            if changed and basis not in ("owner_wall_command", "owner_wall_changed"):
+                basis = "changed_in_batch"
+            rows.append((i, basis, None if changed or wall_changed else story, guid, source, wall_changed, changed))
     groups: dict[tuple, int] = {}
-    for row in sorted(rows, key=lambda row: row[0]):
+    for row in rows:
         groups[row] = groups.get(row, 0) + 1
     return {"current_story": _story_label(current, stories),
             "bound_to_current_story": state["bound"],
             "stories": [{"commandIndex": i, "command": commands[i]["command"], "count": count,
                          "story": _story_label(story, stories), "basis": basis}
                         | ({"owner_wall_guid": guid} if guid else {})
-                        | ({"owner_wall_command_index": source} if basis == "owner_wall_command" else {})
-                        | ({"owner_wall_changed_by_command_indexes": list(source)}
-                           if basis == "owner_wall_changed" else {})
-                        for (i, basis, story, guid, source), count in groups.items()]}
+                        | ({"owner_wall_command_index": source} if source is not None else {})
+                        | ({"owner_wall_changed_by_command_indexes": list(wall_changed)} if wall_changed else {})
+                        | ({"changed_by_command_indexes": list(changed)} if changed else {})
+                        for (i, basis, story, guid, source, wall_changed, changed), count in groups.items()]}
 
 
-# These only write data of the wall and cannot move it or change its story.
+# These only write data of an element and cannot move it or change its story.
 _KEEPS_PLACE = {"SetPropertyValuesOfElements", "SetClassificationsOfElements"}
 
 
-def _changed_by(commands, guid) -> tuple[int, ...]:
-    """The commands that write to the wall and may move it or change its story. A copy leaves its source in place."""
+def _created_guids(answers, index, position, count) -> list[str]:
+    """The GUID the trial run gave the item at this position, or all of the command when they do not match the items."""
+    response = answers[index].get("response") if index < len(answers) else None
+    rows = response.get("elements") if isinstance(response, dict) else None
+    own = _element_guids(rows[position]) if isinstance(rows, list) and len(rows) == count else []
+    return own or _element_guids(response)
+
+
+def _changed_by(commands, index, guids) -> tuple[int, ...]:
+    """The commands other than index, before or after it, that write to one of these elements and may move it or change
+    its story. A copy leaves its source in place."""
     found = []
     for i, command in enumerate(commands):
         name = command["command"]
+        if i == index or name in _KEEPS_PLACE:
+            continue
         written = command if name not in _COPIES else [
             item for item in _items(command, _COPIES[name]) if not (isinstance(item, dict) and item.get("copy") is True)]
-        if name not in _KEEPS_PLACE and guid in _element_guids(written):
+        if set(guids) & set(_element_guids(written)):
             found.append(i)
     return tuple(found)
 
@@ -741,7 +758,7 @@ def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[di
            "property_changes": changes, "property_changes_total": len(writes),
            "property_changes_omitted": changes_omitted,
            "trial_answers": answers, "deletes": deletes, "preview_only": True}
-    placed = _new_element_stories(commands, previewed, before)
+    placed = _new_element_stories(commands, previewed, answers, before)
     if placed["stories"]:
         out["new_elements"] = placed
     story_note = ""
@@ -752,20 +769,18 @@ def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[di
     if placed["stories"]:
         story_note += (" Tell the user the story of the new elements from new_elements before asking for "
                        "confirmation; where story is null, say that it could not be determined.")
-    hosted = sorted({(row["commandIndex"], row["owner_wall_command_index"]) for row in placed["stories"]
-                     if row["basis"] == "owner_wall_command"})
-    for opening, wall in hosted:
-        story_note += (f" Openings of command {opening} ({commands[opening]['command']}) go into walls created by "
-                       f"command {wall} ({commands[wall]['command']}) in this batch: their story is decided by command "
-                       f"{wall} and was not checked. Say so; do not report it as checked.")
     for row in placed["stories"]:
-        if row["basis"] == "owner_wall_changed":
-            by = " and ".join(f"command {i} ({commands[i]['command']})"
-                              for i in row["owner_wall_changed_by_command_indexes"])
-            story_note += (f" Openings of command {row['commandIndex']} ({row['command']}) go into wall "
-                           f"{row['owner_wall_guid']}, which {by} may move or put on another story earlier in this "
-                           f"batch: their story is decided by {by} and was not checked. Say so; do not report it as "
-                           "checked.")
+        source = row.get("owner_wall_command_index")
+        by = sorted({*([] if source is None else [source]), *row.get("owner_wall_changed_by_command_indexes", []),
+                     *row.get("changed_by_command_indexes", [])})
+        if by:
+            wall = (f" in wall {row['owner_wall_guid']}" if "owner_wall_guid" in row else
+                    f" in walls created by command {source}" if source is not None else "")
+            named = " and ".join(f"command {i} ({commands[i]['command']})" for i in by)
+            story_note += (f" No story is shown for {row['count']} new element(s) of command {row['commandIndex']} "
+                           f"({row['command']}){wall}: another command of this batch creates or may change the element "
+                           f"or its host wall. Their story is decided by {named} and was not checked. Say so; do not "
+                           "report it as checked.")
     if not res.get("success"):
         return out | {"failure": res.get("failure"), "plan_token": None,
                       "note": ("The trial run failed and was rolled back; nothing changed. Fix the command and "
@@ -1021,9 +1036,10 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         omitted counts. new_elements gives the story of new elements. If one has no written story, apply refuses when
         another story is current by then. Elements placed by elevation are bound to the stories that decide it, and
         doors and windows to their host wall (owner_wall_guid); apply refuses when those changed. A host wall made
-        by the same batch is named by owner_wall_command_index and is not checked; neither is the story of openings
-        whose host wall an earlier command changes (owner_wall_changed_by_command_indexes). The returned commands are
-        names. Review the original commands input for full details.
+        by the same batch is named by owner_wall_command_index and is not checked. When another command of the batch,
+        before or after, touches a new element (changed_by_command_indexes) or its host wall
+        (owner_wall_changed_by_command_indexes), story is null and was not checked. The returned commands are names.
+        Review the original commands input for full details.
         Its single-use plan_token binds this project, port and server process.
         Prefer the dedicated preview tools when one fits."""
         _validate(commands)  # before the gateway: creating it can already query Archicad

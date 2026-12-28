@@ -358,6 +358,94 @@ def test_a_command_that_leaves_the_host_wall_in_place_keeps_its_story(before):
     assert row["basis"] == "owner_wall" and row["story"] == {"index": 1, "name": "2F"}
 
 
+def details(guid, **extra):
+    return {"command": "SetDetailsOfElements", "parameters": {"elementsWithDetails": [
+        {"elementId": guid, "details": extra or {"floorIndex": 2}}]}}
+
+
+def made(index, n=0):
+    return {"resultOf": {"commandIndex": index, "path": f"elements[{n}].elementId"}}
+
+
+@pytest.mark.parametrize("opening", [DOOR, WINDOW])
+@pytest.mark.parametrize("before, after, indexes", [([], [TO_1F], [1]), ([move()], [TO_1F], [0, 2]),
+                                                    ([], [TO_1F, move()], [1, 2])])
+def test_a_host_wall_changed_by_any_command_of_the_batch_gives_no_story(opening, before, after, indexes):
+    result = preview(host_model(), [*before, opening, *after])
+    row = result["new_elements"]["stories"][0]
+    assert row["story"] is None and row["basis"] == "owner_wall_changed"
+    assert row["owner_wall_changed_by_command_indexes"] == indexes
+    assert all(f"command {i} (" in result["note"].split("decided by")[1].split("was not checked")[0] for i in indexes)
+
+
+@pytest.mark.parametrize("name", CREATE)
+def test_a_new_element_changed_later_in_the_batch_gives_no_story(name):
+    commands = [cmd(name, item(name, **{CREATE[name][1]: 1})), details(made(0))]
+    result = preview(host_model(), commands)
+    row, = result["new_elements"]["stories"]
+    assert row["story"] is None and row["basis"] == "changed_in_batch" and row["changed_by_command_indexes"] == [1]
+    assert "decided by command 1 (SetDetailsOfElements) and was not checked" in result["note"]
+
+
+@pytest.mark.parametrize("change", [
+    details(made(0), layerIndex=3),  # what leaves the story alone has not been established live
+    cmd("ElevateElements", {"elementId": made(0), "elevation": 1.0}, key="elementsWithElevations"),
+    move({"resultOf": {"commandIndex": 0, "path": "elements[0].elementId.guid"}}),
+])
+@pytest.mark.parametrize("extra", [{"floorIndex": 1}, {}])
+def test_any_change_of_a_new_element_gives_no_story(change, extra):
+    row, = preview(host_model(), [cmd("CreateWalls", item("CreateWalls", **extra)), change])["new_elements"]["stories"]
+    assert row["story"] is None and row["changed_by_command_indexes"] == [1]
+
+
+def test_only_the_changed_new_element_loses_its_story_and_all_commands_are_named():
+    wall = item("CreateWalls", floorIndex=1)
+    commands = [cmd("CreateWalls", wall, wall, wall), details(made(0, 1)), move(g(2)),
+                move({"resultOf": {"commandIndex": 0, "path": "elements[1].elementId.guid"}})]
+    gw = host_model()
+    gw.add_element(g(2), "Wall", 1)
+    rows = preview(gw, commands)["new_elements"]["stories"]
+    assert [(r["count"], r["basis"], r["story"] and r["story"]["index"], r.get("changed_by_command_indexes"))
+            for r in rows] == [(2, "written", 1, None), (1, "changed_in_batch", None, [1, 3])]
+
+
+def test_answers_that_do_not_match_the_items_give_no_story_to_any_of_them():
+    gw = host_model()
+    gw._t_CreateWalls = lambda p: {"elements": [gw._created("Wall")]}
+    wall = item("CreateWalls", floorIndex=1)
+    row, = preview(gw, [cmd("CreateWalls", wall, wall), details(made(0))])["new_elements"]["stories"]
+    assert row["count"] == 2 and row["story"] is None
+
+
+@pytest.mark.parametrize("last", ["door", "change"])
+def test_every_command_that_changes_a_new_host_wall_is_named(last):
+    door = cmd("CreateDoors", {"ownerWallId": made(0), "centerOffset": 1.0}, key="doorsData")
+    rest = [details(made(0)), door] if last == "door" else [door, details(made(0))]
+    index = 1 if last == "door" else 2
+    result = preview(host_model(), [cmd("CreateWalls", item("CreateWalls", floorIndex=1)), *rest])
+    wall, opening = result["new_elements"]["stories"]
+    assert wall["story"] is None and wall["changed_by_command_indexes"] == [index]
+    assert opening["story"] is None and opening["basis"] == "owner_wall_command"
+    assert opening["owner_wall_command_index"] == 0 and opening["owner_wall_changed_by_command_indexes"] == [index]
+    assert f"decided by command 0 (CreateWalls) and command {index} (SetDetailsOfElements) and was not checked" \
+        in result["note"]
+
+
+def test_a_new_opening_changed_later_gives_no_story():
+    row, = preview(host_model(), [DOOR, details(made(0))])["new_elements"]["stories"]
+    assert row["story"] is None and row["basis"] == "changed_in_batch"
+    assert row["owner_wall_guid"] == WALL and row["changed_by_command_indexes"] == [1]
+
+
+@pytest.mark.parametrize("after", [
+    cmd("SetClassificationsOfElements", {"elementId": made(0)}, key="elementClassifications"),
+    move({"resultOf": {"commandIndex": 0, "path": "elements[0].elementId.guid"}}, copy=True),
+])
+def test_a_command_that_leaves_a_new_element_in_place_keeps_its_story(after):
+    rows = preview(host_model(), [cmd("CreateWalls", item("CreateWalls", floorIndex=1)), after])["new_elements"]["stories"]
+    assert rows[0]["basis"] == "written" and rows[0]["story"] == {"index": 1, "name": "2F"}
+
+
 def test_a_host_wall_changed_in_the_batch_is_still_bound():
     gw = host_model()
     commands = [TO_1F, DOOR]
