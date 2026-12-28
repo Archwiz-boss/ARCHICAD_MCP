@@ -36,13 +36,13 @@
 - 第六輪測 0.18.3（commit f120e50）的步行距離，指定的 5 項全部通過。走過 6 個樓層並和舊版比較，沒有距離變短，失去路徑的 13 個 Zone 全部恢復。
 - 第七輪（2026-12-23）測 0.19.0（commit b2ff246）的重疊檢查，指定的 5 項中 4 項實機通過，關鍵字排除只用模擬名稱測過。已知的 9 對重疊全部列出，另外 5 個樓層沒有誤報。其他數量與距離和前一版相同。
 - 第八輪（2026-12-27 至 12-28）改用另一個專門建立的小型測試模型（6 個樓層、虛構資料），對照官方 JSON API、手算與固定規則。最後一次測的是 commit 2df8c96。6 支由「未核對」改為通過，3 支寫入工具與改過讀值方式的工具重測後維持通過。範圍見[第八輪的範圍](#第八輪的範圍)。
-- 批次寫入的 2 支另外在四個提交上分段測試：d978fa8、b2ef7e2、66fe975、5fe3dfe，全部符合預期，改為通過。範圍見[批次寫入的範圍](#批次寫入的範圍)。
+- 批次寫入的 2 支另外在四個提交上分段測試：d978fa8、b2ef7e2、66fe975、5fe3dfe，全部符合預期，當時改為通過。之後又改了樓層標高、宿主牆與 Zone 樓層的判斷，新行為只有離線測試，所以改回待重測。範圍見[批次寫入的範圍](#批次寫入的範圍)。
 
-### 通過（54 支）
+### 通過（52 支）
 
 讀取結果與已知答案一致，或寫入後讀回正確：
 
-`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`preview_zone_heights`、`apply_zone_heights`、`preview_zone_numbering`、`apply_zone_numbering`、`preview_finish_code_remap`、`apply_finish_code_remap`、`preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`check_wall_orientation`、`get_green_material_info`、`preview_green_material_write`、`apply_green_material_write`、`preview_place_views`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_create_grids`、`apply_create_grids`、`preview_wall_sections`、`apply_wall_sections`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_text_edits`、`apply_text_edits`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_table_worksheet`、`apply_table_worksheet`、`count_openings_by_zone`、`apply_place_views`、`check_walking_distance`、`get_stories`、`list_properties`、`get_element_table`、`check_duplicate_marks`、`highlight_elements_by_value`、`clear_highlight`、`preview_command_batch`、`apply_command_batch`
+`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`preview_zone_heights`、`apply_zone_heights`、`preview_zone_numbering`、`apply_zone_numbering`、`preview_finish_code_remap`、`apply_finish_code_remap`、`preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`check_wall_orientation`、`get_green_material_info`、`preview_green_material_write`、`apply_green_material_write`、`preview_place_views`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_create_grids`、`apply_create_grids`、`preview_wall_sections`、`apply_wall_sections`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_text_edits`、`apply_text_edits`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_table_worksheet`、`apply_table_worksheet`、`count_openings_by_zone`、`apply_place_views`、`check_walking_distance`、`get_stories`、`list_properties`、`get_element_table`、`check_duplicate_marks`、`highlight_elements_by_value`、`clear_highlight`
 
 有些情境沒有測到：
 
@@ -63,7 +63,9 @@
 - `check_detectors_by_zone` 只測到「數量不足」，沒有測到距離檢查。
 - `check_parking_spaces`、`find_tall_walls` 這一輪改了讀不到屬性時的處理。`find_tall_walls` 新舊版在實機比較過，有填值的結果相同，但數值沒有逐一核對；測試模型沒有車位，`check_parking_spaces` 的新處理只有離線測試。
 
-### 待重測（2 支）
+### 待重測（4 支）
+
+`preview_command_batch`、`apply_command_batch` 先前實測通過，之後又改了樓層標高、宿主牆與 Zone 樓層的判斷，新行為只有離線測試。先前的紀錄見[批次寫入的範圍](#批次寫入的範圍)。
 
 `get_exterior_openings_by_zone`、`get_zone_takeoff` 在 Archicad 28 測試模型上發現重複計算。同一個門或窗的兩側都回報為同一個 Zone 時：
 
@@ -106,6 +108,8 @@
 
 ### 批次寫入的範圍
 
+這 2 支目前是待重測。以下「實測」指先前四個提交的結果，不包含之後改動的樓層標高、宿主牆與 Zone 樓層判斷；這些新行為只有離線測試。
+
 `preview_command_batch`、`apply_command_batch` 先前列出的五個問題都已修正：
 
 | 原本的問題 | 現在的行為 | 證據 |
@@ -121,7 +125,7 @@
 - 角度與長度、元件 ID、Zone 編號、恢復預設值、刪除核准、按一次復原、換專案、伺服器重啟。
 - 預覽後切換樓層或 3D 視窗：只改既有元件的批次仍可套用。
 - 新元件的樓層：牆、柱、樓板依高程，線、Zone 依目前樓層，共 7 筆，預覽的樓層與實際相同。牆不寫樓層與高程時，停在 2F 直接套用也建在 1F，因為高程以 0 計算。
-- 門窗建在所屬牆的樓層，水平移動的複本建在來源元件的樓層。預覽對這兩類不顯示樓層。
+- 門窗建在所屬牆的樓層，水平移動的複本建在來源元件的樓層。預覽現在會顯示門窗宿主牆的樓層（離線測試），複本仍不顯示。
 - 目前樓層改變、同一批只有部分元件寫明樓層、3D 視窗在前時切換樓層，都會拒絕。每個新元件都寫明樓層時，切換後仍可套用。
 
 使用時要知道：
