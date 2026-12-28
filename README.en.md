@@ -23,7 +23,7 @@
 
 Use AI to carry out architectural workflows in Archicad through the Model Context Protocol (MCP). ARCHICAD_MCP is the Archicad counterpart of [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study). It gives AI clients a way to follow architects' working methods through domain SOPs, skills, and named tools.
 
-> **Status (0.19.1)** — All workflow batches are complete. The three batches covered 6, 15, and 20 workflows respectively, including evaluation items in the third batch. On Archicad 28 for Windows, 54 of 75 tools passed live testing and 19 ran with output values still to be checked. The two batch write tools need retesting after issues found in offline tests. Coverage for Archicad 25, 26, 27, and 29, and for macOS, is limited to offline tests. See the [per-tool test results](docs/version-support.md) (Traditional Chinese).
+> **Status (0.19.1)** — All workflow batches are complete. The three batches covered 6, 15, and 20 workflows respectively, including evaluation items in the third batch. On Archicad 28 for Windows, 52 of 75 tools passed live testing, 19 ran with output values still to be checked, and 4 need retesting. The two batch write tools have issues found in offline tests. The exterior opening tool (`get_exterior_openings_by_zone`) and the skirting and wall finish takeoff (`get_zone_takeoff`) can count an opening twice, as found in live testing; check their numbers by hand until this is fixed. Coverage for Archicad 25, 26, 27, and 29, and for macOS, is limited to offline tests. See the [per-tool test results](docs/version-support.md) (Traditional Chinese).
 
 ## Architecture
 

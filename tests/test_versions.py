@@ -44,6 +44,20 @@ def test_live_results_name_every_tool_once():
         for result, head in section.items():
             text = page.split(head, 1)[1].split("\n### ", 1)[0].split("\n## ", 1)[0]
             assert set(re.findall(r"`(\w+)`", text)) == {t for t, x in tools.items() if x == result}, result
+            assert f"（{sum(x == result for x in tools.values())} 支）" in page.split(head, 1)[1].split("\n", 1)[0], result
+
+
+def test_readmes_give_the_live_counts():
+    from collections import Counter
+
+    from archicad_study_mcp.versions import LIVE_TOOLS
+
+    n, root = Counter(LIVE_TOOLS[28].values()), Path(__file__).parents[1]
+    zh = (root / "README.md").read_text(encoding="utf-8")
+    en = (root / "README.en.md").read_text(encoding="utf-8")
+    assert f"有 {n['passed']} 支通過，{n['ran']} 支可以執行但數值未核對，{n['retest']} 支待重測" in zh
+    assert f"{n['passed']} of {sum(n.values())} tools passed live testing, {n['ran']} ran with output values still to be " \
+           f"checked, and {n['retest']} need retesting" in en
 
 
 def test_tapir_minimum():
