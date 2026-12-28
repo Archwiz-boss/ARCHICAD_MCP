@@ -62,9 +62,11 @@ def check_zone_area_definitions_impl(gw: ArchicadGateway, port: int, area_proper
     return {"property_a": pa["ref"], "property_b": pb["ref"], "zones": len(zones), "consistent": same,
             "inconsistent": differ, "unreadable": unreadable, "tolerance_m2": tolerance_m2,
             "note": ("Differences mean the model has no single area definition. Decide gross vs net in modelling "
-                     "before any area summary. Zone areas are never a building-permit basis. In unreadable, not_available "
-                     "names the sides whose property does not exist for that zone; on the other sides null means empty, "
-                     "and a text means a value that is no number, or why it was not read.")}
+                     "before any area summary. Zone areas are never a building-permit basis. A zone is in unreadable "
+                     "when at least one side gave no number; the other side can still be a valid number, given as text "
+                     "such as \"5\". not_available names the sides whose property does not exist for that zone. On a side "
+                     "not named there, null means empty; any other text is the value as read or an error message, and "
+                     "no field tells which.")}
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:

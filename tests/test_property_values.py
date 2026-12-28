@@ -659,3 +659,24 @@ def test_area_definitions_tell_not_available_from_a_failed_read(model):
         g(511): ["b"], g(512): ["a", "b"], g(513): None, g(514): None}
     assert "read failed" in rows[g(513)]["a"] and rows[g(513)]["b"] == "5" and rows[g(514)]["b"] is None
     assert "not_available" in out["note"]
+
+
+def test_certificate_counts_one_element_given_in_two_letter_cases_once(model):
+    upper = "ABCDEF00-0000-0000-0000-00000000000A"
+    props, _ = _green(model)
+    for guid in (upper, upper.lower()):  # Archicad finds the same element with either spelling
+        model.add_element(guid, "Wall", props=props(**FULL))
+    out = gm.get_green_material_info_impl(model, 1, [upper, upper.lower()])
+    assert out["certificates"][0]["elements"] == 1
+    assert [r["guid"] for r in out["elements"]] == [upper, upper.lower()]
+
+
+def test_finish_codes_count_zones_not_zone_names(model):
+    other = g(9003)
+    model.add_property(other, "Test", "Other")
+    for i, codes in enumerate(("F01, F03", "F01, F03", "F01")):
+        model.add_element(g(520 + i), "Zone", details={"numberStr": "3" if i == 2 else "1", "name": "Hall"},
+                          props={TEXT: codes, other: "F01"})  # a code in two properties of one zone counts once
+    out = checks.check_finish_codes_impl(model, 1, [TEXT, other])
+    assert out["by_prefix"] == {"F": {"codes": ["F01", "F03"], "count": 2, "gaps": ["F02"],
+                                      "zones_per_code": {"F01": 3, "F03": 2}}}

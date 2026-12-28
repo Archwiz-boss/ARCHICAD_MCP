@@ -186,7 +186,7 @@ def check_finish_codes_impl(gw: ArchicadGateway, port: int, code_properties: lis
                 if not m:
                     malformed.append({"zone": label, "property": name, "code": c})
                     continue
-                used[m.group(1).upper()][int(m.group(2))].add(label)
+                used[m.group(1).upper()][int(m.group(2))].add(z)  # by GUID: zones can share a label
     summary = {}
     for prefix, nums in sorted(used.items()):
         ks = sorted(nums)

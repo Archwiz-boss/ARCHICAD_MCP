@@ -103,7 +103,7 @@ def _merge_certificate(uses: list[dict]) -> dict:
             unread.append(key)
     states = {u["licence"] for u in uses if u["ValidUntil"]} or \
         {"unreadable" if "valid_until" in unread else "unparsed"}
-    return out | {"licence": states.pop() if len(states) == 1 else "conflicting", "elements": len({u["guid"] for u in uses})} \
+    return out | {"licence": states.pop() if len(states) == 1 else "conflicting", "elements": len({u["guid"].lower() for u in uses})} \
         | ({"conflicts": conflicts} if conflicts else {}) | ({"unreadable_fields": unread} if unread else {})
 
 
