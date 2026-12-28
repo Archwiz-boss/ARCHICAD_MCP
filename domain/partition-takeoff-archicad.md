@@ -50,7 +50,7 @@ Revit 版靠牆類型名稱含 `TYPE`。Archicad 沒有牆類型，常見做法�
 
 多邊形牆等算不出長度的，列入警告並不計入合計。缺尺寸的門窗不扣，列入警告。
 
-和 Archicad 明細表核對時，先確認明細表用的是不是 Conditional（條件式）欄位。這種欄位只扣除大於門檻的孔洞，門檻可以依元件類型或建材設定（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/140_UserInterfaceDialogBoxes/140_UserInterfaceDialogBoxes-26.htm)）；這裡的算法沒有門檻，兩邊的淨面積可能不同。
+和 Archicad 明細表核對時，先確認明細表用的是不是 Conditional（條件式）欄位。這種欄位只扣除大於門檻的孔洞，門檻分兩種設定：列元件時，依元件類型（例如牆、樓板）；列構件時，依構件所用建材的分類，不是依建材名稱（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/140_UserInterfaceDialogBoxes/140_UserInterfaceDialogBoxes-26.htm)）；這裡的算法沒有門檻，兩邊的淨面積可能不同。
 
 ## 輸出
 

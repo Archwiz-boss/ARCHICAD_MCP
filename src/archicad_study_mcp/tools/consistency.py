@@ -61,8 +61,10 @@ def check_zone_area_definitions_impl(gw: ArchicadGateway, port: int, area_proper
             same += 1
     return {"property_a": pa["ref"], "property_b": pb["ref"], "zones": len(zones), "consistent": same,
             "inconsistent": differ, "unreadable": unreadable, "tolerance_m2": tolerance_m2,
-            "note": ("Differences mean the model has no single area definition. Decide gross vs net in modelling "
-                     "before any area summary. Zone areas are never a building-permit basis. A zone is in unreadable "
+            "note": ("The two area properties can be calculated differently, so a difference is not by itself a modelling "
+                     "error. Before any area summary, ask the user which area to use, what the deduction settings are, "
+                     "and whether the zones have been updated in Archicad. "
+                     "Zone areas are never a building-permit basis. A zone is in unreadable "
                      "when at least one side gave no number; the other side can still be a valid number, given as text "
                      "such as \"5\". not_available names the sides whose property does not exist for that zone. On a side "
                      "not named there, null means empty; any other text is the value as read or an error message, and "

@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-28
+* **Update**: model-consistency-checks no longer calls differing zone areas a missing area definition; element-query and floor-level-ordering limit the unit statements to what was tested.
 * **Update**: smoke-exhaust takes the zone top from Archicad, floor thickness included, and says what is null when it cannot be read.
 * **Update**: quantity-takeoff, building-compliance, smoke-exhaust and fire-safety-check say that `same_zone_both_sides` is a list to check, not proof that an opening was counted.
 * **Update**: quantity-takeoff, building-compliance, smoke-exhaust and fire-safety-check list the openings with the same zone on both sides for the user to check.

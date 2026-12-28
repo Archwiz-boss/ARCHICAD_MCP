@@ -51,7 +51,7 @@ metadata:
 
 Zone 多邊形的面積是幾何面積。Archicad 另有計算面積、被測量的面積等屬性，彼此可能不同（見 [archicad-terminology-map.md](archicad-terminology-map.md) 第 4 節）。需要用 Archicad 的面積屬性時，同時讀出來並列；加總前先確定用哪一個，並在報告中寫明。
 
-Archicad 28 的 Zone 設定列出 Measured、Measured Net、Reduced、Calculated 四種面積，計算口徑不同，數字本來就可能不同（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/150_UserInterfaceToolSettings/150_UserInterfaceToolSettings-7.htm)）。Zone 偏好設定裡的門窗凹入、牆柱扣除門檻與低天花板比例也會影響這些面積（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/140_UserInterfaceDialogBoxes/140_UserInterfaceDialogBoxes-27.htm)），和工具的開口扣除是兩回事。
+Archicad 28 的 Zone 設定列出 Measured、Measured Net、Reduced、Calculated 四種面積，計算口徑不同，數字本來就可能不同（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/150_UserInterfaceToolSettings/150_UserInterfaceToolSettings-7.htm)）。Zone 偏好設定也會影響這些面積，見下方；它和工具的開口扣除是兩回事。
 
 四種面積的差別（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/060_ElementParameters/060_ElementParameters-31.htm)）：
 
@@ -59,6 +59,14 @@ Archicad 28 的 Zone 設定列出 Measured、Measured Net、Reduced、Calculated
 - **Measured Net**：不含邊界牆，也不含 Zone 裡設為 Zone Boundary 的構件。
 - **Reduced**：Measured Net 再依 Zone 偏好設定扣除牆、柱、填充與低天花板。
 - **Calculated**：Reduced 再依 Zone 設定裡的 Reduce by 百分比扣減。
+
+面積對不上時，請使用者先看 Zone 設定的面積計算面板：Area Subtraction 分開列出牆／帷幕牆／柱、填充、低天花板各扣了多少，只能看不能改。用參考線方式建立的 Zone 另有 Gross／Net 選項，它只改平面圖上的多邊形顯示，不改面積（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/150_UserInterfaceToolSettings/150_UserInterfaceToolSettings-7.htm)）。
+
+核對時一併確認 Zone 偏好設定（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/140_UserInterfaceDialogBoxes/140_UserInterfaceDialogBoxes-27.htm)）：
+
+- **門窗凹入**：符合門檻的凹入會**計入** Zone 面積，不是扣除。門檻有最小深度與最小面積，兩者用 AND 或 OR 組合。
+- **牆、帷幕牆、柱**：超過最小面積才扣，並可設定扣除百分比。只對 Relation to Zones 設為 Reduce Zone Area Only 或 Subtract from Zones 的構件有效；設為 Zone Boundary 的構件在 Measured Net 就已經排除。
+- **低天花板**：最多設兩個高度界線，各有自己的扣除百分比。
 
 改過 Zone 的計算設定後，請使用者先在 Archicad 執行 Design > Update Zones，再核對面積（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/040_ElementsVB/040_ElementsVB-145.htm)）。更新前後工具讀到的值是否不同，還沒有實測。
 
