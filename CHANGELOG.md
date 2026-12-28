@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 離線測試：DXF 建柱與建梁、建立軸線、立面板件、牆厚標註、視圖配置、綠建材寫入的預覽現在只能套用一次。套用時核對已儲存的專案、連接埠與方案，並在派送前消耗憑證。逾時或套用結果不明時，先檢查模型再重新預覽。
 - Guarded batch writes, offline tests only. Preview requires a saved project with a readable location. Single-use previews are tied to the server process, port, project and commands. When a batch refers to existing elements or properties, the snapshot also covers the state read for those references. The server retains up to 256 pending previews. Inspect the model before previewing again after a timeout.
 - Batch preview output now represents an undefined old property as `{"value": null, "undefined": true}`. Literal `<Undefined>` remains text. `new_status` distinguishes restoring a default from setting undefined, and `trial_guid` identifies temporary elements created by the preview. `property_changes_total` and `property_changes_omitted` show how much of the requested property change list is included.
 - Batch apply adds `written`, `verification`, `batch_response` and `read_back_errors` where available. Check `verification` first because detailed fields can be absent when the entire read-back fails. Property checks compare by type, tolerate small numeric representation differences, and confirm restored defaults using Tapir's `isDefault`. Creating and deleting the same element in one batch checks for its absence.

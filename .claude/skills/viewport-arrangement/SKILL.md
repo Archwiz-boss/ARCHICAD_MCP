@@ -28,3 +28,7 @@ Method: `domain/drawing-placement-archicad.md`.
 
 - Apply without a preview the user saw in this conversation.
 - Claim the layout is tidy when overlaps were not checked.
+
+## Single-use preview (離線測試)
+
+Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project and plan, and is consumed before dispatch. If a write times out, fails partway or cannot be verified, inspect the model first, then preview again and get a new confirmation.

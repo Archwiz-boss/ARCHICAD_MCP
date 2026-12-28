@@ -13,6 +13,9 @@ from typing import Callable
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
+from archicad_study_mcp.tools.write_previews import (
+    SINGLE_USE_NOTE, PreviewInputError, apply_preview, issue_preview, project_identity, with_preview_result,
+)
 from archicad_study_mcp.tools.edits import plan_token
 
 PREFIX = "GreenMaterial_"
@@ -149,21 +152,21 @@ def _items(guids, pid, certified, recycled_ratio, acoustic_nrc, slots) -> tuple[
     for slot, data in (slots or {}).items():
         key = slot.capitalize() if slot.lower().startswith("mat") else slot
         if key not in SLOTS:
-            raise ac.ArchicadDataError(f"Unknown slot {slot!r}; use Mat1..Mat6.")
+            raise PreviewInputError(f"Unknown slot {slot!r}; use Mat1..Mat6.")
         for f, v in data.items():
             if f not in SLOTS[key]:
-                raise ac.ArchicadDataError(f"Field {f!r} is not in slot {key} ({SLOTS[key]}).")
+                raise PreviewInputError(f"Field {f!r} is not in slot {key} ({SLOTS[key]}).")
             if v is not None:
                 vals[f"{PREFIX}{key}_{f}"] = float(v) if f in NUMERIC else str(v)
     if not vals:
-        raise ac.ArchicadDataError("Nothing to write.")
+        raise PreviewInputError("Nothing to write.")
     return [(g, pid[n], v) for g in guids for n, v in vals.items()], [{"property": n, "value": v} for n, v in vals.items()]
 
 
 def build_gm_plan(gw, port, element_guids, certified=None, recycled_ratio=None, acoustic_nrc=None, slots=None,
                   as_of=None) -> dict:
     if not element_guids:
-        raise ac.ArchicadDataError("Give the element GUIDs to write to (find them with find_elements).")
+        raise PreviewInputError("Give the element GUIDs to write to (find them with find_elements).")
     today = dt.date.fromisoformat(as_of) if as_of else dt.date.today()
     expired, unparsed = [], []
     for slot, data in (slots or {}).items():
@@ -185,7 +188,7 @@ def build_gm_plan(gw, port, element_guids, certified=None, recycled_ratio=None, 
         editable |= set(ac.elements_by_type(gw, port, t, ["IsEditable"]))
     skipped = [g for g in element_guids if g not in editable]
     items = [i for i in items if i[0] in editable]
-    token = plan_token("gm", sorted(element_guids), fields, today.isoformat())
+    token = plan_token("gm", sorted(element_guids), fields, today.isoformat(), sorted(items))
     return {"elements": len(element_guids) - len(skipped), "skipped_not_editable": skipped, "fields": fields,
             "expired_licences": expired, "unparsed_validity": unparsed, "items": items, "plan_token": token,
             "as_of": today.isoformat()}
@@ -193,40 +196,43 @@ def build_gm_plan(gw, port, element_guids, certified=None, recycled_ratio=None, 
 
 def preview_green_material_write_impl(gw, port, element_guids, certified=None, recycled_ratio=None,
                                       acoustic_nrc=None, slots=None, as_of=None) -> dict:
+    project = project_identity(gw, port)
     p = build_gm_plan(gw, port, element_guids, certified, recycled_ratio, acoustic_nrc, slots, as_of)
     dry = ac.set_property_values(gw, port, p["items"], True) if p["items"] else []
     fails = [{"guid": i[0], "error": ac.error_text(x)} for i, x in zip(p["items"], dry) if not x.get("success")]
+    token = issue_preview(gw, port, project, p["plan_token"])
     items = p.pop("items")
-    return p | {"writes": len(items), "dry_run_failures": fails[:50], "preview_only": True,
-                "note": ("Tapir dryRun; nothing changed. Expired licences block apply unless the user explicitly "
-                         "approves them (allow_expired=true).") if p["expired_licences"] else "Tapir dryRun; nothing changed."}
+    return p | {"plan_token": token, "writes": len(items), "dry_run_failures": fails[:50], "preview_only": True,
+                "note": (("Tapir dryRun; nothing changed. Expired licences block apply unless the user explicitly "
+                         "approves them (allow_expired=true).") if p["expired_licences"] else "Tapir dryRun; nothing changed.") + SINGLE_USE_NOTE}
 
 
 def apply_green_material_write_impl(gw, port, element_guids, plan_token_: str, certified=None, recycled_ratio=None,
                                     acoustic_nrc=None, slots=None, as_of=None, allow_expired: bool = False) -> dict:
-    p = build_gm_plan(gw, port, element_guids, certified, recycled_ratio, acoustic_nrc, slots, as_of)
-    if p["plan_token"] != plan_token_:
-        raise ac.ArchicadDataError("The request changed since the preview (plan_token differs). Preview again.")
-    if p["expired_licences"] and not allow_expired:
-        raise ac.ArchicadDataError(f"Expired licences: {p['expired_licences']}. Ask the user; apply again with "
-                                   "allow_expired=true only on their explicit approval.")
-    res = ac.set_property_values(gw, port, p["items"], False) if p["items"] else []
-    failed = [{"guid": i[0], "error": ac.error_text(x)} for i, x in zip(p["items"], res) if not x.get("success")]
-    ids = list(dict.fromkeys(i[0] for i in p["items"]))
-    props = list(dict.fromkeys(i[1] for i in p["items"]))
-    back = dict(zip(ids, ac.property_values(gw, port, ids, props, True))) if ids else {}
-    mismatched = []
-    for g, pg, v in p["items"]:
-        cell = back[g][props.index(pg)]
-        got = cell.get("value")
-        if not ac.same_property_value(v, got):
-            mismatched.append({"guid": g, "property_guid": pg, "expected": v, "read_back": got}
-                              | ({"error": cell["error"]} if "error" in cell else {}))
-    return {"attempted": len(p["items"]), "write_failed": failed[:50], "read_back_mismatch": mismatched[:50],
-            "skipped_not_editable": p["skipped_not_editable"],
-            "written_with_expired_licence": p["expired_licences"] if allow_expired else [],
-            "success": not failed and not mismatched,
-            "note": "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."}
+    with apply_preview(gw, port, plan_token_) as consume:
+        p = build_gm_plan(gw, port, element_guids, certified, recycled_ratio, acoustic_nrc, slots, as_of)
+        confirmation_error = None
+        if p["expired_licences"] and not allow_expired:
+            confirmation_error = (f"Expired licences: {p['expired_licences']}. Ask the user; apply again with "
+                                  "allow_expired=true only on their explicit approval.")
+        consume(p["plan_token"], confirmation_error=confirmation_error)
+        res = ac.set_property_values(gw, port, p["items"], False) if p["items"] else []
+        failed = [{"guid": i[0], "error": ac.error_text(x)} for i, x in zip(p["items"], res) if not x.get("success")]
+        ids = list(dict.fromkeys(i[0] for i in p["items"]))
+        props = list(dict.fromkeys(i[1] for i in p["items"]))
+        back = dict(zip(ids, ac.property_values(gw, port, ids, props, True))) if ids else {}
+        mismatched = []
+        for g, pg, v in p["items"]:
+            cell = back[g][props.index(pg)]
+            got = cell.get("value")
+            if not ac.same_property_value(v, got):
+                mismatched.append({"guid": g, "property_guid": pg, "expected": v, "read_back": got}
+                                  | ({"error": cell["error"]} if "error" in cell else {}))
+        return with_preview_result({"attempted": len(p["items"]), "write_failed": failed[:50], "read_back_mismatch": mismatched[:50],
+                "skipped_not_editable": p["skipped_not_editable"],
+                "written_with_expired_licence": p["expired_licences"] if allow_expired else [],
+                "success": not failed and not mismatched,
+                "note": "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."})
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:

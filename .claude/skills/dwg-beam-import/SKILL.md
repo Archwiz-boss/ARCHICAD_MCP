@@ -22,3 +22,7 @@ Method: `domain/dxf-column-beam-import-archicad.md`.
 4. `archicad-connect` → `port`; `preview_create_beams(port, story, beams, level_m, width_m, height_m, dx_m, dy_m, favorite_name, building_material)`. Pass a building material unless the user wants the profile of a favorite.
 5. After confirmation: `apply_create_beams(...)` with the same arguments plus `plan_token`.
 6. Report created count and every `read_back_mismatch`; a mismatch is a failure; offer `beam-slab-alignment` afterwards; ask before the next batch.
+
+## Single-use preview (離線測試)
+
+Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project and plan, and is consumed before dispatch. If a write times out, fails partway or cannot be verified, inspect the model first, then preview again and get a new confirmation.

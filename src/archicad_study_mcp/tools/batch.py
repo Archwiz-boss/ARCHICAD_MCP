@@ -11,25 +11,19 @@ import copy
 import math
 import re
 from decimal import Decimal, InvalidOperation
-from threading import Lock
 from typing import Any, Callable
-from uuid import uuid4
 
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.edits import plan_token
+from archicad_study_mcp.tools.write_previews import CHECK_MODEL, STALE_PREVIEW, PreviewTokens, project_identity
 
 MAX_COMMANDS = 50
 SHOWN = 100
 FIELDS = ["type", "id", "floorIndex", "layerIndex", "details", "hotlinkId"]
 DEFAULT_UNDO_NAME = "ARCHICAD_MCP batch"
-MAX_PENDING_PREVIEWS = 256
-_previews: dict[str, str] = {}
-_preview_lock = Lock()
-_STALE_PREVIEW = ("The plan_token is used, unknown, or no longer matches the project, port, commands or model. "
-                  f"An older preview may have been evicted at the limit of {MAX_PENDING_PREVIEWS} pending previews. "
-                  "Check the model for previous changes, then preview again and ask for confirmation.")
+_previews = PreviewTokens()
 _RESULT_OF_GUIDANCE = ("Use a zero-based commandIndex pointing to an earlier command, with dot-separated keys "
                        "and zero-based array indices in brackets, for example elements[0].elementId.")
 _REAL_TYPES = {"number", "angle", "area", "length", "volume"}
@@ -180,29 +174,9 @@ def _state(gw, port, commands):
             "properties": _read_properties(gw, port, _property_writes(commands))}
 
 
-def _project(gw, port):
-    info = gw.tapir(port, "GetProjectInfo", {})
-    if not isinstance(info.get("isUntitled"), bool) or not isinstance(info.get("isTeamwork"), bool):
-        raise ac.ArchicadDataError("Archicad did not return the current project identity. Preview again.")
-    location, path, name = (info.get(key) for key in ("projectLocation", "projectPath", "projectName"))
-    if info["isUntitled"] or not (location or (path and not info["isTeamwork"])):
-        raise ac.ArchicadDataError("Archicad did not provide a stable project identity. Open a saved project "
-                                   "whose location Archicad can read, then preview again.")
-    return info["isTeamwork"], location, path, name
-
-
 def _fingerprint(port, project, undo_name, commands, state):
-    return plan_token("batch", port, project, undo_name, commands, state["elements"],
-                      sorted((e, p, v) for (e, p), v in state["properties"].items()))
-
-
-def _issue_token(fingerprint):
-    token = uuid4().hex
-    with _preview_lock:
-        if len(_previews) >= MAX_PENDING_PREVIEWS:
-            del _previews[next(iter(_previews))]
-        _previews[token] = fingerprint
-    return token
+    return port, project, plan_token("batch", undo_name, commands, state["elements"],
+                                     sorted((e, p, v) for (e, p), v in state["properties"].items()))
 
 
 def _resolved(value, answers, command_index):
@@ -237,10 +211,10 @@ def _result_of_failure_note(response: dict) -> str:
 
 def _prepare(gw, port, commands, undo_name) -> tuple[list[dict], str, dict]:
     commands = _validate(commands)
-    project = _project(gw, port)
+    project = project_identity(gw, port)
     state = _state(gw, port, commands)
-    if _project(gw, port) != project:
-        raise ac.ArchicadDataError(_STALE_PREVIEW)
+    if project_identity(gw, port) != project:
+        raise ac.ArchicadDataError(STALE_PREVIEW)
     state["project"] = project
     missing = [g for g, r in state["elements"].items() if "error" in r]
     if missing:
@@ -286,7 +260,7 @@ def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[di
     answers = res.get("results") or []
     known = set(before["elements"])
     left = _exists(gw, port, [g for g in _element_guids(answers) if g not in known])
-    snapshot = _state(gw, port, commands) | {"project": _project(gw, port)}
+    snapshot = _state(gw, port, commands) | {"project": project_identity(gw, port)}
     if left or snapshot != before:
         raise ac.ArchicadDataError("The model is not the same after the trial run, so the rollback was not complete. "
                                    "Check the model and undo in Archicad (Ctrl+Z). Do not apply this batch.")
@@ -307,7 +281,7 @@ def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[di
         return out | {"failure": res.get("failure"), "plan_token": None,
                       "note": ("The trial run failed and was rolled back; nothing changed. Fix the command and "
                                "preview again." + _result_of_failure_note(res) + omitted_note)}
-    return out | {"plan_token": _issue_token(_fingerprint(port, before["project"], undo_name, commands, before)),
+    return out | {"plan_token": _previews.issue(_fingerprint(port, before["project"], undo_name, commands, before)),
                   "note": ("Archicad ran the batch and rolled it back; nothing changed. GUIDs in trial_answers no longer "
                            "exist. Show the user what will change and call apply_command_batch with the same commands "
                            "and plan_token only after confirmation."
@@ -454,28 +428,21 @@ def _verify(gw, port, commands, before, answers):
 def apply_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[dict], plan_token_: str,
                              undo_name: str | None = None, allow_delete: bool = False) -> dict:
     commands = _validate(commands)
-    with _preview_lock:
-        if plan_token_ not in _previews:
-            raise ac.ArchicadDataError(_STALE_PREVIEW)
+    _previews.require(plan_token_)
     try:
         commands, undo_name, before = _prepare(gw, port, commands, undo_name)
     except ac.ArchicadDataError:
-        with _preview_lock:
-            _previews.pop(plan_token_, None)
+        _previews.discard(plan_token_)
         raise
     fingerprint = _fingerprint(port, before["project"], undo_name, commands, before)
-    with _preview_lock:
-        if _previews.get(plan_token_) != fingerprint:
-            _previews.pop(plan_token_, None)
-            raise ac.ArchicadDataError(_STALE_PREVIEW)
-        if any(c["command"].startswith("Delete") for c in commands) and not allow_delete:
-            raise ac.ArchicadDataError("The batch deletes data. Ask the user to approve the deletion explicitly, then "
-                                       "pass allow_delete=true.")
-        del _previews[plan_token_]
+    confirmation_error = None
+    if any(c["command"].startswith("Delete") for c in commands) and not allow_delete:
+        confirmation_error = ("The batch deletes data. Ask the user to approve the deletion explicitly, then "
+                              "pass allow_delete=true.")
+    _previews.consume(plan_token_, fingerprint, confirmation_error=confirmation_error)
 
     params = {"commands": commands, "undoName": undo_name}
-    check_model = ("The preview has been used. Check the model for changes before running a new preview and asking "
-                   "for confirmation again.")
+    check_model = CHECK_MODEL
     try:
         res = gw.tapir(port, "ExecuteCommands", params)
     except Exception as error:  # the write may have reached Archicad
@@ -499,10 +466,10 @@ def apply_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[dict
     try:
         if not isinstance(answers, list) or [a.get("command") for a in answers] != [c["command"] for c in commands]:
             raise ac.ArchicadDataError("ExecuteCommands did not return one answer per command in order.")
-        if _project(gw, port) != before["project"]:
+        if project_identity(gw, port) != before["project"]:
             raise ac.ArchicadDataError("The project changed before read-back.")
         checks = _verify(gw, port, commands, before, answers)
-        if _project(gw, port) != before["project"]:
+        if project_identity(gw, port) != before["project"]:
             raise ac.ArchicadDataError("The project changed during read-back.")
         result.update(checks)
     except Exception as error:  # keep the upstream write receipt when verification fails

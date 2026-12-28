@@ -22,3 +22,7 @@ Method: `domain/dxf-column-beam-import-archicad.md`. To compare a new drawing re
 4. `archicad-connect` → `port`; ask for the building material (`list_building_materials`). Column favorites failed on Archicad 28 (name not found), so prefer the material. `preview_create_columns(port, story, columns, height_m, dx_m, dy_m, favorite_name, building_material)`.
 5. After confirmation: `apply_create_columns(...)` with the same arguments plus `plan_token`.
 6. Report created count and every `read_back_mismatch` (asked and actual size); a mismatch is a failure. Say that Archicad now shows the target story; ask before the next batch (another story or column type).
+
+## Single-use preview (離線測試)
+
+Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project and plan, and is consumed before dispatch. If a write times out, fails partway or cannot be verified, inspect the model first, then preview again and get a new confirmation.

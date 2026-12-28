@@ -26,3 +26,7 @@ Method: `domain/facade-panels-archicad.md`.
 ## Never
 
 - Promise curved, chamfered or tilted panels; they are not implemented.
+
+## Single-use preview (離線測試)
+
+Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project and plan, and is consumed before dispatch. If a write times out, fails partway or cannot be verified, inspect the model first, then preview again and get a new confirmation.

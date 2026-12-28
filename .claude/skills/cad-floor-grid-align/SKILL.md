@@ -21,3 +21,7 @@ Method: `domain/grid-setout-archicad.md`.
 3. `preview_create_grids(...)`; show lines with labels; warn if grids already exist.
 4. After confirmation: `apply_create_grids(...)` with the same arguments plus `plan_token`.
 5. Report `created` and mismatches; if labels were not written, say so.
+
+## Single-use preview (離線測試)
+
+Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project and plan, and is consumed before dispatch. If a write times out, fails partway or cannot be verified, inspect the model first, then preview again and get a new confirmation.
