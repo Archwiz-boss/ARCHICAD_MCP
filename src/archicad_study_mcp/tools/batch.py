@@ -25,13 +25,13 @@ SHOWN = 100
 FIELDS = ["type", "id", "floorIndex", "layerIndex", "details", "hotlinkId"]
 DEFAULT_UNDO_NAME = "ARCHICAD_MCP batch"
 MAX_PENDING_PREVIEWS = 256
-_previews: dict[str, str] = {}
+_previews: dict[str, tuple[str, int | None]] = {}  # token: fingerprint, story current at preview if bound to it
 _preview_lock = Lock()
 _STALE_PREVIEW = ("The plan_token is used, unknown, or no longer matches the project, port, commands or model. "
                   f"An older preview may have been evicted at the limit of {MAX_PENDING_PREVIEWS} pending previews. "
                   "Check the model for previous changes, then preview again and ask for confirmation.")
-_STORY_BOUND = (" This batch creates elements or sets a home story link, so its preview can also stop matching when "
-                "the current story changes. Keep the same story current between preview and apply.")
+_STORY_UNREADABLE = ("Could not read the current story, which this batch depends on. The batch was not applied. Check "
+                     "that Archicad has the project open and answers, then preview again.")
 _RESULT_OF_GUIDANCE = ("Use a zero-based commandIndex pointing to an earlier command, with dot-separated keys "
                        "and zero-based array indices in brackets, for example elements[0].elementId.")
 _REAL_TYPES = {"number", "angle", "area", "length", "volume"}
@@ -50,9 +50,33 @@ ModifyZones MoveElements RotateElements SetClassificationsOfAttributes SetClassi
 SetDetailsOfElements SetPropertyValuesOfAttributes SetPropertyValuesOfElements UpdateClassificationItems
 UpdateClassificationSystems UpdatePropertyDefinitions UpdatePropertyGroups
 """.split())
-_CREATES_ELEMENTS = frozenset(c for c in BATCH_COMMANDS if c.startswith("Create")) - {
-    "CreateClassificationItems", "CreateClassificationSystems", "CreateLayers", "CreatePropertyDefinitions",
-    "CreatePropertyGroups"}
+# Where Tapir 3.0.0 reads the home story of a new element (SetTypeSpecificParameters of each command):
+# list of items, field that names the story, and what decides without that field. Dots go into nested objects.
+_NEW_ELEMENTS = {
+    "CreateArcs": ("arcsData", "floorInd", "current_story"),
+    "CreateBeams": ("beamsData", "floorIndex", "zCoordinate"),
+    "CreateCircles": ("circlesData", "floorInd", "current_story"),
+    "CreateColumns": ("columnsData", "floorIndex", "coordinates.z"),
+    "CreateDoors": ("doorsData", None, "owner_wall"),
+    "CreateHatches": ("hatchesData", "floorInd", "current_story"),
+    "CreateHotspots": ("hotspotsData", "floorInd", "current_story"),
+    "CreateLamps": ("lampsData", "floorIndex", "coordinates.z"),
+    "CreateLineElements": ("linesData", "floorInd", "current_story"),
+    "CreateMeshes": ("meshesData", "floorIndex", "current_story"),
+    "CreateMorphs": ("morphsData", "floorIndex", "basePoint.z"),
+    "CreateObjects": ("objectsData", "floorIndex", "coordinates.z"),
+    "CreatePolylines": ("polylinesData", "floorInd", "current_story"),
+    "CreateShells": ("shellsData", "floorIndex", "current_story"),
+    "CreateSlabs": ("slabsData", "floorIndex", "level"),
+    "CreateSplines": ("splinesData", "floorInd", "current_story"),
+    "CreateTexts": ("textsData", "floorIndex", "coordinate.z"),
+    "CreateWalls": ("wallsData", "floorIndex", "zCoordinate"),
+    "CreateWindows": ("windowsData", None, "owner_wall"),
+    "CreateZones": ("zonesData", "floorIndex", "current_story"),
+}
+# These make a new element only with copy: true, and have no field for its story.
+_COPIES = {"ElevateElements": "elementsWithElevations", "MirrorElements": "elementsWithMirrorAxes",
+           "MoveElements": "elementsWithMoveVectors", "RotateElements": "elementsWithRotations"}
 
 
 # With these valueStatus values Tapir 3.0.0 ignores propertyValue (enum ValueStatus in multiconn_archicad 0.11.2).
@@ -182,12 +206,20 @@ def _whole(value) -> int | None:
     return int(value) if type(value) in (int, float) and math.isfinite(value) and value == int(value) else None
 
 
-def _current_story(gw, port) -> int | None:
-    """The story that is current in Archicad (actStory), also while the 3D window is in front. None if unreadable."""
+def _story_settings(gw, port) -> tuple[int | None, list[dict]]:
+    """The story that is current in Archicad (actStory), also while the 3D window is in front, and the stories of the
+    project. None if the current story is unreadable; only batches that depend on it are refused then."""
     try:
-        return _whole(ac.story_settings(gw, port).get("actStory"))
-    except Exception:  # only batches whose elements have a story link need it; those are refused on None
-        return None
+        settings = ac.story_settings(gw, port)
+        rows = settings.get("stories")
+        rows = [s for s in rows if isinstance(s, dict)] if isinstance(rows, list) else []
+        return _whole(settings.get("actStory")), rows
+    except Exception:
+        return None, []
+
+
+def _current_story(gw, port) -> int | None:
+    return _story_settings(gw, port)[0]
 
 
 def _has_key(node, *keys) -> bool:
@@ -196,16 +228,98 @@ def _has_key(node, *keys) -> bool:
     return isinstance(node, list) and any(_has_key(v, *keys) for v in node)
 
 
-def _depends_on_current_story(commands) -> bool:
-    """New elements can land on the current story, and a home story link in the parameters counts from it."""
-    return any(c["command"] in _CREATES_ELEMENTS for c in commands) or _has_key(
-        commands, "homeStoryDifference", "newCreationMode")
+def _items(command, key) -> list:
+    """The items of a command. What is no readable list counts as one item nothing is known about."""
+    params = command.get("parameters")
+    items = params.get(key) if isinstance(params, dict) and "resultOf" not in params else None
+    return items if isinstance(items, list) else [None]
 
 
-def _with_home_story(row: dict, current: int, convert: bool) -> dict:
+def _new_elements(commands):
+    """(command index, story written in the item or None, what decides the story then, item) of each new element.
+    Only a plain whole number in the field Tapir reads counts as written; a resultOf reference does not."""
+    for i, c in enumerate(commands):
+        name = c["command"]
+        if name in _COPIES:
+            for item in _items(c, _COPIES[name]):
+                if not isinstance(item, dict) or item.get("copy", False) is not False:
+                    yield i, None, "copy", item
+        elif name in _NEW_ELEMENTS:
+            key, field, otherwise = _NEW_ELEMENTS[name]
+            for item in _items(c, key):
+                # newCreationMode picks the story relative to the current one, whatever the story field says
+                if not isinstance(item, dict) or "resultOf" in item or "linkToSettings" in item:
+                    yield i, None, "unknown", item
+                elif type(item.get(field)) is int:
+                    yield i, item[field], "written", item
+                else:
+                    yield i, None, "unknown" if item.get(field) is not None else otherwise, item
+
+
+def _bound_to_current_story(commands) -> bool:
+    """True when a new element has no written story, or a home story link (relative to the current one) is set."""
+    return any(story is None for _, story, _, _ in _new_elements(commands)) or _has_key(
+        commands, "homeStoryDifference", "newCreationMode", "linkToSettings")
+
+
+def _story_at(elevation, stories) -> int | None:
+    """GetFloorIndexAndOffset of Tapir: the highest story at or below the elevation, else the lowest story."""
+    try:
+        rows = sorted((s["index"], s["level"]) for s in stories)
+        below = [index for index, level in rows if level <= elevation]
+        return below[-1] if below else rows[0][0]
+    except (KeyError, IndexError, TypeError):
+        return None
+
+
+def _story_label(index, stories) -> dict | None:
+    return None if index is None else {
+        "index": index, "name": next((s.get("name") for s in stories if s.get("index") == index), None)}
+
+
+def _story_text(index, stories) -> str:
+    name = (_story_label(index, stories) or {}).get("name")
+    return f"{name} (index {index})" if name else f"index {index}"
+
+
+def _new_element_stories(commands, current, stories) -> dict:
+    """Where the new elements of the batch will be, grouped by command, story and what decides it."""
+    groups: dict[tuple, int] = {}
+    for i, story, basis, item in _new_elements(commands):
+        if basis == "current_story":
+            story = current
+        elif basis not in ("written", "owner_wall", "copy", "unknown"):
+            z = item
+            for key in basis.split("."):
+                z = z.get(key, 0.0 if key == "zCoordinate" else None) if isinstance(z, dict) else None
+            story = _story_at(z, stories) if type(z) in (int, float) else None
+            basis = "elevation"
+        groups[i, basis, story] = groups.get((i, basis, story), 0) + 1
+    return {"current_story": _story_label(current, stories),
+            "bound_to_current_story": _bound_to_current_story(commands),
+            "stories": [{"commandIndex": i, "command": commands[i]["command"], "count": count,
+                         "story": _story_label(story, stories), "basis": basis}
+                        for (i, basis, story), count in groups.items()]}
+
+
+def _check_story(previewed, current, stories) -> None:
+    """For a batch bound to the current story: refuse when that is not the story of the preview any more."""
+    if current is None:
+        raise ac.ArchicadDataError(_STORY_UNREADABLE)
+    if current != previewed:
+        was, now = _story_text(previewed, stories), _story_text(current, stories)
+        raise ac.ArchicadDataError(
+            f"The current story was {was} at preview and is {now} now. The batch creates elements without a written "
+            "story or sets a home story link, so the result could be on another story than previewed. Nothing was "
+            f"written and the plan_token is used up. Switch Archicad back to {was}, or stay on {now} if the elements "
+            "belong there, then preview again and ask for confirmation. To be independent of the current story, write "
+            "it in every new element (floorIndex, or floorInd for 2D elements other than texts).")
+
+
+def _with_home_story(row: dict, current: int) -> dict:
     """The row with every homeStoryDifference (home story minus current story) replaced by the home story itself.
-    A link that may not be converted, or does not lead to the element's floorIndex, is kept as read together with
-    the current story, so it only matches while the same story is current."""
+    A link that does not lead to the element's floorIndex is kept as read together with the current story, so it only
+    matches while the same story is current."""
     home = _whole(row.get("floorIndex"))
 
     def walk(node):
@@ -216,7 +330,7 @@ def _with_home_story(row: dict, current: int, convert: bool) -> dict:
         out = {k: walk(v) for k, v in node.items()}
         if "homeStoryDifference" in node:
             difference = _whole(node["homeStoryDifference"])
-            if convert and home is not None and difference is not None and current + difference == home:
+            if home is not None and difference is not None and current + difference == home:
                 del out["homeStoryDifference"]
                 out["homeStory"] = home
             else:
@@ -230,7 +344,11 @@ def _state(gw, port, commands):
     """What the batch refers to: elements as read, and the same rows without values relative to the current story
     (compared), which are the ones to compare between two reads."""
     guids = _element_guids(commands)
-    story = _current_story(gw, port) if guids else None
+    bound = _bound_to_current_story(commands)
+    needed = guids or bound or any(True for _ in _new_elements(commands))
+    story, stories = _story_settings(gw, port) if needed else (None, [])
+    if bound and story is None:
+        raise ac.ArchicadDataError(_STORY_UNREADABLE)
     elements = copy.deepcopy(dict(zip(guids, ac.details_of(gw, port, guids, FIELDS) if guids else [])))
     compared = elements
     if _has_key(list(elements.values()), "homeStoryDifference"):
@@ -241,9 +359,8 @@ def _state(gw, port, commands):
         if story != story_after:
             raise ac.ArchicadDataError("The current story changed while the elements were being read. The batch was "
                                        "not applied. Preview again.")
-        convert = not _depends_on_current_story(commands)
-        compared = {g: _with_home_story(row, story, convert) for g, row in elements.items()}
-    return {"elements": elements, "compared": compared,
+        compared = {g: _with_home_story(row, story) for g, row in elements.items()}
+    return {"elements": elements, "compared": compared, "story": story, "stories": stories, "bound": bound,
             "properties": _read_properties(gw, port, _property_writes(commands))}
 
 
@@ -267,12 +384,12 @@ def _fingerprint(port, project, undo_name, commands, state):
                       sorted((e, p, v) for (e, p), v in state["properties"].items()))
 
 
-def _issue_token(fingerprint):
+def _issue_token(fingerprint, story):
     token = uuid4().hex
     with _preview_lock:
         if len(_previews) >= MAX_PENDING_PREVIEWS:
             del _previews[next(iter(_previews))]
-        _previews[token] = fingerprint
+        _previews[token] = fingerprint, story
     return token
 
 
@@ -361,6 +478,9 @@ def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[di
     if left or not _same_model(snapshot, before):
         raise ac.ArchicadDataError("The model is not the same after the trial run, so the rollback was not complete. "
                                    "Check the model and undo in Archicad (Ctrl+Z). Do not apply this batch.")
+    if before["bound"] and snapshot["story"] != before["story"]:
+        raise ac.ArchicadDataError("The current story changed during the trial run, which was rolled back; nothing "
+                                   "changed. Stay on the story where the new elements belong and preview again.")
     deletes = [c["command"] for c in commands if c["command"].startswith("Delete")]
     previewed = _resolve_commands(commands, answers) if res.get("success") is True else commands
     writes = _property_writes(previewed)
@@ -388,15 +508,27 @@ def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[di
            "property_changes": changes, "property_changes_total": len(writes),
            "property_changes_omitted": changes_omitted,
            "trial_answers": answers, "deletes": deletes, "preview_only": True}
+    placed = _new_element_stories(commands, before["story"], before["stories"])
+    if placed["stories"]:
+        out["new_elements"] = placed
+    story_note = ""
+    if before["bound"]:
+        story_note = (f" The current story is {_story_text(before['story'], before['stories'])}. A new element has no "
+                      "written story, or a home story link is set, so apply_command_batch refuses the batch when "
+                      "another story is current then.")
+    if placed["stories"]:
+        story_note += (" Tell the user the story of the new elements from new_elements before asking for "
+                       "confirmation; where story is null, say that it could not be determined.")
     if not res.get("success"):
         return out | {"failure": res.get("failure"), "plan_token": None,
                       "note": ("The trial run failed and was rolled back; nothing changed. Fix the command and "
                                "preview again." + _result_of_failure_note(res) + omitted_note)}
-    return out | {"plan_token": _issue_token(_fingerprint(port, before["project"], undo_name, commands, before)),
+    return out | {"plan_token": _issue_token(_fingerprint(port, before["project"], undo_name, commands, before),
+                                               before["story"] if before["bound"] else None),
                   "note": ("Archicad ran the batch and rolled it back; nothing changed. GUIDs in trial_answers no longer "
                            "exist. Show the user what will change and call apply_command_batch with the same commands "
                            "and plan_token only after confirmation."
-                           + omitted_note + delete_note)}
+                           + story_note + omitted_note + delete_note)}
 
 
 def _property_checks(writes, values):
@@ -552,13 +684,19 @@ def apply_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[dict
         raise
     fingerprint = _fingerprint(port, before["project"], undo_name, commands, before)
     with _preview_lock:
-        if _previews.get(plan_token_) != fingerprint:
+        expected, previewed_story = _previews.get(plan_token_, (None, None))
+        if expected != fingerprint:
             _previews.pop(plan_token_, None)
-            raise ac.ArchicadDataError(_STALE_PREVIEW + (_STORY_BOUND if _depends_on_current_story(commands) else ""))
+            raise ac.ArchicadDataError(_STALE_PREVIEW)
+        if before["bound"] and before["story"] != previewed_story:
+            del _previews[plan_token_]
+            _check_story(previewed_story, before["story"], before["stories"])
         if any(c["command"].startswith("Delete") for c in commands) and not allow_delete:
             raise ac.ArchicadDataError("The batch deletes data. Ask the user to approve the deletion explicitly, then "
                                        "pass allow_delete=true.")
         del _previews[plan_token_]
+    if before["bound"]:  # again, as the last call before the write: Tapir cannot check it inside the batch
+        _check_story(previewed_story, *_story_settings(gw, port))
 
     params = {"commands": commands, "undoName": undo_name}
     check_model = ("The preview has been used. Check the model for changes before running a new preview and asking "
@@ -609,7 +747,9 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         A property write with valueStatus Default or UserUndefined must not carry propertyValue; both tools refuse it.
         Archicad briefly runs the batch and rolls it back. The preview distinguishes literal text, undefined values
         and requests to restore defaults. It lists up to 100 elements and 100 property changes, with totals and
-        omitted counts. The returned commands are names. Review the original commands input for full details.
+        omitted counts. new_elements gives the story of new elements. If one has no written story, apply refuses when
+        another story is current by then. The returned commands are names. Review the original commands input for full
+        details.
         Its single-use plan_token binds this project, port and server process.
         Prefer the dedicated preview tools when one fits."""
         _validate(commands)  # before the gateway: creating it can already query Archicad

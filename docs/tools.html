@@ -211,7 +211,9 @@ classifications). a value may be {&quot;resultof&quot;: {&quot;commandindex&quot
 a property write with valuestatus default or userundefined must not carry propertyvalue; both tools refuse it.
 archicad briefly runs the batch and rolls it back. the preview distinguishes literal text, undefined values
 and requests to restore defaults. it lists up to 100 elements and 100 property changes, with totals and
-omitted counts. the returned commands are names. review the original commands input for full details.
+omitted counts. new_elements gives the story of new elements. if one has no written story, apply refuses when
+another story is current by then. the returned commands are names. review the original commands input for full
+details.
 its single-use plan_token binds this project, port and server process.
 prefer the dedicated preview tools when one fits."><p class="card-meta"><span class="tag acc-visual">暫態視覺</span><span class="mono">visual</span></p><h3 class="mono">preview_command_batch</h3><p class="sub">Preview Command Batch</p><p>Trial-run a batch of Tapir write commands and roll it back, for work no dedicated tool covers.
 commands: [{&quot;command&quot;: &quot;MoveElements&quot;, &quot;parameters&quot;: {...}}, ...] in Tapir&#x27;s own format, 1-50 of the
@@ -220,7 +222,9 @@ classifications). A value may be {&quot;resultOf&quot;: {&quot;commandIndex&quot
 A property write with valueStatus Default or UserUndefined must not carry propertyValue; both tools refuse it.
 Archicad briefly runs the batch and rolls it back. The preview distinguishes literal text, undefined values
 and requests to restore defaults. It lists up to 100 elements and 100 property changes, with totals and
-omitted counts. The returned commands are names. Review the original commands input for full details.
+omitted counts. new_elements gives the story of new elements. If one has no written story, apply refuses when
+another story is current by then. The returned commands are names. Review the original commands input for full
+details.
 Its single-use plan_token binds this project, port and server process.
 Prefer the dedicated preview tools when one fits.</p><ul class="params"><li><code>port</code><em>必填</em><span>integer</span></li><li><code>commands</code><em>必填</em><span>array</span></li><li><code>undo_name</code><span>string/null</span></li></ul><p class="uses">Skill：<a href="s/guarded-batch-write.html">guarded-batch-write</a></p></article><article class="card tool" id="preview_create_beams" data-search="preview_create_beams preview create beams read 唯讀 preview creating beams (from read_dxf_beams) on a story at level_m above it with a default section.
 nothing changes; returns a plan_token."><p class="card-meta"><span class="tag acc-read">唯讀</span><span class="mono">read</span></p><h3 class="mono">preview_create_beams</h3><p class="sub">Preview Create Beams</p><p>Preview creating beams (from read_dxf_beams) on a story at level_m above it with a default section.

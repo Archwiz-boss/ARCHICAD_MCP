@@ -45,10 +45,55 @@
    - 回傳的 <code>commands</code> 只列指令名稱。完整內容見此次傳入的 <code>commands</code> 參數。有省略時，先告知使用者各省略幾筆，檢視完整內容並列出省略的項目再請求確認，或拆成每批每種清單最多 100 筆，分別重新預覽。</li>
 <li>使用者確認後才能套用。每份預覽只可使用一次，送出前即失效。預覽綁定連接埠、專案識別、指令及可確認的相關元件與屬性狀態。伺服器最多保留 256 份待用預覽，超過時移除最早的一份。狀態有變、伺服器重啟或預覽被移除時，須重新預覽並確認。
    - 預覽後切換目前樓層，不影響只修改、移動、刪除既有元件或寫入屬性的批次。Archicad 以「與目前樓層的差距」記錄元件的始位樓層連結，工具會換算成實際所屬樓層再比對。元件換了樓層、連結設定改變，或讀不到目前樓層時，仍須重新預覽。
-   - 批次引用帶有樓層連結的既有元件，又包含建立元件或設定始位樓層連結的指令時，結果可能取決於目前樓層，切換樓層後須重新預覽。</li>
+   - 批次中只要有一個新元件沒寫明樓層，或設定了始位樓層連結（<code>linkToSettings</code>），整批就綁定預覽時的目前樓層。套用時目前樓層不同，或讀不到目前樓層，工具會拒絕，這份預覽也隨之失效。請切回預覽時的樓層再重新預覽；元件本來就該建在現在的樓層時，直接重新預覽。
+   - 每個新元件都寫明樓層時，切換樓層後仍可套用。寫法見下方「新元件的樓層」。
+   - 預覽的 <code>new_elements</code> 列出目前樓層的名稱與 index，以及新元件會建在哪一層。確認前先告訴使用者。</li>
 <li>讀回確認新元件存在、刪除的元件已消失，以及屬性相符。同一批先建立再刪除的元件，最後應不存在。數字型屬性按數值核對，文字則逐字核對。單一是／否值可以忽略大小寫。用 Tapir 有型別的回應確認未定義，並以 <code>isDefault</code> 確認恢復預設值。讀回和之前相同的元件會另外列出，請使用者在 Archicad 查看。</li>
 <li>套用後先看 <code>verification</code>。若 Archicad 回報寫入成功但讀回未確認，回報批次回應與復原提示。整體讀回失敗時，<code>created</code>、<code>property_mismatch</code> 等明細可能沒有回傳。需要退回時，先確認 Archicad 的「復原」選單顯示該批次，再按 Ctrl+Z。若送出後逾時或結果不明，先請使用者確認模型有沒有改變，再重新預覽。</li>
 </ol>
+<h2 id="新元件的樓層">新元件的樓層</h2>
+<p>依 Tapir 3.0.0 原始碼整理。只有直接寫在對應欄位的整數算寫明樓層；欄位名稱不符、值是 <code>resultOf</code> 參照或其他型別，都當成沒寫明。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>指令</th>
+<th>樓層欄位</th>
+<th>沒寫明時</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CreateArcs</code>、<code>CreateCircles</code>、<code>CreateHatches</code>、<code>CreateHotspots</code>、<code>CreateLineElements</code>、<code>CreatePolylines</code>、<code>CreateSplines</code></td>
+<td><code>floorInd</code></td>
+<td>目前樓層</td>
+</tr>
+<tr>
+<td><code>CreateMeshes</code>、<code>CreateShells</code>、<code>CreateZones</code></td>
+<td><code>floorIndex</code></td>
+<td>目前樓層</td>
+</tr>
+<tr>
+<td><code>CreateWalls</code>、<code>CreateBeams</code>、<code>CreateColumns</code>、<code>CreateSlabs</code>、<code>CreateObjects</code>、<code>CreateLamps</code>、<code>CreateMorphs</code>、<code>CreateTexts</code></td>
+<td><code>floorIndex</code></td>
+<td>依高程選擇：高程以下最高的一層。牆沒寫 <code>zCoordinate</code> 時以 0 計算</td>
+</tr>
+<tr>
+<td><code>CreateDoors</code>、<code>CreateWindows</code></td>
+<td>無</td>
+<td>原始碼未設定樓層，推測隨所屬牆，尚未實測</td>
+</tr>
+<tr>
+<td><code>MoveElements</code>、<code>ElevateElements</code>、<code>RotateElements</code>、<code>MirrorElements</code> 加上 <code>copy: true</code></td>
+<td>無</td>
+<td>複本由 Archicad 決定，原始碼看不出是否受目前樓層影響</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>依高程選擇的指令不會用到目前樓層，但使用者沒有寫明樓層，所以仍一併綁定。</li>
+<li>沒有樓層欄位的指令（門窗、複本）一律綁定目前樓層。預覽不推測它們的樓層，<code>story</code> 為空值。</li>
+<li>不加 <code>copy</code> 的移動、升降、旋轉、鏡射不建立新元件，不受限制。</li>
+</ul>
 <h2 id="規則">規則</h2>
 <ul>
 <li>請在要求使用者明確核准刪除前，列出所有刪除對象，包括預覽省略的項目。取得明確核准後才可送出 <code>allow_delete=true</code>。</li>
@@ -66,7 +111,7 @@
 <li>屬性以外的欄位（例如牆高、位置）不逐一比對要求值，只回報元件讀回有沒有改變。</li>
 <li>未儲存或無法取得位置的專案無法產生預覽。等待套用完成前，請保持同一個專案開啟。Tapir 分開處理專案查詢與批次寫入，切換專案後須重新確認連接埠和專案，再做新的預覽。</li>
 <li>只建立新元件且未引用既有元件時，套用前的快照只涵蓋專案識別、連接埠及指令（含復原名稱）。例如其他元件在預覽後被新增，這份預覽仍可能有效。</li>
-<li>只建立新元件且未引用既有元件的批次，套用時不會檢查目前樓層是否和預覽時相同。套用前請保持在同一個樓層，或在指令中寫明樓層。</li>
+<li>綁定目前樓層的批次，送出前最後一步會再讀一次目前樓層。Tapir 無法在批次內檢查樓層，讀取到執行之間仍有極短的空檔。套用完成前請不要切換樓層，或在每個新元件寫明樓層。</li>
 <li>以上變更目前只有離線測試。</li>
 </ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/guarded-batch-write-archicad.md">domain/guarded-batch-write-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-6 · 2026-12-22</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/guarded-batch-write.html">guarded-batch-write</a></td></tr><tr><th>出處</th><td><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a><br><a href="https://pypi.org/project/multiconn-archicad/0.11.2/">multiconn_archicad 0.11.2 的 ExecuteCommands 說明</a></td></tr><tr><th>標籤</th><td><span class="tag plain">批次寫入</span> <span class="tag plain">ExecuteCommands</span> <span class="tag plain">dryRun</span> <span class="tag plain">預覽</span> <span class="tag plain">復原</span></td></tr></table></div></aside></section>
 </main>

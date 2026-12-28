@@ -1,0 +1,255 @@
+"""New elements whose item names no story: the batch is only valid while the story of the preview is current."""
+import pytest
+from fake_archicad import FakeArchicad, g
+
+from archicad_study_mcp.archicad.common import ArchicadDataError
+from archicad_study_mcp.tools import batch
+
+WALL = g(1)
+XY, XYZ = {"x": 1.0, "y": 2.0}, {"x": 1.0, "y": 2.0, "z": 3.2}
+# command: (list, story field, an item that names no story) as Tapir 3.0.0 reads them
+CREATE = {
+    "CreateArcs": ("arcsData", "floorInd", {"origin": XY}),
+    "CreateBeams": ("beamsData", "floorIndex", {"zCoordinate": 3.2}),
+    "CreateCircles": ("circlesData", "floorInd", {"origin": XY}),
+    "CreateColumns": ("columnsData", "floorIndex", {"coordinates": XYZ}),
+    "CreateHatches": ("hatchesData", "floorInd", {}),
+    "CreateHotspots": ("hotspotsData", "floorInd", {}),
+    "CreateLamps": ("lampsData", "floorIndex", {"coordinates": XYZ}),
+    "CreateLineElements": ("linesData", "floorInd", {}),
+    "CreateMeshes": ("meshesData", "floorIndex", {"level": 3.2}),
+    "CreateMorphs": ("morphsData", "floorIndex", {"basePoint": XYZ}),
+    "CreateObjects": ("objectsData", "floorIndex", {"coordinates": XYZ}),
+    "CreatePolylines": ("polylinesData", "floorInd", {}),
+    "CreateShells": ("shellsData", "floorIndex", {}),
+    "CreateSlabs": ("slabsData", "floorIndex", {"level": 3.2}),
+    "CreateSplines": ("splinesData", "floorInd", {}),
+    "CreateTexts": ("textsData", "floorIndex", {"coordinate": XYZ}),
+    "CreateWalls": ("wallsData", "floorIndex", {"begCoordinate": XY}),
+    "CreateZones": ("zonesData", "floorIndex", {"name": "A"}),
+}
+CURRENT = {"CreateArcs", "CreateCircles", "CreateHatches", "CreateHotspots", "CreateLineElements", "CreateMeshes",
+           "CreatePolylines", "CreateShells", "CreateSplines", "CreateZones"}
+REFERENCE = {"resultOf": {"commandIndex": 0, "path": "elements[0].floorIndex"}}
+
+
+def cmd(name, *items, key=None):
+    return {"command": name, "parameters": {key or CREATE[name][0]: list(items)}}
+
+
+def item(name, **extra):
+    return CREATE[name][2] | extra
+
+
+def model():
+    gw = FakeArchicad()
+    for index, name, level in ((0, "1F", 0.0), (1, "2F", 3.0), (2, "3F", 6.0)):
+        gw.add_story(index, name, level)
+    gw.shown_story = 1
+    gw.add_element(WALL, "Wall", 1)
+    for name, (key, _, _) in CREATE.items():
+        setattr(gw, "_t_" + name, lambda p, key=key, name=name: {
+            "elements": [gw._created(name, dict(d) if isinstance(d, dict) else {}) for d in p.get(key) or []]})
+    for name in ("CreateDoors", "CreateWindows"):
+        setattr(gw, "_t_" + name, lambda p: {"elements": [gw._created("Door") for _ in next(iter(p.values()))]})
+    for name in ("MoveElements", "ElevateElements", "RotateElements", "MirrorElements"):
+        setattr(gw, "_t_" + name, lambda p: {"executionResults": [{"success": True}]})
+    return gw
+
+
+def preview(gw, commands):
+    result = batch.preview_command_batch_impl(gw, 1, commands)
+    assert result["success"]
+    return result
+
+
+def written(gw):
+    return sum(not b.get("dryRun") for b in gw.batches)
+
+
+def refused(gw, commands, token, match=r"(?s)2F \(index 1\).*1F \(index 0\).*preview again"):
+    with pytest.raises(ArchicadDataError, match=match):
+        batch.apply_command_batch_impl(gw, 1, commands, token)
+    assert written(gw) == 0
+
+
+def bound(commands):
+    gw = model()
+    token = preview(gw, commands)["plan_token"]
+    gw.shown_story = 0
+    refused(gw, commands, token)
+    gw.shown_story = 1
+    refused(gw, commands, token, "plan_token")  # used up by the refusal
+    assert batch.apply_command_batch_impl(gw, 1, commands, preview(gw, commands)["plan_token"])["written"]
+
+
+def free(commands):
+    gw = model()
+    token = preview(gw, commands)["plan_token"]
+    gw.shown_story = 0
+    assert batch.apply_command_batch_impl(gw, 1, commands, token)["written"]
+
+
+def test_every_command_that_creates_elements_is_covered():
+    others = {"CreateClassificationItems", "CreateClassificationSystems", "CreateLayers", "CreatePropertyDefinitions",
+              "CreatePropertyGroups", "CreateDoors", "CreateWindows"}
+    assert {c for c in batch.BATCH_COMMANDS if c.startswith("Create")} == set(CREATE) | others
+
+
+@pytest.mark.parametrize("name", CREATE)
+def test_without_a_story_the_batch_is_bound_to_the_story_of_the_preview(name):
+    bound([cmd(name, item(name))])
+
+
+@pytest.mark.parametrize("name", CREATE)
+def test_with_a_story_the_batch_stays_valid_after_a_story_switch(name):
+    free([cmd(name, item(name, **{CREATE[name][1]: 2}), item(name, **{CREATE[name][1]: 0}))])
+
+
+@pytest.mark.parametrize("name", CREATE)
+def test_the_story_field_of_another_command_does_not_count(name):
+    other = {"floorInd": "floorIndex", "floorIndex": "floorInd"}[CREATE[name][1]]
+    bound([cmd(name, item(name, **{other: 2}))])
+
+
+@pytest.mark.parametrize("commands", [
+    [cmd("CreateWalls", item("CreateWalls", floorIndex=1), item("CreateWalls"))],
+    [cmd("CreateWalls", item("CreateWalls", floorIndex=1)), cmd("CreateArcs", item("CreateArcs"))],
+    [cmd("CreateZones", item("CreateZones", floorIndex=1, linkToSettings={"newCreationMode": True}))],
+    [cmd("CreateZones", item("CreateZones", floorIndex=1, linkToSettings={"homeStoryDifference": 0}))],
+    *[[cmd("CreateWalls", item("CreateWalls", floorIndex=v))] for v in (None, True, "1", 0.5, [1], {})],
+])
+def test_one_item_without_a_clear_story_is_enough(commands):
+    bound(commands)
+
+
+@pytest.mark.parametrize("parameters", [
+    {"wallsData": [{"floorIndex": REFERENCE}]}, {"wallsData": REFERENCE}, {"wallsData": [REFERENCE]},
+    {"wallsData": [{"floorIndex": 1, "linkToSettings": REFERENCE}]}, {"wallsData": [{"floorIndex": 1} | REFERENCE]},
+    {"other": [{"floorIndex": 1}]}, {"wallsData": {"floorIndex": 1}}, {"wallsData": ["x"]}, None])
+def test_what_cannot_be_judged_counts_as_not_written(parameters):
+    assert batch._bound_to_current_story([{"command": "CreateWalls", "parameters": parameters}])
+
+
+def test_an_unchanged_current_story_passes():
+    gw, commands = model(), [cmd("CreateWalls", item("CreateWalls"))]
+    assert batch.apply_command_batch_impl(gw, 1, commands, preview(gw, commands)["plan_token"])["written"]
+
+
+@pytest.mark.parametrize("name", ["CreateDoors", "CreateWindows"])
+def test_doors_and_windows_have_no_story_field(name):
+    key = {"CreateDoors": "doorsData", "CreateWindows": "windowsData"}[name]
+    bound([cmd(name, {"ownerWallId": {"guid": WALL}, "centerOffset": 1.0}, key=key)])
+
+
+EDIT = {"MoveElements": "elementsWithMoveVectors", "ElevateElements": "elementsWithElevations",
+        "RotateElements": "elementsWithRotations", "MirrorElements": "elementsWithMirrorAxes"}
+
+
+@pytest.mark.parametrize("name", EDIT)
+def test_copies_are_bound_and_moves_are_not(name):
+    row = {"elementId": {"guid": WALL}}
+    free([cmd(name, row, row | {"copy": False}, key=EDIT[name])])
+    bound([cmd(name, row, row | {"copy": True}, key=EDIT[name])])
+    assert batch._bound_to_current_story([cmd(name, row | {"copy": REFERENCE}, key=EDIT[name])])
+
+
+@pytest.mark.parametrize("answer", [{}, {"actStory": None}, {"actStory": "1"}, "raise"])
+def test_an_unreadable_current_story_is_refused(answer):
+    def broken(p):
+        if answer == "raise":
+            raise RuntimeError("GetStories failed")
+        return answer
+
+    gw, commands = model(), [cmd("CreateWalls", item("CreateWalls"))]
+    token = preview(gw, commands)["plan_token"]
+    gw._t_GetStories = broken
+    refused(gw, commands, token, "Could not read the current story")
+    with pytest.raises(ArchicadDataError, match="Could not read the current story"):
+        preview(gw, commands)
+    explicit = [cmd("CreateWalls", item("CreateWalls", floorIndex=1))]
+    assert batch.apply_command_batch_impl(gw, 1, explicit, preview(gw, explicit)["plan_token"])["written"]
+
+
+def test_the_story_is_read_last_before_sending():
+    gw, commands = model(), [cmd("CreateWalls", item("CreateWalls"))]
+    token, calls, real = preview(gw, commands)["plan_token"], [], gw.tapir
+    gw.tapir = lambda port, name, p=None: calls.append(name) or real(port, name, p)
+    batch.apply_command_batch_impl(gw, 1, commands, token)
+    assert calls[calls.index("ExecuteCommands") - 1] == "GetStories"
+
+
+def test_a_switch_between_the_checks_and_sending_is_refused():
+    gw, commands = model(), [cmd("CreateWalls", item("CreateWalls"))]
+    token, real, seen = preview(gw, commands)["plan_token"], gw._t_GetProjectInfo, []
+
+    def switching(p):
+        seen.append(1)
+        if len(seen) == 2:  # the last check before the token is used
+            gw.shown_story = 0
+        return real(p)
+
+    gw._t_GetProjectInfo = switching
+    refused(gw, commands, token)
+    gw.shown_story = 1
+    refused(gw, commands, token, "plan_token")
+
+
+def test_a_switch_during_the_trial_run_gives_no_token():
+    gw, real = model(), None
+    real = gw._t_ExecuteCommands
+
+    def switching(p):
+        out = real(p)
+        gw.shown_story = 0
+        return out
+
+    gw._t_ExecuteCommands = switching
+    with pytest.raises(ArchicadDataError, match="current story changed during the trial run"):
+        preview(gw, [cmd("CreateWalls", item("CreateWalls"))])
+
+
+def test_deletion_approval_is_asked_only_on_the_right_story():
+    gw = model()
+    commands = [cmd("CreateWalls", item("CreateWalls")),
+                {"command": "DeleteElements", "parameters": {"elements": [{"elementId": {"guid": WALL}}]}}]
+    token = preview(gw, commands)["plan_token"]
+    refused(gw, commands, token, "approve the deletion")
+    assert batch.apply_command_batch_impl(gw, 1, commands, token, allow_delete=True)["written"]
+
+
+@pytest.mark.parametrize("name", CREATE)
+def test_the_preview_tells_the_story_of_new_elements(name):
+    out = preview(model(), [cmd(name, item(name), item(name), item(name, **{CREATE[name][1]: 2}))])["new_elements"]
+    basis, story = (("current_story", {"index": 1, "name": "2F"}) if name in CURRENT else
+                    ("elevation", {"index": 0, "name": "1F"} if name == "CreateWalls" else {"index": 1, "name": "2F"}))
+    assert out == {"current_story": {"index": 1, "name": "2F"}, "bound_to_current_story": True, "stories": [
+        {"commandIndex": 0, "command": name, "count": 2, "story": story, "basis": basis},
+        {"commandIndex": 0, "command": name, "count": 1, "story": {"index": 2, "name": "3F"}, "basis": "written"}]}
+
+
+def test_the_preview_note_names_the_current_story():
+    note = preview(model(), [cmd("CreateArcs", item("CreateArcs"))])["note"]
+    assert "2F (index 1)" in note and "current story" in note
+    assert "current story" not in preview(model(), [cmd("CreateArcs", item("CreateArcs", floorInd=1))])["note"]
+
+
+@pytest.mark.parametrize("z, index", [(-9, 0), (0, 0), (2.99, 0), (3, 1), (99, 2), ("x", None), (None, None)])
+def test_the_story_for_an_elevation(z, index):
+    out = preview(model(), [cmd("CreateSlabs", {"level": z})])["new_elements"]["stories"][0]
+    assert (out["story"] or {"index": None})["index"] == index
+
+
+def test_the_preview_does_not_guess_the_story_of_openings_copies_and_links():
+    gw = model()
+    out = preview(gw, [
+        cmd("CreateDoors", {"ownerWallId": {"guid": WALL}}, key="doorsData"),
+        cmd("MoveElements", {"elementId": {"guid": WALL}, "copy": True}, key="elementsWithMoveVectors"),
+        cmd("CreateZones", item("CreateZones", floorIndex=2, linkToSettings={"newCreationMode": True}))])
+    assert [(s["basis"], s["story"]) for s in out["new_elements"]["stories"]] == [
+        ("owner_wall", None), ("copy", None), ("unknown", None)]
+
+
+def test_no_new_elements_no_field():
+    move = cmd("MoveElements", {"elementId": {"guid": WALL}}, key="elementsWithMoveVectors")
+    assert "new_elements" not in preview(model(), [move])
