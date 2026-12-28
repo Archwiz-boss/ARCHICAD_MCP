@@ -452,6 +452,10 @@ def _new_element_stories(commands, previewed, state) -> dict:
     rows = []
     for i, openings in hosts.items():
         for guid, source in openings:
+            changed = _changed_by(previewed[:i], guid) if guid else ()
+            if changed:  # the wall as read is not the wall the opening goes into
+                rows.append((i, "owner_wall_changed", None, guid, changed))
+                continue
             wall = state["elements"].get(guid, {})
             rows.append((i, "owner_wall" if guid else "owner_wall_command", _whole(wall.get("floorIndex")),
                          guid, source))
@@ -473,8 +477,26 @@ def _new_element_stories(commands, previewed, state) -> dict:
             "stories": [{"commandIndex": i, "command": commands[i]["command"], "count": count,
                          "story": _story_label(story, stories), "basis": basis}
                         | ({"owner_wall_guid": guid} if guid else {})
-                        | ({"owner_wall_command_index": source} if source is not None else {})
+                        | ({"owner_wall_command_index": source} if basis == "owner_wall_command" else {})
+                        | ({"owner_wall_changed_by_command_indexes": list(source)}
+                           if basis == "owner_wall_changed" else {})
                         for (i, basis, story, guid, source), count in groups.items()]}
+
+
+# These only write data of the wall and cannot move it or change its story.
+_KEEPS_PLACE = {"SetPropertyValuesOfElements", "SetClassificationsOfElements"}
+
+
+def _changed_by(commands, guid) -> tuple[int, ...]:
+    """The commands that write to the wall and may move it or change its story. A copy leaves its source in place."""
+    found = []
+    for i, command in enumerate(commands):
+        name = command["command"]
+        written = command if name not in _COPIES else [
+            item for item in _items(command, _COPIES[name]) if not (isinstance(item, dict) and item.get("copy") is True)]
+        if name not in _KEEPS_PLACE and guid in _element_guids(written):
+            found.append(i)
+    return tuple(found)
 
 
 def _check_story(previewed, current, stories) -> None:
@@ -717,6 +739,14 @@ def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[di
         story_note += (f" Openings of command {opening} ({commands[opening]['command']}) go into walls created by "
                        f"command {wall} ({commands[wall]['command']}) in this batch: their story is decided by command "
                        f"{wall} and was not checked. Say so; do not report it as checked.")
+    for row in placed["stories"]:
+        if row["basis"] == "owner_wall_changed":
+            by = " and ".join(f"command {i} ({commands[i]['command']})"
+                              for i in row["owner_wall_changed_by_command_indexes"])
+            story_note += (f" Openings of command {row['commandIndex']} ({row['command']}) go into wall "
+                           f"{row['owner_wall_guid']}, which {by} may move or put on another story earlier in this "
+                           f"batch: their story is decided by {by} and was not checked. Say so; do not report it as "
+                           "checked.")
     if not res.get("success"):
         return out | {"failure": res.get("failure"), "plan_token": None,
                       "note": ("The trial run failed and was rolled back; nothing changed. Fix the command and "
@@ -962,8 +992,9 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         omitted counts. new_elements gives the story of new elements. If one has no written story, apply refuses when
         another story is current by then. Elements placed by elevation are bound to the stories that decide it, and
         doors and windows to their host wall (owner_wall_guid); apply refuses when those changed. A host wall made
-        by the same batch is named by owner_wall_command_index and is not checked. The returned commands are names.
-        Review the original commands input for full details.
+        by the same batch is named by owner_wall_command_index and is not checked; neither is the story of openings
+        whose host wall an earlier command changes (owner_wall_changed_by_command_indexes). The returned commands are
+        names. Review the original commands input for full details.
         Its single-use plan_token binds this project, port and server process.
         Prefer the dedicated preview tools when one fits."""
         _validate(commands)  # before the gateway: creating it can already query Archicad

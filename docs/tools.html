@@ -218,8 +218,9 @@ and requests to restore defaults. it lists up to 100 elements and 100 property c
 omitted counts. new_elements gives the story of new elements. if one has no written story, apply refuses when
 another story is current by then. elements placed by elevation are bound to the stories that decide it, and
 doors and windows to their host wall (owner_wall_guid); apply refuses when those changed. a host wall made
-by the same batch is named by owner_wall_command_index and is not checked. the returned commands are names.
-review the original commands input for full details.
+by the same batch is named by owner_wall_command_index and is not checked; neither is the story of openings
+whose host wall an earlier command changes (owner_wall_changed_by_command_indexes). the returned commands are
+names. review the original commands input for full details.
 its single-use plan_token binds this project, port and server process.
 prefer the dedicated preview tools when one fits."><p class="card-meta"><span class="tag acc-visual">暫態視覺</span><span class="mono">visual</span></p><h3 class="mono">preview_command_batch</h3><p class="sub">Preview Command Batch</p><p>Trial-run a batch of Tapir write commands and roll it back, for work no dedicated tool covers.
 commands: [{&quot;command&quot;: &quot;MoveElements&quot;, &quot;parameters&quot;: {...}}, ...] in Tapir&#x27;s own format, 1-50 of the
@@ -231,8 +232,9 @@ and requests to restore defaults. It lists up to 100 elements and 100 property c
 omitted counts. new_elements gives the story of new elements. If one has no written story, apply refuses when
 another story is current by then. Elements placed by elevation are bound to the stories that decide it, and
 doors and windows to their host wall (owner_wall_guid); apply refuses when those changed. A host wall made
-by the same batch is named by owner_wall_command_index and is not checked. The returned commands are names.
-Review the original commands input for full details.
+by the same batch is named by owner_wall_command_index and is not checked; neither is the story of openings
+whose host wall an earlier command changes (owner_wall_changed_by_command_indexes). The returned commands are
+names. Review the original commands input for full details.
 Its single-use plan_token binds this project, port and server process.
 Prefer the dedicated preview tools when one fits.</p><ul class="params"><li><code>port</code><em>必填</em><span>integer</span></li><li><code>commands</code><em>必填</em><span>array</span></li><li><code>undo_name</code><span>string/null</span></li></ul><p class="uses">Skill：<a href="s/guarded-batch-write.html">guarded-batch-write</a></p></article><article class="card tool" id="preview_create_beams" data-search="preview_create_beams preview create beams read 唯讀 preview creating beams (from read_dxf_beams) on a story at level_m above it with a default section.
 nothing changes; returns a plan_token."><p class="card-meta"><span class="tag acc-read">唯讀</span><span class="mono">read</span></p><h3 class="mono">preview_create_beams</h3><p class="sub">Preview Create Beams</p><p>Preview creating beams (from read_dxf_beams) on a story at level_m above it with a default section.

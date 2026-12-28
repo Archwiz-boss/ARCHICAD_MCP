@@ -295,6 +295,77 @@ def test_new_host_wall_is_referenced_by_command_without_claiming_readback(owner)
     assert "command 1" in result["note"] and "command 0 (CreateWalls)" in result["note"]
 
 
+DOOR = cmd("CreateDoors", {"ownerWallId": {"guid": WALL}, "centerOffset": 1.0}, key="doorsData")
+WINDOW = cmd("CreateWindows", {"ownerWallId": {"guid": WALL}, "centerOffset": 1.0}, key="windowsData")
+TO_1F = {"command": "SetDetailsOfElements", "parameters": {"elementsWithDetails": [
+    {"elementId": {"guid": WALL.upper()}, "details": {"floorIndex": 0}}]}}
+
+
+def move(guid=WALL, **extra):
+    return cmd("MoveElements", {"elementId": {"guid": guid}, "moveVector": {"x": 1.0, "y": 0.0}} | extra,
+               key="elementsWithMoveVectors")
+
+
+def host_model():
+    gw = model()
+    for name in ("SetDetailsOfElements", "ModifyWalls", "SetClassificationsOfElements"):
+        setattr(gw, "_t_" + name, lambda p: {"executionResults": [{"success": True}]})
+    return gw
+
+
+@pytest.mark.parametrize("opening", [DOOR, WINDOW])
+@pytest.mark.parametrize("change", [
+    TO_1F, move(), move(copy=False),
+    cmd("ElevateElements", {"elementId": {"guid": WALL}, "elevation": 1.0}, key="elementsWithElevations"),
+    cmd("ModifyWalls", {"elementId": {"guid": WALL}, "floorIndex": 0}, key="wallsData"),
+])
+def test_a_host_wall_changed_earlier_in_the_batch_gives_no_story(change, opening):
+    result = preview(host_model(), [change, opening])
+    row = result["new_elements"]["stories"][0]
+    assert row["story"] is None and row["basis"] == "owner_wall_changed"
+    assert row["owner_wall_guid"] == WALL and row["owner_wall_changed_by_command_indexes"] == [0]
+    assert "owner_wall_command_index" not in row
+    assert f"decided by command 0 ({change['command']}) and was not checked" in result["note"]
+
+
+def test_every_earlier_command_that_changes_the_host_wall_is_named():
+    result = preview(host_model(), [TO_1F, cmd("CreateArcs", item("CreateArcs", floorInd=1)), move(), DOOR])
+    row = result["new_elements"]["stories"][-1]
+    assert row["story"] is None and row["owner_wall_changed_by_command_indexes"] == [0, 2]
+    assert "decided by command 0 (SetDetailsOfElements) and command 2 (MoveElements) and was not checked" in result["note"]
+
+
+def test_a_host_wall_changed_through_a_reference_gives_no_story():
+    gw = host_model()
+    gw._t_SetClassificationsOfElements = lambda p: {"elements": [{"elementId": {"guid": WALL}}]}
+    commands = [{"command": "SetClassificationsOfElements", "parameters": {"elementClassifications": []}},
+                move({"resultOf": {"commandIndex": 0, "path": "elements[0].elementId.guid"}}), DOOR]
+    row = preview(gw, commands)["new_elements"]["stories"][0]
+    assert row["story"] is None and row["owner_wall_changed_by_command_indexes"] == [1]
+
+
+@pytest.mark.parametrize("before", [
+    cmd("SetClassificationsOfElements", {"elementId": {"guid": WALL}}, key="elementClassifications"),
+    move(copy=True),  # the copy is a new wall, the source stays
+    move(g(2)),
+    WINDOW,
+])
+def test_a_command_that_leaves_the_host_wall_in_place_keeps_its_story(before):
+    gw = host_model()
+    gw.add_element(g(2), "Wall", 1)
+    result = preview(gw, [before, DOOR])
+    row = result["new_elements"]["stories"][-1]
+    assert row["basis"] == "owner_wall" and row["story"] == {"index": 1, "name": "2F"}
+
+
+def test_a_host_wall_changed_in_the_batch_is_still_bound():
+    gw = host_model()
+    commands = [TO_1F, DOOR]
+    token = preview(gw, commands)["plan_token"]
+    gw.elements[WALL]["floorIndex"] = 2
+    refused(gw, commands, token, "preview again")
+
+
 @pytest.mark.parametrize("name,key", [("CreateDoors", "doorsData"), ("CreateWindows", "windowsData")])
 def test_a_host_wall_is_not_reported_as_unchanged(name, key):
     out = applied([cmd(name, {"ownerWallId": {"guid": WALL}, "centerOffset": 1.0}, key=key)])
