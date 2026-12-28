@@ -143,6 +143,7 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
             zones.append(z)
 
     zrel = _relations(gw, port, zones, "zoneRelations")
+    same = ac.guid_spelling(zone_ids)
     openings, opening_bad = _openings_on_story(gw, port, idx)
     orel = _relations(gw, port, list(openings), "openingRelations")
     warnings_all = _relation_warnings(gw, port, idx, zones, openings, orel)
@@ -151,10 +152,10 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
     unrelated: dict[str, list[dict]] = defaultdict(list)  # owner wall -> openings with no zone on either side
     for oid, o in openings.items():
         if o["owner"] and not _sides(orel.get(oid)):
-            unrelated[o["owner"]].append(o)
+            unrelated[same(o["owner"])].append(o)
     zone_openings: dict[str, list[str]] = defaultdict(list)
     for oid, rel in orel.items():
-        for zg in dict.fromkeys(_sides(rel)):  # once per zone, also when the zone is on both sides
+        for zg in dict.fromkeys(map(same, _sides(rel))):  # once per zone, also when the zone is on both sides
             zone_openings[zg].append(oid)
 
     prop_vals: dict[str, object] = {}
@@ -183,7 +184,7 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
         boundary_walls: dict[str, float] = defaultdict(float)
         lost: dict[str, dict] = {}
         for wp in wall_parts:
-            w = ac.guid_of(wp)
+            w = same(ac.guid_of(wp))
             if w:
                 lo, hi = sorted((float(wp.get("begDistance", 0)), float(wp.get("endDistance", 0))))
                 boundary_walls[w] += hi - lo
@@ -199,9 +200,11 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
         on_boundary, off_boundary = [], []
         for oid in zone_openings.get(z, []):
             o = openings[oid]
-            (on_boundary if o["owner"] in boundary_walls else off_boundary).append(o)
-            if len(_sides(orel[oid])) == 2 and len(set(_sides(orel[oid]))) == 1:
-                same_zone.append(same_zone_row(o, _opening_area(o)[0], z, d) | {"on_boundary": o["owner"] in boundary_walls})
+            bounds = same(o["owner"]) in boundary_walls
+            (on_boundary if bounds else off_boundary).append(o)
+            ends = list(map(same, _sides(orel[oid])))
+            if len(ends) == 2 and ends[0] == ends[1]:
+                same_zone.append(same_zone_row(o, _opening_area(o)[0], z, d) | {"on_boundary": bounds})
         door_width = 0.0
         opening_area = 0.0
         opening_rows = []
@@ -259,8 +262,11 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
         "totals": dict(totals),
         "zones_missing_from_totals": sum(1 for r in rows if r["baseboard_m"] is None or r["wall_finish_m2"] is None),
         "same_zone_both_sides": same_zone_report(
-            same_zone, "Archicad gives the same zone on both sides of these openings. Each is deducted from that zone once, "
-                       "or not at all when on_boundary is false. Ask the user to check them."),
+            same_zone, "Archicad gives the same zone on both sides of these openings. The list is for the user to check: it "
+                       "shows at most 300 and does not say what was deducted. on_boundary only says whether the owner wall "
+                       "bounds the zone. An opening off the boundary is not deducted; one on it is deducted at most once, a door's "
+                       "width from baseboard_m and an area from wall_finish_m2, each only when that size is known and "
+                       "the quantity is not null."),
         "excluded": excluded,
         "unreadable": {"zones": zone_bad, "openings": opening_bad,
                        "area_property": sum(map(ac.is_unreadable, prop_vals.values())),
@@ -387,7 +393,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                          area_property: str | None = None) -> dict:
         """Per-zone takeoff base records for one story: polygon area and perimeter, zone height, bounding walls,
         doors/windows on the zone boundary, and derived baseboard length, wall-finish area and volume, each with
-        its formula. Warns when zones overlap, because totals then count the same area more than once. Read-only. Use for finishes, baseboards, room tables and indoor scaffolding."""
+        its formula. Warns when zones overlap, because totals then count the same area more than once.
+        same_zone_both_sides lists openings to check, not what was deducted. Read-only. Use for finishes, baseboards, room tables and indoor scaffolding."""
         return get_zone_takeoff_impl(gateway_provider(), port, story, exclude_zone_keywords, area_property)
 
     def get_wall_takeoff(port: int, story: str, filter_property: str | None = None,

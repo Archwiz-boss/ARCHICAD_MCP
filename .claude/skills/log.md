@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-28
+* **Update**: quantity-takeoff, building-compliance, smoke-exhaust and fire-safety-check say that `same_zone_both_sides` is a list to check, not proof that an opening was counted.
 * **Update**: quantity-takeoff, building-compliance, smoke-exhaust and fire-safety-check list the openings with the same zone on both sides for the user to check.
 * **Update**: model-consistency-checks says that the other side of an unreadable zone can still hold a valid number.
 * **Update**: GM_query reports `properties_unavailable` and `not_available_fields`; model-consistency-checks names the side that is not available.

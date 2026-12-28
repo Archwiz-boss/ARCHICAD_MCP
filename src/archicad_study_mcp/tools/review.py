@@ -28,10 +28,11 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
     idx = st["index"]
     zone_ids, zone_rows, zone_bad = _on_story(gw, port, "Zone", idx, ["type", "floorIndex", "details"])
     zrel = _relations(gw, port, zone_ids, "zoneRelations")
+    same = ac.guid_spelling(zone_ids)
     wall_zones: dict[str, set[str]] = defaultdict(set)
     for z, rel in zrel.items():
         for wp in (rel or {}).get("wallParts") or []:
-            w = ac.guid_of(wp)
+            w = same(ac.guid_of(wp))
             if w:
                 wall_zones[w].add(z)
 
@@ -48,15 +49,15 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                              "width_m": d.get("width"), "height_m": d.get("height"),
                              "sill_m": d.get("sillHeight")}
     orel = _relations(gw, port, list(openings), "openingRelations")
-    owners = list(dict.fromkeys(o["owner"] for o in openings.values() if o["owner"]))
+    owners = {same(o["owner"]): o["owner"] for o in openings.values() if o["owner"]}
     wall_base = {}
-    owner_details = ac.details_of(gw, port, owners, ["details"])
+    owner_details = ac.details_of(gw, port, list(owners.values()), ["details"])
     # An outer wall often runs along several rooms, so look at the side the zones are on, not at their number.
     sides_of: dict[str, set[str | None]] = defaultdict(set)
     wall_d = {w: row.get("details") or {} for w, row in zip(owners, owner_details)}
     for z, zr in zrel.items():
         for wp in (zr or {}).get("wallParts") or []:
-            if (w := ac.guid_of(wp)) in wall_d:
+            if (w := same(ac.guid_of(wp))) in wall_d:
                 sides_of[w].add(_side(wall_d[w], zone_rows[z].get("details") or {},
                                       float(wp.get("begDistance") or 0.0), float(wp.get("endDistance") or 0.0)))
     for w, row in zip(owners, owner_details):
@@ -67,9 +68,10 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
     interior, same_zone = 0, []
     for oid, o in openings.items():
         rel = orel.get(oid) or {}
-        sides = [s for s in (((rel.get("fromRoom") or {}).get("guid")), ((rel.get("toRoom") or {}).get("guid"))) if s]
-        wall_one_side = o["owner"] is not None and (len(wall_zones.get(o["owner"], ())) == 1 or (
-            len(sides_of[o["owner"]]) == 1 and None not in sides_of[o["owner"]]))
+        sides = [same(s) for s in ((rel.get("fromRoom") or {}).get("guid"), (rel.get("toRoom") or {}).get("guid")) if s]
+        owner = same(o["owner"])
+        wall_one_side = owner is not None and (len(wall_zones.get(owner, ())) == 1 or (
+            len(sides_of[owner]) == 1 and None not in sides_of[owner]))
         one_side = len(sides) == 1
         if not sides:
             continue
@@ -111,7 +113,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
             total += a
             row = o | {"area_m2": a}
             if band_below_top_m is not None:
-                base = wall_base.get(o["owner"])
+                base = wall_base.get(same(o["owner"]))
                 if top is None or not isinstance(sill, (int, float)) or base is None:
                     row["band_area_m2"] = None
                     warnings.append(f"{o['id'] or o['guid']}: band area not computed (height, sill or wall base missing)")
@@ -140,8 +142,10 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                        "exclude_zone_keywords": kw},
         "zones": sorted(out_zones, key=lambda r: (str(r["number"] or ""), str(r["name"] or ""))),
         "same_zone_both_sides": same_zone_report(
-            same_zone, "Archicad gives the same zone on both sides of these openings. Each counts once in that zone, or not "
-                       "at all when skipped_as_interior is true. Ask the user to check them."),
+            same_zone, "Archicad gives the same zone on both sides of these openings. The list is for the user to check: it "
+                       "shows at most 300 and does not say what was counted. skipped_as_interior only says whether the "
+                       "exterior filter left the opening out. One that stayed counts once in opening_area_m2 when its width "
+                       "and height are known, and in band_area_m2 only with the part inside the band."),
         "interior_openings_skipped": interior,
         "unreadable": {"zones": zone_bad, "openings": opening_bad},
         "note": ("Opening area is the nominal width × height, not glazing or openable area. Exterior status comes "
@@ -234,8 +238,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                                       band_below_top_m: float | None = None) -> dict:
         """Per-zone exterior window/door evidence for daylight and smoke-exhaust reviews on one story: opening
         sizes, exterior evidence from zone relations, opening-to-floor-area ratio and, with band_below_top_m,
-        the opening area inside a band below the zone top. An opening with the same zone on both sides counts once and is
-        listed in same_zone_both_sides for the user to check. Read-only; returns pending design-review data,
+        the opening area inside a band below the zone top. An opening counts at most once per zone.
+        same_zone_both_sides lists openings to check, not what was counted. Read-only; returns pending design-review data,
         never a compliance verdict."""
         return get_exterior_openings_by_zone_impl(gateway_provider(), port, story, exclude_zone_keywords,
                                                   required_ratio, band_below_top_m)

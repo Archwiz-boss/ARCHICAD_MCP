@@ -84,6 +84,7 @@ def count_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int
                          "hotlinked": bool(row.get("hotlinkId"))}
 
     order = list(openings)
+    same = ac.guid_spelling()
     sides: dict[str, list[str]] = {}
     no_relation: list[dict] = []
     for part in ac.chunks(order, RELATION_BATCH):
@@ -97,7 +98,7 @@ def count_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int
                 no_relation.append({"guid": gid, "error": ac.error_text(rel)})
                 sides[gid] = []
                 continue
-            sides[gid] = [z for z in (_room(orl.get("fromRoom")), _room(orl.get("toRoom"))) if z]
+            sides[gid] = [same(z) for z in (_room(orl.get("fromRoom")), _room(orl.get("toRoom"))) if z]
 
     zone_ids = list(dict.fromkeys(z for zs in sides.values() for z in zs))
     zones: dict[str, dict] = {}

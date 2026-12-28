@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Iterable, Iterator
+from typing import Any, Callable, Iterable, Iterator
 
 from archicad_study_mcp.connection import ArchicadGateway
 
@@ -25,6 +25,13 @@ def pid(guid: str) -> dict:
 
 def guid_of(item: dict) -> str | None:
     return (item.get("elementId") or {}).get("guid")
+
+
+def guid_spelling(seen: Iterable[str] = ()) -> Callable[[Any], Any]:
+    """A function that gives every GUID the spelling it was first seen with, so GUIDs that differ only in letter case
+    compare equal while answers keep a spelling Archicad gave. Anything that is no text passes through."""
+    first = {g.lower(): g for g in seen}
+    return lambda guid: first.setdefault(guid.lower(), guid) if isinstance(guid, str) else guid
 
 
 def chunks(seq: list, size: int = BATCH) -> Iterator[list]:

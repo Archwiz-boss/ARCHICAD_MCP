@@ -777,3 +777,46 @@ def test_same_zone_openings_of_an_excluded_zone_are_not_listed_and_long_lists_ar
     for call in (takeoff.get_zone_takeoff_impl, review.get_exterior_openings_by_zone_impl):
         same = call(room, 1, 0)["same_zone_both_sides"]
         assert (same["count"], len(same["openings"]), same["truncated"]) == (2, 1, True)
+
+
+def test_the_same_zone_list_does_not_say_what_was_calculated(room):
+    """Listed openings may count in part or not at all; the notes must not promise more."""
+    room.elements[DOOR]["details"]["height"] = None
+    out = takeoff.get_zone_takeoff_impl(room, 1, 0)
+    assert _zone(out)["baseboard_m"] == pytest.approx(16.3)  # the door width is known
+    assert _zone(out)["wall_finish_m2"] == pytest.approx(17.2 * 2.7 - 1.2)  # its area is not
+    same = out["same_zone_both_sides"]
+    assert all(o["on_boundary"] for o in same["openings"])
+    assert "does not say what was deducted" in same["note"] and "300" in same["note"]
+    room.elements[DOOR]["details"]["width"] = None
+    assert _zone(takeoff.get_zone_takeoff_impl(room, 1, 0))["baseboard_m"] == pytest.approx(17.2)
+    out = review.get_exterior_openings_by_zone_impl(room, 1, 0, band_below_top_m=0.1)
+    assert _zone(out)["opening_area_m2"] == pytest.approx(1.2) and _zone(out)["band_area_m2"] == 0
+    same = out["same_zone_both_sides"]
+    assert not any(o["skipped_as_interior"] for o in same["openings"])
+    assert "does not say what was counted" in same["note"] and "300" in same["note"]
+
+
+@pytest.mark.parametrize("window_related", [True, False])
+def test_letter_case_of_related_guids_changes_nothing(room, window_related):
+    room.relations[OTHER] = {"zoneRelations": {"wallParts": []}}
+    if not window_related:
+        room.relations[WINDOW] = {"openingRelations": {}}
+
+    def run():
+        return [takeoff.get_zone_takeoff_impl(room, 1, 0),
+                review.get_exterior_openings_by_zone_impl(room, 1, 0, band_below_top_m=0.8),
+                openings.count_openings_by_zone_impl(room, 1, 0, ["Door", "Window"])]
+
+    plain = run()
+    _sides(room, DOOR, ROOM, ROOM.upper())
+    if window_related:
+        _sides(room, WINDOW, ROOM.upper(), ROOM)
+    parts = room.relations[ROOM]["zoneRelations"]["wallParts"]
+    parts[0]["elementId"] = {"guid": WALL.upper()}
+    assert ROOM != ROOM.upper() and WALL != WALL.upper()
+    mixed = run()
+    assert repr(mixed).lower() == repr(plain).lower()
+    for out in mixed:  # answers keep the spelling Archicad lists
+        assert {o["zone"]["guid"] for o in out["same_zone_both_sides"]["openings"]} == {ROOM}
+        assert DOOR in {o["guid"] for o in out["same_zone_both_sides"]["openings"]}

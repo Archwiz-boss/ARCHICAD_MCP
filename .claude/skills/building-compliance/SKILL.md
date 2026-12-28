@@ -23,7 +23,7 @@ Methods: `domain/exterior-openings-review-archicad.md`; zone area limits in `dom
 2. `get_exterior_openings_by_zone(port, story, exclude_zone_keywords, required_ratio)`.
 3. Table per zone: area, exterior openings, opening area, ratio, `below_required`. Mark `uncertain` openings.
 4. Say clearly: nominal opening area, not glazing; status pending; a professional must verify.
-5. If `same_zone_both_sides.count` is not 0, list those openings (GUID, ID, width, height, area, zone) and ask the user to check them. Each counts once in its zone, or not at all when `skipped_as_interior` is true. Do not guess the reason or what it means for the code.
+5. If `same_zone_both_sides.count` is not 0, list those openings (GUID, ID, width, height, area, zone) and ask the user to check them. The list shows at most 300 (`count` has them all) and does not say what was counted: `skipped_as_interior` only tells whether the exterior filter left the opening out. An opening that stayed counts once in `opening_area_m2`, only when its width and height are known. Do not guess the reason or what it means for the code.
 
 ## Preliminary floor area (容積、樓地板面積)
 

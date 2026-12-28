@@ -135,6 +135,7 @@
 - `check_finish_codes`：`zones_per_code` 以 GUID 計數，同號同名的不同 Zone 分別計算。
 - `check_zone_area_definitions`：分出屬性不適用的那一邊。
 - `get_zone_takeoff`、`get_exterior_openings_by_zone`：兩側是同一個 Zone 的開口只扣一次、只算一次，並列在 `same_zone_both_sides`。離線案例依補測時的數字重建同樣條件的房間：踢腳由 15.4 改為 16.3 公尺，粉刷由 40.26 改為 43.35 平方公尺，開口面積由 6.18 改為 3.09 平方公尺，開口比由 0.339 改為 0.169，都和手算相同。
+- 以上兩支與 `count_openings_by_zone`：比對關聯 Zone 與牆的 GUID 時不分大小寫。
 
 觀察到的情況：用 API 切換工作單位後，樓層設定畫面中正在編輯的那一列仍顯示原單位，其他列才是新單位，原因未查。上表的核對用非編輯的列。
 
