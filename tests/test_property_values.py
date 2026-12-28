@@ -883,6 +883,66 @@ def test_openings_of_another_story_with_unknown_height_are_warned_about(room, to
     assert any("cannot be placed" in w for w in out["warnings"])
 
 
+def _window_near_the_top(room, bottom, tall, top="2.8", **zone):
+    """The window's home story is the lower one; bottom is above the zones' story. Zone F: 0 to 2.7 plus a 0.1 floor."""
+    _window_from_below(room, bottom + 3.0, tall)
+    del room.elements[OTHER]
+    room.elements[ROOM]["props"][TOP] = top
+    room.elements[ROOM]["details"] |= {"bottomOffset": 0.0, "floorThickness": 0.1} | zone
+
+
+BOTH_TOOLS = pytest.mark.parametrize("tool", [review.get_exterior_openings_by_zone_impl, takeoff.get_zone_takeoff_impl])
+
+
+def _others(out):
+    rows = out["other_story_openings"]
+    return [(r["guid"], r["reason"]) for r in rows["openings"]], rows["height_unknown"]
+
+
+REACHES = [(WINDOW, "reaches_zone_height")]
+
+
+@BOTH_TOOLS
+@pytest.mark.parametrize("bottom,height,top,zone,listed", [
+    (2.72, 0.06, "2.8", {}, True),               # above offset + height, below the top Archicad shows
+    (2.795, 0.5, "2.8", {}, False),              # drawing tolerance
+    (2.85, 0.5, "2.8", {}, False),
+    (2.4, 0.2, "2.3", {}, False),                # the top read decides, also when it is lower
+    (2.72, 0.06, "2.8", {"height": None}, True), # the top is enough without a height
+])
+def test_openings_of_another_story_are_compared_with_the_zone_top_archicad_shows(room, tool, bottom, height, top, zone,
+                                                                                listed):
+    _window_near_the_top(room, bottom, height, top, **zone)
+    out = tool(room, 1, 0)
+    assert _others(out) == (REACHES if listed else [], 0)
+    assert any("another home story" in w for w in out["warnings"]) is listed
+
+
+@BOTH_TOOLS
+@pytest.mark.parametrize("bottom,height,zone,listed,unknown", [
+    (2.0, 0.5, {}, True, 0),                         # inside the zone height for certain
+    (2.72, 0.06, {}, False, 1),                      # only inside with the floor thickness
+    (2.85, 0.5, {}, False, 0),                       # above the floor thickness too
+    (-1.0, 0.9, {}, False, 0),                       # below
+    (2.72, 0.06, {"floorThickness": None}, False, 1),
+    (3.9, 1.2, {"floorThickness": None}, False, 0),  # an ordinary window one story up
+    (2.0, 0.5, {"height": None}, False, 1),
+    (-1.0, 0.9, {"height": None}, False, 0),
+])
+def test_openings_of_another_story_without_a_zone_top(room, tool, bottom, height, zone, listed, unknown):
+    _window_near_the_top(room, bottom, height, None, **zone)
+    out = tool(room, 1, 0)
+    assert _others(out) == (REACHES if listed else [], unknown)
+    assert any("cannot be placed" in w and "zone top" in w for w in out["warnings"]) is bool(unknown)
+
+
+def test_openings_of_another_story_do_not_change_the_quantities(room):
+    _window_near_the_top(room, 2.72, 0.06)
+    with_window = _zone(takeoff.get_zone_takeoff_impl(room, 1, 0))
+    del room.elements[WINDOW]
+    assert _zone(takeoff.get_zone_takeoff_impl(room, 1, 0)) == with_window
+
+
 @pytest.mark.parametrize("tool", [review.get_exterior_openings_by_zone_impl, takeoff.get_zone_takeoff_impl])
 def test_opening_without_zone_in_a_wall_of_another_story_is_reported(room, tool):
     _move_wall_down(room)

@@ -13,32 +13,13 @@ from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.openings import keyword_hit, same_zone_report
 from archicad_study_mcp.tools.stories import resolve_story
 from archicad_study_mcp.tools.takeoff import (_on_story, _relation_warnings, _relations, other_story_openings,
-                                               same_zone_row, story_levels, wall_bases)
+                                               same_zone_row, story_levels, wall_bases, zone_tops)
 from archicad_study_mcp.tools.walls import _side
 
 STATUS = "pending: design-review data only; verify the rule, ratio and area basis against the official code"
-# Zone height is measured from the top of the floor finish, so offset + height falls short by the floor thickness.
-ZONE_TOP_PROPERTY = "BuiltIn:General_TopElevationToHomeStory"
 
 
 # ---------------------------------------------------------------- exterior openings by zone
-
-def _zone_tops(gw: ArchicadGateway, port: int, zone_ids: list[str]) -> dict[str, tuple[float | None, str | None]]:
-    """Per zone the top elevation above its home story as Archicad shows it, or None and why it could not be read. Whatever
-    goes wrong with this read, the opening areas do not need it, so nothing is raised."""
-    if not zone_ids:
-        return {}
-    try:
-        prop = ac.resolve_property(gw, port, ZONE_TOP_PROPERTY)["guid"]
-        cells = [row[0] for row in ac.property_values(gw, port, zone_ids, [prop])]
-    except Exception as e:
-        return {z: (None, f"{type(e).__name__}: {e}") for z in zone_ids}
-    out = {}
-    for z, cell in zip(zone_ids, cells):
-        top = ac.plain_number(cell.get("value"))
-        out[z] = (top, None if top is not None else str(cell.get("error") or f"value {cell.get('value')!r}"))
-    return out
-
 
 def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int,
                                        exclude_zone_keywords: list[str] | None = None,
@@ -114,7 +95,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         for z in dict.fromkeys(sides):  # once per zone, also when the zone is on both sides
             per_zone[z].append(o | {"evidence": evidence})
 
-    tops = _zone_tops(gw, port, zone_ids)
+    tops = zone_tops(gw, port, zone_ids)
     out_zones = []
     for z in zone_ids:
         d = zone_rows[z].get("details") or {}
@@ -170,7 +151,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         out_zones.append(rec)
 
     other_story, other_warnings = other_story_openings(
-        gw, port, idx, others, {r["guid"]: zone_rows[r["guid"]].get("details") or {} for r in out_zones}, openings, orel)
+        gw, port, idx, others, {r["guid"]: zone_rows[r["guid"]].get("details") or {} for r in out_zones}, openings, orel, tops)
     return {
         "story": {"index": idx, "name": st.get("name")},
         "status": STATUS,
