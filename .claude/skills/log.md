@@ -6,6 +6,7 @@
 * **Update**: GM_query reports `properties_unavailable` and `not_available_fields`; model-consistency-checks names the side that is not available.
 * **Update**: threshold-opening-takeoff asks the user to check openings with the same zone on both sides.
 * **Update**: skills follow the quoted labels, `not_available`, certificate `conflicts` and the area property warning.
+* **Update**: guarded-batch-write keeps `propertyValue` out of writes with `valueStatus` `Default` or `UserUndefined`.
 * **Update**: element-coloring shows empty values in deep purple.
 * **Update**: skills that read property values report unreadable values apart from empty ones; element-query, element-coloring and floor-level-ordering follow the undefined wording, `exact_values` and unknown story numbers.
 * **Update**: floor-level-ordering and element-query say that results are in metres while Archicad's screens follow the working units.
