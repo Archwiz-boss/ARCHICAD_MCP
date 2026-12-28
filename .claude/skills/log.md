@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-28
+* **Update**: guarded-batch-write names the host wall of new doors and windows, says when a wall created in the same batch decides their story, and handles refusals after story elevations or a host wall changed (offline tests).
 * **Update**: guarded-batch-write follows the live results on Archicad 28: copies are reported as not checked, and a hidden story can make Archicad wait for the user.
 * **Update**: guarded-batch-write tells the user the story of new elements and handles the refusal after a story switch.
 * **Update**: guarded-batch-write keeps `propertyValue` out of writes with `valueStatus` `Default` or `UserUndefined`.

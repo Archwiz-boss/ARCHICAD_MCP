@@ -136,10 +136,186 @@ def test_an_unchanged_current_story_passes():
     assert batch.apply_command_batch_impl(gw, 1, commands, preview(gw, commands)["plan_token"])["written"]
 
 
+@pytest.mark.parametrize("name", sorted(set(CREATE) - CURRENT))
+def test_relevant_elevation_change_refuses_before_write(name):
+    gw = model()
+    commands = [cmd(name, item(name, zCoordinate=3.2) if name == "CreateWalls" else item(name))]
+    result = preview(gw, commands)
+    assert result["new_elements"]["stories"][0]["story"] == {"index": 1, "name": "2F"}
+    gw.stories[1]["level"] = 3.5
+    refused(gw, commands, result["plan_token"], "preview again")
+    assert preview(gw, commands)["new_elements"]["stories"][0]["story"] == {"index": 0, "name": "1F"}
+
+
+def test_elevation_of_an_unrelated_story_does_not_expire_the_preview():
+    gw = model()
+    commands = [cmd("CreateWalls", item("CreateWalls", zCoordinate=3.2))]
+    token = preview(gw, commands)["plan_token"]
+    gw.stories[2]["level"] = 7.0
+    assert batch.apply_command_batch_impl(gw, 1, commands, token)["written"]
+
+
+def test_non_placement_reference_does_not_bind_unrelated_story_elevation():
+    gw = model()
+    commands = [
+        cmd("CreateWalls", item("CreateWalls", floorIndex=1)),
+        cmd("CreateWalls", item("CreateWalls", zCoordinate=3.2,
+                                id={"resultOf": {"commandIndex": 0, "path": "elements[0].elementId.guid"}})),
+    ]
+    token = preview(gw, commands)["plan_token"]
+    gw.stories[2]["level"] = 7.0
+    assert batch.apply_command_batch_impl(gw, 1, commands, token)["written"]
+
+
+def test_relevant_elevation_is_checked_again_before_dispatch():
+    gw, commands = model(), [cmd("CreateWalls", item("CreateWalls", zCoordinate=3.2))]
+    token, real, calls = preview(gw, commands)["plan_token"], gw._t_GetProjectInfo, []
+
+    def change_level(p):
+        calls.append(1)
+        if len(calls) == 2:
+            gw.stories[1]["level"] = 3.5
+        return real(p)
+
+    gw._t_GetProjectInfo = change_level
+    refused(gw, commands, token, "preview again")
+
+
+def test_the_refusal_names_the_story_at_preview_and_now():
+    gw = model()
+    commands = [cmd("CreateWalls", item("CreateWalls", zCoordinate=3.2))]
+    token = preview(gw, commands)["plan_token"]
+    gw.stories[1]["level"] = 3.5
+    refused(gw, commands, token, r"(?s)elevations.*2F \(index 1\) at 3 m.*1F \(index 0\) at 0 m.*preview again")
+
+
+def test_a_story_above_that_drops_below_the_elevation_refuses():
+    gw = model()
+    commands = [cmd("CreateWalls", item("CreateWalls", zCoordinate=3.2))]
+    token = preview(gw, commands)["plan_token"]
+    gw.stories[2]["level"] = 3.1
+    refused(gw, commands, token, r"(?s)2F \(index 1\).*3F \(index 2\).*preview again")
+
+
+def test_renaming_the_target_story_does_not_expire_the_preview():
+    gw = model()
+    commands = [cmd("CreateWalls", item("CreateWalls", zCoordinate=3.2))]
+    token = preview(gw, commands)["plan_token"]
+    gw.stories[1]["name"] = "Level 2"
+    assert batch.apply_command_batch_impl(gw, 1, commands, token)["written"]
+
+
+def test_the_last_check_before_dispatch_names_the_stories():
+    gw, commands = model(), [cmd("CreateWalls", item("CreateWalls", zCoordinate=3.2))]
+    token, real, calls = preview(gw, commands)["plan_token"], gw._t_GetProjectInfo, []
+
+    def change_level(p):
+        calls.append(1)
+        if len(calls) == 2:
+            gw.stories[1]["level"] = 3.5
+        return real(p)
+
+    gw._t_GetProjectInfo = change_level
+    refused(gw, commands, token, r"(?s)2F \(index 1\) at 3 m.*1F \(index 0\) at 0 m")
+    gw.stories[1]["level"] = 3.0
+    refused(gw, commands, token, "plan_token")  # used up by the refusal
+
+
+@pytest.mark.parametrize("name, extra, is_bound", [
+    ("CreateZones", {"linkToSettings": {"newCreationMode": False}}, False),
+    ("CreateZones", {"favoriteName": "F", "linkToSettings": {"newCreationMode": False}}, False),
+    ("CreateZones", {"favoriteName": "F"}, True),  # the favorite may carry a link relative to the current story
+    ("CreateZones", {"linkToSettings": {}}, True),
+    ("CreateZones", {"linkToSettings": {"newCreationMode": True, "homeStoryDifference": 0}}, True),
+    ("CreateWalls", {"linkToSettings": {"newCreationMode": False}}, False),
+    ("CreateSlabs", {"linkToSettings": {"newCreationMode": False}}, True),  # not established for slabs
+])
+def test_only_an_explicit_false_creation_mode_keeps_a_written_story(name, extra, is_bound):
+    commands = [cmd(name, item(name, floorIndex=2, **extra))]
+    (bound if is_bound else free)(commands)
+
+
+def test_a_link_beside_the_item_list_still_binds():
+    assert batch._bound_to_current_story([{"command": "CreateWalls", "parameters": {
+        "wallsData": [{"floorIndex": 1}], "linkToSettings": {"newCreationMode": True}}}])
+    assert batch._bound_to_current_story([cmd("CreateZones", item("CreateZones", floorIndex=1, linkToSettings={
+        "newCreationMode": REFERENCE}))])
+
+
+@pytest.mark.parametrize("floor", [2, 2.0])
+def test_zone_with_absolute_creation_mode_can_apply_after_story_switch(floor):
+    gw = model()
+    commands = [cmd("CreateZones", item("CreateZones", floorIndex=floor,
+                                       linkToSettings={"newCreationMode": False, "homeStoryDifference": 0}))]
+    result = preview(gw, commands)
+    assert not result["new_elements"]["bound_to_current_story"]
+    assert result["new_elements"]["stories"][0]["story"] == {"index": 2, "name": "3F"}
+    gw.shown_story = 0
+    assert batch.apply_command_batch_impl(gw, 1, commands, result["plan_token"])["written"]
+
+
 @pytest.mark.parametrize("name", ["CreateDoors", "CreateWindows"])
 def test_doors_and_windows_have_no_story_field(name):
     key = {"CreateDoors": "doorsData", "CreateWindows": "windowsData"}[name]
     bound([cmd(name, {"ownerWallId": {"guid": WALL}, "centerOffset": 1.0}, key=key)])
+
+
+@pytest.mark.parametrize("name,key", [("CreateDoors", "doorsData"), ("CreateWindows", "windowsData")])
+@pytest.mark.parametrize("change", ["geometry", "story", "unreadable"])
+def test_opening_previews_the_host_and_refuses_if_the_wall_changed(name, key, change):
+    gw = model()
+    gw.elements[WALL]["details"]["begCoordinate"] = {"x": 1.0, "y": 0.0}
+    commands = [cmd(name, {"ownerWallId": {"guid": WALL}, "centerOffset": 1.0}, key=key)]
+    result = preview(gw, commands)
+    assert result["elements"][0]["guid"] == WALL
+    opening = result["new_elements"]["stories"][0]
+    assert opening["owner_wall_guid"] == WALL and opening["story"] == {"index": 1, "name": "2F"}
+    if change == "geometry":
+        gw.elements[WALL]["details"]["begCoordinate"]["x"] += 1
+    elif change == "story":
+        gw.elements[WALL]["floorIndex"] = 0
+    else:
+        gw.failing.add("GetDetailsOfElements")
+    refused(gw, commands, result["plan_token"], "(?i)preview again")
+
+
+@pytest.mark.parametrize("owner", [
+    {"resultOf": {"commandIndex": 0, "path": "elements[0].elementId"}},
+    {"guid": {"resultOf": {"commandIndex": 0, "path": "elements[0].elementId.guid"}}},
+])
+def test_new_host_wall_is_referenced_by_command_without_claiming_readback(owner):
+    commands = [
+        cmd("CreateWalls", item("CreateWalls", floorIndex=1)),
+        cmd("CreateDoors", {"ownerWallId": owner, "centerOffset": 1.0}, key="doorsData"),
+    ]
+    result = preview(model(), commands)
+    opening = result["new_elements"]["stories"][1]
+    assert opening["basis"] == "owner_wall_command" and opening["owner_wall_command_index"] == 0
+    assert opening["story"] is None and "not checked" in result["note"]
+    assert "command 1" in result["note"] and "command 0 (CreateWalls)" in result["note"]
+
+
+@pytest.mark.parametrize("name,key", [("CreateDoors", "doorsData"), ("CreateWindows", "windowsData")])
+def test_a_host_wall_is_not_reported_as_unchanged(name, key):
+    out = applied([cmd(name, {"ownerWallId": {"guid": WALL}, "centerOffset": 1.0}, key=key)])
+    assert out["verification"] == "checked" and len(out["created"]) == 1
+    assert WALL not in out["no_visible_change"]
+
+
+def test_a_host_wall_that_is_also_modified_is_still_compared():
+    commands = [cmd("CreateDoors", {"ownerWallId": {"guid": WALL}, "centerOffset": 1.0}, key="doorsData"),
+                cmd("MoveElements", {"elementId": {"guid": WALL}, "copy": False}, key=EDIT["MoveElements"])]
+    assert WALL in applied(commands)["no_visible_change"]
+
+
+@pytest.mark.parametrize("owner", [{}, {"guid": 5}, {"resultOf": {"commandIndex": 0, "path": "elements[0].elementId"}}])
+def test_an_undeterminable_host_is_refused_by_the_preview(owner):
+    commands = [cmd("CreateSlabs", item("CreateSlabs", floorIndex=1)),
+                cmd("CreateDoors", {"ownerWallId": owner, "centerOffset": 1.0}, key="doorsData")]
+    gw = model()
+    with pytest.raises(ArchicadDataError, match="host wall"):
+        batch.preview_command_batch_impl(gw, 1, commands)
+    assert not getattr(gw, "batches", [])
 
 
 EDIT = {"MoveElements": "elementsWithMoveVectors", "ElevateElements": "elementsWithElevations",
@@ -240,14 +416,14 @@ def test_the_story_for_an_elevation(z, index):
     assert (out["story"] or {"index": None})["index"] == index
 
 
-def test_the_preview_does_not_guess_the_story_of_openings_copies_and_links():
+def test_the_preview_reports_the_host_wall_without_guessing_the_story_of_copies_or_links():
     gw = model()
     out = preview(gw, [
         cmd("CreateDoors", {"ownerWallId": {"guid": WALL}}, key="doorsData"),
         cmd("MoveElements", {"elementId": {"guid": WALL}, "copy": True}, key="elementsWithMoveVectors"),
         cmd("CreateZones", item("CreateZones", floorIndex=2, linkToSettings={"newCreationMode": True}))])
     assert [(s["basis"], s["story"]) for s in out["new_elements"]["stories"]] == [
-        ("owner_wall", None), ("copy", None), ("unknown", None)]
+        ("owner_wall", {"index": 1, "name": "2F"}), ("copy", None), ("unknown", None)]
 
 
 def test_no_new_elements_no_field():
@@ -286,6 +462,39 @@ def test_copies_are_reported_when_the_read_back_fails_too():
     out = batch.apply_command_batch_impl(gw, 1, commands, token)
     assert out["verification"] == "unverified" and out["copies_not_checked"]["requested"] == 1
     assert "could not be listed or checked" in out["note"]
+
+
+def test_copy_source_created_by_the_batch_is_taken_from_the_actual_answer():
+    commands = [
+        cmd("CreateWalls", item("CreateWalls", floorIndex=1)),
+        cmd("MoveElements", {"elementId": {"resultOf": {"commandIndex": 0, "path": "elements[0].elementId"}},
+                             "copy": True}, key=EDIT["MoveElements"]),
+    ]
+    out = applied(commands)
+    guid = out["answers"][0]["response"]["elements"][0]["elementId"]["guid"]
+    assert out["copies_not_checked"]["sources"] == [guid]
+    assert out["copies_not_checked"]["sources_unknown"] == 0
+
+
+def test_missing_copy_source_in_response_is_explicit():
+    gw = model()
+    commands = [
+        cmd("CreateWalls", item("CreateWalls", floorIndex=1)),
+        cmd("MoveElements", {"elementId": {"resultOf": {"commandIndex": 0, "path": "elements[0].elementId"}},
+                             "copy": True}, key=EDIT["MoveElements"]),
+    ]
+    token, real = preview(gw, commands)["plan_token"], gw._t_ExecuteCommands
+
+    def omit_source(p):
+        out = real(p)
+        out["results"][0]["response"].pop("elements")
+        return out
+
+    gw._t_ExecuteCommands = omit_source
+    out = batch.apply_command_batch_impl(gw, 1, commands, token)
+    assert out["copies_not_checked"]["sources"] == []
+    assert out["copies_not_checked"]["sources_unknown"] == 1
+    assert "source is unknown" in out["copies_not_checked"]["note"]
 
 
 def test_no_copy_no_copy_report():
