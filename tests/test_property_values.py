@@ -1178,6 +1178,18 @@ def test_a_zone_that_cannot_be_read_is_warned_about(room, tool):
     assert len([w for w in out["warnings"] if "1 zones could not be read" in w and "not compared" in w]) == 1
 
 
+@pytest.mark.parametrize("height,net", [(1.2, 5 * 3 - 1.2), (float("nan"), 15.0), (float("inf"), 15.0)])
+def test_wall_takeoff_does_not_deduct_an_opening_size_that_is_not_finite(height, net):
+    m = FakeArchicad()
+    m.add_story(0, "1F")
+    m.add_element(WALL, "Wall", details={"begCoordinate": {"x": 0, "y": 0}, "endCoordinate": {"x": 5, "y": 0}, "height": 3.0})
+    m.add_element(WINDOW, "Window", eid="W", details={"width": 1.0, "height": height, "ownerElementId": {"guid": WALL}})
+    out = takeoff.get_wall_takeoff_impl(m, 1, 0)
+    wall = out["walls"][0]
+    assert wall["net_area_m2"] == pytest.approx(net) and out["groups"]["(all)"]["net_area_m2"] == pytest.approx(net)
+    assert wall["warnings"] == ([] if height == 1.2 else ["opening W has no size; not deducted"])
+
+
 def test_exterior_openings_count_those_without_a_zone(room):
     assert review.get_exterior_openings_by_zone_impl(room, 1, 0)["openings_without_zone"] == 0
     room.relations[WINDOW] = {"openingRelations": {}}
