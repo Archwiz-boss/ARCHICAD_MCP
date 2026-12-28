@@ -80,7 +80,15 @@
 <h2 id="面積要先選定定義">面積要先選定定義</h2>
 <p>Zone 多邊形的面積是幾何面積。Archicad 另有計算面積、被測量的面積等屬性，彼此可能不同（見 <a href="../d/archicad-terminology-map.html">archicad-terminology-map.md</a> 第 4 節）。需要用 Archicad 的面積屬性時，同時讀出來並列；加總前先確定用哪一個，並在報告中寫明。</p>
 <p>Archicad 28 的 Zone 設定列出 Measured、Measured Net、Reduced、Calculated 四種面積，計算口徑不同，數字本來就可能不同（<a href="https://help.graphisoft.com/AC/28/INT/_AC28_Help/150_UserInterfaceToolSettings/150_UserInterfaceToolSettings-7.htm">Graphisoft 說明</a>）。Zone 偏好設定裡的門窗凹入、牆柱扣除門檻與低天花板比例也會影響這些面積（<a href="https://help.graphisoft.com/AC/28/INT/_AC28_Help/140_UserInterfaceDialogBoxes/140_UserInterfaceDialogBoxes-27.htm">Graphisoft 說明</a>），和工具的開口扣除是兩回事。</p>
+<p>四種面積的差別（<a href="https://help.graphisoft.com/AC/28/INT/_AC28_Help/060_ElementParameters/060_ElementParameters-31.htm">Graphisoft 說明</a>）：</p>
+<ul>
+<li><strong>Measured</strong>：Zone 多邊形的總面積；Zone 延伸到牆的參考線時，會含到參考線為止的牆。</li>
+<li><strong>Measured Net</strong>：不含邊界牆，也不含 Zone 裡設為 Zone Boundary 的構件。</li>
+<li><strong>Reduced</strong>：Measured Net 再依 Zone 偏好設定扣除牆、柱、填充與低天花板。</li>
+<li><strong>Calculated</strong>：Reduced 再依 Zone 設定裡的 Reduce by 百分比扣減。</li>
+</ul>
 <p>改過 Zone 的計算設定後，請使用者先在 Archicad 執行 Design &gt; Update Zones，再核對面積（<a href="https://help.graphisoft.com/AC/28/INT/_AC28_Help/040_ElementsVB/040_ElementsVB-145.htm">Graphisoft 說明</a>）。更新前後工具讀到的值是否不同，還沒有實測。</p>
+<p>移動牆之類的設計修改後，自動建立的 Zone 也不會自己調整，同樣要執行 Update Zones。手動建立的 Zone、圖層鎖定的 Zone，以及邊界不再封閉的 Zone 無法更新，Update Zones 視窗會標示出來，要先處理再採用數字（<a href="https://help.graphisoft.com/AC/28/INT/_AC28_Help/040_ElementsVB/040_ElementsVB-147.htm">Graphisoft 說明</a>）。</p>
 <h2 id="zone-不可重疊">Zone 不可重疊</h2>
 <p>同一個位置有兩個 Zone 時，兩個都會計入，合計就會偏大。工具會提醒並列出每一對的共用面積、各自的高度與面積。先請使用者確認哪一個是多出來的，刪除或排除後再採用合計。兩個 Zone 名稱相同時，關鍵字無法只排除其中一個，要先在 Archicad 改名或刪除。高度和同樓層其他 Zone 不同，常是線索，但不可自行決定刪哪一個。相鄰的 Zone 只重疊一點點邊緣時不列。</p>
 <h2 id="開口扣除先證明宿主">開口扣除：先證明宿主</h2>

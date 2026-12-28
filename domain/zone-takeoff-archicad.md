@@ -53,7 +53,16 @@ Zone 多邊形的面積是幾何面積。Archicad 另有計算面積、被測量
 
 Archicad 28 的 Zone 設定列出 Measured、Measured Net、Reduced、Calculated 四種面積，計算口徑不同，數字本來就可能不同（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/150_UserInterfaceToolSettings/150_UserInterfaceToolSettings-7.htm)）。Zone 偏好設定裡的門窗凹入、牆柱扣除門檻與低天花板比例也會影響這些面積（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/140_UserInterfaceDialogBoxes/140_UserInterfaceDialogBoxes-27.htm)），和工具的開口扣除是兩回事。
 
+四種面積的差別（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/060_ElementParameters/060_ElementParameters-31.htm)）：
+
+- **Measured**：Zone 多邊形的總面積；Zone 延伸到牆的參考線時，會含到參考線為止的牆。
+- **Measured Net**：不含邊界牆，也不含 Zone 裡設為 Zone Boundary 的構件。
+- **Reduced**：Measured Net 再依 Zone 偏好設定扣除牆、柱、填充與低天花板。
+- **Calculated**：Reduced 再依 Zone 設定裡的 Reduce by 百分比扣減。
+
 改過 Zone 的計算設定後，請使用者先在 Archicad 執行 Design > Update Zones，再核對面積（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/040_ElementsVB/040_ElementsVB-145.htm)）。更新前後工具讀到的值是否不同，還沒有實測。
+
+移動牆之類的設計修改後，自動建立的 Zone 也不會自己調整，同樣要執行 Update Zones。手動建立的 Zone、圖層鎖定的 Zone，以及邊界不再封閉的 Zone 無法更新，Update Zones 視窗會標示出來，要先處理再採用數字（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/040_ElementsVB/040_ElementsVB-147.htm)）。
 
 ## Zone 不可重疊
 
