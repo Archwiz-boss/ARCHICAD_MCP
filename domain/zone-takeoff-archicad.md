@@ -76,6 +76,8 @@ Zone 的高度範圍由底部偏移到 Archicad 顯示的頂部標高（含地�
 
 別層門窗缺高度、窗台高度、牆底或樓層標高，或因為缺 Zone 頂部標高而無法確定時，樘數記在 `height_unknown` 並附警告。跨樓層的高度用 Archicad 的樓層標高換算，只在公制專案實測，英制專案未實測。
 
+始位樓層是這一層、兩側都沒有 Zone，而所在的牆讀不到的門窗，無法判斷是不是 `no_zone_relation`，樘數記在 `wall_story_unknown` 並附警告。
+
 這份清單只是提醒。它需要的資料讀取失敗時，數量照常提供，`other_story_openings` 的樘數與清單留空（不是 0），`not_checked` 與警告寫明原因是讀取失敗；這時不可當作沒有漏扣。Zone 頂部標高讀取失敗時，仍依上述方式判斷並附警告。Zone 是否在隱藏圖層的檢查讀取失敗時，也只附警告。
 
 Archicad 把兩側都回報為同一個 Zone 的門窗，另外列在 `same_zone_both_sides`，附 GUID、寬、高、面積與所屬 Zone，請使用者確認。清單最多 300 筆，總數看 `count`。

@@ -1028,6 +1028,27 @@ def test_opening_without_zone_in_a_wall_of_another_story_is_reported(room, tool)
     assert tool(room, 1, 0)["other_story_openings"]["count"] == 0
 
 
+@BOTH_TOOLS
+@pytest.mark.parametrize("broken", ["wall", "owner", "wall story"])
+def test_opening_without_zone_whose_wall_cannot_be_read_is_warned_about(room, tool, broken):
+    room.relations[WINDOW] = {"openingRelations": {}}
+    other = tool(room, 1, 0)["other_story_openings"]
+    assert (other["count"], other["wall_story_unknown"]) == (0, 0)
+    if broken == "wall":
+        room.elements[WINDOW]["details"]["ownerElementId"] = {"guid": g(798)}  # Archicad gives an error row for it
+    elif broken == "owner":
+        del room.elements[WINDOW]["details"]["ownerElementId"]
+    else:
+        answer = room._t_GetDetailsOfElements
+        room._t_GetDetailsOfElements = lambda p: {"detailsOfElements": [
+            {k: v for k, v in row.items() if k != "floorIndex" or row["type"] != "Wall"}
+            for row in answer(p)["detailsOfElements"]]}
+    out = tool(room, 1, 0)
+    other = out["other_story_openings"]
+    assert (other["count"], other["wall_story_unknown"], other["height_unknown"]) == (0, 1, 0)
+    assert len([w for w in out["warnings"] if "1 doors and windows of this story have no zone" in w and "wall" in w]) == 1
+
+
 def test_exterior_openings_count_those_without_a_zone(room):
     assert review.get_exterior_openings_by_zone_impl(room, 1, 0)["openings_without_zone"] == 0
     room.relations[WINDOW] = {"openingRelations": {}}

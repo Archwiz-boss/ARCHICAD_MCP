@@ -135,7 +135,7 @@ def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dic
                    "the zones here; the plan position is not checked. no_zone_relation: an opening of this story in a wall "
                    "of another story, with no zone on either side. The list shows at most 300.")
     if not zones:
-        return same_zone_report([], report_note) | {"height_unknown": 0}, []
+        return same_zone_report([], report_note) | {"height_unknown": 0, "wall_story_unknown": 0}, []
     inside = {z.lower() for z in zones}
     lone = [g for g in openings if not _sides(orel.get(g))]
     owner = {g: ((others[g].get("details") or {}).get("ownerElementId") or {}).get("guid") for g in others} \
@@ -146,12 +146,13 @@ def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dic
         wall_rows = dict(zip(walls, ac.details_of(gw, port, list(walls.values()), ["floorIndex", "details"])))
     except Exception as e:
         why = f"a read failed ({type(e).__name__}: {e})"
-        return ({"count": None, "openings": None, "truncated": None, "height_unknown": None, "not_checked": why},
+        return ({"count": None, "openings": None, "truncated": None, "height_unknown": None, "wall_story_unknown": None,
+                 "not_checked": why},
                 [f"Doors and windows left out because of a story were not checked, because {why}. other_story_openings is null, "
                  "which does not mean there are none. The other results do not need this check."])
     bases = wall_bases(wall_rows, idx, levels)
     spans = [_zone_span(d, tops.get(z, (None, None))[0]) for z, d in zones.items()]
-    rows, unknown, compared = [], 0, False
+    rows, unknown, wall_unknown, compared = [], 0, 0, False
 
     def add(g, o, floor, reason):
         rows.append({"guid": g, "type": o.get("type"), "id": o.get("id"),
@@ -175,7 +176,9 @@ def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dic
             unknown += 1
     for g in lone:
         floor = wall_rows.get((owner[g] or "").lower(), {}).get("floorIndex")
-        if floor is not None and int(floor) != idx:
+        if floor is None:
+            wall_unknown += 1
+        elif int(floor) != idx:
             add(g, openings[g], idx, "no_zone_relation")
 
     n = {k: sum(r["reason"] == k for r in rows) for k in ("related_zone", "reaches_zone_height", "no_zone_relation")}
@@ -189,6 +192,9 @@ def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dic
     if n["no_zone_relation"]:
         warnings.append(f"{n['no_zone_relation']} doors and windows of this story, in walls of another story, have no zone on "
                         f"either side and {end} The wall may be shown on its home story only.")
+    if wall_unknown:
+        warnings.append(f"{wall_unknown} doors and windows of this story have no zone on either side and the story of their wall "
+                        "could not be read (wall_story_unknown), so it is unknown whether they were left out because of it.")
     if unknown:
         warnings.append(f"{unknown} doors and windows with another home story cannot be placed in height (size, sill, wall base, "
                         "story level or zone top missing), so it is unknown whether they reach the zones of this story.")
@@ -197,7 +203,7 @@ def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dic
         warnings.append(f"The top of {len(no_top)} zones could not be read from Archicad ({no_top[0]}), so openings of other "
                         "stories were compared with their zone height instead. Those that only may reach these zones are not "
                         "listed; height_unknown counts them.")
-    return same_zone_report(rows, report_note) | {"height_unknown": unknown}, warnings
+    return same_zone_report(rows, report_note) | {"height_unknown": unknown, "wall_story_unknown": wall_unknown}, warnings
 
 
 def zone_overlaps(details: dict[str, dict]) -> tuple[list[dict], list[str]]:
