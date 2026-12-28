@@ -366,6 +366,47 @@ def test_a_host_wall_changed_in_the_batch_is_still_bound():
     refused(gw, commands, token, "preview again")
 
 
+@pytest.mark.parametrize("opening", [DOOR, WINDOW])
+def test_the_refusal_names_the_host_wall_and_its_stories(opening):
+    gw = model()
+    token = preview(gw, [opening])["plan_token"]
+    gw.elements[WALL]["floorIndex"] = 0
+    refused(gw, [opening], token,
+            rf"wall {WALL} was on 2F \(index 1\) at preview and is on 1F \(index 0\) now\. .*preview again")
+    refused(gw, [opening], token, "plan_token is used")
+
+
+def test_the_refusal_names_only_the_host_wall_that_moved():
+    gw = model()
+    gw.add_element(g(2), "Wall", 2)
+    commands = [DOOR, cmd("CreateWindows", {"ownerWallId": {"guid": g(2)}, "centerOffset": 1.0}, key="windowsData")]
+    token = preview(gw, commands)["plan_token"]
+    gw.elements[g(2)]["details"]["begCoordinate"] = {"x": 5.0, "y": 0.0}
+    with pytest.raises(ArchicadDataError) as error:
+        batch.apply_command_batch_impl(gw, 1, commands, token)
+    assert (f"wall {g(2)} was on 3F (index 2) at preview and is on 3F (index 2) now, but was moved or changed"
+            in str(error.value))
+    assert WALL not in str(error.value) and written(gw) == 0
+
+
+def test_the_refusal_names_the_host_wall_when_other_things_changed_too():
+    gw = model()
+    gw.add_element(g(2), "Wall", 1)
+    commands = [move(g(2)), DOOR, cmd("CreateWalls", item("CreateWalls", zCoordinate=3.2))]
+    token = preview(gw, commands)["plan_token"]
+    gw.elements[WALL]["floorIndex"] = gw.elements[g(2)]["floorIndex"] = 0
+    gw.stories[1]["level"] = 3.5
+    refused(gw, commands, token, rf"(?s)wall {WALL} was on 2F.*Story elevations.*2F \(index 1\) at 3 m")
+
+
+@pytest.mark.parametrize("other", [WINDOW, move()])
+def test_another_batch_is_refused_without_blaming_the_host_wall(other):
+    gw = model()
+    token = preview(gw, [DOOR])["plan_token"]
+    gw.elements[WALL]["floorIndex"] = 0
+    refused(gw, [other], token, "no longer matches")
+
+
 @pytest.mark.parametrize("name,key", [("CreateDoors", "doorsData"), ("CreateWindows", "windowsData")])
 def test_a_host_wall_is_not_reported_as_unchanged(name, key):
     out = applied([cmd(name, {"ownerWallId": {"guid": WALL}, "centerOffset": 1.0}, key=key)])

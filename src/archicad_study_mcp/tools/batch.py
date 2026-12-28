@@ -25,7 +25,8 @@ SHOWN = 100
 FIELDS = ["type", "id", "floorIndex", "layerIndex", "details", "hotlinkId"]
 DEFAULT_UNDO_NAME = "ARCHICAD_MCP batch"
 MAX_PENDING_PREVIEWS = 256
-_previews: dict[str, tuple] = {}  # token: fingerprint, story current at preview if bound to it, placement, stories
+# token: fingerprint, story current at preview if bound to it, placement, stories, request (project and commands), walls
+_previews: dict[str, tuple] = {}
 _preview_lock = Lock()
 _STALE_PREVIEW = ("The plan_token is used, unknown, or no longer matches the project, port, commands or model. "
                   f"An older preview may have been evicted at the limit of {MAX_PENDING_PREVIEWS} pending previews. "
@@ -425,6 +426,18 @@ def _story_text(index, stories) -> str:
     return f"{name} (index {index})" if name else f"index {index}"
 
 
+def _host_walls_changed(walls, now, was_stories, now_stories) -> str:
+    """The refusal when host walls of new doors and windows are not as they were at preview."""
+    changes = []
+    for guid, row in list(walls.items())[:10]:
+        before, after = _whole(row.get("floorIndex")), _whole(now[guid].get("floorIndex"))
+        changes.append(f"wall {guid} was on {_story_text(before, was_stories)} at preview and is on "
+                       f"{_story_text(after, now_stories)} now" + (", but was moved or changed" if before == after else ""))
+    more = f"; and {len(walls) - 10} more" if len(walls) > 10 else ""
+    return (f"Host walls of new doors or windows changed since the preview: {'; '.join(changes)}{more}. Nothing was "
+            "written and the plan_token is used up. Check the walls, then preview again and ask for confirmation.")
+
+
 def _placement_changed(was, was_stories, now, now_stories) -> str:
     """The refusal when the stories that decide where elements placed by elevation go are not the ones of the preview."""
     changes = []
@@ -572,6 +585,7 @@ def _state(gw, port, commands):
         compared = {g: _with_home_story(row, story) for g, row in elements.items()}
     return {"elements": elements, "compared": compared, "story": story, "stories": stories, "bound": bound,
             "elevations": _elevation_snapshot(commands, stories), "host_walls": sorted(hosts - set(referenced)),
+            "hosts": sorted(hosts),
             "properties": _read_properties(gw, port, _property_writes(commands))}
 
 
@@ -595,12 +609,17 @@ def _fingerprint(port, project, undo_name, commands, state):
                       sorted((e, p, v) for (e, p), v in state["properties"].items()))
 
 
-def _issue_token(fingerprint, story, placement, stories):
+def _request(port, project, undo_name, commands):
+    """What was asked for, without the state of the model: tells a changed model from another batch or project."""
+    return plan_token("batch request", port, project, undo_name, commands)
+
+
+def _issue_token(*preview):
     token = uuid4().hex
     with _preview_lock:
         if len(_previews) >= MAX_PENDING_PREVIEWS:
             del _previews[next(iter(_previews))]
-        _previews[token] = fingerprint, story, placement, stories
+        _previews[token] = preview
     return token
 
 
@@ -753,7 +772,9 @@ def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[di
                                "preview again." + _result_of_failure_note(res) + omitted_note)}
     return out | {"plan_token": _issue_token(_fingerprint(port, before["project"], undo_name, commands, before),
                                                before["story"] if before["bound"] else None,
-                                               before["elevations"], before["stories"]),
+                                               before["elevations"], before["stories"],
+                                               _request(port, before["project"], undo_name, commands),
+                                               {g: before["compared"][g] for g in before["hosts"]}),
                   "note": ("Archicad ran the batch and rolled it back; nothing changed. GUIDs in trial_answers no longer "
                            "exist. Show the user what will change and call apply_command_batch with the same commands "
                            "and plan_token only after confirmation."
@@ -913,13 +934,20 @@ def apply_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[dict
         raise
     fingerprint = _fingerprint(port, before["project"], undo_name, commands, before)
     with _preview_lock:
-        expected, previewed_story, placement, previewed_stories = _previews.get(plan_token_, (None, None, [], []))
+        expected, previewed_story, placement, previewed_stories, request, previewed_walls = _previews.get(
+            plan_token_, (None, None, [], [], None, {}))
         if expected != fingerprint:
             _previews.pop(plan_token_, None)
-            if (expected is not None and placement != before["elevations"] and expected == _fingerprint(
-                    port, before["project"], undo_name, commands, before | {"elevations": placement})):
-                raise ac.ArchicadDataError(
-                    _placement_changed(placement, previewed_stories, before["elevations"], before["stories"]))
+            reasons = []
+            if request == _request(port, before["project"], undo_name, commands):  # the refusal names what changed
+                walls = {g: row for g, row in previewed_walls.items() if before["compared"][g] != row}
+                if walls:
+                    reasons.append(_host_walls_changed(walls, before["compared"], previewed_stories, before["stories"]))
+                if placement != before["elevations"]:
+                    reasons.append(_placement_changed(placement, previewed_stories, before["elevations"],
+                                                      before["stories"]))
+            if reasons:
+                raise ac.ArchicadDataError(" ".join(reasons))
             raise ac.ArchicadDataError(_STALE_PREVIEW)
         if before["bound"] and before["story"] != previewed_story:
             del _previews[plan_token_]
