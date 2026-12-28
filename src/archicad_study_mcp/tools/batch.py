@@ -34,6 +34,33 @@ UpdateClassificationSystems UpdatePropertyDefinitions UpdatePropertyGroups
 """.split())
 
 
+# With these valueStatus values Tapir 3.0.0 ignores propertyValue (enum ValueStatus in multiconn_archicad 0.11.2).
+VALUE_IGNORED = {"Default": "back to its default value", "UserUndefined": "to undefined"}
+
+
+def _refuse_ignored_values(commands: list[dict]) -> None:
+    """Refuse property writes that carry a value Archicad would ignore: the preview would show that value, but the
+    model would get another one. A present propertyValue counts whatever it holds, an empty text included."""
+    found = []
+    for i, c in enumerate(commands):
+        items = (c.get("parameters") or {}).get("elementPropertyValues")
+        if c["command"] != "SetPropertyValuesOfElements" or not isinstance(items, list):
+            continue
+        for n, it in enumerate(items):
+            status = it.get("valueStatus") if isinstance(it, dict) else None
+            if isinstance(status, str) and status in VALUE_IGNORED and "propertyValue" in it:
+                e, p = ((ref.get("guid") or ref) if isinstance(ref, dict) else ref
+                        for ref in (it.get("elementId"), it.get("propertyId")))
+                found.append(f"Command {i} ({c['command']}), elementPropertyValues[{n}]: element {e}, property {p} has "
+                             f"valueStatus {status!r}, which sets the property {VALUE_IGNORED[status]}, and also a "
+                             "propertyValue, which Archicad would ignore.")
+    if found:
+        more = f" And {len(found) - 10} more." if len(found) > 10 else ""
+        raise ac.ArchicadDataError(
+            f"{' '.join(found[:10])}{more} Nothing was run. To keep the valueStatus, remove propertyValue (an empty "
+            "value counts too). To write the value, remove valueStatus or set it to 'Value'. Then preview again.")
+
+
 def _validate(commands: list[dict]) -> list[dict]:
     if not commands or len(commands) > MAX_COMMANDS:
         raise ac.ArchicadDataError(f"Give 1 to {MAX_COMMANDS} commands.")
@@ -49,6 +76,7 @@ def _validate(commands: list[dict]) -> list[dict]:
             if key in (params or {}):
                 raise ac.ArchicadDataError(f"Command {i} ({name}): '{key}' is not accepted inside a batch.")
         clean.append({"command": name} | ({"parameters": params} if params else {}))
+    _refuse_ignored_values(clean)
     return clean
 
 
@@ -275,8 +303,10 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         commands: [{"command": "MoveElements", "parameters": {...}}, ...] in Tapir's own format, 1-50 of the
         commands ExecuteCommands supports (create, modify, move, delete elements; layers; properties;
         classifications). A value may be {"resultOf": {"commandIndex": 0, "path": "elements[0].elementId"}}.
+        A property write with valueStatus Default or UserUndefined must not carry propertyValue; both tools refuse it.
         Archicad briefly runs the batch, so it is not a pure read. Returns the answers, old property values and a
         plan_token. Prefer the dedicated preview tools when one fits."""
+        _validate(commands)  # before the gateway: creating it can already query Archicad
         return preview_command_batch_impl(gateway_provider(), port, commands, undo_name)
 
     def apply_command_batch(port: int, commands: list[dict[str, Any]], plan_token: str, undo_name: str | None = None,
@@ -284,6 +314,7 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         """Run a batch exactly as previewed, as one undo step, then read the elements back. Call only after the user
         confirmed the preview. Refuses if the commands or elements changed since. Set allow_delete only when the user
         explicitly approved deleting."""
+        _validate(commands)  # before the gateway: creating it can already query Archicad
         return apply_command_batch_impl(gateway_provider(), port, commands, plan_token, undo_name, allow_delete)
 
     return add_tools(server, [

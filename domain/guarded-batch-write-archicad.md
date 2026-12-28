@@ -13,7 +13,7 @@ sources:
 name: guarded-batch-write-archicad
 description: "沒有專用工具可用時，把一批 Tapir 寫入指令先在 Archicad 內試跑並還原，使用者確認後再以單一復原步驟寫入、讀回核對。使用者要做專用工具以外的批次建立、修改、移動或刪除時讀這份。"
 metadata:
-  version: "1.1"
+  version: "1.2"
   created: "2026-12-22"
   updated: "2026-12-28"
   archicad_versions: [25, 26, 27, 28, 29]
@@ -39,6 +39,7 @@ metadata:
 ## 規則
 
 - 刪除要使用者明確核准，不能用一般的「好」代替；核准前要說明刪除的是哪些元件。
+- 屬性寫入的 `valueStatus` 是 `Default`（回到預設值）或 `UserUndefined`（設為未定義）時，不可再附 `propertyValue`。Archicad 會忽略附上的值，預覽和結果就會不同，所以整批拒絕，不送出任何指令。空字串也算附上了值。要回到預設或設為未定義，就移除 `propertyValue`；要寫入值，就移除 `valueStatus` 或改為 `Value`。
 - 熱連結元件不寫，請到來源檔修改。
 - 任一指令失敗，整批還原，不會留下做到一半的結果。
 - 寫入後是一個復原步驟，在 Archicad 按 Ctrl+Z 可以整批退回。
