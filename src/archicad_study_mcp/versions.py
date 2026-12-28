@@ -37,7 +37,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "read_dxf_columns", "read_dxf_beams", "preview_zone_heights", "apply_zone_heights",
                      "preview_zone_numbering", "apply_zone_numbering", "preview_finish_code_remap",
                      "apply_finish_code_remap", "preview_beam_slab_alignment", "apply_beam_slab_alignment",
-                     "preview_command_batch", "apply_command_batch", "check_wall_orientation", "get_zone_takeoff",
+                     "check_wall_orientation", "get_zone_takeoff",
                      "get_green_material_info", "preview_green_material_write", "apply_green_material_write",
                      "preview_place_views", "preview_create_columns", "apply_create_columns", "preview_create_beams",
                      "apply_create_beams", "preview_create_grids", "apply_create_grids", "preview_wall_sections",
@@ -55,6 +55,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "get_profile_preview", "get_layout_book", "list_views", "get_grids",
                      "find_ifc_structural_candidates", "get_library_part_usage", "get_zone_contents",
                      "get_curtain_wall_panels", "check_detectors_by_zone"), "ran"),
+    **dict.fromkeys(("preview_command_batch", "apply_command_batch"), "retest"),
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that
