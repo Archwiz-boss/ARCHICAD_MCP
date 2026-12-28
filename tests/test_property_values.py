@@ -1106,6 +1106,28 @@ def test_exterior_openings_list_no_area_for_a_same_zone_size_that_is_not_finite(
     assert row["height_m"] is None and row["area_m2"] is None and row["width_m"] == 1.0
 
 
+def _unreadable(room, *guids):
+    """Archicad answers with an error row for these elements."""
+    answer = room._t_GetDetailsOfElements
+    room._t_GetDetailsOfElements = lambda p: {"detailsOfElements": [
+        {"error": {"code": -4, "message": "read failed"}} if e["elementId"]["guid"] in guids else row
+        for e, row in zip(p["elements"], answer(p)["detailsOfElements"])]}
+
+
+@BOTH_TOOLS
+def test_other_stories_are_not_reported_as_checked_when_no_zone_could_be_read(room, tool):
+    _window_near_the_top(room, 2.0, 0.5)
+    excluded = tool(room, 1, 0, exclude_zone_keywords=["F"])
+    assert excluded["other_story_openings"]["count"] == 0 and not any("were not checked" in w for w in excluded["warnings"])
+    _unreadable(room, ROOM)
+    out = tool(room, 1, 0)
+    other = out["other_story_openings"]
+    assert out["zones"] == [] and out["unreadable"]["zones"] == 1
+    assert (other["count"], other["openings"], other["height_unknown"], other["wall_story_unknown"]) == (None,) * 4
+    assert "1 zones could not be read" in other["not_checked"]
+    assert len([w for w in out["warnings"] if "were not checked" in w and "1 zones could not be read" in w]) == 1
+
+
 def test_exterior_openings_count_those_without_a_zone(room):
     assert review.get_exterior_openings_by_zone_impl(room, 1, 0)["openings_without_zone"] == 0
     room.relations[WINDOW] = {"openingRelations": {}}

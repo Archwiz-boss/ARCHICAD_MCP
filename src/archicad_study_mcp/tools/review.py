@@ -154,7 +154,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
 
     other_story, other_warnings = other_story_openings(
         gw, port, idx, others, {r["guid"]: zone_rows[r["guid"]].get("details") or {} for r in out_zones}, openings, orel,
-        tops, levels)
+        tops, levels, zone_bad)
     return {
         "story": {"index": idx, "name": st.get("name")},
         "status": STATUS,

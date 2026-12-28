@@ -123,16 +123,27 @@ def _zone_span(d: dict, top: float | None, lines: list[float]) -> tuple[float, f
 
 def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dict[str, dict],
                          openings: dict[str, dict], orel: dict,
-                         tops: dict[str, tuple[float | None, str | None]], levels: dict) -> tuple[dict, list[str]]:
+                         tops: dict[str, tuple[float | None, str | None]], levels: dict,
+                         zones_unread: int) -> tuple[dict, list[str]]:
     """Doors and windows left out although they may belong to these zones (guid -> details): those with another home story
     that Archicad relates to one of them or that reach their height, and those of this story with no zone on either side
     in a wall of another story. Archicad relates an opening only to zones of the stories it is shown on, so the height is
     checked too, against the tops of zone_tops. An opening that only may reach a zone whose top is missing counts in
-    height_unknown. This is only a reminder: when one of its own reads fails, the list is null, not empty, with a warning."""
+    height_unknown. This is only a reminder: when one of its own reads fails, or no zone is left because zones (zones_unread) could
+    not be read, the list is null, not empty, with a warning."""
     report_note = ("Not counted here. related_zone: the home story is another one, but Archicad relates the opening to a zone "
                    "of this story. reaches_zone_height: the home story is another one and the opening reaches the height of "
                    "the zones here; the plan position is not checked. no_zone_relation: an opening of this story in a wall "
                    "of another story, with no zone on either side. The list shows at most 300.")
+
+    def not_checked(why: str) -> tuple[dict, list[str]]:
+        return ({"count": None, "openings": None, "truncated": None, "height_unknown": None, "wall_story_unknown": None,
+                 "not_checked": why},
+                [f"Doors and windows left out because of a story were not checked, because {why}. other_story_openings is null, "
+                 "which does not mean there are none. The other results do not need this check."])
+
+    if not zones and zones_unread:
+        return not_checked(f"{zones_unread} zones could not be read and no other zone is left to compare them with")
     if not zones:
         return same_zone_report([], report_note) | {"height_unknown": 0, "wall_story_unknown": 0}, []
     inside = {z.lower() for z in zones}
@@ -144,11 +155,7 @@ def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dic
         rel = _relations(gw, port, list(others), "openingRelations")
         wall_rows = dict(zip(walls, ac.details_of(gw, port, list(walls.values()), ["floorIndex", "details"])))
     except Exception as e:
-        why = f"a read failed ({type(e).__name__}: {e})"
-        return ({"count": None, "openings": None, "truncated": None, "height_unknown": None, "wall_story_unknown": None,
-                 "not_checked": why},
-                [f"Doors and windows left out because of a story were not checked, because {why}. other_story_openings is null, "
-                 "which does not mean there are none. The other results do not need this check."])
+        return not_checked(f"a read failed ({type(e).__name__}: {e})")
     bases = wall_bases(wall_rows, idx, levels)
     here = levels.get(idx)
     lines = [] if here is None else [x - here for x in levels.values() if x is not None]
@@ -301,7 +308,7 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
     warnings_all = _relation_warnings(gw, port, idx, zones, openings, orel)
     other_story, other_warnings = other_story_openings(
         gw, port, idx, others, {z: zone_rows[z].get("details") or {} for z in zones}, openings, orel,
-        zone_tops(gw, port, zones if others else []), story_levels(table))
+        zone_tops(gw, port, zones if others else []), story_levels(table), zone_bad)
     warnings_all += other_warnings
     overlaps, overlap_warnings = zone_overlaps({z: zone_rows[z].get("details") or {} for z in zones})
     warnings_all += overlap_warnings
