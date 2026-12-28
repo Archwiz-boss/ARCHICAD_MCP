@@ -66,7 +66,13 @@ Zone 多邊形的面積是幾何面積。Archicad 另有計算面積、被測量
 
 同一樘門窗在同一個 Zone 只扣一次。兩側是不同 Zone 時，各自依上面兩個條件扣除。
 
-始位樓層不是這一層、但 Archicad 把它關聯到這一層 Zone 的門窗，不會扣除，另外列在 `other_story_openings` 並附警告，採用數量前先請使用者確認。
+因為樓層而可能漏扣的門窗不會扣除，另外列在 `other_story_openings` 並附警告，採用數量前先請使用者確認。`reason` 說明原因：
+
+- `related_zone`：始位樓層是別層，但 Archicad 把它關聯到這一層的 Zone。
+- `reaches_zone_height`：始位樓層是別層，高度伸進這一層 Zone 的高度範圍。這裡只比高度，沒有比平面位置。
+- `no_zone_relation`：始位樓層是這一層，所在的牆屬於別層，而且兩側都沒有 Zone。
+
+別層門窗缺尺寸、窗台高度、牆底或樓層標高時無法判斷，樘數記在 `height_unknown` 並附警告。
 
 Archicad 把兩側都回報為同一個 Zone 的門窗，另外列在 `same_zone_both_sides`，附 GUID、寬、高、面積與所屬 Zone，請使用者確認。清單最多 300 筆，總數看 `count`。
 

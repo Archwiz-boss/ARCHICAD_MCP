@@ -20,8 +20,8 @@ Method: `domain/exterior-openings-review-archicad.md`, section 高度帶.
 2. `get_exterior_openings_by_zone(port, story, exclude_zone_keywords, required_ratio, band_below_top_m)`.
 3. Table per zone: area, band opening area, band ratio; list openings with `opening_bottom_m` / `opening_top_m` and `zone_top_m`.
 4. Flag a zone as "no effective opening found (pending)" only when `band_area_m2` is the number 0. When it is null the band area is unknown: say so, give `band_area_known_m2` as a partial figure with `band_openings_unknown` openings missing, and never write 0.
-5. State the assumptions: zone top (the elevation Archicad shows, floor thickness included) stands in for the ceiling; nominal, not openable, area. Openings anchored to a story, the wall top or the header have not been checked on a live Archicad.
-6. If `other_story_openings.count` is not 0, those openings are not counted: list them and ask the user to check their home story.
+5. State the assumptions: zone top (the elevation Archicad shows, floor thickness included) stands in for the ceiling; nominal, not openable, area.
+6. If `other_story_openings.count` is not 0, those openings are not counted: list them with their `reason` and ask the user which belong here. `reaches_zone_height` compares heights only, not the plan position. If `height_unknown` is not 0, say that so many openings of other stories could not be judged.
 7. If `same_zone_both_sides.count` is not 0, list those openings (GUID, ID, width, height, area, zone) and ask the user to check them. The list shows at most 300 (`count` has them all) and does not say what was counted: `skipped_as_interior` only tells whether the exterior filter left the opening out. An opening that stayed counts once in `opening_area_m2`, only when its width and height are known, and in `band_area_m2` only with the part inside the band (0 when it is outside; null when it could not be computed, and then the zone's `band_area_m2` is null too). Do not guess the reason or what it means for the code.
 
 ## Rules

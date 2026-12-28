@@ -37,11 +37,11 @@
 - 第七輪（2026-12-23）測 0.19.0（commit b2ff246）的重疊檢查，指定的 5 項中 4 項實機通過，關鍵字排除只用模擬名稱測過。已知的 9 對重疊全部列出，另外 5 個樓層沒有誤報。其他數量與距離和前一版相同。
 - 第八輪（2026-12-27 至 12-28）改用另一個專門建立的小型測試模型（6 個樓層、虛構資料），對照官方 JSON API、手算與固定規則。最後一次測的是 commit 2df8c96。6 支由「未核對」改為通過，3 支寫入工具與改過讀值方式的工具重測後維持通過。範圍見[第八輪的範圍](#第八輪的範圍)。
 
-### 通過（53 支）
+### 通過（54 支）
 
 讀取結果與已知答案一致，或寫入後讀回正確：
 
-`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`preview_zone_heights`、`apply_zone_heights`、`preview_zone_numbering`、`apply_zone_numbering`、`preview_finish_code_remap`、`apply_finish_code_remap`、`preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`check_wall_orientation`、`get_green_material_info`、`preview_green_material_write`、`apply_green_material_write`、`preview_place_views`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_create_grids`、`apply_create_grids`、`preview_wall_sections`、`apply_wall_sections`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_text_edits`、`apply_text_edits`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_table_worksheet`、`apply_table_worksheet`、`count_openings_by_zone`、`apply_place_views`、`check_walking_distance`、`get_stories`、`list_properties`、`get_element_table`、`check_duplicate_marks`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`
+`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`preview_zone_heights`、`apply_zone_heights`、`preview_zone_numbering`、`apply_zone_numbering`、`preview_finish_code_remap`、`apply_finish_code_remap`、`preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`check_wall_orientation`、`get_green_material_info`、`preview_green_material_write`、`apply_green_material_write`、`preview_place_views`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_create_grids`、`apply_create_grids`、`preview_wall_sections`、`apply_wall_sections`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_text_edits`、`apply_text_edits`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_table_worksheet`、`apply_table_worksheet`、`count_openings_by_zone`、`apply_place_views`、`check_walking_distance`、`get_stories`、`list_properties`、`get_element_table`、`check_duplicate_marks`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`、`get_exterior_openings_by_zone`
 
 有些情境沒有測到：
 
@@ -52,6 +52,7 @@
 - `apply_table_worksheet`：文字是否看得見，用 API 的可見性篩選確認，沒有用眼睛確認。
 - `check_walking_distance`：距離是網格估算。以直線距離下限、不同格子大小、新舊版比較與追蹤路徑確認，沒有用量測工具逐一核對。前後兩層牆各有一扇門的情況只有離線測試。Zone 只有一部分走不到時，目前和完全沒有路徑顯示同樣的訊息，之後會改成分開列出。
 - `check_wall_orientation`：真實樓層的結果沒有逐一核對。
+- `get_exterior_openings_by_zone`：跨樓層與錨定方式只用窗、直牆核對，沒有測門、斜牆與牆頂連結樓層的牆。真實樓層的結果沒有逐一核對。
 - `get_zone_takeoff`：用關鍵字排除重疊 Zone 中的一個，只用模擬名稱測過。真實模型裡每一對的兩個 Zone 名稱相同，關鍵字無法只排除其中一個，要先在 Archicad 改名或刪除。真實樓層的結果沒有逐一核對。
 
 下列工具仍標為通過，但有些行為是在實機測試之後才改的，或實機沒有遇到，**這些部分只有離線測試**：
@@ -59,7 +60,9 @@
 - `count_openings_by_zone`：天窗的各 Zone 數量，以及沒有 ID 或圖庫元件名稱的門窗分組。
 - `get_green_material_info`：整列讀取失敗的元件改計入「資料不明」；部分欄位讀不到時的合併。
 - `highlight_elements_by_value`：輸入的文字剛好等於圖例「其他」那一列時，分開顯示。
-- `get_zone_takeoff`、`count_openings_by_zone`：關聯資料或元件清單的 GUID 大小寫不同時，仍視為同一個元件。列出始位樓層不同而沒有扣除的門窗。同一道牆另有開口缺少 Zone 關係時，`get_zone_takeoff` 的相關工項留空。兩側同一個 Zone 的開口清單超過 300 筆時截短。
+- `get_exterior_openings_by_zone`：有一樘算不出來時整區高度帶留空，以及讀不到 Zone 頂部標高、樓層標高，或缺寬、缺高、缺窗台高度的開口。
+- `get_exterior_openings_by_zone`、`get_zone_takeoff`：開口的始位樓層是別層，但 Archicad 仍把它關聯到這一層的 Zone；別層開口缺資料而無法判斷高度。
+- `get_zone_takeoff`、`count_openings_by_zone`：關聯資料或元件清單的 GUID 大小寫不同時，仍視為同一個元件。同一道牆另有開口缺少 Zone 關係時，`get_zone_takeoff` 的相關工項留空。兩側同一個 Zone 的開口清單超過 300 筆時截短。
 
 ### 可執行，數值未核對（19 支）
 
@@ -70,7 +73,7 @@
 - `check_detectors_by_zone` 只測到「數量不足」，沒有測到距離檢查。
 - `check_parking_spaces`、`find_tall_walls` 這一輪改了讀不到屬性時的處理。`find_tall_walls` 新舊版在實機比較過，有填值的結果相同，但數值沒有逐一核對；第八輪的模型沒有車位；之後另放 6 個車位補測，分組、數量與寬長不足都和手算相同，熱連結與讀不到尺寸的車位沒有測到，所以維持未核對。
 
-### 待重測（3 支）
+### 待重測（2 支）
 
 `preview_command_batch`、`apply_command_batch` 的下列問題由離線測試重現。修正前，建議避免在正式專案使用這兩支工具。
 
@@ -79,13 +82,6 @@
 - 文字欄位中的「001」和「1」等看起來像數字的文字，可能被當成相同值。
 - 屬性已恢復預設值時，工具仍可能回報失敗。
 - 寫入後如果讀回失敗，工具可能只顯示錯誤，讓使用者看不到批次寫入結果。
-
-`get_exterior_openings_by_zone`：開口面積與開口比，以及牆和 Zone 在同一始位樓層時的高度帶，都已實機核對（見[重複計算與高度帶的補測](#重複計算與高度帶的補測)）。下列部分是之後才改的，或實機沒有遇到，只有離線測試：
-
-- 牆與 Zone 的始位樓層不同時，換算到同一基準。
-- 始位樓層不同而沒有計入的開口另外列出。
-- 有一樘算不出來時，整區高度帶留空。讀不到 Zone 頂部標高、缺寬或缺高的開口也包含在內。
-- 開口錨定在樓層、牆頂或窗楣的情況還沒有驗證。真實樓層也沒有逐一核對。
 
 ### 第八輪的範圍
 
@@ -127,7 +123,7 @@
 2026-12-28，在同一模型的另一份副本，先手算再執行，測完已還原：
 
 - 兩側是同一個 Zone 的開口（房間 4.8 × 3.8 m，門、窗各一）：踢腳 16.3 公尺、粉刷 43.35 平方公尺、外部開口面積 3.09 平方公尺、開口比 0.169，都和手算相同。修正前是 15.4、40.26、6.18、0.339。其他 Zone 新舊版相同。
-- `get_exterior_openings_by_zone` 的高度帶（只測牆與 Zone 同一始位樓層）：以前的 Zone 頂部是底部偏移加高度，漏算地板厚度。現在直接讀 Archicad 顯示的「相對於始位樓層的頂部標高」，和 Zone 的 3D 範圍相同。下表是上述房間的結果，每個開口都和手算相同：
+- `get_exterior_openings_by_zone` 的高度帶，牆與 Zone 同一始位樓層：以前的 Zone 頂部是底部偏移加高度，漏算地板厚度。現在直接讀 Archicad 顯示的「相對於始位樓層的頂部標高」，和 Zone 的 3D 範圍相同。下表是上述房間的結果，每個開口都和手算相同：
 
 | Zone 設定 | 顯示的頂部（m） | 高度帶（m） | 門（m²） | 窗（m²） | 合計（m²） |
 |---|---:|---:|---:|---:|---:|
@@ -140,6 +136,8 @@
 | 地板厚度 0.1、頂部鏈接上一樓層 | 1.35 | 0.8 | 0.72 | 0.45 | 1.17 |
 
 另外三個房間（各一個開口）、底部偏移 +0.3 的 Zone，以及底部偏移 0.2 的牆，也都相符。
+- `get_exterior_openings_by_zone` 的高度帶，換算樓層與錨定方式：2F 的房間 4.6 × 5.6 m，頂部 2.8 m，帶高 0.8 m，共 7 樘窗。一樘在始位樓層為 1F、高 7.5 m 的牆上，手算 0.60 平方公尺；其餘六樘各用一種錨定方式。合計手算與工具都是 2.04。把六樘所在牆的底部偏移由 0.3 改為 0.1、牆高由 3.0 改為 2.6 後，三類錨定方式的窗各自移動，逐樘仍相符，合計都是 1.32。
+- `other_story_openings`：兩樘始位樓層為 1F、上緣伸進 2F 房間高度的窗，Archicad 沒有給任何 Zone 關聯。`get_exterior_openings_by_zone` 與 `get_zone_takeoff` 都列為 `reaches_zone_height`。把高 7.5 m 的牆改成只在始位樓層顯示後，牆上兩樘 2F 的窗失去 Zone 關聯，都列為 `no_zone_relation`。
 - `count_openings_by_zone`：Zone 的真實名稱剛好等於另一個 Zone 加上 GUID 的名稱時，各自保留小計。
 - `get_green_material_info`：同一元件的兩個槽位用同一證號、同一元件的 GUID 以大寫與小寫各傳一次，都只算一個。
 - `check_finish_codes`：`zones_per_code` 以 GUID 計數，同號同名的不同 Zone 分別計算。

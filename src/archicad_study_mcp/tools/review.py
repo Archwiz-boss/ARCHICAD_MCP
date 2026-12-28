@@ -13,7 +13,7 @@ from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.openings import keyword_hit, same_zone_report
 from archicad_study_mcp.tools.stories import resolve_story
 from archicad_study_mcp.tools.takeoff import (_on_story, _relation_warnings, _relations, other_story_openings,
-                                               same_zone_row)
+                                               same_zone_row, story_levels, wall_bases)
 from archicad_study_mcp.tools.walls import _side
 
 STATUS = "pending: design-review data only; verify the rule, ratio and area basis against the official code"
@@ -72,7 +72,6 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                              "sill_m": d.get("sillHeight")}
     orel = _relations(gw, port, list(openings), "openingRelations")
     owners = {same(o["owner"]): o["owner"] for o in openings.values() if o["owner"]}
-    wall_base = {}
     owner_details = ac.details_of(gw, port, list(owners.values()), ["floorIndex", "details"])
     # An outer wall often runs along several rooms, so look at the side the zones are on, not at their number.
     sides_of: dict[str, set[str | None]] = defaultdict(set)
@@ -83,21 +82,11 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                 sides_of[w].add(_side(wall_d[w], zone_rows[z].get("details") or {},
                                       float(wp.get("begDistance") or 0.0), float(wp.get("endDistance") or 0.0)))
     # A wall base is given above the wall's own home story, a zone top above the zone's: bring both to the zone's story.
-    levels = {s.get("index"): ac.plain_number(s.get("level")) for s in ac.stories(gw, port)}
-    for w, row in zip(owners, owner_details):
-        offset, floor = ac.plain_number((row.get("details") or {}).get("bottomOffset")), row.get("floorIndex")
-        if offset is None:
-            wall_base[w] = (None, "wall base missing")
-        elif floor == idx:
-            wall_base[w] = (offset, None)
-        elif levels.get(floor) is None or levels.get(idx) is None:
-            wall_base[w] = (None, "the wall has another home story and a story level is missing")
-        else:
-            wall_base[w] = (levels[floor] + offset - levels[idx], None)
+    wall_base = wall_bases(dict(zip(owners, owner_details)), idx, story_levels(gw, port))
 
     kw = list(exclude_zone_keywords or [])
     per_zone: dict[str, list[dict]] = defaultdict(list)
-    interior, same_zone = 0, []
+    interior, no_zone, same_zone = 0, 0, []
     for oid, o in openings.items():
         rel = orel.get(oid) or {}
         sides = [same(s) for s in ((rel.get("fromRoom") or {}).get("guid"), (rel.get("toRoom") or {}).get("guid")) if s]
@@ -106,6 +95,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
             len(sides_of[owner]) == 1 and None not in sides_of[owner]))
         one_side = len(sides) == 1
         if not sides:
+            no_zone += 1
             continue
         if len(sides) == 2 and sides[0] == sides[1] and sides[0] in zone_rows:
             d = zone_rows[sides[0]].get("details") or {}
@@ -178,7 +168,8 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
             rec["below_required"] = rec["ratio"] < required_ratio
         out_zones.append(rec)
 
-    other_story, other_warnings = other_story_openings(gw, port, others, [r["guid"] for r in out_zones])
+    other_story, other_warnings = other_story_openings(
+        gw, port, idx, others, {r["guid"]: zone_rows[r["guid"]].get("details") or {} for r in out_zones}, openings, orel)
     return {
         "story": {"index": idx, "name": st.get("name")},
         "status": STATUS,
@@ -193,6 +184,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                        "and height are known, and in band_area_m2 only with the part inside the band."),
         "other_story_openings": other_story,
         "interior_openings_skipped": interior,
+        "openings_without_zone": no_zone,
         "unreadable": {"zones": zone_bad, "openings": opening_bad},
         "note": ("Opening area is the nominal width × height, not glazing or openable area. Exterior status comes "
                  "from zone relations, not wall function. Heights are above this story: zone top = the top "
@@ -287,7 +279,7 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         sizes, exterior evidence from zone relations, opening-to-floor-area ratio and, with band_below_top_m,
         the opening area inside a band below the zone top Archicad shows (floor thickness included). An opening
         counts at most once per zone. band_area_m2 is null, not 0, when an opening could not be computed;
-        band_area_known_m2 has the known part.
+        band_area_known_m2 has the known part. other_story_openings lists openings left out because of their story.
         same_zone_both_sides lists openings to check, not what was counted. Read-only; returns pending design-review data,
         never a compliance verdict."""
         return get_exterior_openings_by_zone_impl(gateway_provider(), port, story, exclude_zone_keywords,

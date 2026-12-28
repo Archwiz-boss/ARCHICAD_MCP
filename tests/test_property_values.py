@@ -835,11 +835,70 @@ def test_openings_with_another_home_story_are_reported(room, tool):
     room.elements[WINDOW]["floorIndex"] = 1
     out = tool(room, 1, 0)
     assert out["other_story_openings"]["count"] == 1
-    assert out["other_story_openings"]["openings"] == [{"guid": WINDOW, "type": "Window", "id": "W", "floor_index": 1}]
+    assert out["other_story_openings"]["openings"] == [{"guid": WINDOW, "type": "Window", "id": "W", "floor_index": 1,
+                                                        "reason": "related_zone"}]
     assert any("another home story" in w for w in out["warnings"])
-    _sides(room, WINDOW, g(999))  # belongs to a zone elsewhere
+    _sides(room, WINDOW, g(999))  # belongs to a zone elsewhere, above the zones of this story
+    room.elements[WINDOW]["details"]["sillHeight"] = 3.0
     out = tool(room, 1, 0)
     assert out["other_story_openings"]["count"] == 0 and not any("another home story" in w for w in out["warnings"])
+
+
+def _window_from_below(room, sill, height):
+    """As seen live in Archicad 28: the window's home story is the lower one, and Archicad relates it to no zone."""
+    _move_wall_down(room, sill)
+    room.elements[WINDOW]["floorIndex"] = -1
+    room.elements[WINDOW]["details"]["height"] = height
+    room.relations[WINDOW] = {"openingRelations": {}}
+
+
+@pytest.mark.parametrize("tool", [review.get_exterior_openings_by_zone_impl, takeoff.get_zone_takeoff_impl])
+@pytest.mark.parametrize("sill,height,listed", [
+    (2.0, 1.3, True),    # -1.0 to 0.3 above this story
+    (5.3, 0.5, True),    # 2.3 to 2.8, the zone is 2.7 high
+    (1.0, 2.0, False),   # ends at this story's level
+    (1.0, 2.005, False), # drawing tolerance
+    (5.8, 0.5, False),   # starts above the zone
+])
+def test_openings_reaching_the_zones_from_another_story_are_reported(room, tool, sill, height, listed):
+    _window_from_below(room, sill, height)
+    out = tool(room, 1, 0)
+    rows = out["other_story_openings"]["openings"]
+    assert [(r["guid"], r["reason"]) for r in rows] == ([(WINDOW, "reaches_zone_height")] if listed else [])
+    assert any("another home story" in w for w in out["warnings"]) is listed
+
+
+@pytest.mark.parametrize("tool", [review.get_exterior_openings_by_zone_impl, takeoff.get_zone_takeoff_impl])
+@pytest.mark.parametrize("missing", ["sill", "height", "wall base", "level"])
+def test_openings_of_another_story_with_unknown_height_are_warned_about(room, tool, missing):
+    _window_from_below(room, 2.0, 1.3)
+    if missing == "level":
+        room.stories[0]["level"] = None
+    elif missing == "wall base":
+        room.elements[WALL]["details"]["bottomOffset"] = None
+    else:
+        room.elements[WINDOW]["details"][{"sill": "sillHeight"}.get(missing, missing)] = None
+    out = tool(room, 1, 0)
+    assert out["other_story_openings"]["count"] == 0 and out["other_story_openings"]["height_unknown"] == 1
+    assert any("cannot be placed" in w for w in out["warnings"])
+
+
+@pytest.mark.parametrize("tool", [review.get_exterior_openings_by_zone_impl, takeoff.get_zone_takeoff_impl])
+def test_opening_without_zone_in_a_wall_of_another_story_is_reported(room, tool):
+    _move_wall_down(room)
+    room.relations[WINDOW] = {"openingRelations": {}}  # seen live when the wall shows on its home story only
+    out = tool(room, 1, 0)
+    assert [(r["guid"], r["floor_index"], r["reason"]) for r in out["other_story_openings"]["openings"]] == [
+        (WINDOW, 0, "no_zone_relation")]
+    assert any("no zone on either side" in w for w in out["warnings"])
+    room.elements[WALL]["floorIndex"] = 0
+    assert tool(room, 1, 0)["other_story_openings"]["count"] == 0
+
+
+def test_exterior_openings_count_those_without_a_zone(room):
+    assert review.get_exterior_openings_by_zone_impl(room, 1, 0)["openings_without_zone"] == 0
+    room.relations[WINDOW] = {"openingRelations": {}}
+    assert review.get_exterior_openings_by_zone_impl(room, 1, 0)["openings_without_zone"] == 1
 
 
 def test_an_element_listed_twice_in_other_letter_case_counts_once(room):

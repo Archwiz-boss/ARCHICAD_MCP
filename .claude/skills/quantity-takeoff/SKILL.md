@@ -27,7 +27,7 @@ Method: `domain/zone-takeoff-archicad.md`.
 ## Rules
 
 - Never deduct an opening that is not in `openings_on_boundary`.
-- If `other_story_openings.count` is not 0, those doors and windows were not deducted because their home story is another one: list them and ask the user before using the quantities.
+- If `other_story_openings.count` is not 0, those doors and windows were not deducted because of their story or their wall's story: list them with their `reason` and ask the user before using the quantities. If `height_unknown` is not 0, say that so many openings of other stories could not be judged.
 - If `area_property` differs from `polygon_area_m2`, show both and ask which to use before summing.
 - Zone areas are not permit areas; do not present them as regulatory floor area.
 - Writing into the user's Excel workbook is out of scope for these tools; give tables the user can paste, or plan a separate workbook step.
