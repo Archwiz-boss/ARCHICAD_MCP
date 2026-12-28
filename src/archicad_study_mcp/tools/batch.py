@@ -268,14 +268,28 @@ def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[di
     previewed = _resolve_commands(commands, answers) if res.get("success") is True else commands
     writes = _property_writes(previewed)
     changes = _preview_property_changes(writes, before)
-    omitted = len(writes) - len(changes)
-    omitted_note = (f" {omitted} property changes are omitted from the preview list. "
-                    "Tell the user how many changes are omitted and review the full commands before confirming."
-                    if omitted else "")
+    elements = _summary(before)
+    elements_total = len(before["elements"])
+    elements_omitted = elements_total - len(elements)
+    changes_omitted = len(writes) - len(changes)
+    omitted_note = ""
+    if elements_omitted or changes_omitted:
+        if elements_omitted:
+            omitted_note += f" {elements_omitted} elements are omitted from the preview list."
+        if changes_omitted:
+            omitted_note += f" {changes_omitted} property changes are omitted from the preview list."
+        omitted_note += (
+            " The returned commands list contains only command names. Review the full list in the original "
+            "commands input parameter. Tell the user how many were omitted and list the omitted items before "
+            f"confirming, or split into batches of at most {SHOWN} entries per list and preview each batch again."
+        )
+    delete_note = (" For deletion, show the full list of deletion targets before asking for explicit deletion "
+                   "approval. Set allow_delete=true only after that approval." if deletes else "")
     out = {"success": bool(res.get("success")), "undo_name": undo_name,
-           "commands": [c["command"] for c in commands], "elements_involved": len(before["elements"]),
-           "elements": _summary(before),
-           "property_changes": changes, "property_changes_total": len(writes), "property_changes_omitted": omitted,
+           "commands": [c["command"] for c in commands], "elements_involved": elements_total,
+           "elements": elements, "elements_omitted": elements_omitted,
+           "property_changes": changes, "property_changes_total": len(writes),
+           "property_changes_omitted": changes_omitted,
            "trial_answers": answers, "deletes": deletes, "preview_only": True}
     if not res.get("success"):
         return out | {"failure": res.get("failure"), "plan_token": None,
@@ -285,9 +299,7 @@ def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[di
                   "note": ("Archicad ran the batch and rolled it back; nothing changed. GUIDs in trial_answers no longer "
                            "exist. Show the user what will change and call apply_command_batch with the same commands "
                            "and plan_token only after confirmation."
-                           + omitted_note
-                           + (" The batch deletes data: apply also needs allow_delete=true, set only when the user "
-                              "explicitly approves the deletion." if deletes else ""))}
+                           + omitted_note + delete_note)}
 
 
 def _property_checks(writes, values):
@@ -350,14 +362,18 @@ def _same_value(expected, display, typed):
             return False
         if kind == "angle":
             # Typed angles are radians. Accept nine-place rounding only when the SI text agrees in degrees.
-            radians = math.radians(wanted)
-            tolerance = 2 * math.ulp(radians)
             shown = display.get("value")
             displayed_number = _real_number(shown) if isinstance(shown, str) else None
-            if displayed_number is not None and math.isclose(
-                wanted, float(displayed_number), rel_tol=0, abs_tol=math.ulp(wanted)
-            ):
-                tolerance = max(tolerance, 5e-10)
+            if wanted == 0 or value == 0:
+                return wanted == value and (displayed_number is None or displayed_number == 0)
+            radians = math.radians(wanted)
+            if radians == 0 or displayed_number == 0:
+                return False
+            tolerance = 2 * math.ulp(radians)
+            if displayed_number is not None:
+                degrees = float(displayed_number)
+                if math.nextafter(wanted, degrees, steps=4) == degrees:
+                    tolerance = max(tolerance, 5e-10)
             return math.isclose(radians, value, rel_tol=0, abs_tol=tolerance)
         return math.isclose(wanted, value, rel_tol=0, abs_tol=math.ulp(wanted))
     return expected == display.get("value")
@@ -488,7 +504,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         classifications). A value may be {"resultOf": {"commandIndex": 0, "path": "elements[0].elementId"}}.
         A property write with valueStatus Default or UserUndefined must not carry propertyValue; both tools refuse it.
         Archicad briefly runs the batch and rolls it back. The preview distinguishes literal text, undefined values
-        and requests to restore defaults. It lists up to 100 property changes and gives the total and omitted counts.
+        and requests to restore defaults. It lists up to 100 elements and 100 property changes, with totals and
+        omitted counts. The returned commands are names. Review the original commands input for full details.
         Its single-use plan_token binds this project, port and server process.
         Prefer the dedicated preview tools when one fits."""
         _validate(commands)  # before the gateway: creating it can already query Archicad

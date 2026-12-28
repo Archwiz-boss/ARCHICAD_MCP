@@ -40,14 +40,16 @@
 <ol>
 <li>以 Tapir 原本的格式列出指令，一批最多 50 個。只接受 Tapir 允許進批次的 56 種：元件的建立、修改、移動、刪除，以及圖層、屬性、分類。</li>
 <li>試跑時 Archicad 會執行整批再還原。工具隨後重新讀取批次引用的既有元件及屬性，也會檢查試跑新建的元件是否已消失。</li>
-<li>給使用者看指令、相關元件、屬性的舊值與新值，以及試跑回應。舊值中 <code>undefined: true</code> 表示未定義，使用者輸入的 <code>&lt;Undefined&gt;</code> 仍顯示為文字。新值的 <code>new_status</code> 分開標示恢復預設值（<code>Default</code>）與設為未定義（<code>UserUndefined</code>）。<code>trial_guid</code> 是試跑新建元件的暫時識別，還原後即失效。屬性變更最多列 100 筆，以 <code>property_changes_total</code> 與 <code>property_changes_omitted</code> 回報總筆數與省略筆數。若有省略，確認前先告知使用者並檢視完整指令。</li>
+<li>給使用者看指令、相關元件、屬性的舊值與新值，以及試跑回應。舊值中 <code>undefined: true</code> 表示未定義，使用者輸入的 <code>&lt;Undefined&gt;</code> 仍顯示為文字。新值的 <code>new_status</code> 分開標示恢復預設值（<code>Default</code>）與設為未定義（<code>UserUndefined</code>）。<code>trial_guid</code> 是試跑新建元件的暫時識別，還原後即失效。
+   - 元件與屬性變更各最多列 100 筆。元件的總數與省略數見 <code>elements_involved</code>、<code>elements_omitted</code>，屬性變更則見 <code>property_changes_total</code>、<code>property_changes_omitted</code>。
+   - 回傳的 <code>commands</code> 只列指令名稱。完整內容見此次傳入的 <code>commands</code> 參數。有省略時，先告知使用者各省略幾筆，檢視完整內容並列出省略的項目再請求確認，或拆成每批每種清單最多 100 筆，分別重新預覽。</li>
 <li>使用者確認後才能套用。每份預覽只可使用一次，送出前即失效。預覽綁定連接埠、專案識別、指令及可確認的相關元件與屬性狀態。伺服器最多保留 256 份待用預覽，超過時移除最早的一份。狀態有變、伺服器重啟或預覽被移除時，須重新預覽並確認。</li>
 <li>讀回確認新元件存在、刪除的元件已消失，以及屬性相符。同一批先建立再刪除的元件，最後應不存在。數字型屬性按數值核對，文字則逐字核對。單一是／否值可以忽略大小寫。用 Tapir 有型別的回應確認未定義，並以 <code>isDefault</code> 確認恢復預設值。讀回和之前相同的元件會另外列出，請使用者在 Archicad 查看。</li>
 <li>套用後先看 <code>verification</code>。若 Archicad 回報寫入成功但讀回未確認，回報批次回應與復原提示。整體讀回失敗時，<code>created</code>、<code>property_mismatch</code> 等明細可能沒有回傳。需要退回時，先確認 Archicad 的「復原」選單顯示該批次，再按 Ctrl+Z。若送出後逾時或結果不明，先請使用者確認模型有沒有改變，再重新預覽。</li>
 </ol>
 <h2 id="規則">規則</h2>
 <ul>
-<li>刪除要使用者明確核准，不能用一般的「好」代替；核准前要說明刪除的是哪些元件。</li>
+<li>請在要求使用者明確核准刪除前，列出所有刪除對象，包括預覽省略的項目。取得明確核准後才可送出 <code>allow_delete=true</code>。</li>
 <li>屬性寫入的 <code>valueStatus</code> 是 <code>Default</code>（回到預設值）或 <code>UserUndefined</code>（設為未定義）時，不可再附 <code>propertyValue</code>。Archicad 會忽略附上的值，預覽和結果就會不同，所以整批拒絕，不送出任何指令。空字串也算附上了值。要回到預設或設為未定義，就移除 <code>propertyValue</code>；要寫入值，就移除 <code>valueStatus</code> 或改為 <code>Value</code>。</li>
 <li>熱連結元件不寫，請到來源檔修改。</li>
 <li>任一指令失敗，整批還原，不會留下做到一半的結果。</li>
