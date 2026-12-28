@@ -127,8 +127,9 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         if top is None:
             warnings.append(f"zone top not read from Archicad ({why}); zone_top_m and the band areas are left empty")
         for o in per_zone.get(z, []):
-            w, h, sill = o["width_m"], o["height_m"], ac.plain_number(o["sill_m"])
-            if not all(isinstance(v, (int, float)) for v in (w, h)):
+            w, h, sill = (ac.plain_number(o[k]) for k in ("width_m", "height_m", "sill_m"))
+            o = o | {"width_m": w, "height_m": h}
+            if w is None or h is None:
                 warnings.append(f"{o['id'] or o['guid']}: size missing")
                 rows.append(o | {"area_m2": None} | ({} if band_below_top_m is None else {"band_area_m2": None}))
                 band_unknown += 1

@@ -72,7 +72,7 @@ Zone 多邊形的面積是幾何面積。Archicad 另有計算面積、被測量
 - `reaches_zone_height`：始位樓層是別層，高度伸進這一層 Zone 的高度範圍。這裡只比高度，沒有比平面位置。
 - `no_zone_relation`：始位樓層是這一層，所在的牆屬於別層，而且兩側都沒有 Zone。
 
-別層門窗缺尺寸、窗台高度、牆底或樓層標高時無法判斷，樘數記在 `height_unknown` 並附警告。跨樓層的高度用 Archicad 的樓層標高換算，只在公制專案實測，英制專案未實測。
+別層門窗缺高度、窗台高度、牆底或樓層標高時無法判斷，樘數記在 `height_unknown` 並附警告。跨樓層的高度用 Archicad 的樓層標高換算，只在公制專案實測，英制專案未實測。
 
 Archicad 把兩側都回報為同一個 Zone 的門窗，另外列在 `same_zone_both_sides`，附 GUID、寬、高、面積與所屬 Zone，請使用者確認。清單最多 300 筆，總數看 `count`。
 

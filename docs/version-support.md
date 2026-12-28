@@ -62,7 +62,7 @@
 - `highlight_elements_by_value`：輸入的文字剛好等於圖例「其他」那一列時，分開顯示。
 - `get_exterior_openings_by_zone`：有一樘算不出來時整區高度帶留空，以及讀不到 Zone 頂部標高、樓層標高，或缺寬、缺高、缺窗台高度的開口。
 - `get_exterior_openings_by_zone`、`get_zone_takeoff`：開口的始位樓層是別層，但 Archicad 仍把它關聯到這一層的 Zone；別層開口缺資料而無法判斷高度。
-- `get_zone_takeoff`、`count_openings_by_zone`：關聯資料或元件清單的 GUID 大小寫不同時，仍視為同一個元件。同一道牆另有開口缺少 Zone 關係時，`get_zone_takeoff` 的相關工項留空。兩側同一個 Zone 的開口清單超過 300 筆時截短。
+- `get_exterior_openings_by_zone`、`get_zone_takeoff`、`count_openings_by_zone`：關聯資料或元件清單的 GUID 大小寫不同時，仍視為同一個元件。同一道牆另有開口缺少 Zone 關係時，`get_zone_takeoff` 的相關工項留空。兩側同一個 Zone 的開口清單超過 300 筆時截短。
 
 ### 可執行，數值未核對（19 支）
 

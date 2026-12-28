@@ -1,3 +1,5 @@
+import math
+
 import pytest
 
 from archicad_study_mcp.tools import review
@@ -73,3 +75,19 @@ def test_parking_counts_and_minimums(model):
     assert below["P3"]["required"]["width_m"] == 3.5
     out = review.check_parking_spaces_impl(model, 1)
     assert out["groups"] == {"accessible": 1, "standard": 2}
+
+
+@pytest.mark.parametrize("bad_height", [float("nan"), float("inf")])
+def test_exterior_openings_non_finite_height_is_missing(model, bad_height):
+    model.add_element(g(40), "Window", 0,
+                      {"width": 2.0, "height": bad_height, "sillHeight": 0.9, "libPart": {"name": "窗"},
+                       "ownerElementId": {"guid": g(1)}}, eid="W3")
+    model.relations[g(40)] = {"openingRelations": {"fromRoom": {"guid": g(10)}}}
+    out = review.get_exterior_openings_by_zone_impl(model, 1, "1F", band_below_top_m=0.8)
+    lr = {z["number"]: z for z in out["zones"]}["101"]
+    rows = {o["id"]: o for o in lr["openings"]}
+    assert rows["W3"]["area_m2"] is None and rows["W3"]["band_area_m2"] is None
+    assert any("W3: size missing" in w for w in lr["warnings"])
+    assert not math.isnan(lr["opening_area_m2"]) and not math.isinf(lr["opening_area_m2"])
+    assert lr["opening_area_m2"] == pytest.approx(3.0)
+    assert lr["band_area_m2"] is None
