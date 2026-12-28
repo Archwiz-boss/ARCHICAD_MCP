@@ -27,5 +27,6 @@ Method: `domain/exterior-openings-review-archicad.md`, section 高度帶.
 ## Rules
 
 - No compliance verdicts; status stays pending until a professional verifies.
+- Relay the tool's top-level `warnings`; if they say that zones could not be read, say that the result leaves those zones out.
 - Report zones whose band area could not be computed (warnings) separately from zero. `zone_top_m` is null when Archicad did not give the zone top; do not work it out from the zone height.
 - Every number comes from this turn's tool output.

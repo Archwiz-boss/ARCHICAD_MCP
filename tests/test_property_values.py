@@ -1163,6 +1163,21 @@ def test_floor_thickness_raises_the_limit_of_a_zone_top_that_cannot_be_read(room
     assert any("top of 1 zones could not be read" in w and "floor thickness" in w for w in out["warnings"])
 
 
+@BOTH_TOOLS
+def test_a_zone_that_cannot_be_read_is_warned_about(room, tool):
+    """Zone F ends at 2.8 and the double-height zone G at 5.8; only G reaches the window at 3.5 to 4.5."""
+    _window_from_below(room, 6.5, 1.0)
+    for z, top in ((ROOM, "2.8"), (OTHER, "5.8")):
+        room.elements[z]["props"][TOP] = top
+        room.elements[z]["details"]["bottomOffset"] = 0.0
+    out = tool(room, 1, 0)
+    assert _others(out) == (REACHES, 0) and not any("zones could not be read" in w for w in out["warnings"])
+    _unreadable(room, OTHER)
+    out = tool(room, 1, 0)
+    assert _others(out) == ([], 0) and out["unreadable"]["zones"] == 1 and [z["guid"] for z in out["zones"]] == [ROOM]
+    assert len([w for w in out["warnings"] if "1 zones could not be read" in w and "not compared" in w]) == 1
+
+
 def test_exterior_openings_count_those_without_a_zone(room):
     assert review.get_exterior_openings_by_zone_impl(room, 1, 0)["openings_without_zone"] == 0
     room.relations[WINDOW] = {"openingRelations": {}}

@@ -221,9 +221,15 @@ def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dic
     return same_zone_report(rows, report_note) | {"height_unknown": unknown, "wall_story_unknown": wall_unknown}, warnings
 
 
-def unread_opening_warning(count: int) -> list[str]:
-    return [f"{count} doors and windows could not be read (unreadable.openings). Their story is unknown, so they are neither in "
-            "the results nor in other_story_openings."] if count else []
+def unread_warnings(zones: int, openings: int) -> list[str]:
+    out = []
+    if zones:
+        out.append(f"{zones} zones could not be read (unreadable.zones). Their story is unknown, so they may belong here: the "
+                   "results leave them out, and openings of other stories were not compared with them.")
+    if openings:
+        out.append(f"{openings} doors and windows could not be read (unreadable.openings). Their story is unknown, so they are "
+                   "neither in the results nor in other_story_openings.")
+    return out
 
 
 def zone_overlaps(details: dict[str, dict]) -> tuple[list[dict], list[str]]:
@@ -320,7 +326,7 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
     other_story, other_warnings = other_story_openings(
         gw, port, idx, others, {z: zone_rows[z].get("details") or {} for z in zones}, openings, orel,
         zone_tops(gw, port, zones if others else []), story_levels(table), zone_bad)
-    warnings_all += unread_opening_warning(opening_bad) + other_warnings
+    warnings_all += unread_warnings(zone_bad, opening_bad) + other_warnings
     overlaps, overlap_warnings = zone_overlaps({z: zone_rows[z].get("details") or {} for z in zones})
     warnings_all += overlap_warnings
     unrelated: dict[str, list[dict]] = defaultdict(list)  # owner wall -> openings with no zone on either side
