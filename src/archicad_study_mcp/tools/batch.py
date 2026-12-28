@@ -915,9 +915,10 @@ def _verify(gw, port, commands, before, answers):
             "no_visible_change": unchanged, "read_back_errors": failures,
             "verification": ("unverified" if failures else
                              "mismatch" if missing or still_there or lost or mismatches else "checked"),
-            "not_checked": ("Elements in no_visible_change read the same as before; look at them in Archicad. Other "
-                            "requested values than properties, and layer, classification or property definitions, are "
-                            "not compared one by one.")}
+            "not_checked": ("Elements in no_visible_change read the same as before; look at them in Archicad. The "
+                            "actual story of new elements is not included in verification. Other requested "
+                            "values than properties, and layer, classification or property definitions, are not "
+                            "compared one by one.")}
 
 
 def apply_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[dict], plan_token_: str,

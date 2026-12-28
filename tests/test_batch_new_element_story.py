@@ -407,6 +407,11 @@ def test_another_batch_is_refused_without_blaming_the_host_wall(other):
     refused(gw, [other], token, "no longer matches")
 
 
+@pytest.mark.parametrize("commands", [[cmd("CreateWalls", item("CreateWalls", floorIndex=1))], [DOOR]])
+def test_the_result_says_that_the_story_of_new_elements_is_not_checked(commands):
+    assert "actual story of new elements is not included in verification" in applied(commands)["not_checked"]
+
+
 @pytest.mark.parametrize("name,key", [("CreateDoors", "doorsData"), ("CreateWindows", "windowsData")])
 def test_a_host_wall_is_not_reported_as_unchanged(name, key):
     out = applied([cmd(name, {"ownerWallId": {"guid": WALL}, "centerOffset": 1.0}, key=key)])

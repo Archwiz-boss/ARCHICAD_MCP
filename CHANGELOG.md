@@ -17,6 +17,7 @@
 - Fixed, offline tests only: `copies_not_checked` lists the source of a copy made from an element created in the same batch, taken from the write result. When it cannot be resolved, `sources_unknown` counts it and the note says the source is unknown.
 - Docs: the current story is compared before and after reads; a switch to another story and back during a read may go unnoticed.
 - Changed, offline tests only: when a host wall moved or changed story after the preview, the refusal of `apply_command_batch` names the wall and its story at preview and now.
+- Changed, offline tests only: `not_checked` of `apply_command_batch` says that the actual story of new elements is not included in `verification`.
 - Fixed, offline tests only: when an earlier command of the batch changes the existing host wall of a new door or window (for example a story change, move or elevate), the preview no longer shows the story the wall had before. `story` is null, `basis` is `owner_wall_changed`, `owner_wall_changed_by_command_indexes` lists the commands that decide the story, and the note says that it was not checked. Property and classification writes to the wall, and copies of it, do not count.
 
 - Fixed: `preview_command_batch` and `apply_command_batch` refuse the whole batch, before anything reaches Archicad, when a property write has `valueStatus` `Default` or `UserUndefined` and also a `propertyValue`. Archicad ignores that value, so the preview showed something else than the result. The error names the command, the element and the property, and says how to fix it.
