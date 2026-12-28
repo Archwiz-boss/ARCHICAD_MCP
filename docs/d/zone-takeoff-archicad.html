@@ -90,7 +90,7 @@
 <p>面積對不上時，請使用者先看 Zone 設定的面積計算面板：Area Subtraction 分開列出牆／帷幕牆／柱、填充、低天花板各扣了多少，只能看不能改。用參考線方式建立的 Zone 另有 Gross／Net 選項，它只改平面圖上的多邊形顯示，不改面積（<a href="https://help.graphisoft.com/AC/28/INT/_AC28_Help/150_UserInterfaceToolSettings/150_UserInterfaceToolSettings-7.htm">Graphisoft 說明</a>）。</p>
 <p>核對時一併確認 Zone 偏好設定（<a href="https://help.graphisoft.com/AC/28/INT/_AC28_Help/140_UserInterfaceDialogBoxes/140_UserInterfaceDialogBoxes-27.htm">Graphisoft 說明</a>）：</p>
 <ul>
-<li><strong>門窗凹入</strong>：符合門檻的凹入會<strong>計入</strong> Zone 面積，不是扣除。門檻有最小深度與最小面積，兩者用 AND 或 OR 組合。</li>
+<li><strong>門窗凹入</strong>：門與窗可以分別啟用，門檻有最小深度與最小面積；兩個門檻都使用時，才需要選 AND 或 OR。凹入如何影響面積，兩個官方頁的說法不同：<a href="https://help.graphisoft.com/AC/28/INT/_AC28_Help/140_UserInterfaceDialogBoxes/140_UserInterfaceDialogBoxes-27.htm">Zones Preferences</a> 說符合條件的門或窗凹入會計入 Zone；<a href="https://help.graphisoft.com/AC/28/INT/_AC28_Help/150_UserInterfaceToolSettings/150_UserInterfaceToolSettings-7.htm">Zone Tool Settings</a> 的 Reduced Area 段說依同一偏好扣除牆凹入（wall recesses）。哪些面積欄位會增減、工具讀到的值會不會跟著變，都未實測。</li>
 <li><strong>牆、帷幕牆、柱</strong>：超過最小面積才扣，並可設定扣除百分比。只對 Relation to Zones 設為 Reduce Zone Area Only 或 Subtract from Zones 的構件有效；設為 Zone Boundary 的構件在 Measured Net 就已經排除。</li>
 <li><strong>低天花板</strong>：最多設兩個高度界線，各有自己的扣除百分比。</li>
 </ul>

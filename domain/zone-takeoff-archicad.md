@@ -64,7 +64,7 @@ Archicad 28 的 Zone 設定列出 Measured、Measured Net、Reduced、Calculated
 
 核對時一併確認 Zone 偏好設定（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/140_UserInterfaceDialogBoxes/140_UserInterfaceDialogBoxes-27.htm)）：
 
-- **門窗凹入**：符合門檻的凹入會**計入** Zone 面積，不是扣除。門檻有最小深度與最小面積，兩者用 AND 或 OR 組合。
+- **門窗凹入**：門與窗可以分別啟用，門檻有最小深度與最小面積；兩個門檻都使用時，才需要選 AND 或 OR。凹入如何影響面積，兩個官方頁的說法不同：[Zones Preferences](https://help.graphisoft.com/AC/28/INT/_AC28_Help/140_UserInterfaceDialogBoxes/140_UserInterfaceDialogBoxes-27.htm) 說符合條件的門或窗凹入會計入 Zone；[Zone Tool Settings](https://help.graphisoft.com/AC/28/INT/_AC28_Help/150_UserInterfaceToolSettings/150_UserInterfaceToolSettings-7.htm) 的 Reduced Area 段說依同一偏好扣除牆凹入（wall recesses）。哪些面積欄位會增減、工具讀到的值會不會跟著變，都未實測。
 - **牆、帷幕牆、柱**：超過最小面積才扣，並可設定扣除百分比。只對 Relation to Zones 設為 Reduce Zone Area Only 或 Subtract from Zones 的構件有效；設為 Zone Boundary 的構件在 Measured Net 就已經排除。
 - **低天花板**：最多設兩個高度界線，各有自己的扣除百分比。
 
