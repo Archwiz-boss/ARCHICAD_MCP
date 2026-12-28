@@ -8,7 +8,11 @@ successful preview and refuses when the elements involved changed in between."""
 from __future__ import annotations
 
 import copy
+import math
+import re
+from threading import Lock
 from typing import Any, Callable
+from uuid import uuid4
 
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.connection import ArchicadGateway
@@ -19,6 +23,14 @@ MAX_COMMANDS = 50
 SHOWN = 100
 FIELDS = ["type", "id", "floorIndex", "layerIndex", "details", "hotlinkId"]
 DEFAULT_UNDO_NAME = "ARCHICAD_MCP batch"
+MAX_PENDING_PREVIEWS = 256
+_previews: dict[str, str] = {}
+_preview_lock = Lock()
+_STALE_PREVIEW = ("The plan_token is used, unknown, or no longer matches the project, port, commands or model. "
+                  "Check the model for previous changes, then preview again and ask for confirmation.")
+_REAL_TYPES = {"number", "angle", "area", "length", "volume"}
+_TYPED_SCALARS = _REAL_TYPES | {"integer", "boolean", "string"}
+_TYPED_KINDS = _TYPED_SCALARS | {kind + "List" for kind in _TYPED_SCALARS} | {"singleEnum", "multiEnum"}
 
 # The commands Tapir 3.0.0 accepts in ExecuteCommands (enum BatchCommandName in multiconn_archicad 0.11.2).
 BATCH_COMMANDS = frozenset("""
@@ -99,87 +111,137 @@ def _element_guids(node: Any) -> list[str]:
     return list(found)
 
 
-def _property_writes(commands: list[dict]) -> dict[tuple[str, str], Any]:
-    """{(element, property): last requested value}; items that refer to earlier answers (resultOf) are left out."""
+def _property_writes(commands: list[dict]) -> dict[tuple[str, str], tuple[str, Any]]:
+    """Last requested status and value for each literal element and property pair."""
     out = {}
     for c in commands:
         if c["command"] != "SetPropertyValuesOfElements":
             continue
-        for it in (c.get("parameters") or {}).get("elementPropertyValues") or []:
-            e = (it.get("elementId") or {}).get("guid")
-            p = (it.get("propertyId") or {}).get("guid")
+        items = (c.get("parameters") or {}).get("elementPropertyValues")
+        if not isinstance(items, list):
+            continue
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            element, prop = it.get("elementId"), it.get("propertyId")
+            e = element.get("guid") if isinstance(element, dict) else None
+            p = prop.get("guid") if isinstance(prop, dict) else None
             if isinstance(e, str) and isinstance(p, str):
-                out[(e.lower(), p.lower())] = (it.get("propertyValue") or {}).get("value")
+                out[(e.lower(), p.lower())] = (
+                    it.get("valueStatus", "Value"), (it.get("propertyValue") or {}).get("value"))
     return out
 
 
-def _undefined_writes(commands: list[dict]) -> set[tuple[str, str]]:
-    """The (element, property) pairs whose last write sets the property to undefined. Tapir ignores propertyValue then."""
-    out: dict[tuple[str, str], bool] = {}
-    for c in commands:
-        if c["command"] != "SetPropertyValuesOfElements":
+def _typed_values(gw, port, elements, props):
+    answer = gw.tapir(port, "GetTypedPropertyValuesOfElements", {
+        "elements": [ac.eid(e) for e in elements], "properties": [ac.pid(p) for p in props]})
+    rows = answer.get("propertyValuesForElements", [])
+    if answer.get("cancelled") or len(rows) != len(elements):
+        raise ac.ArchicadDataError("GetTypedPropertyValuesOfElements did not return all requested elements.")
+    for row in rows:
+        if "error" in row:
+            yield [row for _ in props]
             continue
-        for it in (c.get("parameters") or {}).get("elementPropertyValues") or []:
-            for pair in _property_writes([{"command": c["command"], "parameters": {"elementPropertyValues": [it]}}]):
-                out[pair] = it.get("valueStatus") == "UserUndefined"
-    return {pair for pair, undefined in out.items() if undefined}
+        cells = row.get("propertyValues", [])
+        if len(cells) != len(props):
+            raise ac.ArchicadDataError("GetTypedPropertyValuesOfElements returned a misaligned property row.")
+        yield cells
 
 
-def _not_undefined(gw: ArchicadGateway, port: int, pairs: list[tuple[str, str]]) -> dict[tuple[str, str], str]:
-    """{pair: why} for the pairs Archicad's own API does not confirm as undefined. The text Tapir reads back is no
-    proof: a user can type the same text."""
-    out = {}
-    by_prop: dict[str, list[str]] = {}
+def _read_properties(gw, port, pairs):
+    by_element: dict[str, list[str]] = {}
     for e, p in pairs:
-        by_prop.setdefault(p, []).append(e)
-    for p, elements in by_prop.items():
+        by_element.setdefault(e, []).append(p)
+    groups: dict[tuple[str, ...], list[str]] = {}
+    for e, props in by_element.items():
+        groups.setdefault(tuple(sorted(props)), []).append(e)
+
+    values = {}
+    for props, elements in groups.items():
         for part in ac.chunks(elements):
-            try:
-                rows = gw.official(port, "API.GetPropertyValuesOfElements", {
-                    "elements": [ac.eid(e) for e in part], "properties": [ac.pid(p)]}).get("propertyValuesForElements", [])
-                failure = None if len(rows) == len(part) else "the answer is not aligned with the input"
-            except Exception as e:  # the batch is already applied: report, never lose its result
-                rows, failure = [], f"{type(e).__name__}: {e}"
-            for i, e in enumerate(part):
-                row = {} if failure else rows[i]
-                cell = (row.get("propertyValues") or [{}])[0]
-                status = (cell.get("propertyValue") or {}).get("status")
-                if status != "userUndefined":
-                    why = failure or ac.error_text(row) or ac.error_text(cell)
-                    out[(e, p)] = f"Archicad could not confirm that the value is undefined ({why})" if why else \
-                        f"Archicad gives the status {status!r}, not userUndefined"
-    return out
+            texts = ac.property_values(gw, port, part, list(props), raw=True)
+            for e, row, typed in zip(part, texts, _typed_values(gw, port, part, props)):
+                for p, text, cell in zip(props, row, typed):
+                    status = (cell.get("propertyValue") or {}).get("status")
+                    if status == "userUndefined" and "error" not in text:
+                        text = {"value": None, "undefined": True}
+                    values[e, p] = {"display": text, "typed": cell}
+    return copy.deepcopy(values)
 
 
-def _state(gw: ArchicadGateway, port: int, commands: list[dict]) -> dict:
+def _state(gw, port, commands):
     guids = _element_guids(commands)
     rows = ac.details_of(gw, port, guids, FIELDS) if guids else []
-    pairs = _property_writes(commands)
-    by_props: dict[tuple[str, ...], list[str]] = {}
-    for e in dict.fromkeys(e for e, _ in pairs):
-        by_props.setdefault(tuple(sorted(p for x, p in pairs if x == e)), []).append(e)
-    values = {}
-    for props, elements in by_props.items():
-        for e, cells in zip(elements, ac.property_values(gw, port, elements, list(props), raw=True)):
-            values.update({(e, p): cell for p, cell in zip(props, cells)})
-    # copied, so a later read can be compared even if the gateway hands out live objects
-    return copy.deepcopy({"elements": dict(zip(guids, rows)), "properties": values})
+    return {"elements": copy.deepcopy(dict(zip(guids, rows))),
+            "properties": _read_properties(gw, port, _property_writes(commands))}
 
 
-def _token(port: int, undo_name: str, commands: list[dict], state: dict) -> str:
-    return plan_token("batch", port, undo_name, commands, state["elements"],
+def _project(gw, port):
+    info = gw.tapir(port, "GetProjectInfo", {})
+    if not isinstance(info.get("isUntitled"), bool) or not isinstance(info.get("isTeamwork"), bool):
+        raise ac.ArchicadDataError("Archicad did not return the current project identity. Preview again.")
+    location, path, name = (info.get(key) for key in ("projectLocation", "projectPath", "projectName"))
+    if info["isUntitled"] or not (location or (path and not info["isTeamwork"])):
+        raise ac.ArchicadDataError("Archicad did not provide a stable project identity. Open a saved project "
+                                   "whose location Archicad can read, then preview again.")
+    return info["isTeamwork"], location, path, name
+
+
+def _fingerprint(port, project, undo_name, commands, state):
+    return plan_token("batch", port, project, undo_name, commands, state["elements"],
                       sorted((e, p, v) for (e, p), v in state["properties"].items()))
+
+
+def _issue_token(fingerprint):
+    token = uuid4().hex
+    with _preview_lock:
+        if len(_previews) >= MAX_PENDING_PREVIEWS:
+            del _previews[next(iter(_previews))]
+        _previews[token] = fingerprint
+    return token
+
+
+def _resolved(value, answers, command_index):
+    """Resolve Tapir resultOf paths against the answers from this execution."""
+    if isinstance(value, list):
+        return [_resolved(item, answers, command_index) for item in value]
+    if not isinstance(value, dict):
+        return value
+    if "resultOf" not in value:
+        return {key: _resolved(item, answers, command_index) for key, item in value.items()}
+    ref = value["resultOf"]
+    index, path = ref["commandIndex"], ref["path"]
+    if not 0 <= index < command_index or not re.fullmatch(r"[^.\[\]]+(?:\[\d+\])*(?:\.[^.\[\]]+(?:\[\d+\])*)*", path):
+        raise ac.ArchicadDataError("Tapir returned success, but a resultOf reference could not be checked.")
+    item = answers[index]["response"]
+    for key, subscript in re.findall(r"([^.\[\]]+)|\[(\d+)\]", path):
+        item = item[key] if key else item[int(subscript)]
+    return item
+
+
+def _resolve_commands(commands, answers):
+    return [{**c, "parameters": _resolved(c.get("parameters", {}), answers, index)}
+            for index, c in enumerate(commands)]
 
 
 def _prepare(gw, port, commands, undo_name) -> tuple[list[dict], str, dict]:
     commands = _validate(commands)
+    project = _project(gw, port)
     state = _state(gw, port, commands)
+    if _project(gw, port) != project:
+        raise ac.ArchicadDataError(_STALE_PREVIEW)
+    state["project"] = project
     missing = [g for g, r in state["elements"].items() if "error" in r]
     if missing:
         raise ac.ArchicadDataError(f"Elements not found or not readable: {missing[:10]}. Nothing was run.")
     hotlinked = [g for g, r in state["elements"].items() if r.get("hotlinkId")]
     if hotlinked:
         raise ac.ArchicadDataError(f"Elements belong to a hotlink and must be changed in its source: {hotlinked[:10]}.")
+    for cell in state["properties"].values():
+        status = (cell["typed"].get("propertyValue") or {}).get("status")
+        if cell["display"].get("value") == ac.UNDEFINED_TEXT and status != "normal":
+            raise ac.ArchicadDataError("Could not distinguish an undefined property from literal <Undefined>. "
+                                       "Nothing was run. Preview again.")
     return commands, (undo_name or "").strip() or DEFAULT_UNDO_NAME, state
 
 
@@ -189,9 +251,17 @@ def _summary(state: dict) -> list[dict]:
 
 
 def _exists(gw, port, guids: list[str]) -> list[str]:
-    if not guids:
-        return []
-    return [g for g, r in zip(guids, ac.details_of(gw, port, guids, ["type"])) if "error" not in r]
+    return [g for g, row in _read_elements(gw, port, guids, ["type"]).items() if "error" not in row]
+
+
+def _preview_property_changes(commands, before):
+    changes = []
+    for (e, p), (status, value) in list(_property_writes(commands).items())[:SHOWN]:
+        old = before["properties"].get((e, p))
+        target = {"guid": e} if e in before["elements"] else {"trial_guid": e}
+        changes.append(target | {"property_guid": p, "old": old["display"] if old else None, "new": value}
+                       | ({"new_status": status} if status != "Value" else {}))
+    return changes
 
 
 def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[dict],
@@ -205,20 +275,21 @@ def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[di
     answers = res.get("results") or []
     known = set(before["elements"])
     left = _exists(gw, port, [g for g in _element_guids(answers) if g not in known])
-    if left or _state(gw, port, commands) != before:
+    snapshot = _state(gw, port, commands) | {"project": _project(gw, port)}
+    if left or snapshot != before:
         raise ac.ArchicadDataError("The model is not the same after the trial run, so the rollback was not complete. "
                                    "Check the model and undo in Archicad (Ctrl+Z). Do not apply this batch.")
     deletes = [c["command"] for c in commands if c["command"].startswith("Delete")]
+    previewed = _resolve_commands(commands, answers) if res.get("success") is True else commands
     out = {"success": bool(res.get("success")), "undo_name": undo_name,
            "commands": [c["command"] for c in commands], "elements_involved": len(before["elements"]),
            "elements": _summary(before),
-           "property_changes": [{"guid": e, "property_guid": p, "old": before["properties"][(e, p)], "new": v}
-                                for (e, p), v in list(_property_writes(commands).items())[:SHOWN]],
+           "property_changes": _preview_property_changes(previewed, before),
            "trial_answers": answers, "deletes": deletes, "preview_only": True}
     if not res.get("success"):
         return out | {"failure": res.get("failure"), "plan_token": None,
                       "note": "The trial run failed and was rolled back; nothing changed. Fix the command and preview again."}
-    return out | {"plan_token": _token(port, undo_name, commands, before),
+    return out | {"plan_token": _issue_token(_fingerprint(port, before["project"], undo_name, commands, before)),
                   "note": ("Archicad ran the batch and rolled it back; nothing changed. GUIDs in trial_answers no longer "
                            "exist. Show the user what will change and call apply_command_batch with the same commands "
                            "and plan_token only after confirmation."
@@ -226,75 +297,178 @@ def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[di
                               "explicitly approves the deletion." if deletes else ""))}
 
 
-def _same_value(a, b) -> bool:
-    if a == b:
-        return True
-    x, y = (ac.numeric(v) if isinstance(v, str) else v for v in (a, b))
-    return isinstance(x, (int, float)) and isinstance(y, (int, float)) and abs(x - y) < 1e-6
+def _property_checks(writes, values):
+    mismatches, failures = [], []
+    for (e, p), (expected_status, expected) in writes.items():
+        state = values[e, p]
+        display, typed = state["display"], state["typed"]
+        read_value = typed.get("propertyValue") or {}
+        status, kind = read_value.get("status"), read_value.get("type")
+        reason = display.get("error")
+        if not reason and (typed_error := ac.error_text(typed)):
+            reason = f"Archicad could not confirm the property type or value status ({typed_error})."
+        if not reason and (kind not in _TYPED_KINDS or status not in ("normal", "userUndefined")
+                           or (status == "normal" and "value" not in read_value)):
+            reason = "Archicad could not confirm the property type or value status."
+        if not reason and expected_status in VALUE_IGNORED and type(typed.get("isDefault")) is not bool:
+            reason = "Archicad could not confirm whether the property uses its default value (isDefault missing)."
+        if reason:
+            failures.append(f"Element {e}, property {p}: {reason}")
+        elif expected_status == "Default" and typed["isDefault"]:
+            continue
+        elif expected_status == "UserUndefined" and status == "userUndefined" and not typed["isDefault"]:
+            continue
+        elif (expected_status == "Value" and status == "normal" and typed.get("isDefault") is not True
+              and _same_value(expected, display, read_value)):
+            continue
+        mismatch = {"guid": e, "property_guid": p, "expected": expected, "read_back": display}
+        if expected_status != "Value":
+            mismatch["expected_status"] = "userUndefined" if expected_status == "UserUndefined" else "Default"
+        if reason or expected_status != "Value":
+            mismatch["reason"] = reason or f"Archicad did not confirm the requested {expected_status} status."
+        elif typed.get("isDefault") is True:
+            mismatch["reason"] = "The property still uses its default value."
+        mismatches.append(mismatch)
+    return mismatches, failures
 
 
-def _drop_yes_no_case(gw: ArchicadGateway, port: int, mismatched: list[dict]) -> list[dict]:
-    """Leave out mismatches of yes/no properties that differ only in letter case: Archicad takes true and reads back
-    True. The property's own type decides, so a text property with the same words still counts as a mismatch. When the
-    types cannot be read, every mismatch stays and says so."""
-    def only_case(m: dict) -> bool:
-        sent, got = m["expected"], (m["read_back"] or {}).get("value")
-        return isinstance(sent, str) and isinstance(got, str) and sent.lower() in ("true", "false") \
-            and sent.lower() == got.lower()
+def _same_value(expected, display, typed):
+    if not isinstance(expected, str):
+        return False
+    kind, value = typed["type"], typed.get("value")
+    if kind == "string":
+        return expected == value
+    if kind == "boolean":
+        return type(value) is bool and expected.strip().lower() in (str(value).lower(), str(int(value)))
+    if kind in ("integerList", "numberList"):
+        parts = expected.split(";") if expected.strip() else []
+        return isinstance(value, list) and len(parts) == len(value) and all(
+            _same_value(part, {}, {"type": kind.removesuffix("List"), "value": v}) for part, v in zip(parts, value))
+    if kind == "integer":
+        return type(value) is int and bool(re.fullmatch(r"[+-]?[0-9]+", expected.strip())) and int(expected) == value
+    if kind in _REAL_TYPES:
+        number = _real_number(expected)
+        if number is None or type(value) not in (int, float):
+            return expected == display.get("value")
+        if kind != "angle":
+            return number == value
+        # Allow small round-trip error when converting Tapir's typed radians back to degrees.
+        degrees = math.degrees(value)
+        return math.isfinite(degrees) and math.isclose(number, degrees, rel_tol=0, abs_tol=2 * math.ulp(degrees))
+    return expected == display.get("value")
 
-    if not any(only_case(m) for m in mismatched):
-        return mismatched
-    try:
-        yes_no = {p["propertyId"]["guid"].lower() for p in ac.all_properties(gw, port)
-                  if p.get("propertyValueType") == "Boolean" and p.get("propertyCollectionType") == "Single"}
-    except Exception as e:  # the batch is already applied: report, never lose its result
-        why = ("Differs only in letter case, which is no difference for a yes/no property, but the property type could "
-               f"not be read ({type(e).__name__}: {e})")
-        return [m | {"reason": why} if only_case(m) else m for m in mismatched]
-    return [m for m in mismatched if not (only_case(m) and m["property_guid"] in yes_no)]
+
+def _real_number(text):
+    """Recognize plain numeric text using the decimal and grouping separators accepted by Tapir."""
+    number = re.sub(r"(?<=[0-9])[ '  ](?=[0-9])", "", text.strip())
+    if not re.fullmatch(r"[+-]?[0-9][0-9.,]*", number):
+        return None
+    last = max(number.rfind("."), number.rfind(","))
+    if last >= 0 and number.count(number[last]) == 1:
+        grouping = "," if number[last] == "." else "."
+        number = number.replace(grouping, "")
+    elif "." in number and "," in number:
+        return None
+    else:
+        number = number.replace(".", "").replace(",", "")
+    return ac.numeric(number)
+
+
+def _read_elements(gw, port, guids, fields):
+    rows = dict(zip(guids, ac.details_of(gw, port, guids, fields)))
+    for guid, row in rows.items():
+        error = row.get("error")
+        if isinstance(error, dict) and error.get("code") in (-2130313115, -2130312914):  # BADID / DELETED
+            continue
+        if error or not row.get("type"):
+            raise ac.ArchicadDataError(f"Could not read element {guid}: {ac.error_text(row) or 'missing type'}.")
+    return rows
+
+
+def _verify(gw, port, commands, before, answers):
+    resolved = _resolve_commands(commands, answers)
+    deleted = set(_element_guids([c for c in resolved if c["command"] == "DeleteElements"]))
+    created = [g for g in _element_guids(answers) if g not in before["elements"] and g not in deleted]
+    affected = list(dict.fromkeys([*before["elements"], *created, *sorted(deleted)]))
+    rows = _read_elements(gw, port, affected, FIELDS)
+    still_there = sorted(g for g in deleted if "error" not in rows[g])
+    lost = [g for g in before["elements"] if g not in deleted and "error" in rows[g]]
+    missing = [g for g in created if "error" in rows[g]]
+    writes = {pair: value for pair, value in _property_writes(resolved).items() if pair[0] not in deleted}
+    readable = {pair: value for pair, value in writes.items() if pair[0] not in lost and pair[0] not in missing}
+    mismatches, failures = _property_checks(readable, _read_properties(gw, port, readable))
+    wrote_props = {e for e, _ in writes}
+    unchanged = [g for g, row in before["elements"].items()
+                 if g not in deleted and g not in wrote_props and rows[g] == row]
+    return {"created": sorted(set(created) - set(missing)), "created_but_missing": missing,
+            "deleted_but_present": still_there, "unexpectedly_missing": lost, "property_mismatch": mismatches,
+            "no_visible_change": unchanged, "read_back_errors": failures,
+            "verification": ("unverified" if failures else
+                             "mismatch" if missing or still_there or lost or mismatches else "checked"),
+            "not_checked": ("Elements in no_visible_change read the same as before; look at them in Archicad. Other "
+                            "requested values than properties, and layer, classification or property definitions, are "
+                            "not compared one by one.")}
 
 
 def apply_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[dict], plan_token_: str,
                              undo_name: str | None = None, allow_delete: bool = False) -> dict:
-    commands, undo_name, before = _prepare(gw, port, commands, undo_name)
-    if _token(port, undo_name, commands, before) != plan_token_:
-        raise ac.ArchicadDataError("The commands or the elements changed since the preview (plan_token differs). "
-                                   "Preview again.")
-    if any(c["command"].startswith("Delete") for c in commands) and not allow_delete:
-        raise ac.ArchicadDataError("The batch deletes data. Ask the user to approve the deletion explicitly, then pass "
-                                   "allow_delete=true.")
-    res = gw.tapir(port, "ExecuteCommands", {"commands": commands, "undoName": undo_name})
-    if not res.get("success"):
-        return {"success": False, "failure": res.get("failure"), "rolled_back": res.get("rolledBack"),
-                "note": "The batch failed. When rolled_back is true or false, Archicad kept no change; otherwise check the model."}
-    answers = res.get("results") or []
-    deleted = _element_guids([c for c in commands if c["command"] == "DeleteElements"])
-    created = [g for g in _element_guids(answers) if g not in before["elements"]]
-    present = set(_exists(gw, port, created))
-    after = _state(gw, port, commands)
-    still_there = [g for g in deleted if "error" not in after["elements"].get(g, {"error": None})]
-    lost = [g for g, r in after["elements"].items() if "error" in r and g not in deleted]
-    undefined = _undefined_writes(commands)
-    mismatched = [{"guid": e, "property_guid": p, "expected": v, "read_back": after["properties"].get((e, p))}
-                  for (e, p), v in _property_writes(commands).items()
-                  if e not in deleted and (e, p) not in undefined
-                  and not _same_value((after["properties"].get((e, p)) or {}).get("value"), v)]
-    mismatched = _drop_yes_no_case(gw, port, mismatched)
-    mismatched += [{"guid": e, "property_guid": p, "expected": None, "expected_status": "userUndefined",
-                    "read_back": after["properties"].get((e, p)), "reason": why}
-                   for (e, p), why in _not_undefined(gw, port, sorted(x for x in undefined if x[0] not in deleted)).items()]
-    wrote_props = {e for e, _ in _property_writes(commands)}
-    unchanged = [g for g, r in after["elements"].items()
-                 if g not in deleted and g not in wrote_props and r == before["elements"][g]]
-    missing = [g for g in created if g not in present]
-    return {"success": not (missing or still_there or lost or mismatched), "undo_name": undo_name,
-            "answers": answers, "created": sorted(present), "created_but_missing": missing,
-            "deleted_but_present": still_there, "unexpectedly_missing": lost, "property_mismatch": mismatched,
-            "no_visible_change": unchanged,
-            "not_checked": ("Elements in no_visible_change read the same as before; look at them in Archicad. Other "
-                            "requested values than properties, and layer, classification or property definitions, are "
-                            "not compared one by one."),
-            "note": f"One undo step in Archicad ('{undo_name}'): Ctrl+Z takes the whole batch back."}
+    commands = _validate(commands)
+    with _preview_lock:
+        if plan_token_ not in _previews:
+            raise ac.ArchicadDataError(_STALE_PREVIEW)
+    try:
+        commands, undo_name, before = _prepare(gw, port, commands, undo_name)
+    except ac.ArchicadDataError:
+        with _preview_lock:
+            _previews.pop(plan_token_, None)
+        raise
+    fingerprint = _fingerprint(port, before["project"], undo_name, commands, before)
+    with _preview_lock:
+        if _previews.get(plan_token_) != fingerprint:
+            _previews.pop(plan_token_, None)
+            raise ac.ArchicadDataError(_STALE_PREVIEW)
+        if any(c["command"].startswith("Delete") for c in commands) and not allow_delete:
+            raise ac.ArchicadDataError("The batch deletes data. Ask the user to approve the deletion explicitly, then "
+                                       "pass allow_delete=true.")
+        del _previews[plan_token_]
+
+    params = {"commands": commands, "undoName": undo_name}
+    check_model = ("The preview has been used. Check the model for changes before running a new preview and asking "
+                   "for confirmation again.")
+    try:
+        res = gw.tapir(port, "ExecuteCommands", params)
+    except Exception as error:  # the write may have reached Archicad
+        return {"success": False, "written": None, "verification": "unverified", "undo_name": undo_name,
+                "failure": f"{type(error).__name__}: {error}", "note": f"The write result is unknown. {check_model}"}
+    if not isinstance(res, dict):
+        return {"success": False, "written": None, "verification": "unverified", "undo_name": undo_name,
+                "batch_response": res, "note": f"Archicad did not return a write result. {check_model}"}
+    if res.get("success") is not True:
+        rolled_back = res.get("rolledBack")
+        known_failure = res.get("success") is False and type(rolled_back) is bool
+        note = "Archicad reported that no changes were kept. Preview again." if known_failure else check_model
+        return {"success": False, "written": False if known_failure else None, "batch_response": res,
+                "failure": res.get("failure"), "rolled_back": rolled_back, "note": note} | (
+                    {} if known_failure else {"verification": "unverified"})
+
+    answers = res.get("results")
+    undo = f"If you need to revert the batch, check Archicad's Undo menu for '{undo_name}' before pressing Ctrl+Z."
+    result = {"written": True, "undo_name": undo_name, "answers": answers, "batch_response": res}
+    try:
+        if not isinstance(answers, list) or [a.get("command") for a in answers] != [c["command"] for c in commands]:
+            raise ac.ArchicadDataError("ExecuteCommands did not return one answer per command in order.")
+        if _project(gw, port) != before["project"]:
+            raise ac.ArchicadDataError("The project changed before read-back.")
+        checks = _verify(gw, port, commands, before, answers)
+        if _project(gw, port) != before["project"]:
+            raise ac.ArchicadDataError("The project changed during read-back.")
+        result.update(checks)
+    except Exception as error:  # keep the upstream write receipt when verification fails
+        result.update(verification="unverified", read_back_errors=[f"{type(error).__name__}: {error}"])
+    if result["verification"] == "unverified":
+        return result | {"success": False, "note": f"Archicad applied the batch, but read-back was incomplete. "
+                                                   f"{undo} {check_model}"}
+    return result | {"success": result["verification"] == "checked", "note": undo}
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
@@ -304,16 +478,18 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         commands ExecuteCommands supports (create, modify, move, delete elements; layers; properties;
         classifications). A value may be {"resultOf": {"commandIndex": 0, "path": "elements[0].elementId"}}.
         A property write with valueStatus Default or UserUndefined must not carry propertyValue; both tools refuse it.
-        Archicad briefly runs the batch, so it is not a pure read. Returns the answers, old property values and a
-        plan_token. Prefer the dedicated preview tools when one fits."""
+        Archicad briefly runs the batch and rolls it back. The preview distinguishes literal text, undefined values
+        and requests to restore defaults. Its single-use plan_token binds this project, port and server process.
+        Prefer the dedicated preview tools when one fits."""
         _validate(commands)  # before the gateway: creating it can already query Archicad
         return preview_command_batch_impl(gateway_provider(), port, commands, undo_name)
 
     def apply_command_batch(port: int, commands: list[dict[str, Any]], plan_token: str, undo_name: str | None = None,
                             allow_delete: bool = False) -> dict[str, Any]:
         """Run a batch exactly as previewed, as one undo step, then read the elements back. Call only after the user
-        confirmed the preview. Refuses if the commands or elements changed since. Set allow_delete only when the user
-        explicitly approved deleting."""
+        confirmed the preview. The plan_token is consumed before dispatch. If the write result is unknown, check
+        the model before previewing again. An incomplete read-back keeps the batch response and reports unverified.
+        Set allow_delete only when the user explicitly approved deleting."""
         _validate(commands)  # before the gateway: creating it can already query Archicad
         return apply_command_batch_impl(gateway_provider(), port, commands, plan_token, undo_name, allow_delete)
 

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import copy
+import math
+import re
 import uuid
 
 
@@ -35,6 +37,7 @@ class FakeArchicad:
         self.skip_null_floor = False  # Story Settings: the story numbers shown have no 0; None: not reported
         self.typed_unreadable: set[str] = set()  # properties whose typed value Archicad does not give
         self.failing: set[str] = set()  # commands that fail as a whole
+        self.project_location = "Fixtures/Test.pln"
         self._n = 10_000
 
     # -- builders --
@@ -43,17 +46,18 @@ class FakeArchicad:
                              "height": 3.0, "name": name})
 
     def add_property(self, guid, group, name, builtin=None, editable=True, value_type="String",
-                     collection="Single"):
+                     collection="Single", measure="Default"):
         self.properties.append({"propertyId": {"guid": guid}, "propertyType": "StaticBuiltIn" if builtin else "Custom",
                                 "propertyGroupName": group, "propertyName": name, "propertyCollectionType": collection,
-                                "propertyValueType": value_type, "propertyMeasureType": "Default",
+                                "propertyValueType": value_type, "propertyMeasureType": measure,
                                 "propertyIsEditable": editable, "isExpressionBased": False})
         if builtin:
             self.builtins[builtin] = guid
 
     def add_element(self, guid, etype, floor=0, details=None, props=None, editable=True, eid=None, hotlink=None, ifc=""):
         self.elements[guid] = {"type": etype, "floorIndex": floor, "details": details or {}, "props": props or {},
-                               "editable": editable, "id": eid or "", "hotlink": hotlink, "ifc": ifc}
+                               "editable": editable, "id": eid or "", "hotlink": hotlink, "ifc": ifc,
+                               "default_props": set()}
 
     # -- gateway API --
     def discover(self):
@@ -71,6 +75,11 @@ class FakeArchicad:
         return getattr(self, "_o_" + command.split(".", 1)[1])(parameters or {})
 
     # -- Tapir --
+    def _t_GetProjectInfo(self, p):
+        return {"isUntitled": not self.project_location, "isTeamwork": False} | (
+            {"projectLocation": self.project_location, "projectPath": self.project_location,
+             "projectName": self.project_location.rsplit("/", 1)[-1]} if self.project_location else {})
+
     def _t_GetCurrentWindowType(self, p):
         return {"currentWindowType": self.window}
 
@@ -99,7 +108,7 @@ class FakeArchicad:
         for item in p["elements"]:
             e = self.elements.get(item["elementId"]["guid"])
             if e is None:
-                rows.append({"error": {"code": -1, "message": "not found"}})
+                rows.append({"error": {"code": -2130313115, "message": "Failed to get the details of element"}})
                 continue
             row = {"type": e["type"], "floorIndex": float(e["floorIndex"])}
             if "id" in p["fields"]:
@@ -147,18 +156,35 @@ class FakeArchicad:
         self.typed_calls = getattr(self, "typed_calls", 0) + 1
         rows = []
         for item in p["elements"]:
-            props = self.elements[item["elementId"]["guid"]]["props"]
+            element = self.elements.get(item["elementId"]["guid"])
+            if element is None:
+                rows.append({"error": {"code": -2130313115, "message": "Element not found"}})
+                continue
+            props = element["props"]
             cells = []
             for prop in p["properties"]:
-                key = self._prop_key(prop["propertyId"]["guid"])
+                guid = prop["propertyId"]["guid"]
+                key = self._prop_key(guid)
+                definition = next((d for d in self.properties if d["propertyId"]["guid"] == guid), {})
+                kind = {"Boolean": "boolean", "Integer": "integer", "Real": "number",
+                        "String": "string"}.get(definition.get("propertyValueType", "String"), "string")
+                if kind == "number":
+                    kind = {"Length": "length", "Area": "area", "Volume": "volume", "Angle": "angle"}.get(
+                        definition.get("propertyMeasureType"), kind)
+                is_list = definition.get("propertyCollectionType") == "List"
+                data_type = kind + ("List" if is_list else "")
                 if key in self.typed_unreadable:
                     cells.append({"error": {"code": -2130312312, "message": "no valid value"}})
                 elif key not in props:
-                    cells.append({"propertyValue": {"status": "notAvailable"}})
-                elif props[key] is None:
-                    cells.append({"propertyValue": {"status": "userUndefined"}})
+                    cells.append({"propertyValue": {"type": data_type, "status": "notAvailable"}})
                 else:
-                    cells.append({"propertyValue": {"status": "normal", "type": "string", "value": props[key]}})
+                    value = props[key]
+                    typed = {"type": data_type, "status": "userUndefined" if value is None else "normal"}
+                    if value is not None:
+                        convert = {"boolean": lambda v: str(v).lower() == "true", "integer": int,
+                                   "angle": lambda v: math.radians(float(v)), "string": str}.get(kind, float)
+                        typed["value"] = ([convert(v) for v in str(value).split(";")] if is_list else convert(value))
+                    cells.append({"propertyValue": typed, "isDefault": key in element["default_props"]})
             rows.append({"propertyValues": cells})
         return {"propertyValuesForElements": rows}
 
@@ -181,6 +207,10 @@ class FakeArchicad:
             else:
                 if not self.silently_drop_writes:
                     e["props"][key] = new
+                    if status == "Default":
+                        e["default_props"].add(key)
+                    else:
+                        e["default_props"].discard(key)
                 self.writes.append(item)
                 results.append({"success": True})
         out = {"executionResults": results}
@@ -366,8 +396,30 @@ class FakeArchicad:
         self.batches = getattr(self, "batches", []) + [p]
         dry = bool(p.get("dryRun")) and not self.ignore_dry_run
         saved, results, failure = copy.deepcopy(self.elements), [], None
+
+        def resolve(node):
+            if isinstance(node, list):
+                return [resolve(value) for value in node]
+            if not isinstance(node, dict):
+                return node
+            if "resultOf" not in node:
+                return {key: resolve(value) for key, value in node.items()}
+            ref = node["resultOf"]
+            if not 0 <= ref["commandIndex"] < len(results):
+                raise ValueError("resultOf must refer to an earlier command")
+            value = results[ref["commandIndex"]]["response"]
+            for step in re.split(r"\.|\[|\]", ref["path"]):
+                if step:
+                    value = value[int(step)] if isinstance(value, list) else value[step]
+            return copy.deepcopy(value)
+
         for i, c in enumerate(p["commands"]):
-            res = getattr(self, "_t_" + c["command"])(c.get("parameters") or {})
+            try:
+                parameters = resolve(c.get("parameters") or {})
+            except (KeyError, IndexError, ValueError, TypeError):
+                failure = {"commandIndex": i, "command": c["command"], "message": "Invalid resultOf reference"}
+                break
+            res = getattr(self, "_t_" + c["command"])(parameters)
             results.append({"command": c["command"], "response": res})
             bad = [r for r in res.get("executionResults", []) + res.get("elements", [])
                    if r.get("success") is False or "error" in r]

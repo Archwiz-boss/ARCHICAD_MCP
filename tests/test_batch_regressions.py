@@ -1,0 +1,294 @@
+from concurrent.futures import ThreadPoolExecutor
+from importlib import reload
+from threading import Event
+
+import pytest
+
+from archicad_study_mcp.archicad.common import ArchicadDataError
+from archicad_study_mcp.tools import batch
+from test_batch_write import MORPH, PROP, ZONE, model, prop, undefine
+
+
+def preview(gw, commands):
+    return batch.preview_command_batch_impl(gw, 1, commands)
+
+
+def test_a_creation_preview_is_single_use():
+    gw = model()
+    token = preview(gw, [MORPH])["plan_token"]
+    assert batch.apply_command_batch_impl(gw, 1, [MORPH], token)["success"]
+    with pytest.raises(ArchicadDataError, match="plan_token"):
+        batch.apply_command_batch_impl(gw, 1, [MORPH], token)
+    assert len(gw.batches) == 2
+
+
+def test_parallel_apply_consumes_token_before_dispatch(monkeypatch):
+    gw = model()
+    token = preview(gw, [MORPH])["plan_token"]
+    dispatched, finish = Event(), Event()
+    execute = gw._t_ExecuteCommands
+
+    def apply_blocked(parameters):
+        if not dispatched.is_set():
+            dispatched.set()
+            assert finish.wait(5)
+        return execute(parameters)
+
+    monkeypatch.setattr(gw, "_t_ExecuteCommands", apply_blocked)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        first = pool.submit(batch.apply_command_batch_impl, gw, 1, [MORPH], token)
+        try:
+            assert dispatched.wait(5)
+            with pytest.raises(ArchicadDataError, match="plan_token"):
+                batch.apply_command_batch_impl(gw, 1, [MORPH], token)
+        finally:
+            finish.set()
+        assert first.result()["success"]
+    assert len(gw.batches) == 2
+
+
+def test_timeout_after_dispatch_consumes_preview(monkeypatch):
+    gw = model()
+    token = preview(gw, [MORPH])["plan_token"]
+    execute = gw._t_ExecuteCommands
+
+    def apply_then_timeout(parameters):
+        execute(parameters)
+        raise TimeoutError("No reply")
+
+    monkeypatch.setattr(gw, "_t_ExecuteCommands", apply_then_timeout)
+    result = batch.apply_command_batch_impl(gw, 1, [MORPH], token)
+    assert not result["success"] and result["written"] is None
+    assert "check the model" in result["note"].lower()
+    with pytest.raises(ArchicadDataError, match="plan_token"):
+        batch.apply_command_batch_impl(gw, 1, [MORPH], token)
+    assert len(gw.batches) == 2
+
+
+@pytest.mark.parametrize("boundary", ["port", "project", "restart"])
+def test_preview_cannot_cross_boundary(boundary):
+    gw = model()
+    token = preview(gw, [MORPH])["plan_token"]
+    port = 1
+    if boundary == "port":
+        port = 2
+    elif boundary == "project":
+        gw.project_location = "Other/Fictional.pln"
+    elif boundary == "restart":
+        reload(batch)
+    with pytest.raises(ArchicadDataError, match="plan_token"):
+        batch.apply_command_batch_impl(gw, port, [MORPH], token)
+    assert len(gw.batches) == 1
+
+
+@pytest.mark.parametrize("old, changed", [(None, "<Undefined>"), ("<Undefined>", None)])
+def test_undefined_status_change_invalidates_preview(old, changed):
+    gw = model()
+    gw.elements[ZONE]["props"][PROP] = old
+    commands = [prop("replacement")]
+    token = preview(gw, commands)["plan_token"]
+    gw.elements[ZONE]["props"][PROP] = changed
+    with pytest.raises(ArchicadDataError, match="plan_token"):
+        batch.apply_command_batch_impl(gw, 1, commands, token)
+    gw.elements[ZONE]["props"][PROP] = old
+    with pytest.raises(ArchicadDataError, match="plan_token"):
+        batch.apply_command_batch_impl(gw, 1, commands, token)
+    assert len(gw.batches) == 1
+
+
+def test_untitled_project_without_stable_identity_cannot_issue_a_preview():
+    gw = model()
+    gw.project_location = None
+    with pytest.raises(ArchicadDataError, match="stable project identity"):
+        preview(gw, [MORPH])
+    assert not hasattr(gw, "batches")
+
+
+def test_rollback_detects_undefined_changed_to_literal():
+    gw = model()
+    gw.elements[ZONE]["props"][PROP] = None
+    gw.broken_rollback = True
+    with pytest.raises(ArchicadDataError, match="rollback was not complete"):
+        preview(gw, [prop("<Undefined>")])
+
+
+def test_literal_undefined_write_requires_literal_read_back():
+    gw = model()
+    gw.elements[ZONE]["props"][PROP] = None
+    commands = [prop("<Undefined>")]
+    token = preview(gw, commands)["plan_token"]
+    gw.silently_drop_writes = True
+    result = batch.apply_command_batch_impl(gw, 1, commands, token)
+    assert not result["success"] and result["property_mismatch"]
+
+
+@pytest.mark.parametrize("kind, success", [("String", False), ("Integer", True)])
+def test_numeric_looking_spelling_depends_on_property_type(kind, success):
+    gw = model()
+    gw.add_property(PROP, "Test", "Value", value_type=kind)
+    gw.elements[ZONE]["props"][PROP] = "1"
+    commands = [prop("001")]
+    token = preview(gw, commands)["plan_token"]
+    gw.silently_drop_writes = True
+    result = batch.apply_command_batch_impl(gw, 1, commands, token)
+    assert result["success"] is success
+
+
+def test_angle_property_is_written_in_degrees_and_typed_read_back_is_in_radians():
+    gw = model()
+    gw.add_property(PROP, "Test", "Angle", value_type="Real", measure="Angle")
+    gw.elements[ZONE]["props"][PROP] = "45"
+    commands = [prop("90")]
+    token = preview(gw, commands)["plan_token"]
+    assert batch.apply_command_batch_impl(gw, 1, commands, token)["success"]
+
+
+def test_numeric_list_uses_typed_items():
+    gw = model()
+    gw.add_property(PROP, "Test", "Numbers", value_type="Integer", collection="List")
+    gw.elements[ZONE]["props"][PROP] = "1; 2"
+    commands = [prop("001;2")]
+    token = preview(gw, commands)["plan_token"]
+    gw.silently_drop_writes = True
+    assert batch.apply_command_batch_impl(gw, 1, commands, token)["success"]
+
+
+def test_different_large_real_values_are_not_equal():
+    gw = model()
+    gw.add_property(PROP, "Test", "Number", value_type="Real")
+    gw.elements[ZONE]["props"][PROP] = "1000000000"
+    commands = [prop("1000000001")]
+    token = preview(gw, commands)["plan_token"]
+    gw.silently_drop_writes = True
+    assert not batch.apply_command_batch_impl(gw, 1, commands, token)["success"]
+
+
+def reset_to_default():
+    command = undefine()
+    command["parameters"]["elementPropertyValues"][0]["valueStatus"] = "Default"
+    return command
+
+
+def test_default_has_its_own_preview_status_and_can_be_verified():
+    gw = model()
+    commands = [reset_to_default()]
+    p = preview(gw, commands)
+    assert p["property_changes"][0]["new_status"] == "Default"
+    assert preview(gw, [undefine()])["property_changes"][0]["new_status"] == "UserUndefined"
+    assert batch.apply_command_batch_impl(gw, 1, commands, p["plan_token"])["success"]
+
+
+def test_matching_default_value_requires_is_default():
+    gw = model()
+    gw.elements[ZONE]["props"][PROP] = "default"
+    commands = [reset_to_default()]
+    token = preview(gw, commands)["plan_token"]
+    gw.silently_drop_writes = True
+    assert not batch.apply_command_batch_impl(gw, 1, commands, token)["success"]
+
+
+def test_matching_value_does_not_confirm_an_override_of_a_default():
+    gw = model()
+    gw.add_property(PROP, "Test", "Flag", value_type="Boolean")
+    gw.elements[ZONE]["props"][PROP] = "True"
+    gw.elements[ZONE]["default_props"].add(PROP)
+    commands = [prop("true")]
+    token = preview(gw, commands)["plan_token"]
+    gw.silently_drop_writes = True
+    result = batch.apply_command_batch_impl(gw, 1, commands, token)
+    assert not result["success"] and result["verification"] == "mismatch"
+    assert "still uses its default" in result["property_mismatch"][0]["reason"]
+
+
+def test_missing_default_flag_is_unverified(monkeypatch):
+    gw = model()
+    commands = [reset_to_default()]
+    token = preview(gw, commands)["plan_token"]
+    read = gw._t_GetTypedPropertyValuesOfElements
+
+    def partial_response(parameters):
+        answer = read(parameters)
+        if PROP in gw.elements[ZONE]["default_props"]:
+            answer["propertyValuesForElements"][0]["propertyValues"][0].pop("isDefault")
+        return answer
+
+    monkeypatch.setattr(gw, "_t_GetTypedPropertyValuesOfElements", partial_response)
+    result = batch.apply_command_batch_impl(gw, 1, commands, token)
+    assert not result["success"] and result["verification"] == "unverified"
+    assert "isDefault" in result["property_mismatch"][0]["reason"]
+
+
+def test_raw_cell_error_is_kept_even_when_typed_read_says_undefined(monkeypatch):
+    gw = model()
+    commands = [undefine()]
+    token = preview(gw, commands)["plan_token"]
+    read = gw._t_GetPropertyValuesOfElements
+
+    def partial_response(parameters):
+        if gw.elements[ZONE]["props"][PROP] is None:
+            return {"propertyValuesForElements": [{"propertyValues": [
+                {"error": {"code": -2130313215, "message": "Cell unavailable"}}]}]}
+        return read(parameters)
+
+    monkeypatch.setattr(gw, "_t_GetPropertyValuesOfElements", partial_response)
+    result = batch.apply_command_batch_impl(gw, 1, commands, token)
+    assert not result["success"] and result["verification"] == "unverified"
+    assert "Cell unavailable" in result["property_mismatch"][0]["reason"]
+
+
+def test_undefined_default_does_not_confirm_an_explicit_undefined_write():
+    gw = model()
+    gw.elements[ZONE]["props"][PROP] = None
+    gw.elements[ZONE]["default_props"].add(PROP)
+    commands = [undefine()]
+    token = preview(gw, commands)["plan_token"]
+    gw.silently_drop_writes = True
+    result = batch.apply_command_batch_impl(gw, 1, commands, token)
+    assert not result["success"] and result["verification"] == "mismatch"
+    assert result["property_mismatch"][0]["expected_status"] == "userUndefined"
+
+
+@pytest.mark.parametrize("failed_read", ["GetDetailsOfElements", "GetTypedPropertyValuesOfElements",
+                                        "GetPropertyValuesOfElements"])
+def test_read_back_failure_retains_the_batch_response(monkeypatch, failed_read):
+    gw = model()
+    commands = [prop("b"), MORPH]
+    token = preview(gw, commands)["plan_token"]
+    execute = gw._t_ExecuteCommands
+    response = {}
+
+    def apply_then_fail(parameters):
+        response.update(execute(parameters))
+        gw.failing.add(failed_read)
+        return response
+
+    monkeypatch.setattr(gw, "_t_ExecuteCommands", apply_then_fail)
+    result = batch.apply_command_batch_impl(gw, 1, commands, token)
+    assert not result["success"] and result["written"] is True
+    assert result["verification"] == "unverified" and result["batch_response"] == response
+    assert "Ctrl+Z" in result["note"]
+
+
+def test_creation_followed_by_deletion_is_not_missing():
+    delete = {"command": "DeleteElements", "parameters": {"elements": [
+        {"elementId": {"resultOf": {"commandIndex": 0, "path": "elements[0].elementId"}}}]}}
+    gw = model()
+    commands = [MORPH, delete]
+    token = preview(gw, commands)["plan_token"]
+    result = batch.apply_command_batch_impl(gw, 1, commands, token, allow_delete=True)
+    assert result["success"] and result["created_but_missing"] == []
+    assert len(gw.elements) == 3
+
+
+@pytest.mark.parametrize("status", ["Default", "UserUndefined"])
+def test_preview_distinguishes_status_of_a_property_on_a_new_element(status):
+    gw = model()
+    command = undefine(valueStatus=status)
+    command["parameters"]["elementPropertyValues"][0]["elementId"] = {
+        "resultOf": {"commandIndex": 0, "path": "elements[0].elementId"}}
+    commands = [MORPH, command]
+    result = preview(gw, commands)
+    change, = result["property_changes"]
+    assert "guid" not in change and change["trial_guid"] not in gw.elements
+    assert change["old"] is None and change["new_status"] == status
+    assert batch.apply_command_batch_impl(gw, 1, commands, result["plan_token"])["success"]

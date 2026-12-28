@@ -83,9 +83,12 @@ def test_undefined_group_value_reads_as_empty_in_takeoff(model):
     assert [w["guid"] for w in out["walls"]] == [D]  # typed by a user, so it is text
 
 
-def test_batch_preview_keeps_the_raw_text_it_always_had(model):
+def test_batch_preview_distinguishes_undefined_from_its_literal_spelling(model):
     cmd = {"command": "SetPropertyValuesOfElements", "parameters": {"elementPropertyValues": [
         {"elementId": {"guid": B}, "propertyId": {"guid": TEXT}, "propertyValue": {"value": "x"}}]}}
+    p = batch.preview_command_batch_impl(model, 1, [cmd])
+    assert p["property_changes"][0]["old"] == {"value": None, "undefined": True}
+    cmd["parameters"]["elementPropertyValues"][0]["elementId"]["guid"] = D
     p = batch.preview_command_batch_impl(model, 1, [cmd])
     assert p["property_changes"][0]["old"] == {"value": "<Undefined>"}
 

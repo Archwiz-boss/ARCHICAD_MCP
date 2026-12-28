@@ -17,13 +17,13 @@ Method: `domain/guarded-batch-write-archicad.md`.
 ## Steps
 
 1. Look for a dedicated tool first. Use this skill only when none fits.
-2. `list_archicad_instances` for the port. Rollback is documented as tested on Archicad 27 and 29 only; on other versions advise a copy of the project the first time.
+2. Use `list_archicad_instances` for the port and confirm the open project. Preview requires a saved project with a readable location. Tapir documents rollback tests on Archicad 27 and 29. On other versions, use a project copy the first time.
 3. Get the element GUIDs with `find_elements`. Get parameter formats from tapir-archicad-mcp's schema tool if it is connected; never guess field names. To set a property back to its default or to undefined, send `valueStatus` (`Default` or `UserUndefined`) without `propertyValue`; to write a value, send `propertyValue` without `valueStatus` or with `Value`.
 4. `preview_command_batch`. If it fails, report `failure` and fix the command. There is no token to apply. If the batch is refused because a `propertyValue` would be ignored, ask the user which of the two they mean; do not drop either one on your own.
-5. Show the user the commands, the elements and the old and new values. Wait for confirmation.
+5. Show the user the commands, the elements and the old and new values. Show `old.undefined` as 未定義, preserve literal `<Undefined>` text, and read `new_status` to distinguish restoring a default from setting a property to undefined. Wait for confirmation.
 6. If `deletes` is not empty, name what will be deleted and ask for that approval explicitly before setting `allow_delete`.
-7. `apply_command_batch` with the same commands, `undo_name` and `plan_token`.
-8. Report `created_but_missing`, `deleted_but_present`, `property_mismatch` (with its `reason` when given) and `no_visible_change`. Tell the user one Ctrl+Z undoes the batch.
+7. Call `apply_command_batch` with the same port, commands, `undo_name` and `plan_token`. Each preview is single-use. A change in project or server restart requires a fresh preview and confirmation.
+8. Report `created_but_missing`, `deleted_but_present`, `property_mismatch` with reasons, and `no_visible_change`. For `written: true` with `verification: unverified`, report the incomplete read-back and include the batch response and recovery instructions. Ask the user to check the Undo menu for the batch before pressing Ctrl+Z. When the write result is unknown, ask them to inspect the model before previewing again.
 
 ## Acceptance cases
 
@@ -32,3 +32,4 @@ Method: `domain/guarded-batch-write-archicad.md`.
 - A batch whose second command fails leaves the first one undone.
 - A property write with `valueStatus` `Default` or `UserUndefined` and a `propertyValue`, even an empty one, is refused by preview and apply, and the model is unchanged.
 - A batch with DeleteElements is refused without `allow_delete`.
+- Offline cases include duplicate and concurrent apply, server restart and project change, a timeout after dispatch, typed read-back of text and numbers, literal versus undefined values, default flags, read-back failure, and creation followed by deletion in the same batch. Repeat them in a disposable project for live testing.
