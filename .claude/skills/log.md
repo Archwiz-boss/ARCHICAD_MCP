@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-28
+* **Update**: smoke-exhaust tells an unknown band area from zero and reports the known part; it and quantity-takeoff report `other_story_openings`.
 * **Update**: smoke-exhaust takes the zone top from Archicad, floor thickness included, and says what is null when it cannot be read.
 * **Update**: quantity-takeoff, building-compliance, smoke-exhaust and fire-safety-check say that `same_zone_both_sides` is a list to check, not proof that an opening was counted.
 * **Update**: quantity-takeoff, building-compliance, smoke-exhaust and fire-safety-check list the openings with the same zone on both sides for the user to check.

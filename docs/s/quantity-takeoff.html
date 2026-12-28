@@ -48,6 +48,7 @@
 <h2 id="rules">Rules</h2>
 <ul>
 <li>Never deduct an opening that is not in <code>openings_on_boundary</code>.</li>
+<li>If <code>other_story_openings.count</code> is not 0, those doors and windows were not deducted because their home story is another one: list them and ask the user before using the quantities.</li>
 <li>If <code>area_property</code> differs from <code>polygon_area_m2</code>, show both and ask which to use before summing.</li>
 <li>Zone areas are not permit areas; do not present them as regulatory floor area.</li>
 <li>Writing into the user's Excel workbook is out of scope for these tools; give tables the user can paste, or plan a separate workbook step.</li>

@@ -21,7 +21,9 @@ MAX_ZONES = 1000
 OVERLAP_MIN_M2 = 0.25
 
 
-def _on_story(gw, port, etype: str, idx: int, fields: list[str]) -> tuple[list[str], dict[str, dict], int]:
+def _on_story(gw, port, etype: str, idx: int, fields: list[str],
+              others: dict[str, dict] | None = None) -> tuple[list[str], dict[str, dict], int]:
+    """Elements whose home story is idx. The readable rest goes into others, when given."""
     guids = ac.elements_by_type(gw, port, etype)
     keep, rows, bad = [], {}, 0
     for gid, row in zip(guids, ac.details_of(gw, port, guids, fields)):
@@ -29,6 +31,8 @@ def _on_story(gw, port, etype: str, idx: int, fields: list[str]) -> tuple[list[s
             bad += 1
             continue
         if row.get("floorIndex") is None or int(row["floorIndex"]) != idx:
+            if others is not None:
+                others[gid] = row
             continue
         keep.append(gid)
         rows[gid] = row
@@ -58,6 +62,19 @@ def _relation_warnings(gw, port, idx: int, zones: list[str], openings: dict[str,
         out.append("None of the doors and windows on this story is related to a zone. Check that the "
                    "zones reach the walls and that their layers are shown before using these results.")
     return out
+
+
+def other_story_openings(gw, port, others: dict[str, dict], zones: list[str]) -> tuple[dict, list[str]]:
+    """Doors and windows left out because of their home story although Archicad relates them to one of these zones."""
+    inside = {z.lower() for z in zones}
+    rel = _relations(gw, port, list(others), "openingRelations") if inside else {}
+    rows = [{"guid": g, "type": others[g].get("type"), "id": others[g].get("id"),
+             "floor_index": None if others[g].get("floorIndex") is None else int(others[g]["floorIndex"])}
+            for g, r in rel.items() if any(s.lower() in inside for s in _sides(r))]
+    report = same_zone_report(rows, "Not counted here: their home story is another one, but Archicad relates them to "
+                                    "zones of this story. The list shows at most 300.")
+    return report, [f"{len(rows)} doors and windows with another home story belong to zones of this story and are not "
+                    "counted (other_story_openings). Check them before using these results."] if rows else []
 
 
 def zone_overlaps(details: dict[str, dict]) -> tuple[list[dict], list[str]]:
@@ -104,11 +121,11 @@ def same_zone_row(o: dict, area: float | None, zone: str, details: dict) -> dict
         "area_m2": area, "zone": {"guid": zone, "number": details.get("numberStr"), "name": details.get("name")}}
 
 
-def _openings_on_story(gw, port, idx: int) -> tuple[dict[str, dict], int]:
+def _openings_on_story(gw, port, idx: int, others: dict[str, dict] | None = None) -> tuple[dict[str, dict], int]:
     out: dict[str, dict] = {}
     bad = 0
     for etype in ("Door", "Window"):
-        guids, rows, b = _on_story(gw, port, etype, idx, ["type", "id", "floorIndex", "details"])
+        guids, rows, b = _on_story(gw, port, etype, idx, ["type", "id", "floorIndex", "details"], others)
         bad += b
         for gid in guids:
             d = rows[gid].get("details") or {}
@@ -144,9 +161,12 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
 
     zrel = _relations(gw, port, zones, "zoneRelations")
     same = ac.guid_spelling(zone_ids)
-    openings, opening_bad = _openings_on_story(gw, port, idx)
+    others: dict[str, dict] = {}
+    openings, opening_bad = _openings_on_story(gw, port, idx, others)
     orel = _relations(gw, port, list(openings), "openingRelations")
     warnings_all = _relation_warnings(gw, port, idx, zones, openings, orel)
+    other_story, other_warnings = other_story_openings(gw, port, others, zones)
+    warnings_all += other_warnings
     overlaps, overlap_warnings = zone_overlaps({z: zone_rows[z].get("details") or {} for z in zones})
     warnings_all += overlap_warnings
     unrelated: dict[str, list[dict]] = defaultdict(list)  # owner wall -> openings with no zone on either side
@@ -211,7 +231,8 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
         for o in on_boundary:
             area, how = _opening_area(o)
             if area is None:
-                warnings.append(f"opening {o['id'] or o['guid']} has no size; not deducted")
+                warnings.append(f"opening {o['id'] or o['guid']}: width or height missing; not deducted from "
+                                "wall_finish_m2 (a door with a width still shortens baseboard_m)")
             else:
                 opening_area += area
             if o["type"] == "Door" and isinstance(o["width_m"], (int, float)):
@@ -267,6 +288,7 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
                        "bounds the zone. An opening off the boundary is not deducted; one on it is deducted at most once, a door's "
                        "width from baseboard_m and an area from wall_finish_m2, each only when that size is known and "
                        "the quantity is not null."),
+        "other_story_openings": other_story,
         "excluded": excluded,
         "unreadable": {"zones": zone_bad, "openings": opening_bad,
                        "area_property": sum(map(ac.is_unreadable, prop_vals.values())),

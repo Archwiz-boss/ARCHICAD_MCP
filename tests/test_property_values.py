@@ -754,7 +754,8 @@ def test_band_hangs_from_the_zone_top_archicad_shows(room, floor, offset, top, d
     assert z["band_area_m2"] == pytest.approx(door + window)
 
 
-@pytest.mark.parametrize("broken", ["undefined", "read error", "not available", "not a number", "no such property"])
+@pytest.mark.parametrize("broken", ["undefined", "read error", "not available", "not a number", "no such property",
+                                    "NaN", "Infinity", "-inf", "1,000", "1 000", "2,8", True, float("nan"), "command fails"])
 def test_band_is_left_empty_when_the_zone_top_cannot_be_read(room, broken):
     room.elements[ROOM]["details"]["floorThickness"] = 0.1
     if broken == "read error":
@@ -763,13 +764,102 @@ def test_band_is_left_empty_when_the_zone_top_cannot_be_read(room, broken):
         del room.elements[ROOM]["props"][TOP]
     elif broken == "no such property":
         room.builtins.clear()
+    elif broken == "command fails":
+        def fail(p):
+            raise ConnectionError("timed out")
+        room._t_GetPropertyValuesOfElements = fail
     else:
-        room.elements[ROOM]["props"][TOP] = None if broken == "undefined" else "high"
+        room.elements[ROOM]["props"][TOP] = {"undefined": None, "not a number": "high"}.get(broken, broken)
     z, areas = _band(room)
     assert z["zone_top_m"] is None and areas == {DOOR: None, WINDOW: None}
     assert z["band_area_m2"] is None and z["band_ratio"] is None
     assert len([w for w in z["warnings"] if "zone top" in w]) == 1
     assert z["opening_area_m2"] == pytest.approx(3.09)  # the rest of the answer does not need the top
+
+
+@pytest.mark.parametrize("top", [2.7, "2.7", "2.7000000000000002", 27e-1])
+def test_zone_top_may_be_a_json_number(room, top):
+    room.elements[ROOM]["props"][TOP] = top
+    z, _ = _band(room)
+    assert z["zone_top_m"] == pytest.approx(2.7) and z["band_area_m2"] == pytest.approx(0.38)
+
+
+def _move_wall_down(room, sill=5.3):
+    """The wall starts 3 m below the zone's story; the window sits 5.3 m above the wall base, 2.3 m above the story."""
+    room.stories.clear()
+    room.add_story(-1, "B1F", -3.0)
+    room.add_story(0, "1F", 0.0)
+    room.elements[WALL]["floorIndex"] = -1
+    room.elements[ROOM]["props"][TOP] = "2.8"
+    room.elements[WINDOW]["details"] |= {"sillHeight": sill, "height": 0.5}
+    del room.elements[DOOR]
+
+
+def test_band_uses_one_level_base_when_the_wall_has_another_home_story(room):
+    _move_wall_down(room)
+    z, areas = _band(room)
+    window = z["openings"][0]
+    assert (window["opening_bottom_m"], window["opening_top_m"]) == (pytest.approx(2.3), pytest.approx(2.8))
+    assert areas == {WINDOW: pytest.approx(0.5)} and z["band_area_m2"] == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("level", [None, "x", float("nan")])
+def test_band_is_unknown_when_a_story_level_is_missing(room, level):
+    _move_wall_down(room)
+    room.stories[0]["level"] = level
+    z, areas = _band(room)
+    assert areas == {WINDOW: None} and z["band_area_m2"] is None and z["band_openings_unknown"] == 1
+    assert any("story level" in w for w in z["warnings"])
+
+
+def test_band_total_is_not_zero_when_one_opening_is_unknown(room):
+    del room.elements[DOOR]["details"]["sillHeight"]
+    z, areas = _band(room)
+    assert areas == {DOOR: None, WINDOW: pytest.approx(0.2)}
+    assert z["band_area_m2"] is None and z["band_ratio"] is None
+    assert z["band_area_known_m2"] == pytest.approx(0.2) and z["band_openings_unknown"] == 1
+    del room.elements[WINDOW]["details"]["height"]
+    z, _ = _band(room)
+    assert z["band_area_m2"] is None and z["band_area_known_m2"] is None and z["band_openings_unknown"] == 2
+
+
+def test_band_total_is_a_number_when_every_opening_is_known(room):
+    z, _ = _band(room, band=0.1)
+    assert (z["band_area_m2"], z["band_area_known_m2"], z["band_openings_unknown"]) == (0.0, 0.0, 0)
+
+
+@pytest.mark.parametrize("tool", [review.get_exterior_openings_by_zone_impl, takeoff.get_zone_takeoff_impl])
+def test_openings_with_another_home_story_are_reported(room, tool):
+    room.add_story(1, "2F", 3.0)
+    assert tool(room, 1, 0)["other_story_openings"]["count"] == 0
+    room.elements[WINDOW]["floorIndex"] = 1
+    out = tool(room, 1, 0)
+    assert out["other_story_openings"]["count"] == 1
+    assert out["other_story_openings"]["openings"] == [{"guid": WINDOW, "type": "Window", "id": "W", "floor_index": 1}]
+    assert any("another home story" in w for w in out["warnings"])
+    _sides(room, WINDOW, g(999))  # belongs to a zone elsewhere
+    out = tool(room, 1, 0)
+    assert out["other_story_openings"]["count"] == 0 and not any("another home story" in w for w in out["warnings"])
+
+
+def test_an_element_listed_twice_in_other_letter_case_counts_once(room):
+    run = lambda: (review.get_exterior_openings_by_zone_impl(room, 1, 0, band_below_top_m=0.8),
+                   takeoff.get_zone_takeoff_impl(room, 1, 0), openings.count_openings_by_zone_impl(room, 1, 0),
+                   takeoff.get_wall_takeoff_impl(room, 1, 0))
+    plain = run()
+    for guid in (ROOM, WALL, DOOR, WINDOW):
+        assert guid != guid.upper()
+        room.elements[guid.upper()] = room.elements[guid]
+        if guid in room.relations:
+            room.relations[guid.upper()] = room.relations[guid]
+    assert run() == plain  # the first spelling stays
+
+
+def test_door_without_height_still_shortens_the_baseboard(room):
+    room.elements[DOOR]["details"]["height"] = None
+    z = _zone(takeoff.get_zone_takeoff_impl(room, 1, 0))
+    assert z["baseboard_m"] == pytest.approx(16.3) and z["wall_finish_m2"] == pytest.approx(17.2 * 2.7 - 1.2)
+    assert any("not deducted from wall_finish_m2" in w for w in z["warnings"])
 
 
 def test_zone_takeoff_deducts_a_same_zone_opening_once(room):
@@ -834,7 +924,8 @@ def test_the_same_zone_list_does_not_say_what_was_calculated(room):
     room.elements[DOOR]["details"]["width"] = None
     assert _zone(takeoff.get_zone_takeoff_impl(room, 1, 0))["baseboard_m"] == pytest.approx(17.2)
     out = review.get_exterior_openings_by_zone_impl(room, 1, 0, band_below_top_m=0.1)
-    assert _zone(out)["opening_area_m2"] == pytest.approx(1.2) and _zone(out)["band_area_m2"] == 0
+    assert _zone(out)["opening_area_m2"] == pytest.approx(1.2)
+    assert _zone(out)["band_area_m2"] is None and _zone(out)["band_area_known_m2"] == 0  # the door is unknown
     same = out["same_zone_both_sides"]
     assert not any(o["skipped_as_interior"] for o in same["openings"])
     assert "does not say what was counted" in same["note"] and "300" in same["note"]
