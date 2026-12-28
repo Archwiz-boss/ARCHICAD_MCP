@@ -32,7 +32,7 @@ VERIFICATION: dict[int, VerificationLevel] = {v: "offline" for v in SUPPORTED_AR
 #   retest - it failed, or it passed and its behaviour changed afterwards; treat it as offline-tested
 LiveResult = Literal["passed", "ran", "retest"]
 LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
-    **dict.fromkeys(("list_archicad_instances", "find_elements", "list_layers", "get_wall_takeoff",
+    **dict.fromkeys(("list_archicad_instances", "find_elements", "list_layers",
                      "check_collisions", "check_finish_codes", "check_green_material_schema", "read_dxf_layers",
                      "read_dxf_columns", "read_dxf_beams", "preview_zone_heights", "apply_zone_heights",
                      "preview_zone_numbering", "apply_zone_numbering", "preview_finish_code_remap",
@@ -56,7 +56,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "find_ifc_structural_candidates", "get_library_part_usage", "get_zone_contents",
                      "get_curtain_wall_panels", "check_detectors_by_zone"), "ran"),
     **dict.fromkeys(("preview_command_batch", "apply_command_batch", "get_zone_takeoff",
-                     "get_exterior_openings_by_zone"), "retest"),
+                     "get_exterior_openings_by_zone", "get_wall_takeoff"), "retest"),
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that
