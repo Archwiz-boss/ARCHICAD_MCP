@@ -3,7 +3,7 @@ import pytest
 from archicad_study_mcp.tools import review
 from fake_archicad import FakeArchicad, g
 
-USE = g(9301)
+USE, TOP = g(9301), g(9302)
 
 
 def rect(x, y, w, h):
@@ -16,16 +16,17 @@ def model():
     m.add_story(0, "1F", 0.0)
     m.add_story(-1, "B1F", -3.0)
     m.add_property(USE, "停車", "車位類別")
+    m.add_property(TOP, "General", "Top elevation to home story", builtin="General_TopElevationToHomeStory")
     wall = {"geometryType": "Straight", "begCoordinate": {"x": 0, "y": 0}, "endCoordinate": {"x": 5, "y": 0},
             "height": 3.0, "bottomOffset": 0.0}
     m.add_element(g(1), "Wall", 0, wall, eid="EXT")     # bounds only the living room
     m.add_element(g(2), "Wall", 0, wall, eid="INT")     # between two zones
     m.add_element(g(10), "Zone", 0, {"name": "客廳", "numberStr": "101", "polygonOutline": rect(0, 0, 5, 4),
-                                     "height": 2.8, "bottomOffset": 0.0})
+                                     "height": 2.8, "bottomOffset": 0.0}, {TOP: "2.8"})
     m.add_element(g(11), "Zone", 0, {"name": "臥室", "numberStr": "102", "polygonOutline": rect(5, 0, 3, 4),
-                                     "height": 2.8, "bottomOffset": 0.0})
+                                     "height": 2.8, "bottomOffset": 0.0}, {TOP: "2.8"})
     m.add_element(g(12), "Zone", 0, {"name": "陽台", "numberStr": "103", "polygonOutline": rect(0, 4, 5, 1),
-                                     "height": 2.8, "bottomOffset": 0.0})
+                                     "height": 2.8, "bottomOffset": 0.0}, {TOP: "2.8"})
     win = lambda owner, w, h, sill: {"width": w, "height": h, "sillHeight": sill, "libPart": {"name": "窗"},
                                      "ownerElementId": {"guid": owner}}
     m.add_element(g(20), "Window", 0, win(g(1), 2.0, 1.5, 0.9), eid="W1")   # exterior

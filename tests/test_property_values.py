@@ -685,6 +685,7 @@ def test_finish_codes_count_zones_not_zone_names(model):
 # ---- the same zone on both sides: exterior openings and zone takeoff ----
 
 ROOM, OTHER, WALL, DOOR, WINDOW = (g(700 + i) for i in range(5))
+TOP = g(9050)
 
 
 @pytest.fixture
@@ -693,8 +694,10 @@ def room(model):
     rect = [{"x": x, "y": y} for x, y in ((0, 0), (4.8, 0), (4.8, 3.8), (0, 3.8))]
     model.add_element(WALL, "Wall", details={"begCoordinate": {"x": 0, "y": 0}, "endCoordinate": {"x": 4.8, "y": 0},
                                              "bottomOffset": 0.0})
+    model.add_property(TOP, "General", "Top elevation to home story", builtin="General_TopElevationToHomeStory")
     for z, name in ((ROOM, "F"), (OTHER, "G")):
-        model.add_element(z, "Zone", details={"numberStr": "1", "name": name, "polygonOutline": rect, "height": 2.7})
+        model.add_element(z, "Zone", props={TOP: "2.7"}, details={
+            "numberStr": "1", "name": name, "polygonOutline": rect, "height": 2.7})
     model.relations[ROOM] = {"zoneRelations": {"wallParts": [
         {"elementId": {"guid": WALL}, "begDistance": 0.0, "endDistance": 4.8}]}}
     for guid, etype, w, h, sill in ((DOOR, "Door", 0.9, 2.1, 0.0), (WINDOW, "Window", 1.0, 1.2, 0.9)):
@@ -727,6 +730,46 @@ def test_exterior_openings_count_a_same_zone_opening_once(room):
     assert {o["guid"]: o for o in same["openings"]}[DOOR] == {
         "guid": DOOR, "type": "Door", "id": "D", "libpart": "Leaf", "width_m": 0.9, "height_m": 2.1,
         "area_m2": pytest.approx(1.89), "zone": {"guid": ROOM, "number": "1", "name": "F"}, "skipped_as_interior": False}
+
+
+def _band(model, band=0.8):
+    z = _zone(review.get_exterior_openings_by_zone_impl(model, 1, 0, band_below_top_m=band))
+    return z, {o["guid"]: o["band_area_m2"] for o in z["openings"]}
+
+
+@pytest.mark.parametrize("floor, offset, top, door, window", [
+    # openings as on the live model: door 0.1-2.2, window 0.9-2.1 above the story
+    (0.1, 0.0, "2.8", 0.9 * 0.2, 1.0 * 0.1),   # band 2.0-2.8; zone height alone would put it at 1.9-2.7
+    (0.0, 0.0, "2.7", 0.9 * 0.3, 1.0 * 0.2),   # band 1.9-2.7
+    (0.1, 0.3, "3.1", 0.0, 0.0),               # band 2.3-3.1, above both openings
+    (0.1, -0.5, "2.3", 0.9 * 0.7, 1.0 * 0.6),  # band 1.5-2.3
+])
+def test_band_hangs_from_the_zone_top_archicad_shows(room, floor, offset, top, door, window):
+    room.elements[ROOM]["details"] |= {"floorThickness": floor, "bottomOffset": offset}
+    room.elements[ROOM]["props"][TOP] = top
+    room.elements[DOOR]["details"]["sillHeight"] = 0.1
+    z, areas = _band(room)
+    assert z["zone_top_m"] == pytest.approx(float(top)) and z["warnings"] == []
+    assert areas == {DOOR: pytest.approx(door), WINDOW: pytest.approx(window)}
+    assert z["band_area_m2"] == pytest.approx(door + window)
+
+
+@pytest.mark.parametrize("broken", ["undefined", "read error", "not available", "not a number", "no such property"])
+def test_band_is_left_empty_when_the_zone_top_cannot_be_read(room, broken):
+    room.elements[ROOM]["details"]["floorThickness"] = 0.1
+    if broken == "read error":
+        room.read_errors.add((ROOM, TOP))
+    elif broken == "not available":
+        del room.elements[ROOM]["props"][TOP]
+    elif broken == "no such property":
+        room.builtins.clear()
+    else:
+        room.elements[ROOM]["props"][TOP] = None if broken == "undefined" else "high"
+    z, areas = _band(room)
+    assert z["zone_top_m"] is None and areas == {DOOR: None, WINDOW: None}
+    assert z["band_area_m2"] is None and z["band_ratio"] is None
+    assert len([w for w in z["warnings"] if "zone top" in w]) == 1
+    assert z["opening_area_m2"] == pytest.approx(3.09)  # the rest of the answer does not need the top
 
 
 def test_zone_takeoff_deducts_a_same_zone_opening_once(room):

@@ -23,7 +23,7 @@
 
 讓 AI 透過 MCP 在 Archicad 裡完成具體的建築工作流。本專案是 [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) 的 Archicad 對應版：同樣用「domain SOP + skill + 具名工具」三層，把建築師的作業方法交給 AI 執行。
 
-> **狀態：0.19.1，所有批次完成，Archicad 28 部分工具通過實機測試。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（加上批次寫入閘門與官方 API 補充工具，共 75 支工具）已完成。Archicad 28（Windows）有 52 支通過，19 支可以執行但數值未核對，4 支待重測：批次寫入的 2 支因離線測試發現問題，外部開口（`get_exterior_openings_by_zone`）與踢腳、粉刷算量（`get_zone_takeoff`）因實機測試發現重複計算，已在這一版修正但只有離線測試，補測前請人工複核這兩支的數字。Archicad 25、26、27、29 與 macOS 只跑過離線測試。逐支結果見 [docs/version-support.md](docs/version-support.md)。
+> **狀態：0.19.1，所有批次完成，Archicad 28 部分工具通過實機測試。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（加上批次寫入閘門與官方 API 補充工具，共 75 支工具）已完成。Archicad 28（Windows）有 54 支通過，19 支可以執行但數值未核對，2 支待重測：批次寫入的 2 支因離線測試發現問題。外部開口（`get_exterior_openings_by_zone`）與踢腳、粉刷算量（`get_zone_takeoff`）的重複計算，以及外部開口高度帶漏算地板厚度，都已在這一版修正並通過實機補測。Archicad 25、26、27、29 與 macOS 只跑過離線測試。逐支結果見 [docs/version-support.md](docs/version-support.md)。
 
 ## 架構
 

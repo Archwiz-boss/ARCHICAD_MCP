@@ -41,13 +41,13 @@
 <li><code>get_exterior_openings_by_zone(port, story, exclude_zone_keywords, required_ratio, band_below_top_m)</code>.</li>
 <li>Table per zone: area, band opening area, band ratio; list openings with <code>opening_bottom_m</code> / <code>opening_top_m</code> and <code>zone_top_m</code>.</li>
 <li>Flag zones with zero band area as "no effective opening found (pending)".</li>
-<li>State the assumptions: zone top stands in for the ceiling; sill reference unverified; nominal, not openable, area.</li>
+<li>State the assumptions: zone top (the elevation Archicad shows, floor thickness included) stands in for the ceiling; nominal, not openable, area.</li>
 <li>If <code>same_zone_both_sides.count</code> is not 0, list those openings (GUID, ID, width, height, area, zone) and ask the user to check them. The list shows at most 300 (<code>count</code> has them all) and does not say what was counted: <code>skipped_as_interior</code> only tells whether the exterior filter left the opening out. An opening that stayed counts once in <code>opening_area_m2</code>, only when its width and height are known, and in <code>band_area_m2</code> only with the part inside the band (0 when it is outside, null when it could not be computed). Do not guess the reason or what it means for the code.</li>
 </ol>
 <h2 id="rules">Rules</h2>
 <ul>
 <li>No compliance verdicts; status stays pending until a professional verifies.</li>
-<li>Report zones whose band area could not be computed (warnings) separately from zero.</li>
+<li>Report zones whose band area could not be computed (warnings) separately from zero. <code>zone_top_m</code> and <code>band_area_m2</code> are null when Archicad did not give the zone top; do not work it out from the zone height.</li>
 <li>Every number comes from this turn's tool output.</li>
 </ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/smoke-exhaust/SKILL.md">.claude/skills/smoke-exhaust/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#get_exterior_openings_by_zone">get_exterior_openings_by_zone</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/exterior-openings-review-archicad.md">ARCHICAD_MCP domain/exterior-openings-review-archicad.md 高度帶</a></td></tr></table></div></aside></section>
 </main>

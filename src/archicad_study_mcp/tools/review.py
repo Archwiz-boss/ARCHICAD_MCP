@@ -16,9 +16,27 @@ from archicad_study_mcp.tools.takeoff import _on_story, _relation_warnings, _rel
 from archicad_study_mcp.tools.walls import _side
 
 STATUS = "pending: design-review data only; verify the rule, ratio and area basis against the official code"
+# Zone height is measured from the top of the floor finish, so offset + height falls short by the floor thickness.
+ZONE_TOP_PROPERTY = "BuiltIn:General_TopElevationToHomeStory"
 
 
 # ---------------------------------------------------------------- exterior openings by zone
+
+def _zone_tops(gw: ArchicadGateway, port: int, zone_ids: list[str]) -> dict[str, tuple[float | None, str | None]]:
+    """Per zone the top elevation above its home story as Archicad shows it, or None and why it could not be read."""
+    if not zone_ids:
+        return {}
+    try:
+        prop = ac.resolve_property(gw, port, ZONE_TOP_PROPERTY)["guid"]
+        cells = [row[0] for row in ac.property_values(gw, port, zone_ids, [prop])]
+    except ac.ArchicadDataError as e:
+        return {z: (None, str(e)) for z in zone_ids}
+    out = {}
+    for z, cell in zip(zone_ids, cells):
+        top = ac.numeric(cell.get("value"))
+        out[z] = (top, None if top is not None else str(cell.get("error") or f"value {cell.get('value')!r}"))
+    return out
+
 
 def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int,
                                        exclude_zone_keywords: list[str] | None = None,
@@ -92,6 +110,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         for z in dict.fromkeys(sides):  # once per zone, also when the zone is on both sides
             per_zone[z].append(o | {"evidence": evidence})
 
+    tops = _zone_tops(gw, port, zone_ids)
     out_zones = []
     for z in zone_ids:
         d = zone_rows[z].get("details") or {}
@@ -99,10 +118,10 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         if keyword_hit(label, kw):
             continue
         area = geo.polygon(d.get("polygonOutline") or [], d.get("polygonArcs"), d.get("holes"))["area_m2"]
-        zh = d.get("height")
-        zb = d.get("bottomOffset") or 0.0
-        top = (zb + zh) if isinstance(zh, (int, float)) else None
+        top, why = tops[z]
         rows, total, band_total, warnings = [], 0.0, 0.0, []
+        if top is None:
+            warnings.append(f"zone top not read from Archicad ({why}); zone_top_m and the band areas are left empty")
         for o in per_zone.get(z, []):
             w, h, sill = o["width_m"], o["height_m"], o["sill_m"]
             if not all(isinstance(v, (int, float)) for v in (w, h)):
@@ -114,9 +133,11 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
             row = o | {"area_m2": a}
             if band_below_top_m is not None:
                 base = wall_base.get(same(o["owner"]))
-                if top is None or not isinstance(sill, (int, float)) or base is None:
+                if top is None:
                     row["band_area_m2"] = None
-                    warnings.append(f"{o['id'] or o['guid']}: band area not computed (height, sill or wall base missing)")
+                elif not isinstance(sill, (int, float)) or base is None:
+                    row["band_area_m2"] = None
+                    warnings.append(f"{o['id'] or o['guid']}: band area not computed (sill or wall base missing)")
                 else:
                     bottom = base + sill
                     lo, hi = max(bottom, top - band_below_top_m), min(bottom + h, top)
@@ -128,8 +149,8 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                "zone_top_m": top, "openings": rows, "opening_area_m2": total,
                "ratio": (total / area) if area else None, "warnings": warnings}
         if band_below_top_m is not None:
-            rec["band_area_m2"] = band_total
-            rec["band_ratio"] = (band_total / area) if area else None
+            rec["band_area_m2"] = band_total if top is not None else None
+            rec["band_ratio"] = (band_total / area) if area and top is not None else None
         if required_ratio is not None and rec["ratio"] is not None:
             rec["below_required"] = rec["ratio"] < required_ratio
         out_zones.append(rec)
@@ -149,8 +170,9 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         "interior_openings_skipped": interior,
         "unreadable": {"zones": zone_bad, "openings": opening_bad},
         "note": ("Opening area is the nominal width × height, not glazing or openable area. Exterior status comes "
-                 "from zone relations, not wall function. Heights: zone top = zone bottom offset + zone height; "
-                 "opening bottom = owner wall bottom offset + sill height (sill reference unverified). "
+                 "from zone relations, not wall function. Heights are above the story: zone top = the top "
+                 "elevation Archicad shows for the zone, floor thickness included; opening bottom = owner wall bottom "
+                 "offset + sill height. "
                  "Curtain wall panels and skylights are not included."),
     }
 
@@ -238,7 +260,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                                       band_below_top_m: float | None = None) -> dict:
         """Per-zone exterior window/door evidence for daylight and smoke-exhaust reviews on one story: opening
         sizes, exterior evidence from zone relations, opening-to-floor-area ratio and, with band_below_top_m,
-        the opening area inside a band below the zone top. An opening counts at most once per zone.
+        the opening area inside a band below the zone top Archicad shows (floor thickness included). An opening
+        counts at most once per zone.
         same_zone_both_sides lists openings to check, not what was counted. Read-only; returns pending design-review data,
         never a compliance verdict."""
         return get_exterior_openings_by_zone_impl(gateway_provider(), port, story, exclude_zone_keywords,

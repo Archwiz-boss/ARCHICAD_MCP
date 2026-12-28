@@ -20,11 +20,11 @@ Method: `domain/exterior-openings-review-archicad.md`, section 高度帶.
 2. `get_exterior_openings_by_zone(port, story, exclude_zone_keywords, required_ratio, band_below_top_m)`.
 3. Table per zone: area, band opening area, band ratio; list openings with `opening_bottom_m` / `opening_top_m` and `zone_top_m`.
 4. Flag zones with zero band area as "no effective opening found (pending)".
-5. State the assumptions: zone top stands in for the ceiling; sill reference unverified; nominal, not openable, area.
+5. State the assumptions: zone top (the elevation Archicad shows, floor thickness included) stands in for the ceiling; nominal, not openable, area.
 6. If `same_zone_both_sides.count` is not 0, list those openings (GUID, ID, width, height, area, zone) and ask the user to check them. The list shows at most 300 (`count` has them all) and does not say what was counted: `skipped_as_interior` only tells whether the exterior filter left the opening out. An opening that stayed counts once in `opening_area_m2`, only when its width and height are known, and in `band_area_m2` only with the part inside the band (0 when it is outside, null when it could not be computed). Do not guess the reason or what it means for the code.
 
 ## Rules
 
 - No compliance verdicts; status stays pending until a professional verifies.
-- Report zones whose band area could not be computed (warnings) separately from zero.
+- Report zones whose band area could not be computed (warnings) separately from zero. `zone_top_m` and `band_area_m2` are null when Archicad did not give the zone top; do not work it out from the zone height.
 - Every number comes from this turn's tool output.

@@ -9,7 +9,7 @@ from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
 
 DEFAULT_MARK_PROPERTY = "BuiltIn:General_ElementID"
-# Unverified default built-in names; if Archicad rejects them, pick properties with list_properties.
+# Built-in names confirmed on Archicad 28 only; if another version rejects them, pick properties with list_properties.
 DEFAULT_AREA_A = "BuiltIn:Zone_CalculatedArea"
 DEFAULT_AREA_B = "BuiltIn:Zone_MeasuredArea"
 
