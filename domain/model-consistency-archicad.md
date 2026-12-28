@@ -34,7 +34,7 @@ metadata:
 ## 2. Zone 面積定義不一致
 
 - 比對每個 Zone 的兩個面積屬性（預設「計算面積」與「被測量的面積」），差異超過容差（預設 0.01 m²）即列出。
-- AC28 實測一個專案中 42 個 Zone 有 36 個不一致（例如 49.95 對 53.34）。這代表**建模時沒有統一總面積或淨面積**，任何面積加總都缺少共同依據。
+- AC28 實測一個專案中 42 個 Zone 有 36 個不一致（例如 49.95 對 53.34）。兩個欄位的計算口徑不同，數字不同不一定是建模錯誤（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/150_UserInterfaceToolSettings/150_UserInterfaceToolSettings-7.htm)）。請使用者確認邊界、扣除設定、Zone 是否已更新，以及要採用哪個欄位；確認前不要拿來加總。
 - 任一邊沒有數字的 Zone 列在 `unreadable`，不算一致。`not_available` 寫明哪一邊的屬性不適用於這個 Zone；沒列在 `not_available` 的那一邊仍可能是有效數字，只是以文字回傳（例如 `"5"`）；`null` 是沒填；其他文字可能是模型裡的值，也可能是未計算或讀取失敗的錯誤訊息，沒有欄位標明是哪一種，不確定時到 Archicad 查看該 Zone。
 - 預設的兩個內建屬性（`BuiltIn:Zone_CalculatedArea`、`BuiltIn:Zone_MeasuredArea`）在 Archicad 28 可以使用，其他版本尚未確認；名稱不被接受時，用 `list_properties` 找出屬性後改傳 GUID。
 

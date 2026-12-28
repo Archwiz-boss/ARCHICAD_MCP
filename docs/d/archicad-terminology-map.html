@@ -188,7 +188,7 @@
 </ul>
 <h2 id="4-zone-面積能用在哪-讀得到-可以用">4. Zone 面積能用在哪 ⚠️ 讀得到 ≠ 可以用</h2>
 <p>這條邊界是建築專業判斷，不是 API 限制，越界時不會有錯誤訊息。</p>
-<p><strong>建模約定要先定好。</strong> Zone 算總面積還是淨面積、邊界抓牆心還是完成面、含不含柱，都要在建模時統一。Archicad 同時有好幾個像「面積」的屬性（計算面積、被測量的面積、縮小面積…），上游實測同一個 Zone 一個是 <code>'49.95'</code>、另一個是 <code>'53.34'</code>，一個專案 42 個 Zone 中有 36 個不一致。這是建模約定沒統一的症狀，不是報表階段才去挑一個就能解決的事。用 <code>check_zone_area_definitions</code> 先找出不一致，見 <a href="../d/model-consistency-archicad.html">model-consistency-archicad.md</a>。</p>
+<p><strong>建模約定要先定好。</strong> Zone 算總面積還是淨面積、邊界抓牆心還是完成面、含不含柱，都要在建模時統一。Archicad 同時有好幾個像「面積」的屬性（計算面積、被測量的面積、縮小面積…），上游實測同一個 Zone 一個是 <code>'49.95'</code>、另一個是 <code>'53.34'</code>，一個專案 42 個 Zone 中有 36 個不一致。這些欄位的計算口徑不同，數字不同不一定是建模錯誤；但要用哪一個，必須在建模時就約定好，不要等到做報表才挑。用 <code>check_zone_area_definitions</code> 先找出不一致，見 <a href="../d/model-consistency-archicad.html">model-consistency-archicad.md</a>。</p>
 <p><strong>可以用在：</strong> 初步規劃時大致判斷容積、建蔽率是否明顯超出法規值。</p>
 <p><strong>不可以用在：</strong></p>
 <ul>

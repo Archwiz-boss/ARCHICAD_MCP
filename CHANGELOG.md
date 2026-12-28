@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Docs: added notes from Graphisoft's Archicad 28 help on zone area types and Update Zones, schedule rounding, conditional hole deduction, schedule units, and what changing stories does to undo. Differing zone area fields are no longer described as always a modelling error. No tool behaviour changed.
 - Fixed: a text a user typed that equals a label of the tool, such as `(empty)` or `(unreadable)`, was counted in the group of that label. It is now a group of its own, shown in quotation marks (`"(empty)"`). This covers `count_openings_by_zone` (also `(no id)`, `(no library part)` and `(unnamed zone)`), `check_parking_spaces`, `get_wall_takeoff`, `highlight_elements_by_value`, `get_library_part_usage` and `get_green_material_info`.
 - Fixed: `get_green_material_info` lost a certificate's name and category when another element gave the readable date. Each field now takes its own readable value. Different values on different elements are listed in `conflicts` with a warning, and none is chosen; before, the first element won.
 - Changed: `get_green_material_info` counts some elements and fields under other names, because it now tells "not available" from "could not be read". Elements on which every read failed moved from `properties_unavailable` to `data_unknown` (and `partly_unreadable`); `properties_unavailable` keeps only the elements the properties do not exist for. Fields that do not exist for an element moved from `unreadable_fields` to the new `not_available_fields`, and no longer count in `data_unknown` or `partly_unreadable`.

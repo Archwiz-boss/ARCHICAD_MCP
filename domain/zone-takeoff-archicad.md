@@ -51,6 +51,10 @@ metadata:
 
 Zone 多邊形的面積是幾何面積。Archicad 另有計算面積、被測量的面積等屬性，彼此可能不同（見 [archicad-terminology-map.md](archicad-terminology-map.md) 第 4 節）。需要用 Archicad 的面積屬性時，同時讀出來並列；加總前先確定用哪一個，並在報告中寫明。
 
+Archicad 28 的 Zone 設定列出 Measured、Measured Net、Reduced、Calculated 四種面積，計算口徑不同，數字本來就可能不同（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/150_UserInterfaceToolSettings/150_UserInterfaceToolSettings-7.htm)）。Zone 偏好設定裡的門窗凹入、牆柱扣除門檻與低天花板比例也會影響這些面積（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/140_UserInterfaceDialogBoxes/140_UserInterfaceDialogBoxes-27.htm)），和工具的開口扣除是兩回事。
+
+改過 Zone 的計算設定後，請使用者先在 Archicad 執行 Design > Update Zones，再核對面積（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/040_ElementsVB/040_ElementsVB-145.htm)）。更新前後工具讀到的值是否不同，還沒有實測。
+
 ## Zone 不可重疊
 
 同一個位置有兩個 Zone 時，兩個都會計入，合計就會偏大。工具會提醒並列出每一對的共用面積、各自的高度與面積。先請使用者確認哪一個是多出來的，刪除或排除後再採用合計。兩個 Zone 名稱相同時，關鍵字無法只排除其中一個，要先在 Archicad 改名或刪除。高度和同樓層其他 Zone 不同，常是線索，但不可自行決定刪哪一個。相鄰的 Zone 只重疊一點點邊緣時不列。

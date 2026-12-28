@@ -46,6 +46,8 @@
 <li>Archicad 的 Story 本身有 <strong>index</strong>（由下而上的固定順序）與標高。報表樓層順序以名稱解析為準，但工具同時回報<strong>名稱順序是否與 story index 順序一致</strong>；不一致通常代表樓層命名錯誤，須請使用者確認，不自行更正。</li>
 <li><strong>index 和畫面上的樓層序號可能差 1。</strong> 樓層設定開啟「跳過 0」時，Archicad 畫面把 index 0 顯示為 1，往上依序加 1；地下層不變。<code>get_stories</code> 的 <code>index</code> 是其他工具要的 <code>story_index</code>，<code>shown_number</code> 才是畫面上看到的數字，<code>archicad_skips_zero</code> 說明專案是否開啟這個設定；Archicad 沒有回報時是 <code>null</code>，地面層以上的 <code>shown_number</code> 也是 <code>null</code>，這時只說樓層名稱，不說序號。使用者說「第 3 層」時，先用名稱確認是哪一層，再傳 <code>index</code>。</li>
 <li><strong>標高與層高固定是公尺。</strong> <code>get_stories</code> 的 <code>level_m</code>、<code>height_m</code> 不受專案單位影響；Archicad 樓層設定畫面依專案的「工作單位」顯示（例如 <code>4.2</code> 顯示為 <code>4200</code> 公釐或 <code>420.0</code> 公分，AC28 實測）。核對時先看專案的工作單位，換算後再比，不要把 <code>4.2</code> 和 <code>4200</code> 當成不一致。</li>
+<li><strong>改樓層高度和改標高，影響不同。</strong> 在 Archicad 28 的樓層設定改高度，會帶動其他樓層的標高（地面以上往上推，地下往下推）；改標高只移動那一層，相鄰樓層的高度跟著變（<a href="https://help.graphisoft.com/AC/28/INT/_AC28_Help/140_UserInterfaceDialogBoxes/140_UserInterfaceDialogBoxes-33.htm">Graphisoft 說明</a>）。</li>
+<li><strong>本專案的工具不新增、刪除或修改樓層。</strong> 使用者自己在 Archicad 新增、刪除樓層或改樓層高度時，整個復原紀錄會被清空，之前的寫入就不能再用 Ctrl+Z 退回；刪除樓層也會刪掉以它為始位樓層的元件（來源同上）。</li>
 <li>指定樓層時可用 index、完整名稱或可唯一對應的別名（例如 <code>1樓</code> 對到 <code>1F</code>）。多棟專案中 <code>1F</code> 同時對到 <code>A-1F</code>、<code>B-1F</code> 屬多義，必須請使用者指定。</li>
 <li>元素的樓層一律用元素本身的歸屬 story（<code>floorIndex</code>），不以標高推算。</li>
 </ul>
