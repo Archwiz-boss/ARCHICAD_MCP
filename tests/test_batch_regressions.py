@@ -1,3 +1,4 @@
+import math
 from concurrent.futures import ThreadPoolExecutor
 from importlib import reload
 from threading import Event
@@ -6,6 +7,7 @@ import pytest
 
 from archicad_study_mcp.archicad.common import ArchicadDataError
 from archicad_study_mcp.tools import batch
+from fake_archicad import g
 from test_batch_write import MORPH, PROP, ZONE, model, prop, undefine
 
 
@@ -20,6 +22,19 @@ def test_a_creation_preview_is_single_use():
     with pytest.raises(ArchicadDataError, match="plan_token"):
         batch.apply_command_batch_impl(gw, 1, [MORPH], token)
     assert len(gw.batches) == 2
+
+
+def test_evicted_preview_explains_why_to_preview_again(monkeypatch):
+    monkeypatch.setattr(batch, "_previews", {})
+    gw = model()
+    commands = [MORPH]
+    oldest = preview(gw, commands)["plan_token"]
+    for _ in range(256):
+        latest = preview(gw, commands)["plan_token"]
+    with pytest.raises(ArchicadDataError, match="older preview.*evicted.*preview again"):
+        batch.apply_command_batch_impl(gw, 1, commands, oldest)
+    assert all(entry.get("dryRun") for entry in gw.batches)
+    assert batch.apply_command_batch_impl(gw, 1, commands, latest)["success"]
 
 
 def test_parallel_apply_consumes_token_before_dispatch(monkeypatch):
@@ -141,6 +156,37 @@ def test_angle_property_is_written_in_degrees_and_typed_read_back_is_in_radians(
     commands = [prop("90")]
     token = preview(gw, commands)["plan_token"]
     assert batch.apply_command_batch_impl(gw, 1, commands, token)["success"]
+
+
+@pytest.mark.parametrize("sent, display, kind, typed, success", [
+    ("30", "29.999999999999996", "angle", 0.523598776, True),
+    ("90", "90", "angle", 1.5707963267949, True),
+    ("90", "90", "angle", 1.570796327, True),
+    ("1.2", "1.2", "length", math.nextafter(1.2, math.inf), True),
+    ("1e3;2", "1000; 2", "numberList", [1000, 2], True),
+    ("1.0", "1", "integer", 1, True),
+    (".5", "0.5", "number", 0.5, True),
+    ("1.1", "1", "integer", 1, False),
+    ("1.2", "1.2", "length", 1.3, False),
+    ("1000000001", "1000000000", "number", 1000000000, False),
+])
+def test_numeric_variants_against_si_and_typed_read_back(monkeypatch, sent, display, kind, typed, success):
+    gw = model()
+    commands = [prop(sent)]
+    token = preview(gw, commands)["plan_token"]
+    execute = gw._t_ExecuteCommands
+
+    def apply_then_read_back(parameters):
+        answer = execute(parameters)
+        gw.elements[ZONE]["props"][PROP] = display
+        gw._t_GetTypedPropertyValuesOfElements = lambda _: {"propertyValuesForElements": [
+            {"propertyValues": [{"propertyValue": {"status": "normal", "type": kind, "value": typed},
+                                 "isDefault": False}]}]}
+        return answer
+
+    monkeypatch.setattr(gw, "_t_ExecuteCommands", apply_then_read_back)
+    result = batch.apply_command_batch_impl(gw, 1, commands, token)
+    assert result["success"] is success
 
 
 def test_numeric_list_uses_typed_items():
@@ -278,6 +324,46 @@ def test_creation_followed_by_deletion_is_not_missing():
     result = batch.apply_command_batch_impl(gw, 1, commands, token, allow_delete=True)
     assert result["success"] and result["created_but_missing"] == []
     assert len(gw.elements) == 3
+
+
+def test_unsupported_result_of_path_explains_accepted_syntax():
+    gw = model()
+    delete = {"command": "DeleteElements", "parameters": {"elements": [
+        {"elementId": {"resultOf": {"commandIndex": 0, "path": ".elements[0].elementId"}}}]}}
+    with pytest.raises(ArchicadDataError, match=r"dot-separated keys.*elements\[0\]\.elementId"):
+        preview(gw, [MORPH, delete])
+    assert len(gw.batches) == 1 and gw.batches[0]["dryRun"]
+
+
+def test_rejected_result_of_target_explains_accepted_syntax():
+    gw = model()
+    delete = {"command": "DeleteElements", "parameters": {"elements": [
+        {"elementId": {"resultOf": {"commandIndex": 0, "path": "elements[99].elementId"}}}]}}
+    result = preview(gw, [MORPH, delete])
+    assert not result["success"] and result["plan_token"] is None
+    assert "dot-separated keys" in result["note"] and "elements[0].elementId" in result["note"]
+
+
+@pytest.mark.parametrize("count", [0, 100, 102])
+def test_preview_counts_property_changes_and_explains_omissions(count):
+    gw = model()
+    items = []
+    for i in range(count):
+        guid = g(100 + i)
+        gw.add_element(guid, "Zone", props={PROP: "old"})
+        items.append({"elementId": {"guid": guid}, "propertyId": {"guid": PROP},
+                      "propertyValue": {"value": "new"}})
+    commands = ([{"command": "SetPropertyValuesOfElements", "parameters": {"elementPropertyValues": items}}]
+                if items else [MORPH])
+    result = preview(gw, commands)
+    omitted = max(0, count - 100)
+    assert result["success"] and result["plan_token"] and gw.batches[-1]["dryRun"]
+    assert result["property_changes_total"] == count
+    assert result["property_changes_omitted"] == omitted
+    assert len(result["property_changes"]) == count - omitted
+    if omitted:
+        assert f"{omitted} property changes are omitted" in result["note"]
+        assert "before confirming" in result["note"]
 
 
 @pytest.mark.parametrize("status", ["Default", "UserUndefined"])

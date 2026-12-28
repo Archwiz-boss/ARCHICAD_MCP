@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import math
 import re
+from decimal import Decimal, InvalidOperation
 from threading import Lock
 from typing import Any, Callable
 from uuid import uuid4
@@ -27,7 +28,10 @@ MAX_PENDING_PREVIEWS = 256
 _previews: dict[str, str] = {}
 _preview_lock = Lock()
 _STALE_PREVIEW = ("The plan_token is used, unknown, or no longer matches the project, port, commands or model. "
+                  f"An older preview may have been evicted at the limit of {MAX_PENDING_PREVIEWS} pending previews. "
                   "Check the model for previous changes, then preview again and ask for confirmation.")
+_RESULT_OF_GUIDANCE = ("Use a zero-based commandIndex pointing to an earlier command, with dot-separated keys "
+                       "and zero-based array indices in brackets, for example elements[0].elementId.")
 _REAL_TYPES = {"number", "angle", "area", "length", "volume"}
 _TYPED_SCALARS = _REAL_TYPES | {"integer", "boolean", "string"}
 _TYPED_KINDS = _TYPED_SCALARS | {kind + "List" for kind in _TYPED_SCALARS} | {"singleEnum", "multiEnum"}
@@ -212,7 +216,8 @@ def _resolved(value, answers, command_index):
     ref = value["resultOf"]
     index, path = ref["commandIndex"], ref["path"]
     if not 0 <= index < command_index or not re.fullmatch(r"[^.\[\]]+(?:\[\d+\])*(?:\.[^.\[\]]+(?:\[\d+\])*)*", path):
-        raise ac.ArchicadDataError("Tapir returned success, but a resultOf reference could not be checked.")
+        raise ac.ArchicadDataError(f"Tapir returned success, but a resultOf reference could not be checked. "
+                                   f"{_RESULT_OF_GUIDANCE}")
     item = answers[index]["response"]
     for key, subscript in re.findall(r"([^.\[\]]+)|\[(\d+)\]", path):
         item = item[key] if key else item[int(subscript)]
@@ -222,6 +227,12 @@ def _resolved(value, answers, command_index):
 def _resolve_commands(commands, answers):
     return [{**c, "parameters": _resolved(c.get("parameters", {}), answers, index)}
             for index, c in enumerate(commands)]
+
+
+def _result_of_failure_note(response: dict) -> str:
+    failure = response.get("failure")
+    message = failure.get("message") if isinstance(failure, dict) else None
+    return " " + _RESULT_OF_GUIDANCE if isinstance(message, str) and "resultOf" in message else ""
 
 
 def _prepare(gw, port, commands, undo_name) -> tuple[list[dict], str, dict]:
@@ -254,9 +265,9 @@ def _exists(gw, port, guids: list[str]) -> list[str]:
     return [g for g, row in _read_elements(gw, port, guids, ["type"]).items() if "error" not in row]
 
 
-def _preview_property_changes(commands, before):
+def _preview_property_changes(writes, before):
     changes = []
-    for (e, p), (status, value) in list(_property_writes(commands).items())[:SHOWN]:
+    for (e, p), (status, value) in list(writes.items())[:SHOWN]:
         old = before["properties"].get((e, p))
         target = {"guid": e} if e in before["elements"] else {"trial_guid": e}
         changes.append(target | {"property_guid": p, "old": old["display"] if old else None, "new": value}
@@ -281,18 +292,26 @@ def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[di
                                    "Check the model and undo in Archicad (Ctrl+Z). Do not apply this batch.")
     deletes = [c["command"] for c in commands if c["command"].startswith("Delete")]
     previewed = _resolve_commands(commands, answers) if res.get("success") is True else commands
+    writes = _property_writes(previewed)
+    changes = _preview_property_changes(writes, before)
+    omitted = len(writes) - len(changes)
+    omitted_note = (f" {omitted} property changes are omitted from the preview list. "
+                    "Tell the user how many changes are omitted and review the full commands before confirming."
+                    if omitted else "")
     out = {"success": bool(res.get("success")), "undo_name": undo_name,
            "commands": [c["command"] for c in commands], "elements_involved": len(before["elements"]),
            "elements": _summary(before),
-           "property_changes": _preview_property_changes(previewed, before),
+           "property_changes": changes, "property_changes_total": len(writes), "property_changes_omitted": omitted,
            "trial_answers": answers, "deletes": deletes, "preview_only": True}
     if not res.get("success"):
         return out | {"failure": res.get("failure"), "plan_token": None,
-                      "note": "The trial run failed and was rolled back; nothing changed. Fix the command and preview again."}
+                      "note": ("The trial run failed and was rolled back; nothing changed. Fix the command and "
+                               "preview again." + _result_of_failure_note(res) + omitted_note)}
     return out | {"plan_token": _issue_token(_fingerprint(port, before["project"], undo_name, commands, before)),
                   "note": ("Archicad ran the batch and rolled it back; nothing changed. GUIDs in trial_answers no longer "
                            "exist. Show the user what will change and call apply_command_batch with the same commands "
                            "and plan_token only after confirmation."
+                           + omitted_note
                            + (" The batch deletes data: apply also needs allow_delete=true, set only when the user "
                               "explicitly approves the deletion." if deletes else ""))}
 
@@ -345,33 +364,55 @@ def _same_value(expected, display, typed):
         return isinstance(value, list) and len(parts) == len(value) and all(
             _same_value(part, {}, {"type": kind.removesuffix("List"), "value": v}) for part, v in zip(parts, value))
     if kind == "integer":
-        return type(value) is int and bool(re.fullmatch(r"[+-]?[0-9]+", expected.strip())) and int(expected) == value
+        return type(value) is int and _decimal_number(expected.strip()) == value
     if kind in _REAL_TYPES:
-        number = _real_number(expected)
-        if number is None or type(value) not in (int, float):
+        decimal = _real_number(expected)
+        if type(value) not in (int, float) or not math.isfinite(value):
+            return False
+        if decimal is None:
             return expected == display.get("value")
-        if kind != "angle":
-            return number == value
-        # Allow small round-trip error when converting Tapir's typed radians back to degrees.
-        degrees = math.degrees(value)
-        return math.isfinite(degrees) and math.isclose(number, degrees, rel_tol=0, abs_tol=2 * math.ulp(degrees))
+        wanted = float(decimal)
+        if not math.isfinite(wanted) or (wanted == 0 and decimal != 0):
+            return False
+        if kind == "angle":
+            # Typed angles are radians. Accept nine-place rounding only when the SI text agrees in degrees.
+            radians = math.radians(wanted)
+            tolerance = 2 * math.ulp(radians)
+            shown = display.get("value")
+            displayed_number = _real_number(shown) if isinstance(shown, str) else None
+            if displayed_number is not None and math.isclose(
+                wanted, float(displayed_number), rel_tol=0, abs_tol=math.ulp(wanted)
+            ):
+                tolerance = max(tolerance, 5e-10)
+            return math.isclose(radians, value, rel_tol=0, abs_tol=tolerance)
+        return math.isclose(wanted, value, rel_tol=0, abs_tol=math.ulp(wanted))
     return expected == display.get("value")
 
 
-def _real_number(text):
-    """Recognize plain numeric text using the decimal and grouping separators accepted by Tapir."""
-    number = re.sub(r"(?<=[0-9])[ '  ](?=[0-9])", "", text.strip())
-    if not re.fullmatch(r"[+-]?[0-9][0-9.,]*", number):
+def _decimal_number(text: str) -> Decimal | None:
+    if re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", text):
+        try:
+            return Decimal(text)
+        except InvalidOperation:
+            pass
+    return None
+
+
+def _real_number(text: str) -> Decimal | None:
+    """Recognize numeric text with Tapir's decimal and grouping separators."""
+    number, *exponent = re.split(r"[eE]", text.strip(), maxsplit=1)
+    number = re.sub(r"(?<=[0-9])[ '  ](?=[0-9])", "", number)
+    if not re.fullmatch(r"[+-]?(?:[0-9][0-9.,]*|[.,][0-9]+)", number):
         return None
     last = max(number.rfind("."), number.rfind(","))
     if last >= 0 and number.count(number[last]) == 1:
         grouping = "," if number[last] == "." else "."
-        number = number.replace(grouping, "")
+        number = number.replace(grouping, "").replace(",", ".")
     elif "." in number and "," in number:
         return None
     else:
         number = number.replace(".", "").replace(",", "")
-    return ac.numeric(number)
+    return _decimal_number("e".join([number, *exponent]))
 
 
 def _read_elements(gw, port, guids, fields):
@@ -448,7 +489,8 @@ def apply_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[dict
         known_failure = res.get("success") is False and type(rolled_back) is bool
         note = "Archicad reported that no changes were kept. Preview again." if known_failure else check_model
         return {"success": False, "written": False if known_failure else None, "batch_response": res,
-                "failure": res.get("failure"), "rolled_back": rolled_back, "note": note} | (
+                "failure": res.get("failure"), "rolled_back": rolled_back,
+                "note": note + _result_of_failure_note(res)} | (
                     {} if known_failure else {"verification": "unverified"})
 
     answers = res.get("results")
@@ -479,7 +521,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         classifications). A value may be {"resultOf": {"commandIndex": 0, "path": "elements[0].elementId"}}.
         A property write with valueStatus Default or UserUndefined must not carry propertyValue; both tools refuse it.
         Archicad briefly runs the batch and rolls it back. The preview distinguishes literal text, undefined values
-        and requests to restore defaults. Its single-use plan_token binds this project, port and server process.
+        and requests to restore defaults. It lists up to 100 property changes and gives the total and omitted counts.
+        Its single-use plan_token binds this project, port and server process.
         Prefer the dedicated preview tools when one fits."""
         _validate(commands)  # before the gateway: creating it can already query Archicad
         return preview_command_batch_impl(gateway_provider(), port, commands, undo_name)
@@ -488,7 +531,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                             allow_delete: bool = False) -> dict[str, Any]:
         """Run a batch exactly as previewed, as one undo step, then read the elements back. Call only after the user
         confirmed the preview. The plan_token is consumed before dispatch. If the write result is unknown, check
-        the model before previewing again. An incomplete read-back keeps the batch response and reports unverified.
+        the model before previewing again. Check verification first. Incomplete read-back keeps the batch response
+        and reports unverified. Detailed read-back fields may be absent.
         Set allow_delete only when the user explicitly approved deleting."""
         _validate(commands)  # before the gateway: creating it can already query Archicad
         return apply_command_batch_impl(gateway_provider(), port, commands, plan_token, undo_name, allow_delete)
