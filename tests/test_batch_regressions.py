@@ -160,9 +160,19 @@ def test_angle_property_is_written_in_degrees_and_typed_read_back_is_in_radians(
 
 @pytest.mark.parametrize("sent, display, kind, typed, success", [
     ("30", "29.999999999999996", "angle", 0.523598776, True),
+    ("28.93", "28.929999999999993", "angle", round(math.radians(28.93), 9), True),
+    ("90", str(math.nextafter(90, math.inf, steps=4)), "angle", 1.570796327, True),
+    ("90", str(math.nextafter(90, math.inf, steps=5)), "angle", 1.570796327, False),
+    ("90", "90.00000001", "angle", math.radians(90.00000001), False),
+    ("0", "0", "angle", 1e-20, False),
+    ("0", "1e-20", "angle", 0.0, False),
+    ("1e-300", "1e-300", "angle", 0.0, False),
+    ("5e-324", "0", "angle", 1e-10, False),
+    ("360", "0", "angle", 0.0, False),
     ("90", "90", "angle", 1.5707963267949, True),
     ("90", "90", "angle", 1.570796327, True),
     ("1.2", "1.2", "length", math.nextafter(1.2, math.inf), True),
+    ("1.2", "1.2", "length", math.nextafter(1.2, math.inf, steps=2), False),
     ("1e3;2", "1000; 2", "numberList", [1000, 2], True),
     ("1.0", "1", "integer", 1, True),
     (".5", "0.5", "number", 0.5, True),
@@ -364,6 +374,32 @@ def test_preview_counts_property_changes_and_explains_omissions(count):
     if omitted:
         assert f"{omitted} property changes are omitted" in result["note"]
         assert "before confirming" in result["note"]
+        assert "original commands input parameter" in result["note"]
+        assert "returned commands list contains only command names" in result["note"]
+        assert "list the omitted items" in result["note"]
+        assert "split into batches of at most 100" in result["note"]
+
+
+@pytest.mark.parametrize("count", [100, 120])
+def test_delete_preview_discloses_every_omitted_element_before_approval(count):
+    gw = model()
+    elements = []
+    for i in range(count):
+        guid = g(300 + i)
+        gw.add_element(guid, "Morph")
+        elements.append({"elementId": {"guid": guid}})
+    commands = [{"command": "DeleteElements", "parameters": {"elements": elements}}]
+    result = preview(gw, commands)
+    assert result["success"] and result["plan_token"] and result["deletes"] == ["DeleteElements"]
+    assert result["elements_involved"] == count and result["elements_omitted"] == count - 100
+    assert result["commands"] == ["DeleteElements"] and len(result["elements"]) == 100
+    if count > 100:
+        assert f"{count - 100} elements are omitted" in result["note"]
+        assert "original commands input parameter" in result["note"]
+        assert "show the full list of deletion targets" in result["note"]
+        assert "before asking for explicit deletion approval" in result["note"]
+    assert all(g(300 + i) in gw.elements for i in range(count))
+    assert all(entry.get("dryRun") for entry in gw.batches)
 
 
 @pytest.mark.parametrize("status", ["Default", "UserUndefined"])
