@@ -180,7 +180,7 @@ def _build_columns_plan(gw, port, story, columns: list[dict], height_m: float, d
                      "round": bool(c.get("round")), "id": c.get("label") or c.get("id")})
     token = plan_token("cols", idx, lvl, height_m, favorite_name, mat, plan)
     return {"story": {"index": idx, "name": name, "level_m": lvl}, "count": len(plan), "plan": plan[:60],
-            "height_m": height_m, "building_material": mat, "plan_token": token, "preview_only": True,
+            "height_m": height_m, "favorite_name": favorite_name, "building_material": mat, "plan_token": token, "preview_only": True,
             "note": "Nothing changed. Apply switches Archicad to this story. Columns stand on the story level; check the offset (dx_m, dy_m) aligns the DXF "
                     "with the model grid before applying."}
 
@@ -198,7 +198,7 @@ def preview_create_columns_impl(gw, port, story, columns: list[dict], height_m: 
 
 def apply_create_columns_impl(gw, port, story, columns, height_m, plan_token_: str, dx_m=0.0, dy_m=0.0,
                               favorite_name=None, building_material=None) -> dict:
-    with apply_preview(gw, port, plan_token_) as consume:
+    with apply_preview(gw, port, plan_token_) as run:
         prev = _build_columns_plan(gw, port, story, columns, height_m, dx_m, dy_m, favorite_name,
                                            building_material)
         idx, lvl = prev["story"]["index"], prev["story"]["level_m"]
@@ -215,8 +215,8 @@ def apply_create_columns_impl(gw, port, story, columns, height_m, plan_token_: s
             if prev["building_material"]:
                 it["buildingMaterialId"] = {"guid": prev["building_material"]["guid"]}
             data.append(it)
-        consume(prev["plan_token"])
-        return with_preview_result(_create(gw, port, "CreateColumns", "columnsData", data, "Column", idx, _column_differences))
+        run.consume(prev["plan_token"], writes=len(data))
+        return with_preview_result(_create(run, gw, port, "CreateColumns", "columnsData", data, "Column", idx, _column_differences))
 
 
 def _differs(got, want) -> bool:
@@ -262,8 +262,8 @@ def _build_beams_plan(gw, port, story, beams: list[dict], level_m: float, width_
             for b in beams]
     token = plan_token("beams", idx, lvl, level_m, favorite_name, mat, plan)
     return {"story": {"index": idx, "name": name, "level_m": lvl}, "count": len(plan), "plan": plan[:60],
-            "reference_line_m": round(lvl + level_m, 6), "building_material": mat, "plan_token": token,
-            "preview_only": True,
+            "reference_line_m": round(lvl + level_m, 6), "favorite_name": favorite_name, "building_material": mat,
+            "plan_token": token, "preview_only": True,
             "note": "Nothing changed. Apply switches Archicad to this story. Without building_material a profile in "
                     "the Beam tool default or favorite ignores width and height; apply reports that as a mismatch. level_m is the beam reference line above the story level (with the default top "
                     "anchor, the beam top). Batch by type (girders, secondary beams, ground beams) as separate runs."}
@@ -282,7 +282,7 @@ def preview_create_beams_impl(gw, port, story, beams: list[dict], level_m: float
 
 def apply_create_beams_impl(gw, port, story, beams, level_m, width_m, height_m, plan_token_: str, dx_m=0.0, dy_m=0.0,
                             favorite_name=None, building_material=None) -> dict:
-    with apply_preview(gw, port, plan_token_) as consume:
+    with apply_preview(gw, port, plan_token_) as run:
         prev = _build_beams_plan(gw, port, story, beams, level_m, width_m, height_m, dx_m, dy_m, favorite_name,
                                          building_material)
         idx, z = prev["story"]["index"], prev["reference_line_m"]
@@ -298,20 +298,22 @@ def apply_create_beams_impl(gw, port, story, beams, level_m, width_m, height_m, 
             if prev["building_material"]:
                 it["buildingMaterialId"] = {"guid": prev["building_material"]["guid"]}
             data.append(it)
-        consume(prev["plan_token"])
-        return with_preview_result(_create(gw, port, "CreateBeams", "beamsData", data, "Beam", idx, _beam_differences))
+        run.consume(prev["plan_token"], writes=len(data))
+        return with_preview_result(_create(run, gw, port, "CreateBeams", "beamsData", data, "Beam", idx, _beam_differences))
 
 
-def _create(gw, port, command, key, data, etype, story_index, differences) -> dict:
+def _create(run, gw, port, command, key, data, etype, story_index, differences) -> dict:
     """Create, then read every element back: that it exists and that it has the size and place that were asked for."""
     ac.show_story(gw, port, story_index)
     created, asked, failed = [], [], []
     for part in ac.chunks(data, 200):
+        run.sending(len(part))
         out = gw.tapir(port, command, {key: part}).get("elements") or []
         if len(out) != len(part):
             raise ac.ArchicadDataError(f"{command} results not aligned with the input; check the model.")
         for want, x in zip(part, out):
             gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
+            run.answered(gid)
             if gid:
                 created.append(gid)
                 asked.append(want)

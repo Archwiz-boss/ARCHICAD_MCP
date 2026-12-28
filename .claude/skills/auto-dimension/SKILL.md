@@ -17,10 +17,10 @@ Method: `domain/wall-thickness-dimension-archicad.md`. Only wall-thickness dimen
 ## Steps
 
 1. `archicad-connect` → `port`; resolve the story.
-2. `preview_wall_thickness_dimensions(port, story, wall_guids, position_ratio)`; show walls, positions and `skipped`.
+2. `preview_wall_thickness_dimensions(port, story, wall_guids, position_ratio, favorite_name)` (`favorite_name` if the user named one); show walls, positions, the favorite and `skipped`.
 3. Until live verification is recorded, first run a trial on one wall: preview and apply with `wall_guids=[one GUID]`, and ask the user to check the dimension's position in Archicad.
 4. Ask for explicit confirmation of the full batch; repeating adds a second dimension per wall.
-5. After confirmation only: `apply_wall_thickness_dimensions(...)` with the same arguments plus `plan_token` (and `favorite_name` if the user named one).
+5. After confirmation only: `apply_wall_thickness_dimensions(...)` with the same arguments plus `plan_token`.
 6. Report `created`, `write_failed` and `read_back_mismatch`.
 
 ## Never
@@ -30,4 +30,4 @@ Method: `domain/wall-thickness-dimension-archicad.md`. Only wall-thickness dimen
 
 ## Single-use preview (離線測試)
 
-Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project and plan, and is consumed before dispatch. If a write times out, fails partway or cannot be verified, inspect the model first, then preview again and get a new confirmation.
+Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project, plan and every setting that affects the result, and is consumed before dispatch. Give all settings at preview; a different setting at apply is refused before writing. If a write times out, fails partway or cannot be verified, relay what the error says: confirmed count and identifiers, the batch whose result is unknown, and what was not sent. Never call the unknown batch written or failed. Inspect the model first, then preview again and get a new confirmation.

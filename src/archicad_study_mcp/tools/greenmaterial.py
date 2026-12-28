@@ -209,14 +209,20 @@ def preview_green_material_write_impl(gw, port, element_guids, certified=None, r
 
 def apply_green_material_write_impl(gw, port, element_guids, plan_token_: str, certified=None, recycled_ratio=None,
                                     acoustic_nrc=None, slots=None, as_of=None, allow_expired: bool = False) -> dict:
-    with apply_preview(gw, port, plan_token_) as consume:
+    with apply_preview(gw, port, plan_token_) as run:
         p = build_gm_plan(gw, port, element_guids, certified, recycled_ratio, acoustic_nrc, slots, as_of)
         confirmation_error = None
         if p["expired_licences"] and not allow_expired:
             confirmation_error = (f"Expired licences: {p['expired_licences']}. Ask the user; apply again with "
                                   "allow_expired=true only on their explicit approval.")
-        consume(p["plan_token"], confirmation_error=confirmation_error)
-        res = ac.set_property_values(gw, port, p["items"], False) if p["items"] else []
+        run.consume(p["plan_token"], writes=len(p["items"]), confirmation_error=confirmation_error)
+        res = []
+        for part in ac.chunks(p["items"]):
+            run.sending(len(part))
+            rows = ac.set_property_values(gw, port, part, False)
+            for (guid, prop, _), x in zip(part, rows):
+                run.answered(f"{guid}/{prop}" if x.get("success") else None)
+            res += rows
         failed = [{"guid": i[0], "error": ac.error_text(x)} for i, x in zip(p["items"], res) if not x.get("success")]
         ids = list(dict.fromkeys(i[0] for i in p["items"]))
         props = list(dict.fromkeys(i[1] for i in p["items"]))
@@ -228,7 +234,7 @@ def apply_green_material_write_impl(gw, port, element_guids, plan_token_: str, c
             if not ac.same_property_value(v, got):
                 mismatched.append({"guid": g, "property_guid": pg, "expected": v, "read_back": got}
                                   | ({"error": cell["error"]} if "error" in cell else {}))
-        return with_preview_result({"attempted": len(p["items"]), "write_failed": failed[:50], "read_back_mismatch": mismatched[:50],
+        return with_preview_result({"attempted": len(p["items"]), "written": len(p["items"]) - len(failed), "write_failed": failed[:50], "read_back_mismatch": mismatched[:50],
                 "skipped_not_editable": p["skipped_not_editable"],
                 "written_with_expired_licence": p["expired_licences"] if allow_expired else [],
                 "success": not failed and not mismatched,

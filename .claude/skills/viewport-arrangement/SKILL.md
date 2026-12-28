@@ -18,8 +18,8 @@ Method: `domain/drawing-placement-archicad.md`.
 
 1. `archicad-connect` → `port`; get exact labels with `get_layout_book` and `list_views` (skill `sheet-management`).
 2. Agree the order of views, `columns`, cell size and origin (paper metres; 0.3 = 300 mm).
-3. `preview_place_views(port, layout, views, columns, cell_width_m, cell_height_m, origin_x_m, origin_y_m)`.
-4. Show the grid: each view with its cell and lower-left position. Remind that a view already on the layout gets a second drawing.
+3. `preview_place_views(port, layout, views, columns, cell_width_m, cell_height_m, origin_x_m, origin_y_m, view_map, scale)`; `scale` only if the user asked for one.
+4. Show the grid: each view with its cell and lower-left position, and the `scale` if set. Remind that a view already on the layout gets a second drawing.
 5. Ask for explicit confirmation; the write is not atomic.
 6. After confirmation only: `apply_place_views(...)` with the same arguments plus `plan_token`.
 7. Report `created`, `write_failed`, `read_back_mismatch` and `overlaps`. If overlaps exist, propose a larger cell and re-run on a fresh layout or after undo. If `window_in_front` is a layout, ask the user to bring the floor plan forward. Overlaps include drawings that were already on the layout. If `size_unreadable` lists drawings, say their overlaps could not be checked.
@@ -31,4 +31,4 @@ Method: `domain/drawing-placement-archicad.md`.
 
 ## Single-use preview (離線測試)
 
-Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project and plan, and is consumed before dispatch. If a write times out, fails partway or cannot be verified, inspect the model first, then preview again and get a new confirmation.
+Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project, plan and every setting that affects the result, and is consumed before dispatch. Give all settings at preview; a different setting at apply is refused before writing. If a write times out, fails partway or cannot be verified, relay what the error says: confirmed count and identifiers, the batch whose result is unknown, and what was not sent. Never call the unknown batch written or failed. Inspect the model first, then preview again and get a new confirmation.

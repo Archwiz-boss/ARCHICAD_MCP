@@ -198,7 +198,8 @@ def build_grid_plan(x_spacings_m: list[float], y_spacings_m: list[float], origin
     plan = [{"label": lab, "start": {"x": x, "y": y0}, "end": {"x": x, "y": y1}} for lab, x in zip(xl, xs)]
     plan += [{"label": lab, "start": {"x": x0, "y": y}, "end": {"x": x1, "y": y}} for lab, y in zip(yl, ys)]
     token = plan_token("grids", story_index, label_parameter, plan)
-    return {"plan": plan, "x_positions_m": xs, "y_positions_m": ys, "plan_token": token}
+    return {"story_index": story_index, "label_parameter": label_parameter, "plan": plan, "x_positions_m": xs,
+            "y_positions_m": ys, "plan_token": token}
 
 
 def preview_create_grids_impl(gw, port, x_spacings_m, y_spacings_m, origin_x_m=0.0, origin_y_m=0.0,
@@ -218,7 +219,7 @@ def preview_create_grids_impl(gw, port, x_spacings_m, y_spacings_m, origin_x_m=0
 
 def apply_create_grids_impl(gw, port, x_spacings_m, y_spacings_m, plan_token_: str, origin_x_m=0.0, origin_y_m=0.0,
                             extension_m=2.0, x_labels=None, y_labels=None, story=None, label_parameter=None) -> dict:
-    with apply_preview(gw, port, plan_token_) as consume:
+    with apply_preview(gw, port, plan_token_) as run:
         idx = int(resolve_story(gw, port, story)["index"]) if story is not None else None
         p = build_grid_plan(x_spacings_m, y_spacings_m, origin_x_m, origin_y_m, extension_m, x_labels, y_labels, idx,
                             label_parameter)
@@ -230,15 +231,17 @@ def apply_create_grids_impl(gw, port, x_spacings_m, y_spacings_m, plan_token_: s
             if label_parameter:
                 it["parameters"] = [{"name": label_parameter, "value": r["label"]}]
             data.append(it)
-        consume(p["plan_token"])
+        run.consume(p["plan_token"], writes=len(data))
         if idx is not None:
             ac.show_story(gw, port, idx)
+        run.sending(len(data))
         out = gw.tapir(port, "CreateGridElements", {"gridElements": data}).get("elements") or []
         if len(out) != len(data):
             raise ac.ArchicadDataError("CreateGridElements results not aligned with the input; check the model.")
         created, failed = [], []
         for r, x in zip(p["plan"], out):
             gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
+            run.answered(gid)
             (created.append((r, gid)) if gid else failed.append({"label": r["label"], "error": ac.error_text(x)}))
         now = {g["guid"]: g for g in get_grids_impl(gw, port)["grid_elements"]}
         mismatched = []

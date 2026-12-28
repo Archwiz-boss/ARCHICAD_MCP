@@ -121,13 +121,12 @@
 <li>第七輪（2026-12-23）測 0.19.0（commit b2ff246）的重疊檢查，指定的 5 項中 4 項實機通過，關鍵字排除只用模擬名稱測過。已知的 9 對重疊全部列出，另外 5 個樓層沒有誤報。其他數量與距離和前一版相同。</li>
 <li>第八輪（2026-12-27 至 12-28）改用另一個專門建立的小型測試模型（6 個樓層、虛構資料），對照官方 JSON API、手算與固定規則。最後一次測的是 commit 2df8c96。6 支由「未核對」改為通過，3 支寫入工具與改過讀值方式的工具重測後維持通過。範圍見<a href="#第八輪的範圍">第八輪的範圍</a>。</li>
 </ul>
-<h3 id="通過52-支">通過（52 支）</h3>
+<h3 id="通過38-支">通過（38 支）</h3>
 <p>讀取結果與已知答案一致，或寫入後讀回正確：</p>
-<p><code>list_archicad_instances</code>、<code>find_elements</code>、<code>list_layers</code>、<code>get_wall_takeoff</code>、<code>check_collisions</code>、<code>check_finish_codes</code>、<code>check_green_material_schema</code>、<code>read_dxf_layers</code>、<code>read_dxf_columns</code>、<code>read_dxf_beams</code>、<code>preview_zone_heights</code>、<code>apply_zone_heights</code>、<code>preview_zone_numbering</code>、<code>apply_zone_numbering</code>、<code>preview_finish_code_remap</code>、<code>apply_finish_code_remap</code>、<code>preview_beam_slab_alignment</code>、<code>apply_beam_slab_alignment</code>、<code>check_wall_orientation</code>、<code>get_green_material_info</code>、<code>preview_green_material_write</code>、<code>apply_green_material_write</code>、<code>preview_place_views</code>、<code>preview_create_columns</code>、<code>apply_create_columns</code>、<code>preview_create_beams</code>、<code>apply_create_beams</code>、<code>preview_create_grids</code>、<code>apply_create_grids</code>、<code>preview_wall_sections</code>、<code>apply_wall_sections</code>、<code>preview_wall_thickness_dimensions</code>、<code>apply_wall_thickness_dimensions</code>、<code>preview_facade_panels</code>、<code>apply_facade_panels</code>、<code>preview_curtain_panel_pattern</code>、<code>apply_curtain_panel_pattern</code>、<code>preview_text_edits</code>、<code>apply_text_edits</code>、<code>preview_layer_visibility</code>、<code>apply_layer_visibility</code>、<code>preview_table_worksheet</code>、<code>apply_table_worksheet</code>、<code>count_openings_by_zone</code>、<code>apply_place_views</code>、<code>check_walking_distance</code>、<code>get_stories</code>、<code>list_properties</code>、<code>get_element_table</code>、<code>check_duplicate_marks</code>、<code>highlight_elements_by_value</code>、<code>clear_highlight</code></p>
+<p><code>list_archicad_instances</code>、<code>find_elements</code>、<code>list_layers</code>、<code>get_wall_takeoff</code>、<code>check_collisions</code>、<code>check_finish_codes</code>、<code>check_green_material_schema</code>、<code>read_dxf_layers</code>、<code>read_dxf_columns</code>、<code>read_dxf_beams</code>、<code>preview_zone_heights</code>、<code>apply_zone_heights</code>、<code>preview_zone_numbering</code>、<code>apply_zone_numbering</code>、<code>preview_finish_code_remap</code>、<code>apply_finish_code_remap</code>、<code>preview_beam_slab_alignment</code>、<code>apply_beam_slab_alignment</code>、<code>check_wall_orientation</code>、<code>get_green_material_info</code>、<code>preview_wall_sections</code>、<code>apply_wall_sections</code>、<code>preview_curtain_panel_pattern</code>、<code>apply_curtain_panel_pattern</code>、<code>preview_text_edits</code>、<code>apply_text_edits</code>、<code>preview_layer_visibility</code>、<code>apply_layer_visibility</code>、<code>preview_table_worksheet</code>、<code>apply_table_worksheet</code>、<code>count_openings_by_zone</code>、<code>check_walking_distance</code>、<code>get_stories</code>、<code>list_properties</code>、<code>get_element_table</code>、<code>check_duplicate_marks</code>、<code>highlight_elements_by_value</code>、<code>clear_highlight</code></p>
 <p>有些情境沒有測到：</p>
 <ul>
 <li>依類型列出元件的工具，需要平面圖或 3D 視窗在前景；前景是其他視窗時會停止並提示。</li>
-<li><code>apply_create_columns</code>、<code>apply_create_beams</code>：只確認了指定建築材料的做法。用喜好設定建柱時，Tapir 回報找不到該名稱，試了 3 個都一樣，原因未查，所以喜好設定這條路還不能算可用。也沒有遇到讀回尺寸不符的情況。</li>
 <li><code>apply_curtain_panel_pattern</code>：沒有測手動改過的框料、多段帷幕牆，以及預覽就該擋下的情況。</li>
 <li><code>apply_wall_sections</code>：剖面的高度限制正確，但放到圖紙上的圖面高度沒有變小，原因未查。</li>
 <li><code>apply_table_worksheet</code>：文字是否看得見，用 API 的可見性篩選確認，沒有用眼睛確認。</li>
@@ -141,7 +140,7 @@
 <li><code>check_detectors_by_zone</code> 只測到「數量不足」，沒有測到距離檢查。</li>
 <li><code>check_parking_spaces</code>、<code>find_tall_walls</code> 這一輪改了讀不到屬性時的處理。<code>find_tall_walls</code> 新舊版在實機比較過，有填值的結果相同，但數值沒有逐一核對；測試模型沒有車位，<code>check_parking_spaces</code> 的新處理只有離線測試。</li>
 </ul>
-<h3 id="待重測4-支">待重測（4 支）</h3>
+<h3 id="待重測18-支">待重測（18 支）</h3>
 <p><code>preview_command_batch</code>、<code>apply_command_batch</code> 的下列問題由離線測試重現。修正前，建議避免在正式專案使用這兩支工具。</p>
 <ul>
 <li>同一份預覽可以重複套用，可能把同一批操作執行多次。</li>
@@ -160,6 +159,10 @@
 <ul>
 <li>用關鍵字排除重疊 Zone 中的一個，只用模擬名稱測過。真實模型裡每一對的兩個 Zone 名稱相同，關鍵字無法只排除其中一個，要先在 Archicad 改名或刪除。</li>
 <li>真實樓層的結果沒有逐一核對。</li>
+</ul>
+<p><code>preview_green_material_write</code>、<code>apply_green_material_write</code>、<code>preview_place_views</code>、<code>apply_place_views</code>、<code>preview_create_columns</code>、<code>apply_create_columns</code>、<code>preview_create_beams</code>、<code>apply_create_beams</code>、<code>preview_create_grids</code>、<code>apply_create_grids</code>、<code>preview_wall_thickness_dimensions</code>、<code>apply_wall_thickness_dimensions</code>、<code>preview_facade_panels</code>、<code>apply_facade_panels</code> 先前通過實機測試，之後改了行為：預覽只能套用一次、憑證綁定所有會影響結果的設定、寫入中斷時回報已確認與結果不明的數量。這些改動只有離線測試。先前實機測試留下的限制：</p>
+<ul>
+<li><code>apply_create_columns</code>、<code>apply_create_beams</code>：只確認了指定建築材料的做法。用喜好設定建柱時，Tapir 回報找不到該名稱，試了 3 個都一樣，原因未查，所以喜好設定這條路還不能算可用。也沒有遇到讀回尺寸不符的情況。</li>
 </ul>
 <h3 id="第八輪的範圍">第八輪的範圍</h3>
 <p>由「未核對」改為通過：</p>

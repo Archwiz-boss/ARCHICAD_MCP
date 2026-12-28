@@ -16,7 +16,8 @@ CHECK_MODEL = (
     "The preview has been used. Check the model for changes before running a new preview and asking "
     "for confirmation again."
 )
-SINGLE_USE_NOTE = " The plan_token can be used for one apply only."
+SINGLE_USE_NOTE = " The plan_token can be used for one apply only, with the same settings as this preview."
+SHOWN_IDENTIFIERS = 50
 
 
 class PreviewInputError(ArchicadDataError):
@@ -83,24 +84,66 @@ def issue_preview(gw, port, project, plan_fingerprint) -> str:
     return _dedicated_previews.issue(_fingerprint(gw, port, project, plan_fingerprint))
 
 
+class PreviewApplication:
+    """One apply: claims the preview, then tracks which writes Archicad answered, so a failure can say so."""
+
+    def __init__(self, gw, port, token):
+        self._gw, self._port, self._token = gw, port, token
+        self._project = project_identity(gw, port)
+        self.used = False
+        self._total = self._batch = self._unanswered = self._refused = 0
+        self._confirmed: list[str] = []
+
+    def consume(self, plan_fingerprint, *, writes: int, confirmation_error=None) -> None:
+        """Claim the preview for a number of writes. Nothing may be dispatched before this returns."""
+        fingerprint = _fingerprint(self._gw, self._port, self._project, plan_fingerprint)
+        _dedicated_previews.consume(self._token, fingerprint, confirmation_error=confirmation_error)
+        self._total, self.used = writes, True
+
+    def sending(self, items: int) -> None:
+        """Call just before a batch goes out: until it is answered, its result is unknown."""
+        self._batch += 1
+        self._unanswered = items
+
+    def answered(self, identifier: str | None) -> None:
+        """Record one answer of the current batch; None if Archicad did not confirm that item."""
+        self._unanswered -= 1
+        if identifier:
+            self._confirmed.append(identifier)
+        else:
+            self._refused += 1
+
+    def report(self) -> str:
+        done, shown = len(self._confirmed), self._confirmed[:SHOWN_IDENTIFIERS]
+        text = f"Confirmed as written: {done} of {self._total}"
+        if shown:
+            text += f" ({', '.join(shown)}"
+            text += f"; {done - len(shown)} more identifiers omitted)" if done > len(shown) else ")"
+        text += "."
+        if self._refused:
+            text += f" Answered with an error or without confirmation: {self._refused}."
+        if self._unanswered:
+            text += (f" Result unknown: batch {self._batch}, {self._unanswered} item(s), which may or may not "
+                     "have been written.")
+        not_sent = self._total - done - self._refused - self._unanswered
+        if not_sent:
+            text += f" Not sent: {not_sent}."
+        elif not self._unanswered:
+            text += " Every item was answered; the read-back is incomplete."
+        return text
+
+
 @contextmanager
 def apply_preview(gw, port, token):
     """Rebuild the plan inside the scope and claim it just before the first side effect."""
     _dedicated_previews.require(token)
-    used = False
+    run = None
     try:
-        project = project_identity(gw, port)
-
-        def consume(plan_fingerprint, *, confirmation_error=None):
-            nonlocal used
-            fingerprint = _fingerprint(gw, port, project, plan_fingerprint)
-            _dedicated_previews.consume(token, fingerprint, confirmation_error=confirmation_error)
-            used = True
-
-        yield consume
+        run = PreviewApplication(gw, port, token)
+        yield run
     except Exception as error:
-        if used:
-            raise ArchicadDataError(f"The write or read-back did not complete. {CHECK_MODEL} "
+        if run is not None and run.used:
+            raise ArchicadDataError(f"The write or read-back did not complete. {run.report()} {CHECK_MODEL} "
                                     f"{type(error).__name__}: {error}") from error
         if isinstance(error, ArchicadDataError) and not isinstance(error, PreviewInputError):
             _dedicated_previews.discard(token)

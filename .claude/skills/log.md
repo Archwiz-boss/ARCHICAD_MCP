@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-28
+* **Update**: the seven dedicated single-use write skills give every setting at preview, and relay the confirmed, unknown and unsent counts when a write breaks off (offline tests).
 * **Update**: guarded-batch-write keeps `propertyValue` out of writes with `valueStatus` `Default` or `UserUndefined`.
 * **Update**: element-coloring shows empty values in deep purple.
 * **Update**: skills that read property values report unreadable values apart from empty ones; element-query, element-coloring and floor-level-ordering follow the undefined wording, `exact_values` and unknown story numbers.
