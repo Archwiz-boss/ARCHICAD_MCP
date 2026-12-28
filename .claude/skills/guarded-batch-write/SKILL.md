@@ -18,8 +18,8 @@ Method: `domain/guarded-batch-write-archicad.md`.
 
 1. Look for a dedicated tool first. Use this skill only when none fits.
 2. `list_archicad_instances` for the port. Rollback is documented as tested on Archicad 27 and 29 only; on other versions advise a copy of the project the first time.
-3. Get the element GUIDs with `find_elements`. Get parameter formats from tapir-archicad-mcp's schema tool if it is connected; never guess field names.
-4. `preview_command_batch`. If it fails, report `failure` and fix the command. There is no token to apply.
+3. Get the element GUIDs with `find_elements`. Get parameter formats from tapir-archicad-mcp's schema tool if it is connected; never guess field names. To set a property back to its default or to undefined, send `valueStatus` (`Default` or `UserUndefined`) without `propertyValue`; to write a value, send `propertyValue` without `valueStatus` or with `Value`.
+4. `preview_command_batch`. If it fails, report `failure` and fix the command. There is no token to apply. If the batch is refused because a `propertyValue` would be ignored, ask the user which of the two they mean; do not drop either one on your own.
 5. Show the user the commands, the elements and the old and new values. Wait for confirmation.
 6. If `deletes` is not empty, name what will be deleted and ask for that approval explicitly before setting `allow_delete`.
 7. `apply_command_batch` with the same commands, `undo_name` and `plan_token`.
@@ -30,4 +30,5 @@ Method: `domain/guarded-batch-write-archicad.md`.
 - Preview a move of one element: its position is unchanged afterwards and the undo list has no new step.
 - Apply the move, then Ctrl+Z once: the element is back.
 - A batch whose second command fails leaves the first one undone.
+- A property write with `valueStatus` `Default` or `UserUndefined` and a `propertyValue`, even an empty one, is refused by preview and apply, and the model is unchanged.
 - A batch with DeleteElements is refused without `allow_delete`.
