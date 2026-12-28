@@ -1128,6 +1128,16 @@ def test_other_stories_are_not_reported_as_checked_when_no_zone_could_be_read(ro
     assert len([w for w in out["warnings"] if "were not checked" in w and "1 zones could not be read" in w]) == 1
 
 
+@BOTH_TOOLS
+def test_openings_that_cannot_be_read_are_warned_about(room, tool):
+    _window_near_the_top(room, 2.0, 0.5)
+    assert not any("could not be read" in w for w in tool(room, 1, 0)["warnings"])
+    _unreadable(room, WINDOW)
+    out = tool(room, 1, 0)
+    assert out["unreadable"]["openings"] == 1 and out["other_story_openings"]["count"] == 0
+    assert len([w for w in out["warnings"] if "1 doors and windows could not be read" in w]) == 1
+
+
 def test_exterior_openings_count_those_without_a_zone(room):
     assert review.get_exterior_openings_by_zone_impl(room, 1, 0)["openings_without_zone"] == 0
     room.relations[WINDOW] = {"openingRelations": {}}

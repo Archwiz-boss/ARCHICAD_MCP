@@ -67,6 +67,8 @@ Zone 的高度範圍由底部偏移到 Archicad 顯示的頂部標高，和下�
 
 始位樓層是這一層、兩側都沒有 Zone，而所在的牆讀不到的開口，無法判斷是不是 `no_zone_relation`，樘數記在 `wall_story_unknown` 並附警告。
 
+開口本身讀不到時，不知道屬於哪一層，結果與這份清單都沒有它；樘數記在 `unreadable.openings` 並附警告。
+
 這份清單只是提醒。它需要的資料讀取失敗，或因為 Zone 讀不到而沒有任何 Zone 可以比對時，開口面積等主要結果照常提供，`other_story_openings` 的樘數與清單留空（不是 0），`not_checked` 與警告寫明原因。Zone 頂部標高讀取失敗時，仍依上述方式判斷並附警告。Zone 是否在隱藏圖層的檢查讀取失敗時，也只附警告。
 
 開口兩側都沒有 Zone 的不列入面積，樘數記在 `openings_without_zone`。帷幕牆板與天窗目前不在範圍內，要另行處理。
