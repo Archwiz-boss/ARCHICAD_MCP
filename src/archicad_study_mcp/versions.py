@@ -48,15 +48,14 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "apply_table_worksheet", "count_openings_by_zone",
                      "apply_place_views", "check_walking_distance", "get_stories", "list_properties",
                      "get_element_table", "check_duplicate_marks", "highlight_elements_by_value",
-                     "clear_highlight"), "passed"),
+                     "clear_highlight", "preview_command_batch", "apply_command_batch"), "passed"),
     **dict.fromkeys(("get_version_support", "get_model_summary", "check_zone_area_definitions",
                      "check_parking_spaces", "find_tall_walls", "list_building_materials", "get_unused_attributes",
                      "get_mep_preference_tables", "get_attribute_folders", "get_classification_tree",
                      "get_profile_preview", "get_layout_book", "list_views", "get_grids",
                      "find_ifc_structural_candidates", "get_library_part_usage", "get_zone_contents",
                      "get_curtain_wall_panels", "check_detectors_by_zone"), "ran"),
-    **dict.fromkeys(("preview_command_batch", "apply_command_batch", "get_zone_takeoff",
-                     "get_exterior_openings_by_zone"), "retest"),
+    **dict.fromkeys(("get_zone_takeoff", "get_exterior_openings_by_zone"), "retest"),
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that

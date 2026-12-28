@@ -253,3 +253,41 @@ def test_the_preview_does_not_guess_the_story_of_openings_copies_and_links():
 def test_no_new_elements_no_field():
     move = cmd("MoveElements", {"elementId": {"guid": WALL}}, key="elementsWithMoveVectors")
     assert "new_elements" not in preview(model(), [move])
+
+
+def applied(commands):
+    gw = model()
+    return batch.apply_command_batch_impl(gw, 1, commands, preview(gw, commands)["plan_token"])
+
+
+@pytest.mark.parametrize("name", EDIT)
+def test_a_requested_copy_is_reported_as_not_listed_and_not_checked(name):
+    row = {"elementId": {"guid": WALL}}
+    out = applied([cmd(name, row | {"copy": True}, row | {"copy": True}, row, key=EDIT[name])])
+    copies = out["copies_not_checked"]
+    assert (copies["requested"], copies["sources"]) == (2, [WALL])
+    for text in (copies["note"], out["note"]):
+        assert "Copies were requested" in text and "could not be listed or checked" in text
+    assert "Undo menu" in out["note"]
+    assert out["created"] == [] and out["no_visible_change"] == [WALL]  # the judgement stays as it was
+    assert out["verification"] == "checked" and out["success"]
+
+
+def test_copies_are_reported_when_the_read_back_fails_too():
+    gw, commands = model(), [cmd("MoveElements", {"elementId": {"guid": WALL}, "copy": True}, key=EDIT["MoveElements"])]
+    token, real = preview(gw, commands)["plan_token"], gw._t_ExecuteCommands
+
+    def then_unreadable(p):
+        out = real(p)
+        gw.failing.add("GetDetailsOfElements")
+        return out
+
+    gw._t_ExecuteCommands = then_unreadable
+    out = batch.apply_command_batch_impl(gw, 1, commands, token)
+    assert out["verification"] == "unverified" and out["copies_not_checked"]["requested"] == 1
+    assert "could not be listed or checked" in out["note"]
+
+
+def test_no_copy_no_copy_report():
+    out = applied([cmd("MoveElements", {"elementId": {"guid": WALL}, "copy": False}, key=EDIT["MoveElements"])])
+    assert "copies_not_checked" not in out and "Copies" not in out["note"]

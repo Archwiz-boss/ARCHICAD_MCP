@@ -41,22 +41,25 @@ metadata:
    - 每個新元件都寫明樓層時，切換樓層後仍可套用。寫法見下方「新元件的樓層」。
    - 預覽的 `new_elements` 列出目前樓層的名稱與 index，以及新元件會建在哪一層。確認前先告訴使用者。
 5. 讀回確認新元件存在、刪除的元件已消失，以及屬性相符。同一批先建立再刪除的元件，最後應不存在。數字型屬性按數值核對，文字則逐字核對。單一是／否值可以忽略大小寫。用 Tapir 有型別的回應確認未定義，並以 `isDefault` 確認恢復預設值。讀回和之前相同的元件會另外列出，請使用者在 Archicad 查看。
+   - 複製產生的複本無法列出或核對，因為 Tapir 只回報成功，不給 GUID。`copies_not_checked` 列出要求的份數與來源元件，`verification` 不涵蓋複本。來源元件可能出現在「沒有變更」清單，這不表示沒有建立複本。請使用者在 Archicad 查看。
 6. 套用後先看 `verification`。若 Archicad 回報寫入成功但讀回未確認，回報批次回應與復原提示。整體讀回失敗時，`created`、`property_mismatch` 等明細可能沒有回傳。需要退回時，先確認 Archicad 的「復原」選單顯示該批次，再按 Ctrl+Z。若送出後逾時或結果不明，先請使用者確認模型有沒有改變，再重新預覽。
 
 ## 新元件的樓層
 
-依 Tapir 3.0.0 原始碼整理。只有直接寫在對應欄位的整數算寫明樓層；欄位名稱不符、值是 `resultOf` 參照或其他型別，都當成沒寫明。
+依 Tapir 3.0.0 原始碼整理，牆、柱、樓板、線、Zone 與門窗已在 Archicad 28 實測，其他類型尚未實測。只有直接寫在對應欄位的整數算寫明樓層；欄位名稱不符、值是 `resultOf` 參照或其他型別，都當成沒寫明。
 
 | 指令 | 樓層欄位 | 沒寫明時 |
 |---|---|---|
 | `CreateArcs`、`CreateCircles`、`CreateHatches`、`CreateHotspots`、`CreateLineElements`、`CreatePolylines`、`CreateSplines` | `floorInd` | 目前樓層 |
 | `CreateMeshes`、`CreateShells`、`CreateZones` | `floorIndex` | 目前樓層 |
 | `CreateWalls`、`CreateBeams`、`CreateColumns`、`CreateSlabs`、`CreateObjects`、`CreateLamps`、`CreateMorphs`、`CreateTexts` | `floorIndex` | 依高程選擇：高程以下最高的一層。牆沒寫 `zCoordinate` 時以 0 計算 |
-| `CreateDoors`、`CreateWindows` | 無 | 原始碼未設定樓層，推測隨所屬牆，尚未實測 |
-| `MoveElements`、`ElevateElements`、`RotateElements`、`MirrorElements` 加上 `copy: true` | 無 | 複本由 Archicad 決定，原始碼看不出是否受目前樓層影響 |
+| `CreateDoors`、`CreateWindows` | 無 | 跟所屬牆同一層（Archicad 28 實測） |
+| `MoveElements`、`ElevateElements`、`RotateElements`、`MirrorElements` 加上 `copy: true` | 無 | 水平移動的複本跟來源元件同一層（Archicad 28 實測）。升降、旋轉、鏡射與垂直位移的複製未測 |
 
+- 牆不寫樓層與高程時，停在 2F 套用也可能建在 1F，因為高程以 0 計算。
 - 依高程選擇的指令不會用到目前樓層，但使用者沒有寫明樓層，所以仍一併綁定。
 - 沒有樓層欄位的指令（門窗、複本）一律綁定目前樓層。預覽不推測它們的樓層，`story` 為空值。
+- 新元件建在目前看不見的樓層時，Archicad 會跳出提示視窗並停住，要由使用者自己按「繼續」，之後的指令才會有回應。指令可能逾時；不可重送，先檢查模型有沒有新元件。預覽前先切到要建立的樓層，可以減少這種情況。
 - 不加 `copy` 的移動、升降、旋轉、鏡射不建立新元件，不受限制。
 
 ## 規則
@@ -70,11 +73,13 @@ metadata:
 ## 限制
 
 - 試跑不是純讀取。Archicad 會短暫執行再還原，請在使用者沒有正在編輯時執行。
-- Tapir 說明中，還原只在 Archicad 27 與 29 測過；其他版本第一次使用時請在專案副本上試。
+- Tapir 說明中，還原只在 Archicad 27 與 29 測過，本專案另外在 28 實測過；其他版本第一次使用時請在專案副本上試。
 - 刪除自動 Zone 的邊界但沒有一起刪除該 Zone 時，Archicad 可能跳出對話框並停住，要有人按掉才會繼續。
 - 建立門窗時，目前視窗必須是平面圖。
 - 屬性以外的欄位（例如牆高、位置）不逐一比對要求值，只回報元件讀回有沒有改變。
 - 未儲存或無法取得位置的專案無法產生預覽。等待套用完成前，請保持同一個專案開啟。Tapir 分開處理專案查詢與批次寫入，切換專案後須重新確認連接埠和專案，再做新的預覽。
 - 只建立新元件且未引用既有元件時，套用前的快照只涵蓋專案識別、連接埠及指令（含復原名稱）。例如其他元件在預覽後被新增，這份預覽仍可能有效。
 - 綁定目前樓層的批次，送出前最後一步會再讀一次目前樓層。Tapir 無法在批次內檢查樓層，讀取到執行之間仍有極短的空檔。套用完成前請不要切換樓層，或在每個新元件寫明樓層。
-- 以上變更目前只有離線測試。
+- 預覽的屬性變更也會列出新值與舊值相同的寫入。
+- Archicad 28 已實測一般流程、刪除核准、復原、切換樓層與新元件的樓層。只有離線測試的部分：讀回失敗的回報、複本的說明。
+- 尚未實測：超過 100 個元件的省略提示、Teamwork、熱連結、大量寫入，以及 Archicad 28 以外的版本。

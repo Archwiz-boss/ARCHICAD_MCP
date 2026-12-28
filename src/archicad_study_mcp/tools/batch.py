@@ -256,6 +256,17 @@ def _new_elements(commands):
                     yield i, None, "unknown" if item.get(field) is not None else otherwise, item
 
 
+def _copy_report(commands) -> dict:
+    """Tapir answers a copy with success only, without the GUID of the copy, so nothing can be read back for it."""
+    items = [item for _, _, basis, item in _new_elements(commands) if basis == "copy"]
+    if not items:
+        return {}
+    note = (f"Copies were requested ({len(items)}), but they could not be listed or checked: Tapir does not return "
+            "their GUIDs. They are missing from created, and verification does not cover them. The source elements can be in "
+            "no_visible_change; that does not mean that no copy was made. Ask the user to look at them in Archicad.")
+    return {"copies_not_checked": {"requested": len(items), "sources": _element_guids(items), "note": note}}
+
+
 def _bound_to_current_story(commands) -> bool:
     """True when a new element has no written story, or a home story link (relative to the current one) is set."""
     return any(story is None for _, story, _, _ in _new_elements(commands)) or _has_key(
@@ -721,6 +732,10 @@ def apply_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[dict
     answers = res.get("results")
     undo = f"If you need to revert the batch, check Archicad's Undo menu for '{undo_name}' before pressing Ctrl+Z."
     result = {"written": True, "undo_name": undo_name, "answers": answers, "batch_response": res}
+    copies = _copy_report(commands)
+    if copies:
+        result |= copies
+        undo = f"{copies['copies_not_checked']['note']} {undo}"
     try:
         if not isinstance(answers, list) or [a.get("command") for a in answers] != [c["command"] for c in commands]:
             raise ac.ArchicadDataError("ExecuteCommands did not return one answer per command in order.")
@@ -760,7 +775,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         """Run a batch exactly as previewed, as one undo step, then read the elements back. Call only after the user
         confirmed the preview. The plan_token is consumed before dispatch. If the write result is unknown, check
         the model before previewing again. Check verification first. Incomplete read-back keeps the batch response
-        and reports unverified. Detailed read-back fields may be absent.
+        and reports unverified. Detailed read-back fields may be absent. Copies cannot be listed or checked: tell the
+        user what copies_not_checked says.
         Set allow_delete only when the user explicitly approved deleting."""
         _validate(commands)  # before the gateway: creating it can already query Archicad
         return apply_command_batch_impl(gateway_provider(), port, commands, plan_token, undo_name, allow_delete)

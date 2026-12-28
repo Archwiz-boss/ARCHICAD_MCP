@@ -1,7 +1,8 @@
 # Directory Update Log
 
 ## 2026-12-28
-* **Update**: guarded-batch-write tells the user the story of new elements and handles the refusal after a story switch (offline tests).
+* **Update**: guarded-batch-write follows the live results on Archicad 28: copies are reported as not checked, and a hidden story can make Archicad wait for the user.
+* **Update**: guarded-batch-write tells the user the story of new elements and handles the refusal after a story switch.
 * **Update**: guarded-batch-write keeps `propertyValue` out of writes with `valueStatus` `Default` or `UserUndefined`.
 * **Update**: element-coloring shows empty values in deep purple.
 * **Update**: skills that read property values report unreadable values apart from empty ones; element-query, element-coloring and floor-level-ordering follow the undefined wording, `exact_values` and unknown story numbers.
