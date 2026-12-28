@@ -119,6 +119,8 @@ class FakeArchicad:
                 d = copy.deepcopy(e["details"])
                 if e["type"] == "Zone" and "num" in e["props"]:
                     d["numberStr"] = e["props"]["num"]
+                if "linkToSettings" in d:  # as Tapir: relative to the story that is current now
+                    d["linkToSettings"]["homeStoryDifference"] += e["floorIndex"] - self.shown_story
                 row["details"] = d
             rows.append(row)
         return {"detailsOfElements": rows}

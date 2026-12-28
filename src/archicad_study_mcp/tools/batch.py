@@ -30,6 +30,8 @@ _preview_lock = Lock()
 _STALE_PREVIEW = ("The plan_token is used, unknown, or no longer matches the project, port, commands or model. "
                   f"An older preview may have been evicted at the limit of {MAX_PENDING_PREVIEWS} pending previews. "
                   "Check the model for previous changes, then preview again and ask for confirmation.")
+_STORY_BOUND = (" This batch creates elements or sets a home story link, so its preview can also stop matching when "
+                "the current story changes. Keep the same story current between preview and apply.")
 _RESULT_OF_GUIDANCE = ("Use a zero-based commandIndex pointing to an earlier command, with dot-separated keys "
                        "and zero-based array indices in brackets, for example elements[0].elementId.")
 _REAL_TYPES = {"number", "angle", "area", "length", "volume"}
@@ -48,6 +50,9 @@ ModifyZones MoveElements RotateElements SetClassificationsOfAttributes SetClassi
 SetDetailsOfElements SetPropertyValuesOfAttributes SetPropertyValuesOfElements UpdateClassificationItems
 UpdateClassificationSystems UpdatePropertyDefinitions UpdatePropertyGroups
 """.split())
+_CREATES_ELEMENTS = frozenset(c for c in BATCH_COMMANDS if c.startswith("Create")) - {
+    "CreateClassificationItems", "CreateClassificationSystems", "CreateLayers", "CreatePropertyDefinitions",
+    "CreatePropertyGroups"}
 
 
 # With these valueStatus values Tapir 3.0.0 ignores propertyValue (enum ValueStatus in multiconn_archicad 0.11.2).
@@ -173,11 +178,77 @@ def _read_properties(gw, port, pairs):
     return copy.deepcopy(values)
 
 
+def _whole(value) -> int | None:
+    return int(value) if type(value) in (int, float) and math.isfinite(value) and value == int(value) else None
+
+
+def _current_story(gw, port) -> int | None:
+    """The story that is current in Archicad (actStory), also while the 3D window is in front. None if unreadable."""
+    try:
+        return _whole(ac.story_settings(gw, port).get("actStory"))
+    except Exception:  # only batches whose elements have a story link need it; those are refused on None
+        return None
+
+
+def _has_key(node, *keys) -> bool:
+    if isinstance(node, dict):
+        return any(key in node for key in keys) or any(_has_key(v, *keys) for v in node.values())
+    return isinstance(node, list) and any(_has_key(v, *keys) for v in node)
+
+
+def _depends_on_current_story(commands) -> bool:
+    """New elements can land on the current story, and a home story link in the parameters counts from it."""
+    return any(c["command"] in _CREATES_ELEMENTS for c in commands) or _has_key(
+        commands, "homeStoryDifference", "newCreationMode")
+
+
+def _with_home_story(row: dict, current: int, convert: bool) -> dict:
+    """The row with every homeStoryDifference (home story minus current story) replaced by the home story itself.
+    A link that may not be converted, or does not lead to the element's floorIndex, is kept as read together with
+    the current story, so it only matches while the same story is current."""
+    home = _whole(row.get("floorIndex"))
+
+    def walk(node):
+        if isinstance(node, list):
+            return [walk(v) for v in node]
+        if not isinstance(node, dict):
+            return node
+        out = {k: walk(v) for k, v in node.items()}
+        if "homeStoryDifference" in node:
+            difference = _whole(node["homeStoryDifference"])
+            if convert and home is not None and difference is not None and current + difference == home:
+                del out["homeStoryDifference"]
+                out["homeStory"] = home
+            else:
+                out["currentStory"] = current
+        return out
+
+    return walk(row)
+
+
 def _state(gw, port, commands):
+    """What the batch refers to: elements as read, and the same rows without values relative to the current story
+    (compared), which are the ones to compare between two reads."""
     guids = _element_guids(commands)
-    rows = ac.details_of(gw, port, guids, FIELDS) if guids else []
-    return {"elements": copy.deepcopy(dict(zip(guids, rows))),
+    story = _current_story(gw, port) if guids else None
+    elements = copy.deepcopy(dict(zip(guids, ac.details_of(gw, port, guids, FIELDS) if guids else [])))
+    compared = elements
+    if _has_key(list(elements.values()), "homeStoryDifference"):
+        story_after = _current_story(gw, port)
+        if story is None or story_after is None:
+            raise ac.ArchicadDataError("Could not read the current story, which the home story of the elements is "
+                                       "counted from. The batch was not applied. Preview again.")
+        if story != story_after:
+            raise ac.ArchicadDataError("The current story changed while the elements were being read. The batch was "
+                                       "not applied. Preview again.")
+        convert = not _depends_on_current_story(commands)
+        compared = {g: _with_home_story(row, story, convert) for g, row in elements.items()}
+    return {"elements": elements, "compared": compared,
             "properties": _read_properties(gw, port, _property_writes(commands))}
+
+
+def _same_model(a, b) -> bool:
+    return all(a[key] == b[key] for key in ("compared", "properties", "project"))
 
 
 def _project(gw, port):
@@ -192,7 +263,7 @@ def _project(gw, port):
 
 
 def _fingerprint(port, project, undo_name, commands, state):
-    return plan_token("batch", port, project, undo_name, commands, state["elements"],
+    return plan_token("batch", port, project, undo_name, commands, state["compared"],
                       sorted((e, p, v) for (e, p), v in state["properties"].items()))
 
 
@@ -287,7 +358,7 @@ def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[di
     known = set(before["elements"])
     left = _exists(gw, port, [g for g in _element_guids(answers) if g not in known])
     snapshot = _state(gw, port, commands) | {"project": _project(gw, port)}
-    if left or snapshot != before:
+    if left or not _same_model(snapshot, before):
         raise ac.ArchicadDataError("The model is not the same after the trial run, so the rollback was not complete. "
                                    "Check the model and undo in Archicad (Ctrl+Z). Do not apply this batch.")
     deletes = [c["command"] for c in commands if c["command"].startswith("Delete")]
@@ -483,7 +554,7 @@ def apply_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[dict
     with _preview_lock:
         if _previews.get(plan_token_) != fingerprint:
             _previews.pop(plan_token_, None)
-            raise ac.ArchicadDataError(_STALE_PREVIEW)
+            raise ac.ArchicadDataError(_STALE_PREVIEW + (_STORY_BOUND if _depends_on_current_story(commands) else ""))
         if any(c["command"].startswith("Delete") for c in commands) and not allow_delete:
             raise ac.ArchicadDataError("The batch deletes data. Ask the user to approve the deletion explicitly, then "
                                        "pass allow_delete=true.")

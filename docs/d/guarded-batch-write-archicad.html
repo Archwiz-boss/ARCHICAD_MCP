@@ -43,7 +43,9 @@
 <li>給使用者看指令、相關元件、屬性的舊值與新值，以及試跑回應。舊值中 <code>undefined: true</code> 表示未定義，使用者輸入的 <code>&lt;Undefined&gt;</code> 仍顯示為文字。新值的 <code>new_status</code> 分開標示恢復預設值（<code>Default</code>）與設為未定義（<code>UserUndefined</code>）。<code>trial_guid</code> 是試跑新建元件的暫時識別，還原後即失效。
    - 元件與屬性變更各最多列 100 筆。元件的總數與省略數見 <code>elements_involved</code>、<code>elements_omitted</code>，屬性變更則見 <code>property_changes_total</code>、<code>property_changes_omitted</code>。
    - 回傳的 <code>commands</code> 只列指令名稱。完整內容見此次傳入的 <code>commands</code> 參數。有省略時，先告知使用者各省略幾筆，檢視完整內容並列出省略的項目再請求確認，或拆成每批每種清單最多 100 筆，分別重新預覽。</li>
-<li>使用者確認後才能套用。每份預覽只可使用一次，送出前即失效。預覽綁定連接埠、專案識別、指令及可確認的相關元件與屬性狀態。伺服器最多保留 256 份待用預覽，超過時移除最早的一份。狀態有變、伺服器重啟或預覽被移除時，須重新預覽並確認。</li>
+<li>使用者確認後才能套用。每份預覽只可使用一次，送出前即失效。預覽綁定連接埠、專案識別、指令及可確認的相關元件與屬性狀態。伺服器最多保留 256 份待用預覽，超過時移除最早的一份。狀態有變、伺服器重啟或預覽被移除時，須重新預覽並確認。
+   - 預覽後切換目前樓層，不影響只修改、移動、刪除既有元件或寫入屬性的批次。Archicad 以「與目前樓層的差距」記錄元件的始位樓層連結，工具會換算成實際所屬樓層再比對。元件換了樓層、連結設定改變，或讀不到目前樓層時，仍須重新預覽。
+   - 批次引用帶有樓層連結的既有元件，又包含建立元件或設定始位樓層連結的指令時，結果可能取決於目前樓層，切換樓層後須重新預覽。</li>
 <li>讀回確認新元件存在、刪除的元件已消失，以及屬性相符。同一批先建立再刪除的元件，最後應不存在。數字型屬性按數值核對，文字則逐字核對。單一是／否值可以忽略大小寫。用 Tapir 有型別的回應確認未定義，並以 <code>isDefault</code> 確認恢復預設值。讀回和之前相同的元件會另外列出，請使用者在 Archicad 查看。</li>
 <li>套用後先看 <code>verification</code>。若 Archicad 回報寫入成功但讀回未確認，回報批次回應與復原提示。整體讀回失敗時，<code>created</code>、<code>property_mismatch</code> 等明細可能沒有回傳。需要退回時，先確認 Archicad 的「復原」選單顯示該批次，再按 Ctrl+Z。若送出後逾時或結果不明，先請使用者確認模型有沒有改變，再重新預覽。</li>
 </ol>
@@ -64,6 +66,7 @@
 <li>屬性以外的欄位（例如牆高、位置）不逐一比對要求值，只回報元件讀回有沒有改變。</li>
 <li>未儲存或無法取得位置的專案無法產生預覽。等待套用完成前，請保持同一個專案開啟。Tapir 分開處理專案查詢與批次寫入，切換專案後須重新確認連接埠和專案，再做新的預覽。</li>
 <li>只建立新元件且未引用既有元件時，套用前的快照只涵蓋專案識別、連接埠及指令（含復原名稱）。例如其他元件在預覽後被新增，這份預覽仍可能有效。</li>
+<li>只建立新元件且未引用既有元件的批次，套用時不會檢查目前樓層是否和預覽時相同。套用前請保持在同一個樓層，或在指令中寫明樓層。</li>
 <li>以上變更目前只有離線測試。</li>
 </ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/guarded-batch-write-archicad.md">domain/guarded-batch-write-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-6 · 2026-12-22</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/guarded-batch-write.html">guarded-batch-write</a></td></tr><tr><th>出處</th><td><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a><br><a href="https://pypi.org/project/multiconn-archicad/0.11.2/">multiconn_archicad 0.11.2 的 ExecuteCommands 說明</a></td></tr><tr><th>標籤</th><td><span class="tag plain">批次寫入</span> <span class="tag plain">ExecuteCommands</span> <span class="tag plain">dryRun</span> <span class="tag plain">預覽</span> <span class="tag plain">復原</span></td></tr></table></div></aside></section>
 </main>
