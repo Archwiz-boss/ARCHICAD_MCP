@@ -1,13 +1,14 @@
 """What the write tools say about Archicad's undo: every batch that wrote something is its own undo step."""
 
-from functools import partial
-
 import pytest
 
 from archicad_study_mcp.tools import checks, design, dxf, edits, greenmaterial, layers, sheets, structure, undo, zones
+from archicad_study_mcp.tools.write_previews import CHECK_MODEL
 from fake_archicad import FakeArchicad, g
 
 ONE_UNDO = "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."
+# A write that did not succeed has used its preview: every tool then adds this to its note.
+USED = " " + CHECK_MODEL
 PROP, CODE = g(9000), g(9001)
 
 
@@ -146,9 +147,7 @@ def run(case, command, monkeypatch, refused=(), refuse=refuse):
 
     monkeypatch.setattr(gw, "tapir", dispatch)
     token = getattr(module, f"preview_{tool}_impl")(gw, 1, **args)["plan_token"]
-    apply = partial(getattr(module, f"apply_{tool}_impl"), gw, 1, **args)
-    out = apply(plan_token=token) if tool == "zone_numbering" else apply(plan_token_=token)
-    return out, len(sent)
+    return getattr(module, f"apply_{tool}_impl")(gw, 1, token), len(sent)
 
 
 @BY_NAME
@@ -191,7 +190,7 @@ def layered():
 
 def show_layers(gw, hide=None, show=None):
     p = layers.preview_layer_visibility_impl(gw, 1, hide, show)
-    return p, layers.apply_layer_visibility_impl(gw, 1, p["plan_token"], hide, show)
+    return p, layers.apply_layer_visibility_impl(gw, 1, p["plan_token"])
 
 
 def test_layer_visibility_says_undo_does_not_work_and_how_to_go_back(layered):
@@ -231,7 +230,7 @@ def test_table_note_says_what_undo_leaves(cell, times):
     gw = model()
     args = (gw, 1, "Areas", "T-01", [[cell]], [0.1], 0.01)
     p = layers.preview_table_worksheet_impl(*args)
-    note = layers.apply_table_worksheet_impl(*args, p["plan_token"])["note"]
+    note = layers.apply_table_worksheet_impl(*args[:2], p["plan_token"])["note"]
     assert f"Press Undo (Ctrl+Z) {times} in Archicad" in note and ONE_UNDO not in note
     assert "empty worksheet 'Areas' stays" in note and "delete it by hand" in note
 
@@ -412,7 +411,7 @@ def curtain(monkeypatch, wanted="Solid", answer=None, moved=False, changed=False
 
     monkeypatch.setattr(gw, "tapir", dispatch)
     p = design.preview_curtain_panel_pattern_impl(gw, 1, g(1), [[wanted]])
-    return design.apply_curtain_panel_pattern_impl(gw, 1, g(1), [[wanted]], p["plan_token"])
+    return design.apply_curtain_panel_pattern_impl(gw, 1, p["plan_token"])
 
 
 REFUSED = {"success": False, "error": {"code": -1, "message": "refused"}}
@@ -425,7 +424,8 @@ def test_changed_curtain_wall_keeps_the_note(monkeypatch):
 
 def test_curtain_wall_whose_grid_moved_keeps_the_note(monkeypatch):
     out = curtain(monkeypatch, moved=True)
-    assert out["grid_changed"] and out["note"] == "The panel grid moved; undo in Archicad (Ctrl+Z). " + ONE_UNDO
+    assert out["grid_changed"] and not out["success"]
+    assert out["note"] == "The panel grid moved; undo in Archicad (Ctrl+Z). " + ONE_UNDO + USED
 
 
 def test_unchanged_curtain_wall_does_not_ask_to_undo(monkeypatch):
@@ -454,7 +454,7 @@ def test_refused_curtain_wall_whose_panels_changed_is_not_called_nothing_written
 @pytest.mark.parametrize("answer", [{}, REFUSED])
 def test_moved_grid_without_a_confirmed_write_says_what_to_do_next(answer, monkeypatch):
     note = curtain(monkeypatch, answer=answer, moved=True)["note"]
-    assert note.endswith("If the step shown there is this change of the curtain wall, press Undo once.")
+    assert note.endswith("If the step shown there is this change of the curtain wall, press Undo once." + USED)
     assert "press Undo once" not in curtain(monkeypatch, answer=answer)["note"]
 
 
@@ -574,7 +574,7 @@ def table(monkeypatch, lines=None, texts=None, cell="a"):
 
     monkeypatch.setattr(gw, "tapir", dispatch)
     args = (gw, 1, "Areas", "T-01", [[cell]], [0.1], 0.01)
-    return layers.apply_table_worksheet_impl(*args, layers.preview_table_worksheet_impl(*args)["plan_token"])
+    return layers.apply_table_worksheet_impl(*args[:2], layers.preview_table_worksheet_impl(*args)["plan_token"])
 
 
 PLACE = " Place the worksheet on a layout with preview_place_views (map=project)."
@@ -590,7 +590,7 @@ def table_steps(times, what):
 def test_table_refused_completely_does_not_say_nothing_to_undo(cell, monkeypatch):
     out = table(monkeypatch, refuse, refuse, cell)
     assert not out["success"] and out["lines_created"] == out["texts_created"] == 0 and out["errors"]
-    assert out["note"] == undo.ALL_REFUSED + BY_HAND + PLACE and "nothing to undo" not in out["note"]
+    assert out["note"] == undo.ALL_REFUSED + BY_HAND + PLACE + USED and "nothing to undo" not in out["note"]
 
 
 def test_table_with_nothing_sent_has_nothing_to_undo():
@@ -605,14 +605,15 @@ def test_written_table_keeps_its_whole_note(cell, times, what, monkeypatch):
 
 def test_table_with_one_refused_line_keeps_its_whole_note(monkeypatch):
     out = table(monkeypatch, lambda reply: {"elements": refuse(reply)["elements"][:1] + reply["elements"][1:]})
-    assert not out["success"] and out["note"] == table_steps("2 times", "the lines and the texts") + PLACE
+    assert not out["success"] and out["note"] == table_steps("2 times", "the lines and the texts") + PLACE + USED
 
 
 @pytest.mark.parametrize("bad, written", [("texts", "lines"), ("lines", "texts")])
 def test_table_with_only_lines_or_texts_refused_mentions_them(bad, written, monkeypatch):
     out = table(monkeypatch, **{bad: refuse})
     assert out[f"{bad}_created"] == 0 and out[f"{written}_created"] > 0
-    assert out["note"] == table_steps("1 time", f"the {written}") + refused_batches(f"all of the {bad}") + PLACE
+    assert not out["success"]
+    assert out["note"] == table_steps("1 time", f"the {written}") + refused_batches(f"all of the {bad}") + PLACE + USED
 
 
 @pytest.mark.parametrize("answer", [left_behind, lambda reply: {"elements": []}], ids=["left-behind", "no-answer"])

@@ -1,13 +1,25 @@
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from inspect import signature
 from threading import Event
 
 import pytest
+from mcp.server.mcpserver.exceptions import ToolError
 
 from archicad_study_mcp.archicad.common import ArchicadDataError
+from archicad_study_mcp.server import build_server
 from archicad_study_mcp.tools import design, dxf, greenmaterial, sheets, structure, write_previews
 from fake_archicad import FakeArchicad, g
+
+_gateway = {}
+_server = build_server(lambda: _gateway["now"])
+
+
+def call_tool(gw, name, arguments):
+    """Call a tool as an MCP client does, so that the arguments the server accepts are checked too."""
+    _gateway["now"] = gw
+    return asyncio.run(_server.call_tool(name, arguments))
 
 
 @pytest.fixture(params=[
@@ -42,7 +54,7 @@ def workflow(request):
     gw.databases[layout["navigatorItemId"]["guid"]] = g(30)
     gw.add_nav("PublicViewMap", "StoryItem", "Floor Plan", "1")
     preview = partial(getattr(module, f"preview_{tool}_impl"), gw, **args)
-    apply = partial(getattr(module, f"apply_{tool}_impl"), gw, **args)
+    apply = partial(getattr(module, f"apply_{tool}_impl"), gw)
     return gw, preview, apply, command
 
 
@@ -165,8 +177,10 @@ def test_each_preview_issues_a_fresh_token(tracked_workflow):
     assert calls == [command, command]
 
 
-def test_invalid_arguments_preserve_preview(workflow):
-    _, preview, apply, command = workflow
+def test_refused_arguments_preserve_preview(workflow):
+    """Apply takes no settings any more, so an invalid one cannot reach the tool: the server refuses the call by the
+    name of the argument, and the preview stays usable as it did after an invalid setting."""
+    gw, preview, apply, command = workflow
     invalid = {
         "CreateColumns": {"height_m": -1},
         "CreateBeams": {"width_m": -1},
@@ -177,8 +191,9 @@ def test_invalid_arguments_preserve_preview(workflow):
         "SetPropertyValuesOfElements": {"element_guids": []},
     }
     token = preview(port=1)["plan_token"]
-    with pytest.raises(write_previews.PreviewInputError):
-        apply(port=1, plan_token_=token, **invalid[command])
+    (setting, value), = invalid[command].items()
+    with pytest.raises(ToolError, match=f"does not take {setting}"):
+        call_tool(gw, apply.func.__name__.removesuffix("_impl"), {"port": 1, "plan_token": token, setting: value})
     assert apply(port=1, plan_token_=token)["success"]
 
 
@@ -227,7 +242,7 @@ MULTI_BATCH = [
 
 def _functions(module, tool, gw, args):
     return (partial(getattr(module, f"preview_{tool}_impl"), gw, 1, **args),
-            partial(getattr(module, f"apply_{tool}_impl"), gw, 1, **args))
+            partial(getattr(module, f"apply_{tool}_impl"), gw, 1))
 
 
 @pytest.mark.parametrize("module, tool, command, args, walls, size, total", MULTI_BATCH,
@@ -407,17 +422,20 @@ CHANGES += [(tool, name, None) for tool, case in BOUND.items() for name in case[
 
 @pytest.mark.parametrize("tool, setting, value", CHANGES, ids=lambda x: x if isinstance(x, str) else "")
 def test_changed_setting_is_refused_before_writing(bound_model, tool, setting, value, monkeypatch):
+    """A setting sent with the apply, changed or not, is refused before Archicad is asked anything. The write that
+    follows uses the settings of the preview: test_same_settings_are_shown_and_written."""
     module, command, args, _ = BOUND[tool]
     preview, apply = _functions(module, tool, bound_model, args)
     token = preview()["plan_token"]
     tapir, sent = bound_model.tapir, []
     monkeypatch.setattr(bound_model, "tapir", lambda port, name, params=None: (
         sent.append(name), tapir(port, name, params))[1])
-    with pytest.raises(ArchicadDataError, match=REFUSED):
-        apply(plan_token_=token, **{setting: value})
-    with pytest.raises(ArchicadDataError, match=REFUSED):
-        apply(plan_token_=token)
-    assert sent and command not in sent and "ChangeWindow" not in sent
+    for sent_value in (value, args[setting]):
+        with pytest.raises(ToolError, match=f"apply_{tool} does not take {setting}"):
+            call_tool(bound_model, f"apply_{tool}", {"port": 1, "plan_token": token, setting: sent_value})
+    assert not sent
+    apply(plan_token_=token)
+    assert command in sent
 
 
 # ---- model changes after the preview -------------------------------------
@@ -498,12 +516,13 @@ def test_same_settings_are_shown_and_written(bound_model, tool, monkeypatch):
 
 @pytest.mark.parametrize("tool", BOUND)
 def test_every_apply_argument_is_previewed_and_bound(tool):
-    """A new apply argument must be a preview argument too, and get a case above."""
+    """Apply takes the token only, besides the user's approval of expired licences. A new preview argument must get
+    a case above."""
     module, _, args, changed = BOUND[tool]
     preview, apply = (set(signature(getattr(module, f"{kind}_{tool}_impl")).parameters)
                       for kind in ("preview", "apply"))
-    assert apply - preview <= {"plan_token_", "allow_expired"}
-    assert apply - UNBOUND == set(args) == set(changed)
+    assert apply == {"gw", "port", "plan_token_"} | ({"allow_expired"} if tool == "green_material_write" else set())
+    assert preview - UNBOUND == set(args) == set(changed)
 
 
 def test_scale_must_be_positive(bound_model):
