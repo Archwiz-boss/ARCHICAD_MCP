@@ -148,8 +148,26 @@ def test_tool_status_changes_with_live_tools(monkeypatch):
                 assert f'#{name}">{name}</a>{badge}' in changed[prefix + page]
             card = re.search(rf'<article class="card tool" id="{name}".*?</article>', changed[prefix + "tools.html"], re.S)
             assert badge in card[0]
+            if code != "offline":
+                assert f'<span class="tag live-{code}">{label} 1</span>' in changed[prefix + "tools.html"]
         method_row = re.search(r'<div class="method-status">.*?</div>', changed[prefix + "d/element-query.html"])[0]
         assert ("Awaiting architect review" if prefix else "尚未經建築師確認") in method_row
+
+
+def test_method_review_uses_current_human_evidence():
+    concept = gen_site.Concept("domain", Path("method.md"), {
+        "status": "stable",
+        "generated": {"at": "2026-12-28T00:00:00Z"},
+        "verified": [
+            {"by": "automation", "at": "2026-12-29T00:00:00Z"},
+            {"by": "human:example", "at": "2026-12-27T00:00:00Z"},
+        ],
+    }, "", "d/method.html", "A-100", "")
+    pending = gen_site.domain_method_status(concept, "zh-Hant")
+    assert "穩定" in pending and "尚未經建築師確認" in pending
+    concept.fm["verified"] = {"by": "human:example", "at": "2026-12-29T00:00:00Z"}
+    assert "建築師已確認" in gen_site.domain_method_status(concept, "zh-Hant")
+    assert "Architect reviewed" in gen_site.domain_method_status(concept, "en")
 
 
 def test_status_page_language_switch_keeps_the_same_topic(pages):

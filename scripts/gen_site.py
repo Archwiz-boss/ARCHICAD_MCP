@@ -286,7 +286,7 @@ def titleblock(sheet: str, name: str, stage: str, site: Site, *, lang: str = "zh
         )
     else:
         aria, k_sheet, k_title, k_stage, live_txt = (
-            "圖說標題欄", "圖號", "圖名", "階段", f"實機驗證 {verified}/{total}"
+            "圖說標題欄", "圖號", "圖名", "階段", f"全部工具通過實測的版本 {verified}/{total}"
         )
     return f"""<aside class="titleblock" aria-label="{aria}">
 <div class="tb-head"><span>ARCHWIZ BRIDGE</span><span>{esc(site.version)}</span></div>
@@ -421,11 +421,15 @@ def search_box(lang: str) -> str:
     return f"""<label class="search"><span class="mono">FILTER</span><input type="search" placeholder="{placeholder}" oninput="var q=this.value.trim().toLowerCase();document.querySelectorAll('[data-search]').forEach(function(e){{e.hidden=q&&e.dataset.search.indexOf(q)<0}})"></label>"""
 
 
-def status_tag(name: str, lang: str) -> str:
+def live_result(name: str) -> str:
     from archicad_study_mcp.versions import LIVE_TOOLS
 
-    result = LIVE_TOOLS.get(28, {}).get(name, "offline")
-    return tag(LIVE_LABELS[lang][result], f"live-{result}")
+    return LIVE_TOOLS.get(28, {}).get(name, "offline")
+
+
+def status_tag(result: str, lang: str, count: int | None = None) -> str:
+    label = LIVE_LABELS[lang][result]
+    return tag(label if count is None else f"{label} {count}", f"live-{result}")
 
 
 def status_panel(tools: str, methods: str, scope_href: str, lang: str) -> str:
@@ -446,13 +450,20 @@ def domain_method_status(c: Concept, lang: str) -> str:
     status = c.fm.get("status", "draft")
     label = METHOD_LABELS[lang].get(status, status)
     generated_at = (c.fm.get("generated") or {}).get("at")
-    generated = datetime.fromisoformat(str(generated_at)) if generated_at else None
-    for event in c.fm.get("verified") or []:
-        if event["by"].startswith("human:"):
+    events = c.fm.get("verified") or []
+    if isinstance(events, dict):
+        events = [events]
+    for event in events:
+        if not event["by"].startswith("human:"):
+            continue
+        try:
             reviewed = datetime.fromisoformat(str(event["at"]))
-            if generated is None or reviewed >= generated:
-                confirmed = "Architect reviewed" if lang == "en" else "建築師已確認"
-                return f'{tag(label, "st-" + status)} {confirmed}'
+            current = generated_at is None or reviewed >= datetime.fromisoformat(str(generated_at))
+        except (TypeError, ValueError):
+            continue
+        if current:
+            confirmed = "Architect reviewed" if lang == "en" else "建築師已確認"
+            return f'{tag(label, "st-" + status)} {confirmed}'
     pending = "Awaiting architect review" if lang == "en" else "尚未經建築師確認"
     return f'{tag(label, "st-" + status)} {pending}'
 
@@ -461,7 +472,7 @@ def concept_status(c: Concept, up: str, lang: str) -> str:
     en = lang == "en"
     local = f"{up}en/" if en else up
     tools = ('<ul class="status-items">' + "".join(
-        f'<li><a class="mono" href="{local}tools.html#{esc(name)}">{esc(name)}</a>{status_tag(name, lang)}</li>'
+        f'<li><a class="mono" href="{local}tools.html#{esc(name)}">{esc(name)}</a>{status_tag(live_result(name), lang)}</li>'
         for name in c.tools) + "</ul>") if c.tools else ("No associated tools" if en else "沒有對應的工具")
     if c.kind == "domain":
         methods = domain_method_status(c, lang)
@@ -534,11 +545,15 @@ def tools_page(site: Site, *, lang: str = "zh-Hant") -> str:
     if en:
         lead = (f"{len(site.tools)} registered tools: {counts['read']} read-only, {counts['visual']} temporary visual, "
                 f"{counts['write']} write. Write tools require a preview and user confirmation.")
-        tool_summary, method_summary = "See the test result on each tool.", "See the <a href=\"domain.html\">Domain methods</a> for architect review status."
+        method_summary = 'See the <a href="domain.html">Domain methods</a> for architect review status.'
     else:
         lead = (f"目前註冊 {len(site.tools)} 支工具：唯讀 {counts['read']}、暫態視覺 {counts['visual']}、寫入 {counts['write']}。"
                 "寫入工具一律先預覽、經使用者確認才執行。卡片內容直接取自 server 註冊的說明。")
-        tool_summary, method_summary = "請查看各工具的實測結果。", "建築師確認進度請查看<a href=\"domain.html\">各 Domain 方法</a>。"
+        method_summary = '建築師確認進度請查看<a href="domain.html">各 Domain 方法</a>。'
+    live_counts = Counter(live_result(t.name) for t in site.tools)
+    tool_summary = '<span class="status-counts">' + " ".join(
+        status_tag(result, lang, live_counts[result]) for result in LIVE_LABELS[lang] if live_counts[result]
+    ) + "</span>"
     required = "<em>Required</em>" if en else "<em>必填</em>"
     used_by: dict[str, list[Concept]] = {}
     for s in site.skills:
@@ -558,7 +573,7 @@ def tools_page(site: Site, *, lang: str = "zh-Hant") -> str:
         words = f"{t.name} {t.title} {acc} {access_labels[acc]} {t.description}".lower()
         cards.append(
             f'<article class="card tool" id="{esc(t.name)}" data-search="{esc(words)}">'
-            f'<p class="card-meta">{tag(access_labels[acc], "acc-" + acc)}{status_tag(t.name, lang)}</p>'
+            f'<p class="card-meta">{tag(access_labels[acc], "acc-" + acc)}{status_tag(live_result(t.name), lang)}</p>'
             f'<h3 class="mono">{esc(t.name)}</h3><p class="sub">{esc(t.title)}</p>{desc}'
             + (f'<ul class="params">{params}</ul>' if params else "")
             + (f'<p class="uses">{"Skills " if en else "Skill "}{skills}</p>' if skills else "") + "</article>")
@@ -860,9 +875,10 @@ a.card:hover,.card:hover{border-color:var(--ink)}
 .status-panel dt{font-weight:600}
 .status-panel dd{margin:0;overflow-wrap:anywhere}
 .status-panel .tag{vertical-align:baseline}
+.status-counts{display:flex;flex-wrap:wrap;gap:4px 8px}
 .status-items{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .status-items li{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}
-.status-items a,.status-scope a{color:var(--oxide)}
+.status-panel a,.status-scope a{color:var(--oxide)}
 .status-scope{margin:8px 0 16px;color:var(--ink-2);font-size:13px}
 .search{display:flex;align-items:center;gap:12px;max-width:520px;border:1px solid var(--ink);background:var(--paper-3);padding:0 0 0 12px}
 .search span{font-size:11px;color:var(--ink-3);letter-spacing:.12em}
@@ -902,6 +918,9 @@ th{background:var(--paper-2);font-weight:600;white-space:nowrap}
 .foot code{background:#33393d;color:var(--paper)}
 .foot a{color:var(--paper)}
 [hidden]{display:none!important}
+@media (max-width:520px){
+.status-panel>div{grid-template-columns:minmax(0,1fr);gap:4px}
+}
 @media (max-width:980px){
 .hero,.sheet-head,.doc-wrap,.split{grid-template-columns:1fr}
 .titleblock{max-width:420px}
