@@ -18,7 +18,7 @@ description: "Revit 名詞對應到 Archicad 的說法、資料由哪一套系�
 metadata:
   version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-27"
+  updated: "2026-12-28"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [element-query.md, model-consistency-archicad.md, zone-numbering.md]
@@ -79,14 +79,14 @@ Archicad 的數值有兩種回傳方式：
 - **計算、分組、比較一律用 SI 數值。** 本 repo 的 `get_element_table`、上色與一致性檢查都預設帶 `useSIUnits`。顯示字串只拿來給人看。
 - **不可把顯示字串當數字運算或分組。** 兩個不同的值可能格式化成同一個字串而被併成一組。
 - **BIM_MCP_study 的算量方法多以 mm 計算。** 把 Archicad 的公尺值直接代進那些公式會差 1000 倍，而且不會有任何錯誤訊息。
-- **Archicad 的「工作單位」是第三種設定**，只管繪圖介面與元件設定畫面，和 API 回傳無關。同一個長度在畫面上可能是公釐、API 回公尺，角度的小數位也可能不同，核對時先換算。使用者說「我的專案是公分」通常是指它。
+- **Archicad 的「工作單位」是第三種設定**，用在對話框與輸入時的顯示。Archicad 28 實測，切換它不會改變 SI 的長度與角度，也不會改變公制下的樓層公尺數值；面積、體積與英制樓層未實測。同一個長度在畫面上可能是公釐、API 回公尺，角度的小數位也可能不同，核對時先換算。使用者說「我的專案是公分」通常是指它。
 - **離開本層的每一個數字都要附單位。** 沒有單位的數字不算證據。
 
 ## 4. Zone 面積能用在哪 ⚠️ 讀得到 ≠ 可以用
 
 這條邊界是建築專業判斷，不是 API 限制，越界時不會有錯誤訊息。
 
-**建模約定要先定好。** Zone 算總面積還是淨面積、邊界抓牆心還是完成面、含不含柱，都要在建模時統一。Archicad 同時有好幾個像「面積」的屬性（計算面積、被測量的面積、縮小面積…），上游實測同一個 Zone 一個是 `'49.95'`、另一個是 `'53.34'`，一個專案 42 個 Zone 中有 36 個不一致。這是建模約定沒統一的症狀，不是報表階段才去挑一個就能解決的事。用 `check_zone_area_definitions` 先找出不一致，見 [model-consistency-archicad.md](model-consistency-archicad.md)。
+**建模約定要先定好。** Zone 算總面積還是淨面積、邊界抓牆心還是完成面、含不含柱，都要在建模時統一。Archicad 同時有好幾個像「面積」的屬性（計算面積、被測量的面積、縮小面積…），上游實測同一個 Zone 一個是 `'49.95'`、另一個是 `'53.34'`，一個專案 42 個 Zone 中有 36 個不一致。這些欄位的計算口徑不同，數字不同不一定是建模錯誤；但要用哪一個，必須在建模時就約定好，不要等到做報表才挑。用 `check_zone_area_definitions` 先找出不一致，見 [model-consistency-archicad.md](model-consistency-archicad.md)。
 
 **可以用在：** 初步規劃時大致判斷容積、建蔽率是否明顯超出法規值。
 

@@ -41,7 +41,8 @@
 <li>Confirm with the user: opening types (default doors), story or whole project, zone exclusion keywords (e.g. 機房, 廁所, 管道間, UPS), library-part exclusion keywords (e.g. 鐵捲門), and grouping. If the project uses its own door number property, find it with <code>list_properties</code> and pass it as <code>group_by</code>.</li>
 <li><code>count_openings_by_zone(port, story, opening_types, exclude_zone_keywords, exclude_libpart_keywords, group_by)</code>.</li>
 <li>Open the answer with one sentence stating the active rules, then the <code>groups</code> table (group, count, opening width sum).</li>
-<li>If <code>warnings</code> mentions hidden layers, stop and ask the user to show the zone layers; do not present the counts. Report <code>excluded</code> (with reasons), <code>no_zone</code>, <code>one_sided</code>, <code>no_relation</code> and <code>unreadable</code> counts. The group <code>(unreadable)</code> is not <code>(empty)</code>; never add the two. Offer the <code>per_zone</code> table if useful.</li>
+<li>If <code>warnings</code> mentions hidden layers, stop and ask the user to show the zone layers; do not present the counts. Report <code>excluded</code> (with reasons), <code>no_zone</code>, <code>one_sided</code>, <code>no_relation</code> and <code>unreadable</code> counts. The group <code>(unreadable)</code> is not <code>(empty)</code>; never add the two. A typed text that equals a label is shown in quotation marks, e.g. <code>"(empty)"</code>; it is a real value. Offer the <code>per_zone</code> table if useful; it counts an opening once per zone, so an opening between two zones is in both.</li>
+<li>If <code>same_zone_both_sides.count</code> is not 0, list those openings (ID, library part, zone) and ask the user to check each: the zone boundary may not separate two rooms, the opening is really inside one room, or its other side has no zone. They stay in the totals.</li>
 </ol>
 <h2 id="rules">Rules</h2>
 <ul>

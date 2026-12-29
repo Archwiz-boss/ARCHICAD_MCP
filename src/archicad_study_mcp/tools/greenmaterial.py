@@ -86,6 +86,30 @@ def _props_or_fail(gw, port, names: list[str]) -> dict[str, str]:
     return {n: have[n]["propertyId"]["guid"] for n in names}
 
 
+NO_NUMBER = r"\((?:no|unreadable) number\) .*"
+MERGED = {"name": "Name", "category": "Category", "valid_until": "ValidUntil"}
+
+
+def _merge_certificate(uses: list[dict]) -> dict:
+    """One certificate from all the slots that carry it. Every field takes the value that could be read; an empty field
+    is no contradiction. Different values are listed in conflicts and none is chosen. Dates are compared as dates."""
+    out, conflicts, unread = {}, {}, []
+    for key, f in MERGED.items():
+        found: dict = {}
+        for u in uses:
+            if u[f]:
+                found.setdefault((parse_valid_until(u[f]) if f == "ValidUntil" else None) or u[f], u[f])
+        out[key] = next(iter(found.values())) if len(found) == 1 else None
+        if len(found) > 1:
+            conflicts[key] = list(found.values())
+        elif not found and any(f in u["bad"] for u in uses):
+            unread.append(key)
+    states = {u["licence"] for u in uses if u["ValidUntil"]} or \
+        {"unreadable" if "valid_until" in unread else "unparsed"}
+    return out | {"licence": states.pop() if len(states) == 1 else "conflicting", "elements": len({u["guid"].lower() for u in uses})} \
+        | ({"conflicts": conflicts} if conflicts else {}) | ({"unreadable_fields": unread} if unread else {})
+
+
 def get_green_material_info_impl(gw: ArchicadGateway, port: int, element_guids: list[str] | None = None,
                                  element_type: str | None = None, as_of: str | None = None) -> dict:
     if not element_guids and not element_type:
@@ -94,15 +118,16 @@ def get_green_material_info_impl(gw: ArchicadGateway, port: int, element_guids: 
     names = [PREFIX + "Certified"] + [f"{PREFIX}{s}_{f}" for s in SLOTS for f in SUMMARY_FIELDS]
     pid = _props_or_fail(gw, port, names)
     today = dt.date.fromisoformat(as_of) if as_of else dt.date.today()
-    vals = ac.property_values(gw, port, guids, [pid[n] for n in names], True) if guids else []
-    certs: dict[str, dict] = {}
+    vals = ac.property_values(gw, port, guids, [pid[n] for n in names], True, availability=True) if guids else []
+    uses: dict[str, list[dict]] = defaultdict(list)  # certificate -> the slots that carry it
     rows, without, unknown, partly, unavailable = [], 0, 0, 0, 0
     for gid, cells in zip(guids, vals):
         cell = dict(zip(names, cells))
-        if all("error" in c for c in cells):
+        if all(c.get("not_available") for c in cells):
             unavailable += 1
             continue
-        bad = [n for n, c in cell.items() if "error" in c]
+        absent = [n for n, c in cell.items() if c.get("not_available")]
+        bad = [n for n, c in cell.items() if "error" in c and n not in absent]
         slots = []
         for s in SLOTS:
             v = {f: cell[f"{PREFIX}{s}_{f}"].get("value") for f in SUMMARY_FIELDS}
@@ -113,11 +138,8 @@ def get_green_material_info_impl(gw: ArchicadGateway, port: int, element_guids: 
                 ("expired" if end < today else "valid")
             slots.append({"slot": s, **v, "licence": state})
             no_number = "unreadable number" if f"{PREFIX}{s}_CertNo" in bad else "no number"
-            rec = {"name": v["Name"], "category": v["Category"], "valid_until": v["ValidUntil"], "licence": state}
-            c = certs.setdefault(v["CertNo"] or f"({no_number}) {v['Name']}", rec | {"elements": 0})
-            if c["licence"] == "unreadable" and state != "unreadable":
-                c.update(rec)  # another element carries the same certificate with a readable date
-            c["elements"] += 1
+            label = ac.typed_label(v["CertNo"], NO_NUMBER) if v["CertNo"] else f"({no_number}) {v['Name']}"
+            uses[label].append(v | {"guid": gid, "licence": state, "bad": {f for f in v if f"{PREFIX}{s}_{f}" in bad}})
         if not slots:
             if any(n.endswith(("_CertNo", "_Name")) for n in bad):
                 unknown += 1
@@ -125,20 +147,29 @@ def get_green_material_info_impl(gw: ArchicadGateway, port: int, element_guids: 
                 without += 1
         partly += bool(bad)
         rows.append({"guid": gid, "certified": _flag(cell[PREFIX + "Certified"].get("value")), "slots": slots}
-                    | ({"unreadable_fields": bad} if bad else {}))
+                    | ({"unreadable_fields": bad} if bad else {})
+                    | ({"not_available_fields": absent} if absent else {}))
+    certs = {k: _merge_certificate(u) for k, u in uses.items()}
+    differ = [f"{k} ({', '.join(c['conflicts'])})" for k, c in sorted(certs.items()) if "conflicts" in c]
     return {"as_of": today.isoformat(), "elements_checked": len(guids), "with_data": len(rows) - without - unknown,
             "without_data": without, "data_unknown": unknown, "partly_unreadable": partly,
             "properties_unavailable": unavailable,
-            "warnings": [f"Some green material properties could not be read on {partly} elements; see unreadable_fields. "
+            "warnings": ([f"Some green material properties could not be read on {partly} elements; see unreadable_fields. "
                          "A field listed there is not an empty field. Elements in data_unknown may carry data."]
-                        if partly else [],
+                        if partly else []) + (
+                        [f"{len(differ)} certificates have different values on different elements or slots: "
+                         f"{'; '.join(differ[:20])}{'...' if len(differ) > 20 else ''}. None was chosen; see conflicts "
+                         "and ask the user which one is right."] if differ else []),
             "certificates": [{"cert_no": k, **v} for k, v in sorted(certs.items())],
             "expired": sorted(k for k, v in certs.items() if v["licence"] == "expired"),
             "unparsed_validity": sorted(k for k, v in certs.items() if v["licence"] == "unparsed"),
             "unreadable_validity": sorted(k for k, v in certs.items() if v["licence"] == "unreadable"),
+            "conflicting_validity": sorted(k for k, v in certs.items() if v["licence"] == "conflicting"),
             "elements": rows[:300],
             "note": "Validity is judged on ValidUntil (a period 'a ~ b' uses its end; ROC years accepted). An unparsed "
-                    "date is reported, not treated as expired."}
+                    "date is reported, not treated as expired. A certificate takes each field from the elements it could "
+                    "be read on, and its elements counts each element once. not_available_fields are properties that do not exist for that element."
+                    + ac.LABEL_NOTE.replace("(empty)", "(no number)")}
 
 
 def _items(guids, pid, certified, recycled_ratio, acoustic_nrc, slots) -> tuple[list[tuple], list[dict]]:

@@ -19,9 +19,9 @@ Method: `domain/model-consistency-archicad.md`.
 1. `archicad-connect` → `port`.
 2. `check_duplicate_marks(port)` (defaults: Door + Window, Element ID). Use another `mark_property` if the office numbers doors in a custom property.
 3. `check_zone_area_definitions(port)`. If it fails on the default built-in names, use `list_properties(port, search="面積")` (or "Area") and pass the two property GUIDs.
-4. Report duplicates (mark, count, GUIDs), empty marks (empty or undefined, never duplicates), inconsistent zones with both values, and unreadable items separately.
+4. Report duplicates (mark, count, GUIDs), empty marks (empty or undefined, never duplicates), inconsistent zones with both values, and unreadable items separately (`not_available` names those the property does not exist for; for zones, the side `a` or `b`; the other side can still be a valid number, given as text).
 
 ## Rules
 
 - Read-only. Offer `element-coloring` to visualise findings; do not fix anything automatically.
-- If zone areas disagree, say the model needs one area definition before any area summary, and that zone areas are never a permit basis.
+- If zone areas disagree, do not call it a modelling error: the two properties can be calculated differently. Before any area summary, ask the user which area to use, what the deduction settings are, and whether the zones have been updated in Archicad. Zone areas are never a permit basis.

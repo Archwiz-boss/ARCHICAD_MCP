@@ -7,7 +7,6 @@ import pytest
 
 from archicad_study_mcp.archicad.common import ArchicadDataError
 from archicad_study_mcp.tools import batch
-from archicad_study_mcp.tools.write_previews import PreviewTokens
 from fake_archicad import g
 from test_batch_write import MORPH, PROP, ZONE, model, prop, undefine
 
@@ -26,7 +25,7 @@ def test_a_creation_preview_is_single_use():
 
 
 def test_evicted_preview_explains_why_to_preview_again(monkeypatch):
-    monkeypatch.setattr(batch, "_previews", PreviewTokens())
+    monkeypatch.setattr(batch, "_previews", {})
     gw = model()
     commands = [MORPH]
     oldest = preview(gw, commands)["plan_token"]

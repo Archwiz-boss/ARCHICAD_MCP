@@ -15,7 +15,7 @@ description: "計算外牆門窗到基地境界線與鄰棟的水平距離，供
 metadata:
   version: "1.0"
   created: "2026-12-22"
-  updated: "2026-12-22"
+  updated: "2026-12-28"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [exterior-openings-review-archicad.md, building-code-lookup-tw.md, fire-rating-review-archicad.md]
@@ -28,7 +28,7 @@ metadata:
 
 ## 需要的資料
 
-1. **外部開口**：用 `get_exterior_openings_by_zone` 取得候選，判斷依據見[外部開口檢討資料](exterior-openings-review-archicad.md)。
+1. **外部開口**：用 `get_exterior_openings_by_zone` 取得候選，判斷依據見[外部開口檢討資料](exterior-openings-review-archicad.md)。`same_zone_both_sides` 是另外供確認的清單，不是候選清單。
 2. **基地境界線**：請使用者指定是哪一條多段線或圖層。模型裡常有好幾條相近的線，不可自動挑。
 3. **同一基地的其他建築物**：在同一個檔案或熱連結裡，由使用者確認。
 4. **鄰接狀況**：哪一側臨道路或永久性空地、寬度多少，由使用者提供。

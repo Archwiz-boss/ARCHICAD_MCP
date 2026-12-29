@@ -63,8 +63,9 @@
 <h2 id="查詢">查詢</h2>
 <ul>
 <li>對指定元件或整類元件讀取 Certified 與各槽位的名稱、證號、類別、效期。</li>
-<li>讀不到的欄位列在 <code>unreadable_fields</code>，不當成未填；名稱或證號讀不到、又沒有其他資料的元件計入 <code>data_unknown</code>，不計入 <code>without_data</code>。效期讀不到標為 <code>unreadable</code>，和「無法判定」分開。</li>
-<li>依證號彙整：使用元件數、效期狀態。</li>
+<li>讀不到的欄位列在 <code>unreadable_fields</code>，不當成未填；不適用於該元件的欄位另列在 <code>not_available_fields</code>，視為沒有資料；整組屬性都不適用的元件計入 <code>properties_unavailable</code>；名稱或證號讀不到、又沒有其他資料的元件計入 <code>data_unknown</code>，不計入 <code>without_data</code>。效期讀不到標為 <code>unreadable</code>，和「無法判定」分開。</li>
+<li>依證號彙整：使用元件數、效期狀態。元件數不重複計算，同一元件有兩個槽位用同一個證號，仍算一個。同一標章用在多個元件時，名稱、類別、效期<strong>各自</strong>取讀得到的值；某個元件沒填，不算矛盾。</li>
+<li>同一標章在不同元件上的值互相矛盾時，不替使用者選：該欄留空，所有的值列在 <code>conflicts</code>，並附警告。日期寫法不同但是同一天，不算矛盾。效期的判定不一致時標為 <code>conflicting</code>，列在 <code>conflicting_validity</code>，請使用者確認哪一個正確。</li>
 <li>效期判定：取 ValidUntil；若是「起 ~ 迄」格式取迄日；接受西元與民國年。<strong>解析不了的日期列為「無法判定」，不視為過期</strong>（上游 6.1 規則：把資料品質問題當成合規問題會擋掉有效材料）。</li>
 </ul>
 <h2 id="寫入">寫入</h2>

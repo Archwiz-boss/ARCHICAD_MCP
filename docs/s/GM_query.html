@@ -40,7 +40,7 @@
 <li><code>archicad-connect</code> → <code>port</code>.</li>
 <li><code>check_green_material_schema(port)</code>; if incomplete, say which properties are missing and stop or continue with what exists.</li>
 <li><code>get_green_material_info(port, element_guids or element_type)</code>.</li>
-<li>Present certificates (number, name, category, validity, element count), then expired and undeterminable ones separately. Report <code>warnings</code>, <code>data_unknown</code> and <code>unreadable_validity</code> apart from elements without data.</li>
+<li>Present certificates (number, name, category, validity, element count), then expired and undeterminable ones separately. Report <code>warnings</code>, <code>data_unknown</code> (the data could not be read; some may exist) and <code>unreadable_validity</code> apart from elements without data. Report <code>properties_unavailable</code> (elements the green material properties do not exist for, usually because of their classification) and each element's <code>not_available_fields</code> separately from <code>unreadable_fields</code>: not available is not a failed read. If a certificate has <code>conflicts</code>, list the values and ask which is right; never pick one.</li>
 <li>Offer <code>highlight_elements_by_value</code> on <code>GreenMaterial_Certified</code> to colour certified vs not.</li>
 </ol>
 <h2 id="never">Never</h2>

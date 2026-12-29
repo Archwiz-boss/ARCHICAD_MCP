@@ -17,6 +17,7 @@ PALETTE = [
     [230, 159, 0, 255], [86, 180, 233, 255], [0, 158, 115, 255], [240, 228, 66, 255],
     [0, 114, 178, 255], [213, 94, 0, 255], [204, 121, 167, 255], [120, 120, 120, 255],
 ]
+RESERVED = ac.VALUE_LABELS + r"|\(other: \d+ values\)"
 ERROR_COLOR = [0, 0, 0, 255]
 EMPTY_COLOR = [85, 0, 119, 255]  # deep purple: stands out on a white plan, also with colour vision deficiency
 
@@ -36,11 +37,11 @@ def _short(value: str) -> str:
 
 
 def _shown(values: list[str]) -> dict[str, str]:
-    """{value: text for the legend}, shortened unless two groups would then look the same. The groups themselves are
-    made from the exact text."""
+    """{value: text for the legend}, shortened unless two groups would then look the same, and in quotation marks when
+    it equals a label of the legend itself. The groups themselves are made from the exact text."""
     short = {v: _short(v) for v in values}
     seen = Counter(short.values())
-    return {v: s if seen[s] == 1 else v for v, s in short.items()}
+    return {v: ac.typed_label(s if seen[s] == 1 else v, RESERVED) for v, s in short.items()}
 
 
 def highlight_elements_by_value_impl(gw: ArchicadGateway, port: int, element_guids: list[str], property_ref: str,
@@ -50,14 +51,15 @@ def highlight_elements_by_value_impl(gw: ArchicadGateway, port: int, element_gui
     if len(element_guids) > MAX_ELEMENTS:
         raise ac.ArchicadDataError(f"At most {MAX_ELEMENTS} elements per highlight.")
     prop = ac.resolve_property(gw, port, property_ref)
-    values = ac.property_values(gw, port, element_guids, [prop["guid"]], si_units=True)
+    values = ac.property_values(gw, port, element_guids, [prop["guid"]], si_units=True, availability=True)
 
     groups: dict[str, list[str]] = {}
-    errors, empty = [], []
+    errors, empty, absent = [], [], 0
     for g, cells in zip(element_guids, values):
         c = cells[0]
         if "error" in c:
             errors.append(g)
+            absent += bool(c.get("not_available"))
         elif c.get("value") in (None, ""):
             empty.append(g)
         else:
@@ -83,7 +85,8 @@ def highlight_elements_by_value_impl(gw: ArchicadGateway, port: int, element_gui
         colors += [PALETTE[-1]] * len(other)
     for guids, color, label in ((empty, EMPTY_COLOR, "(empty)"), (errors, ERROR_COLOR, "(unreadable)")):
         if guids:
-            legend.append({"value": label, "count": len(guids), "rgba": color})
+            legend.append({"value": label, "count": len(guids), "rgba": color}
+                          | ({"not_available": absent} if guids is errors and absent else {}))
             elements += guids
             colors += [color] * len(guids)
 
@@ -93,7 +96,8 @@ def highlight_elements_by_value_impl(gw: ArchicadGateway, port: int, element_gui
         raise ac.ArchicadDataError(f"HighlightElements failed: {ac.error_text(res)}")
     return {"property": prop["ref"], "groups": len(ordered), "legend": legend,
             "note": "Highlight is temporary and does not change the model. Values compared in SI units. "
-                    "Call clear_highlight to remove it."}
+                    "Call clear_highlight to remove it. not_available counts the unreadable elements the property "
+                    "does not exist for." + ac.LABEL_NOTE}
 
 
 def clear_highlight_impl(gw: ArchicadGateway, port: int) -> dict:
@@ -107,7 +111,7 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
     def highlight_elements_by_value(port: int, element_guids: list[str], property_ref: str, wireframe_3d: bool = False) -> dict:
         """Temporarily highlight elements in Archicad, one colour per distinct value of a property (SI units).
         Returns the colour legend; exact_value (exact_values for the merged "other" row) is added where
-        the legend shortens a number. Values that are empty or
+        the legend shortens a number or puts a value in quotation marks because it equals a legend label. Values that are empty or
         undefined share deep purple, unreadable ones are black. Does not change the model."""
         return highlight_elements_by_value_impl(gateway_provider(), port, element_guids, property_ref, wireframe_3d)
 
