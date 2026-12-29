@@ -25,6 +25,9 @@ from archicad_study_mcp.tools.takeoff import _on_story, _openings_on_story
 from archicad_study_mcp.tools.undo import outcome, undo_note, undo_steps
 
 MAPS = {"view": "PublicViewMap", "project": "ProjectMap", "layout": "LayoutBook"}
+# GetNavigatorItemTree answers a hidden root. Under it is the item Archicad names after the project, which holds the
+# whole map and has one of these types (Tapir 3.2.0, NavigatorCommands.cpp and its Test/checks).
+PROJECT_ITEM_TYPES = {"PublicViewMap": "FolderItem", "ProjectMap": "ProjectItem", "LayoutBook": "BookItem"}
 VIEW_TYPES = {"StoryItem", "SectionItem", "ElevationItem", "InteriorElevationItem", "DetailDrawingItem",
               "WorksheetDrawingItem", "DocumentFrom3DItem", "PerspectiveItem", "AxonometryItem", "ScheduleItem",
               "ListItem", "TextListItem", "TocItem"}
@@ -46,7 +49,21 @@ def _tree(gw, port, which: str) -> dict:
     root = res.get("navigatorItemTree")
     if not isinstance(root, dict):
         raise ac.ArchicadDataError("GetNavigatorItemTree returned no tree.")
-    return root
+    return _without_project_item(root, MAPS[which])
+
+
+def _without_project_item(root: dict, map_id: str) -> dict:
+    """The tree with the project item replaced by what it holds, so that no path or keyword sees the project name.
+    The project folder of the View Map has the type of any folder, so there a folder is taken for it only when it is
+    alone under the root: a folder of the user is not dropped."""
+    items = [child.get("navigatorItem", child) for child in root.get("children") or []]
+    children = []
+    for item in items:
+        if item.get("type") == PROJECT_ITEM_TYPES[map_id] and (map_id != "PublicViewMap" or len(items) == 1):
+            children.extend(item.get("children") or [])
+        else:
+            children.append(item)
+    return root | {"children": children}
 
 
 def _flatten(node: dict, path: tuple[str, ...] = ()) -> list[dict]:
@@ -647,12 +664,14 @@ def apply_wall_thickness_dimensions_impl(gw, port, plan_token_: str) -> dict:
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
     def get_layout_book(port: int) -> dict:
         """Open-source Archwiz Bridge tool that lists the Layout Book: subsets, layouts with their shown ID (sheet number) and name, master layouts,
-        duplicate sheet numbers and unnumbered layouts. Read-only."""
+        duplicate sheet numbers and unnumbered layouts. subset is the path of the subsets above a layout, empty for a
+        layout in no subset; it does not include the item named after the project. Read-only."""
         return get_layout_book_impl(gateway_provider(), port)
 
     def list_views(port: int, map: str = "view", keyword: str | None = None) -> dict:
         """List views from the View Map (map="view") or Project Map (map="project"), optionally filtered by a
-        keyword in the ID, name or folder. Labels returned here are what the placement tools accept. Read-only."""
+        keyword in the ID, name or folder. folder does not include the item named after the project. Labels returned
+        here are what the placement tools accept. Read-only."""
         return list_views_impl(gateway_provider(), port, map, keyword)
 
     def preview_place_views(port: int, layout: str, views: list[str], columns: int = 2, cell_width_m: float = 0.3,

@@ -26,8 +26,13 @@ class FakeArchicad:
         self.collision_calls: list[dict] = []
         self.ignore_dry_run = False
         self.silently_drop_writes = False
-        self.trees: dict[str, dict] = {"PublicViewMap": {"children": []}, "ProjectMap": {"children": []},
-                                       "LayoutBook": {"children": []}}
+        # GetNavigatorItemTree as Tapir answers it: a hidden root over the item named after the project, which holds
+        # the map. add_nav puts an item into that project item unless a parent is given.
+        self.trees: dict[str, dict] = {
+            map_id: {"type": "FolderItem", "name": "", "children": [{"navigatorItem": {
+                "navigatorItemId": {"guid": g(9_900_000 + n)}, "type": kind, "name": "", "children": []}}]}
+            for n, (map_id, kind) in enumerate(
+                [("PublicViewMap", "FolderItem"), ("ProjectMap", "ProjectItem"), ("LayoutBook", "BookItem")])}
         self.databases: dict[str, str] = {}  # navigator item guid -> database guid
         self.window = "FloorPlan"
         self.shown_story = 0
@@ -462,7 +467,7 @@ class FakeArchicad:
         guid = guid or self._new()
         node = {"navigatorItemId": {"guid": guid}, "type": item_type, "name": name, "uiId": ui_id, "prefix": "",
                 "customUiId": False, "customName": False, "isIndependent": False}
-        holder = parent if parent is not None else self.trees[map_id]
+        holder = parent if parent is not None else self.project_item(map_id)
         holder.setdefault("children", []).append({"navigatorItem": node})
         return node
 
@@ -470,7 +475,12 @@ class FakeArchicad:
         self._n += 1
         return g(self._n)
 
+    def project_item(self, map_id):
+        return self.trees[map_id]["children"][0]["navigatorItem"]
+
     def _t_GetNavigatorItemTree(self, p):
+        name = self.project_location.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+        self.project_item(p["navigatorMapId"])["name"] = name
         return {"navigatorItemTree": self.trees[p["navigatorMapId"]]}
 
     def _t_GetDatabaseIdFromNavigatorItemId(self, p):

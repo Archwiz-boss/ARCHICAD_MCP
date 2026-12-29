@@ -34,7 +34,7 @@ class WriteCase:
     inputs: dict
     oracle: str
     cleanup: str
-    expected: dict  # preview, before, after
+    expected: dict  # preview, before, after; apply: fields of the apply answer beyond success and write_failed
     prepare: Callable[[Reader], Plan]
     tolerance: float = 0.000001
     stale: bool = False  # a second preview taken before the write must be refused after it
@@ -105,9 +105,7 @@ def prepare_zone_heights(read: Reader) -> Plan:
 
 
 def prepare_text_edits(read: Reader) -> Plan:
-    index = read.story(STORY)[0]
-    guid, row = read.one("Text", "MCP-LIVE-TEXT-ID")
-    require(row["floorIndex"] == index, "測試文字不在 MCP-LIVE-01。")
+    guid, _ = read.one_text(STORY, "MCP-LIVE-TEXT-OLD")
     return Plan(
         {"story": STORY, "search": "MCP-LIVE-TEXT-OLD", "replace": "MCP-LIVE-TEXT-NEW", "case_sensitive": True},
         lambda: {"text": read.detail(guid)["details"]["text"]},
@@ -489,7 +487,7 @@ WRITE_CASES = (
         prepare_zone_heights, stale=True),
     WriteCase(
         "apply_text_edits", "文字 MCP-LIVE-TEXT-OLD → NEW",
-        "MCP-LIVE-01 有一個可編輯的純文字 MCP-LIVE-TEXT-OLD，Element ID 為 MCP-LIVE-TEXT-ID。",
+        "MCP-LIVE-01 只有一個內容完全等於 MCP-LIVE-TEXT-OLD 的純文字，可編輯、不在熱連結內。",
         {"story": STORY, "search": "MCP-LIVE-TEXT-OLD", "replace": "MCP-LIVE-TEXT-NEW", "case_sensitive": True},
         "依人工設定的文字預先寫下替換結果；套用後直接用 Tapir GetDetailsOfElements 讀回。", UNDO_ONE,
         {"preview": {"plan": [{"old_text": "MCP-LIVE-TEXT-OLD", "new_text": "MCP-LIVE-TEXT-NEW"}], "skipped": []},
@@ -524,7 +522,8 @@ WRITE_CASES = (
         "ZB 固定高度 3 m、無樓層連結；MCP-LIVE-02 為 index 1、標高 3 m，且是畫面上顯示的樓層；"
         "模型沒有內容為 MCP-LIVE-BATCH-NEW 的文字。",
         {"commands": "ModifyZones（ZB 高度 3.4）＋ CreateTexts（(12, 0, 3)、floorIndex 1）", "undo_name": BATCH_NAME},
-        "新元件明寫 floorIndex 1，預覽的樓層應為 index 1、basis 為 written。套用後讀回高度，並找出新文字的樓層。",
+        "新元件明寫 floorIndex 1，預覽的樓層應為 index 1、basis 為 written。套用後讀回高度，並找出新文字的樓層；"
+        "套用結果應核對 1 個新元件的樓層（stories_checked），story_mismatch 與 story_unreadable 都是空的。",
         "在 Archicad 按一次復原（步驟名稱 MCP-LIVE batch）。",
         {"preview": {"success": True, "commands": ["ModifyZones", "CreateTexts"], "property_changes_total": 0,
                      "deletes": [], "new_elements": {
@@ -532,7 +531,8 @@ WRITE_CASES = (
                          "stories": [{"commandIndex": 1, "command": "CreateTexts", "count": 1,
                                       "story": story_row(1, STORY_2), "basis": "written"}]}},
          "before": {"height_m": 3.0, "new_texts": []},
-         "after": {"height_m": 3.4, "new_texts": [{"floorIndex": 1}]}},
+         "after": {"height_m": 3.4, "new_texts": [{"floorIndex": 1}]},
+         "apply": {"stories_checked": 1, "story_mismatch": [], "story_unreadable": []}},
         prepare_command_batch, stale=True, story=STORY_2),
     WriteCase(
         "apply_beam_slab_alignment", "梁 MCP-LIVE-BEAM 升到樓板 MCP-LIVE-SLAB 底",

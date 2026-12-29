@@ -264,9 +264,12 @@ def write_scenario(gw, case: WriteCase, row, confirm, pause):
     observed["after"] = plan.state()
     observed["apply_success"] = answer.get("success")
     observed["write_failed"] = len(answer.get("write_failed") or [])
+    if "apply" in case.expected:
+        observed["apply"] = project(case.expected["apply"], answer)
     if not gw.write_dispatched or unsent or observed["write_failed"]:
         return FAILED
-    if not compare(case.expected["after"], observed["after"], case.tolerance) or answer.get("success") is not True:
+    if (not compare(case.expected["after"], observed["after"], case.tolerance) or answer.get("success") is not True
+            or ("apply" in case.expected and not compare(case.expected["apply"], observed["apply"]))):
         return MISMATCH
     observed["token_reuse_refused"] = refused(case.tool, gw, token, "plan_token is used")
     gw.check_anchor()

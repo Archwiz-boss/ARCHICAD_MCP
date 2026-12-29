@@ -47,7 +47,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("get_version_support", "get_model_summary", "check_zone_area_definitions",
                      "check_parking_spaces", "find_tall_walls", "list_building_materials", "get_unused_attributes",
                      "get_mep_preference_tables", "get_attribute_folders", "get_classification_tree",
-                     "get_profile_preview", "get_layout_book", "list_views", "get_grids",
+                     "get_profile_preview", "get_grids",
                      "find_ifc_structural_candidates", "get_library_part_usage", "get_zone_contents",
                      "check_detectors_by_zone"), "ran"),
     # Apply takes the port and the plan_token only since the previews store their settings and plan: every apply
@@ -63,6 +63,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "preview_layer_visibility", "preview_table_worksheet", "preview_command_batch"), "retest"),
     # These previews now also say how many rows they leave out and count every row by size.
     **dict.fromkeys(("preview_create_columns", "preview_create_beams", "preview_facade_panels"), "retest"),
+    # Paths and the keyword no longer include the navigator item named after the project.
+    **dict.fromkeys(("get_layout_book", "list_views"), "retest"),
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that

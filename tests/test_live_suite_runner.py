@@ -103,7 +103,7 @@ def model():
                        "endCoordinate": {"x": 6, "y": 0}})
     ac.zone_related = {g(1): [g(2)]}
     ac.relations = {g(1): {"zoneRelations": {"wallParts": [{"elementId": {"guid": g(2)}}]}}}
-    ac.add_element(g(4), "Text", eid="MCP-LIVE-TEXT-ID", details={"text": "MCP-LIVE-TEXT-OLD"})
+    ac.add_element(g(4), "Text", details={"text": "MCP-LIVE-TEXT-OLD"})  # Archicad 28 Text has no Element ID
     ac.add_element(g(5), "Morph", ifc="IfcBeam")
     ac.boxes3d = {g(5): {"xMin": 0, "xMax": 1, "yMin": 0, "yMax": 1, "zMin": 0, "zMax": 1}}
     ac.add_element(g(6), "Object", details={"libPart": {"name": "MCP-LIVE-PARKING"},

@@ -50,6 +50,53 @@ def test_layout_book_and_views(model):
     assert sheets.list_views_impl(model, 1, keyword="出圖")["count"] == 3
 
 
+def test_paths_start_below_the_item_named_after_the_project(model):
+    book = sheets.get_layout_book_impl(model, 1)
+    assert [(s["name"], s["path"]) for s in book["subsets"]] == [("平面圖", "")]
+    assert [row["subset"] for row in book["layouts"]] == ["平面圖", "平面圖", ""]
+    assert [v["folder"] for v in sheets.list_views_impl(model, 1)["views"]] == ["出圖"] * 3
+    (section,) = sheets.list_views_impl(model, 1, map="project")["views"]
+    assert section["folder"] == ""
+
+
+@pytest.mark.parametrize("which", ["view", "project"])
+def test_the_project_name_as_keyword_selects_nothing_by_itself(model, which):
+    model.project_location = "Fixtures/住宅案.pln"
+    assert sheets.list_views_impl(model, 1, map=which, keyword="住宅案")["count"] == 0
+
+
+def test_a_folder_of_the_user_with_the_project_name_is_kept(model):
+    model.project_location = "Fixtures/出圖.pln"
+    inner = model.add_nav("PublicViewMap", "FolderItem", "出圖",
+                          parent=model.project_item("PublicViewMap")["children"][0]["navigatorItem"])
+    model.add_nav("PublicViewMap", "StoryItem", "3F 平面", "3", parent=inner)
+    views = sheets.list_views_impl(model, 1, keyword="出圖")["views"]
+    assert [v["folder"] for v in views] == ["出圖", "出圖", "出圖", "出圖 / 出圖"]
+
+
+def test_a_view_map_folder_beside_the_project_folder_drops_no_folder(model):
+    """The View Map project folder has the type of any folder. With a second folder beside it, which one it is
+    cannot be told from the types, so both stay in the paths."""
+    project = model.project_item("PublicViewMap")
+    beside = {"navigatorItemId": {"guid": g(600)}, "type": "FolderItem", "name": "外掛建立"}
+    model.trees["PublicViewMap"]["children"].append({"navigatorItem": beside})
+    model.add_nav("PublicViewMap", "StoryItem", "3F 平面", "3", parent=beside)
+    folders = [v["folder"] for v in sheets.list_views_impl(model, 1)["views"]]
+    assert folders == [f"{project['name']} / 出圖"] * 3 + ["外掛建立"]
+
+
+def test_trees_without_the_project_item_keep_every_folder(model):
+    for map_id in ("LayoutBook", "PublicViewMap", "ProjectMap"):
+        model.trees[map_id]["children"] = model.project_item(map_id)["children"]
+    model._t_GetNavigatorItemTree = lambda p: {"navigatorItemTree": model.trees[p["navigatorMapId"]]}
+    other = {"navigatorItemId": {"guid": g(601)}, "type": "FolderItem", "name": "草圖"}
+    model.trees["PublicViewMap"]["children"].append({"navigatorItem": other})
+    book = sheets.get_layout_book_impl(model, 1)
+    assert [row["subset"] for row in book["layouts"]] == ["平面圖", "平面圖", ""]
+    assert [v["folder"] for v in sheets.list_views_impl(model, 1)["views"]] == ["出圖"] * 3
+    assert sheets.list_views_impl(model, 1, map="project")["count"] == 1
+
+
 def test_place_views_preview_apply(model):
     with pytest.raises(ArchicadDataError, match="ambiguous"):
         sheets.preview_place_views_impl(model, 1, "A-101", ["1"])
