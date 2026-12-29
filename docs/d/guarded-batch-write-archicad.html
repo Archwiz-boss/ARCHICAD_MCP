@@ -56,7 +56,7 @@
 <li>套用後先看 <code>verification</code>。若 Archicad 回報寫入成功但讀回未確認，回報批次回應與復原提示。整體讀回失敗時，<code>created</code>、<code>property_mismatch</code> 等明細可能沒有回傳。需要退回時，先確認 Archicad 的「復原」選單顯示該批次，再按 Ctrl+Z。若送出後逾時或結果不明，先請使用者確認模型有沒有改變，再重新預覽。</li>
 </ol>
 <h2 id="新元件的樓層">新元件的樓層</h2>
-<p>依 Tapir 3.0.0 原始碼整理，牆、柱、樓板、線、Zone 與門窗已在 Archicad 28 實測，其他類型尚未實測。只有直接寫在對應欄位的整數算寫明樓層；欄位名稱不符、值是 <code>resultOf</code> 參照或其他型別，都當成沒寫明。</p>
+<p>依 Tapir 3.0.0 原始碼整理，表中各類新元件都已在 Archicad 28 實測（線與先前的測試用 Tapir 3.0.0，其餘用 3.2.0）。只有直接寫在對應欄位的整數算寫明樓層；欄位名稱不符、值是 <code>resultOf</code> 參照或其他型別，都當成沒寫明。</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -84,12 +84,12 @@
 <tr>
 <td><code>CreateDoors</code>、<code>CreateWindows</code></td>
 <td>無</td>
-<td>跟所屬牆同一層（Archicad 28 實測）。宿主牆的讀取與綁定只有離線測試</td>
+<td>跟所屬牆同一層（Archicad 28 實測）。宿主牆的讀取與綁定也已實測</td>
 </tr>
 <tr>
 <td><code>MoveElements</code>、<code>ElevateElements</code>、<code>RotateElements</code>、<code>MirrorElements</code> 加上 <code>copy: true</code></td>
 <td>無</td>
-<td>水平移動的複本跟來源元件同一層（Archicad 28 實測）。升降、旋轉、鏡射與垂直位移的複製未測</td>
+<td>複本的始位樓層跟來源元件相同（Archicad 28 以牆實測，垂直位移超過一層也一樣）</td>
 </tr>
 </tbody>
 </table></div>
@@ -119,12 +119,13 @@
 <li>只建立新元件且未引用既有元件時，套用前的快照只涵蓋專案識別、連接埠及指令（含復原名稱）。例如其他元件在預覽後被新增，這份預覽仍可能有效。</li>
 <li>綁定目前樓層的批次，送出前最後一步會再讀一次目前樓層。Tapir 無法在批次內檢查樓層，讀取到執行之間仍有極短的空檔。套用完成前請不要切換樓層，或在每個新元件寫明樓層。</li>
 <li>樓層只在讀取前後比對。讀取期間切換樓層又切回原樓層，可能無法發現。</li>
-<li>凡是同批其他指令碰到新元件或其宿主牆，預覽就不顯示樓層。只改圖層或升降也一樣，因為哪些操作真的不影響樓層還沒有實機確認。屬性、分類的寫入與 <code>copy: true</code> 的複製除外。</li>
+<li>凡是同批其他指令碰到新元件或其宿主牆，預覽就不顯示樓層。只改圖層或升降也一樣。Archicad 28 以牆實測，改圖層、垂直移動與升降都不會改變始位樓層，但其他類型沒有測，工具維持不顯示。屬性、分類的寫入與 <code>copy: true</code> 的複製除外。</li>
 <li>套用後不核對新元件的實際樓層，<code>verification</code> 不包含這一項，<code>not_checked</code> 會寫明。請使用者在 Archicad 查看新元件在哪一層。</li>
-<li>牆同時寫 <code>favoriteName</code> 與 <code>floorIndex</code> 時，喜好設定若帶相對樓層連結，新牆可能不在寫明的樓層。工具仍當成寫明樓層，預覽也顯示寫明的樓層。這種情況尚未實測。</li>
+<li>牆同時寫 <code>favoriteName</code> 與 <code>floorIndex</code> 時，喜好設定若帶相對樓層連結，新牆可能不在寫明的樓層。工具仍當成寫明樓層，預覽也顯示寫明的樓層。Archicad 28 實測由帶相對樓層連結的牆建立的喜好設定，3 次都建在寫明的樓層；喜好設定本身的 <code>newCreationMode</code> 為 <code>true</code> 時沒有測到。</li>
 <li>預覽的屬性變更也會列出新值與舊值相同的寫入。</li>
-<li>Archicad 28 已實測一般流程、刪除核准、復原、切換樓層與新元件的樓層。只有離線測試的部分：讀回失敗的回報、複本的說明與來源解析、樓層標高改變的拒絕、宿主牆的讀取與綁定、同一批其他指令改動新元件或宿主牆、明寫 <code>newCreationMode: false</code> 的 Zone 與牆。</li>
-<li>尚未實測：超過 100 個元件的省略提示、Teamwork、熱連結、大量寫入，以及 Archicad 28 以外的版本。</li>
+<li>Archicad 28 已實測一般流程、刪除核准、復原、切換樓層、新元件的樓層、複本的說明、樓層標高改變的拒絕、宿主牆的讀取與綁定、同一批其他指令改動新元件或宿主牆、明寫 <code>newCreationMode: false</code> 的 Zone 與牆，以及超過 100 筆的省略提示。只有離線測試的部分：讀回失敗的回報、宿主牆讀不到、來源解析不到的複本、高程或樓層是 <code>resultOf</code> 參照。</li>
+<li>同一批先開門、再改宿主牆的樓層時，Archicad 28 讀回的門仍在原樓層，牆已在新樓層。要改牆的樓層，請先改牆再開門，套用後到 Archicad 核對。</li>
+<li>尚未實測：Teamwork、熱連結、大量寫入，以及 Archicad 28 以外的版本。</li>
 </ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/guarded-batch-write-archicad.md">domain/guarded-batch-write-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-6 · 2026-12-22</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/guarded-batch-write.html">guarded-batch-write</a></td></tr><tr><th>出處</th><td><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a><br><a href="https://pypi.org/project/multiconn-archicad/0.11.2/">multiconn_archicad 0.11.2 的 ExecuteCommands 說明</a></td></tr><tr><th>標籤</th><td><span class="tag plain">批次寫入</span> <span class="tag plain">ExecuteCommands</span> <span class="tag plain">dryRun</span> <span class="tag plain">預覽</span> <span class="tag plain">復原</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

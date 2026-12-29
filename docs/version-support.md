@@ -37,13 +37,16 @@
 - 第七輪（2026-12-23）測 0.19.0（commit b2ff246）的重疊檢查，指定的 5 項中 4 項實機通過，關鍵字排除只用模擬名稱測過。已知的 9 對重疊全部列出，另外 5 個樓層沒有誤報。其他數量與距離和前一版相同。
 - 第八輪（2026-12-27 至 12-28）改用另一個專門建立的小型測試模型（6 個樓層、虛構資料），對照官方 JSON API、手算與固定規則。最後一次測的是 commit 2df8c96。6 支由「未核對」改為通過，3 支寫入工具與改過讀值方式的工具重測後維持通過。範圍見[第八輪的範圍](#第八輪的範圍)。
 - 第九輪（2026-12-29）用新建的小型測試模型（3 個樓層、虛構資料）重測 commit 08348b5 的 `get_zone_takeoff`、`get_exterior_openings_by_zone`、`get_wall_takeoff`，三支都和手算相符，改回通過。範圍見[第九輪的範圍](#第九輪的範圍)。
-- 批次寫入的 2 支另外在四個提交上分段測試：d978fa8、b2ef7e2、66fe975、5fe3dfe，全部符合預期，當時改為通過。之後又改了樓層標高、宿主牆與 Zone 樓層的判斷，新行為只有離線測試，所以改回待重測。範圍見[批次寫入的範圍](#批次寫入的範圍)。
+- 批次寫入的 2 支另外在四個提交上分段測試：d978fa8、b2ef7e2、66fe975、5fe3dfe，全部符合預期，當時改為通過。之後又改了樓層標高、宿主牆與 Zone 樓層的判斷，先改回待重測，再由第十輪重測。範圍見[批次寫入的範圍](#批次寫入的範圍)。
+- 第十輪（2026-12-29）用 **Tapir 3.2.0** 重測 commit 1825795 的 `preview_command_batch`、`apply_command_batch`，指定的 10 項全部通過，改回通過。範圍見[第十輪的範圍](#第十輪的範圍)。
 
-### 通過（54 支）
+第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 只測過第十輪的這 2 支，其他工具沒有用 3.2.0 重測。
+
+### 通過（56 支）
 
 讀取結果與已知答案一致，或寫入後讀回正確：
 
-`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`preview_zone_heights`、`apply_zone_heights`、`preview_zone_numbering`、`apply_zone_numbering`、`preview_finish_code_remap`、`apply_finish_code_remap`、`preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`check_wall_orientation`、`get_green_material_info`、`preview_green_material_write`、`apply_green_material_write`、`preview_place_views`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_create_grids`、`apply_create_grids`、`preview_wall_sections`、`apply_wall_sections`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_text_edits`、`apply_text_edits`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_table_worksheet`、`apply_table_worksheet`、`count_openings_by_zone`、`apply_place_views`、`check_walking_distance`、`get_stories`、`list_properties`、`get_element_table`、`check_duplicate_marks`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`、`get_exterior_openings_by_zone`
+`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`preview_zone_heights`、`apply_zone_heights`、`preview_zone_numbering`、`apply_zone_numbering`、`preview_finish_code_remap`、`apply_finish_code_remap`、`preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`check_wall_orientation`、`get_green_material_info`、`preview_green_material_write`、`apply_green_material_write`、`preview_place_views`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_create_grids`、`apply_create_grids`、`preview_wall_sections`、`apply_wall_sections`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_text_edits`、`apply_text_edits`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_table_worksheet`、`apply_table_worksheet`、`count_openings_by_zone`、`apply_place_views`、`check_walking_distance`、`get_stories`、`list_properties`、`get_element_table`、`check_duplicate_marks`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`、`get_exterior_openings_by_zone`、`preview_command_batch`、`apply_command_batch`
 
 有些情境沒有測到：
 
@@ -78,9 +81,9 @@
 - `check_detectors_by_zone` 只測到「數量不足」，沒有測到距離檢查。
 - `check_parking_spaces`、`find_tall_walls` 這一輪改了讀不到屬性時的處理。`find_tall_walls` 新舊版在實機比較過，有填值的結果相同，但數值沒有逐一核對；第八輪的模型沒有車位；之後另放 6 個車位補測，分組、數量與寬長不足都和手算相同，熱連結與讀不到尺寸的車位沒有測到，所以維持未核對。
 
-### 待重測（2 支）
+### 待重測（0 支）
 
-`preview_command_batch`、`apply_command_batch` 先前實測通過，之後又改了樓層標高、宿主牆與 Zone 樓層的判斷，新行為只有離線測試。重測完成前，建議避免在正式專案使用這兩支工具。先前的紀錄見[批次寫入的範圍](#批次寫入的範圍)。
+目前沒有。
 
 ### 第八輪的範圍
 
@@ -157,9 +160,30 @@
 - Zone 邊線落在牆內 5 cm（沒有貼齊牆面）時，Archicad 沒有回報邊界牆，`get_zone_takeoff` 對每個 Zone 附警告，門窗沒有扣除。
 - 三支工具的輸出都沒有 NaN 或 Infinity。
 
+### 第十輪的範圍
+
+2026-12-29，Archicad 28 build 3001（Windows）、Tapir 3.2.0、commit 1825795。小型測試模型，樓層標高 0、3、6 m。每一項先寫下預期再執行，預覽顯示的樓層都和套用後讀回的樓層核對。以下兩支工具都通過：
+
+| 項目 | 結果 |
+|---|---|
+| 樓層標高在預覽後改變 | 決定落點的那一層改變時拒絕，列出前後樓層。只改名或只改無關樓層時可以套用，樓層與預覽相同 |
+| 宿主牆在預覽後移動或換樓層 | 門、窗的套用都拒絕，指出哪面牆與前後樓層。牆沒變時可以套用，門窗在預覽寫的樓層 |
+| 同一批改動宿主牆的樓層 | 兩種順序的預覽都不顯示樓層，並列出改牆的指令。先改牆再開門，門在牆的新樓層；先開門再改牆，讀回時門仍在原樓層，牆已在新樓層 |
+| 同一批建牆、改牆的樓層、開門 | 牆與門都不顯示樓層，列出相關指令。套用後兩者都在牆的新樓層 |
+| Zone 與牆寫明樓層與 `newCreationMode: false` | 切換目前樓層後仍可套用，實際建在寫明的樓層。Zone 加喜好設定也相同，包括由帶相對樓層連結的 Zone 建立的喜好設定 |
+| `newCreationMode` 為 `true` 或沒寫 | 切換樓層後拒絕，列出兩個樓層 |
+| 牆同時寫 `favoriteName` 與 `floorIndex` | 喜好設定由帶相對樓層連結（`homeStoryDifference` 為 1）的牆建立，試 3 種樓層組合，都建在寫明的樓層 |
+| `copy: true` | 移動（水平、垂直）、升降、旋轉、鏡射的牆，來源都不變，複本都有建立，回應有 `copies_not_checked`。垂直移動、升降、旋轉、鏡射的複本，始位樓層都和來源相同，垂直位移 3.2 m 也一樣；水平移動的複本這一輪只核對數量。來源是同批新牆時（只測水平移動）也列得出來源 |
+| 基本流程 | 預覽後模型不變，套用後讀回相符，復原一次回到原狀，同一份預覽不能再用，刪除沒有核准會拒絕 |
+| 其他類型的新元件 | 樑、柱、樓板、物件、燈具、變形體、文字、網面、殼、弧、圓、填充、熱點、折線、樣條線，寫明樓層與沒寫明各一次，預覽與實際都相同 |
+| 同一批其他指令碰到新牆 | 改圖層、垂直移動、升降，始位樓層都沒有改變；預覽仍不顯示樓層。寫屬性、分類時預覽照常顯示樓層，也與實際相同 |
+| 超過 100 個 | 101 個元件與 101 筆屬性變更，各列 100 筆並標示省略 1 筆；101 筆都有寫入 |
+
+沒有測到：讀回失敗的回報、宿主牆讀不到、來源解析不到的複本、高程或樓層是 `resultOf` 參照、樓層增刪，以及喜好設定本身的 `newCreationMode` 為 `true`（由元件建立的喜好設定，來源元件讀回都是 `false`）。
+
 ### 批次寫入的範圍
 
-這 2 支目前是待重測。以下「實測」指先前四個提交的結果，不包含之後改動的樓層標高、宿主牆與 Zone 樓層判斷；這些新行為只有離線測試。
+以下「實測」指先前四個提交的結果，用的是 Tapir 3.0.0。之後改動的樓層標高、宿主牆與 Zone 樓層判斷，見[第十輪的範圍](#第十輪的範圍)。
 
 `preview_command_batch`、`apply_command_batch` 先前列出的五個問題都已修正：
 
@@ -176,20 +200,17 @@
 - 角度與長度、元件 ID、Zone 編號、恢復預設值、刪除核准、按一次復原、換專案、伺服器重啟。
 - 預覽後切換樓層或 3D 視窗：只改既有元件的批次仍可套用。
 - 新元件的樓層：牆、柱、樓板依高程，線、Zone 依目前樓層，共 7 筆，預覽的樓層與實際相同。牆不寫樓層與高程時，停在 2F 直接套用也建在 1F，因為高程以 0 計算。
-- 門窗建在所屬牆的樓層，水平移動的複本建在來源元件的樓層。預覽現在會顯示門窗宿主牆的樓層（離線測試），複本仍不顯示。
+- 門窗建在所屬牆的樓層，水平移動的複本建在來源元件的樓層。預覽現在會顯示門窗宿主牆的樓層，複本仍不顯示。
 - 目前樓層改變、同一批只有部分元件寫明樓層、3D 視窗在前時切換樓層，都會拒絕。每個新元件都寫明樓層時，切換後仍可套用。
 
 使用時要知道：
 
-- 複本不會列在 `created`，也沒有核對，因為 Tapir 不回傳複本的 GUID。回應會以 `copies_not_checked` 說明；這個說明是 5fe3dfe 之後加的，只有離線測試。
+- 複本不會列在 `created`，也沒有核對，因為 Tapir 不回傳複本的 GUID。回應會以 `copies_not_checked` 說明；這個說明是 5fe3dfe 之後加的，第十輪已實測。
 - `property_changes` 也會列出新值與舊值相同的寫入。
 - 在目前看不見的樓層建立元件，Archicad 會跳出提示視窗並停住，要由使用者按「繼續」。指令可能逾時，不可重送，請先檢查模型。
 
 沒有測到：
 
-- 樑、物件、燈具、網面、殼、變形體、文字，以及線以外的 2D 元件，樓層規則依 Tapir 原始碼整理。
-- 升降、旋轉、鏡射與垂直位移的複製。
-- 超過 100 個元件時的省略提示。
 - Teamwork、熱連結、大量寫入與其他 Archicad 版本。
 
 四個提交各測一部分，沒有在同一個提交上把全部情境重測一次。
