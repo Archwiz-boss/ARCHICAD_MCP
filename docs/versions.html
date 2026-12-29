@@ -158,7 +158,7 @@
 <li><code>check_parking_spaces</code>、<code>find_tall_walls</code> 這一輪改了讀不到屬性時的處理。<code>find_tall_walls</code> 新舊版在實機比較過，有填值的結果相同，但數值沒有逐一核對；第八輪的模型沒有車位；之後另放 6 個車位補測，分組、數量與寬長不足都和手算相同，熱連結與讀不到尺寸的車位沒有測到，所以維持未核對。</li>
 </ul>
 <h3 id="待重測2-支">待重測（2 支）</h3>
-<p><code>preview_command_batch</code>、<code>apply_command_batch</code> 先前實測通過，之後又改了樓層標高、宿主牆與 Zone 樓層的判斷，新行為只有離線測試。先前的紀錄見<a href="#批次寫入的範圍">批次寫入的範圍</a>。</p>
+<p><code>preview_command_batch</code>、<code>apply_command_batch</code> 先前實測通過，之後又改了樓層標高、宿主牆與 Zone 樓層的判斷，新行為只有離線測試。重測完成前，建議避免在正式專案使用這兩支工具。先前的紀錄見<a href="#批次寫入的範圍">批次寫入的範圍</a>。</p>
 <h3 id="第八輪的範圍">第八輪的範圍</h3>
 <p>由「未核對」改為通過：</p>
 <div class="table"><table>
