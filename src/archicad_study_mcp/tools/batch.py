@@ -445,8 +445,10 @@ def _copy_report(commands, answers) -> dict:
     unknown = items.count(None)
     if unknown:
         note += f" For {unknown} requested copy item(s), the source is unknown."
-    return {"copies_not_checked": {"requested": len(items), "sources": list(dict.fromkeys(g for g in items if g)),
-                                   "sources_unknown": unknown, "note": note}}
+    sources = _shown("sources", list(dict.fromkeys(g for g in items if g)))
+    if sources["sources_omitted"]:
+        note += f" {sources['sources_omitted']} sources are omitted from the list; tell the user how many."
+    return {"copies_not_checked": {"requested": len(items), **sources, "sources_unknown": unknown, "note": note}}
 
 
 def _outside_items(command):
@@ -903,8 +905,23 @@ def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[di
                            + story_note + omitted_note + delete_note)}
 
 
+def _shown(name: str, rows: list) -> dict:
+    """At most SHOWN entries of a list, with the number of all of them and of those left out."""
+    return {name: rows[:SHOWN], f"{name}_total": len(rows), f"{name}_omitted": max(0, len(rows) - SHOWN)}
+
+
+def _omitted_note(result) -> str:
+    left_out = [f"{count} from {key.removesuffix('_omitted')}" for key, count in result.items()
+                if key.endswith("_omitted") and count]
+    if not left_out:
+        return ""
+    return (f" Each list of the read-back has at most {SHOWN} entries. Omitted: {', '.join(left_out)}. The result was "
+            "judged from all of them; tell the user the totals (the fields ending in _total) and how many are omitted.")
+
+
 def _property_checks(writes, values):
-    mismatches, failures = [], []
+    """Differences that were read come before values that could not be confirmed, so a cut list shows them first."""
+    mismatches, unconfirmed, failures = [], [], []
     for (e, p), (expected_status, expected) in writes.items():
         state = values[e, p]
         display, typed = state["display"], state["typed"]
@@ -934,8 +951,8 @@ def _property_checks(writes, values):
             mismatch["reason"] = reason or f"Archicad did not confirm the requested {expected_status} status."
         elif typed.get("isDefault") is True:
             mismatch["reason"] = "The property still uses its default value."
-        mismatches.append(mismatch)
-    return mismatches, failures
+        (unconfirmed if reason else mismatches).append(mismatch)
+    return mismatches + unconfirmed, failures
 
 
 def _same_value(expected, display, typed):
@@ -1144,12 +1161,17 @@ def _verify(gw, port, commands, before, answers, copies=0):
     wrote_props = {e for e, _ in writes}
     unchanged = [g for g, row in before["elements"].items()
                  if g not in deleted and g not in wrote_props and g not in before["host_walls"] and rows[g] == row]
-    return {"created": sorted(set(created) - set(missing)), "created_but_missing": missing,
-            "deleted_but_present": still_there, "unexpectedly_missing": lost, "property_mismatch": mismatches,
-            "no_visible_change": unchanged, "read_back_errors": failures, **stories, **walls_read,
-            "verification": ("unverified" if failures else
-                             "mismatch" if missing or still_there or lost or mismatches or stories["story_mismatch"]
-                             or walls_read.get("wall_elevation_mismatch") else "checked"),
+    found = {"created": sorted(set(created) - set(missing)), "created_but_missing": missing,
+             "deleted_but_present": still_there, "unexpectedly_missing": lost, "property_mismatch": mismatches,
+             "no_visible_change": unchanged, "read_back_errors": failures, **stories, **walls_read}
+    # Judged from the full lists; only what is returned is cut.
+    verification = ("unverified" if failures else
+                    "mismatch" if missing or still_there or lost or mismatches or stories["story_mismatch"]
+                    or walls_read.get("wall_elevation_mismatch") else "checked")
+    listed = {}
+    for name, value in found.items():
+        listed |= _shown(name, value) if isinstance(value, list) else {name: value}
+    return {**listed, "verification": verification,
             "not_checked": ("Elements in no_visible_change read the same as before; look at them in Archicad. Of new "
                             "elements, only their existence, their story and the bottom elevation of walls are read "
                             "back; copies are not read back at all. Other requested values than properties, and layer, classification or property "
@@ -1236,11 +1258,12 @@ def _execute(gw, port, commands, undo_name, before):
             raise ac.ArchicadDataError("The project changed during read-back.")
         result.update(checks)
     except Exception as error:  # keep the upstream write receipt when verification fails
-        result.update(verification="unverified", read_back_errors=[f"{type(error).__name__}: {error}"])
+        result.update(_shown("read_back_errors", [f"{type(error).__name__}: {error}"]), verification="unverified")
+    omitted = _omitted_note(result)
     if result["verification"] == "unverified":
         return result | {"success": False, "note": f"Archicad applied the batch, but read-back was incomplete. "
-                                                   f"{undo} {check_model}"}
-    return result | {"success": result["verification"] == "checked", "note": undo}
+                                                   f"{undo} {check_model}{omitted}"}
+    return result | {"success": result["verification"] == "checked", "note": undo + omitted}
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
@@ -1279,9 +1302,10 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         the model before previewing again. Check verification first. Incomplete read-back keeps the batch response
         and reports unverified. Detailed read-back fields may be absent. The story of every new element is read back
         and compared with the written one, a door or window with its host wall: story_mismatch and story_unreadable
-        name the elements, and either one is no success. The bottom of every new wall is read back too and compared
-        with the elevation of the preview (1 mm): wall_elevation_mismatch and wall_elevation_unverified name the
-        walls, and either one is no success. Copies cannot be listed or read back, so a batch with
+        name the elements, and either one is no success. Each list has at most 100 entries, with <list>_total and
+        <list>_omitted next to it; success and verification count all of them, so report the totals. The bottom of
+        every new wall is read back too and compared with the elevation of the preview (1 mm):
+        wall_elevation_mismatch and wall_elevation_unverified name the walls, and either one is no success. Copies cannot be listed or read back, so a batch with
         copies is reported as unverified: tell the user what copies_not_checked says. Refused when a host wall
         changed since the preview, a story written for a new element is gone or is another one, the level of a
         story written for a new wall changed, or the current story for a batch bound to it.
