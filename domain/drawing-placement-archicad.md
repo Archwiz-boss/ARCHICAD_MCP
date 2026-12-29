@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "視圖放上圖紙與排列（Archicad）"
 status: draft
-generated: { by: gemini-4-neon, at: "2026-12-30T01:38:00Z" }
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-30T01:38:00Z" }
 sources:
   - id: bim-sheet
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/sheet-viewport-management.md

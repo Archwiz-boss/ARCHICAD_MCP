@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "Zone 高度批次調整（Archicad）"
 status: draft
-generated: { by: gemini-4-neon, at: "2026-12-30T01:38:00Z" }
+generated: { by: claude-code/claude-fable-5-2, at: "2026-12-30T01:38:00Z" }
 sources:
   - id: bim-room-height
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/room-height-limit.md

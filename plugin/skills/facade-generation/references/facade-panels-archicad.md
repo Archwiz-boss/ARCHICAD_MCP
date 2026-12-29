@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "立面板件陣列（Archicad）"
 status: draft
-generated: { by: gemini-4-neon, at: "2026-12-30T01:38:00Z" }
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-30T01:38:00Z" }
 sources:
   - id: bim-facade
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/facade-generation.md

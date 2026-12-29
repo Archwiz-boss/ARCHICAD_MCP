@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "Zone 重新編號"
 status: draft
-generated: { by: gemini-4-neon, at: "2026-12-30T01:38:00Z" }
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-30T01:38:00Z" }
 sources:
   - id: bim-room-numbering
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/room-numbering-workflow.md

@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "牆厚尺寸批次標註（Archicad）"
 status: draft
-generated: { by: gemini-4-neon, at: "2026-12-30T01:38:00Z" }
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-30T01:38:00Z" }
 sources:
   - id: bim-auto-dimension
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/auto-dimension-workflow.md

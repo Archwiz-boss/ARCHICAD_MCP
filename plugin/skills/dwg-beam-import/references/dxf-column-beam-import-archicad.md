@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "DXF 柱梁翻模（Archicad）"
 status: draft
-generated: { by: gemini-4-neon, at: "2026-12-30T01:38:00Z" }
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-30T01:38:00Z" }
 sources:
   - id: bim-dwg-col
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/dwg-column-import.md
