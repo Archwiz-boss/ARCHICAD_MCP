@@ -1,0 +1,1063 @@
+"""Guarded batch of Tapir write commands: trial run first, then one undo step.
+Method: domain/guarded-batch-write-archicad.md.
+
+For work no dedicated tool covers. Tapir's ExecuteCommands runs a fixed set of commands as one transaction. The
+preview runs it with dryRun, so Archicad executes everything and rolls it back; the apply needs the plan_token of a
+successful preview and refuses when the elements involved changed in between."""
+
+from __future__ import annotations
+
+import copy
+import math
+import re
+from decimal import Decimal, InvalidOperation
+from threading import Lock
+from typing import Any, Callable
+from uuid import uuid4
+
+from archicad_study_mcp.archicad import common as ac
+from archicad_study_mcp.connection import ArchicadGateway
+from archicad_study_mcp.tools.base import add_tools
+from archicad_study_mcp.tools.edits import plan_token
+
+MAX_COMMANDS = 50
+SHOWN = 100
+FIELDS = ["type", "id", "floorIndex", "layerIndex", "details", "hotlinkId"]
+DEFAULT_UNDO_NAME = "Archwiz Bridge batch"
+MAX_PENDING_PREVIEWS = 256
+# token: fingerprint, story current at preview if bound to it, placement, stories, request (project and commands), walls
+_previews: dict[str, tuple] = {}
+_preview_lock = Lock()
+_STALE_PREVIEW = ("The plan_token is used, unknown, or no longer matches the project, port, commands or model. "
+                  f"An older preview may have been evicted at the limit of {MAX_PENDING_PREVIEWS} pending previews. "
+                  "Check the model for previous changes, then preview again and ask for confirmation.")
+_STORY_UNREADABLE = ("Could not read the current story, which this batch depends on. The batch was not applied. Check "
+                     "that Archicad has the project open and answers, then preview again.")
+_RESULT_OF_GUIDANCE = ("Use a zero-based commandIndex pointing to an earlier command, with dot-separated keys "
+                       "and zero-based array indices in brackets, for example elements[0].elementId.")
+_REAL_TYPES = {"number", "angle", "area", "length", "volume"}
+_TYPED_SCALARS = _REAL_TYPES | {"integer", "boolean", "string"}
+_TYPED_KINDS = _TYPED_SCALARS | {kind + "List" for kind in _TYPED_SCALARS} | {"singleEnum", "multiEnum"}
+
+# The commands Tapir 3.0.0 accepts in ExecuteCommands (enum BatchCommandName in multiconn_archicad 0.11.2).
+BATCH_COMMANDS = frozenset("""
+CreateArcs CreateBeams CreateCircles CreateClassificationItems CreateClassificationSystems CreateColumns CreateDoors
+CreateHatches CreateHotspots CreateLamps CreateLayers CreateLineElements CreateMeshes CreateMorphs CreateObjects
+CreatePolylines CreatePropertyDefinitions CreatePropertyGroups CreateShells CreateSlabs CreateSplines CreateTexts
+CreateWalls CreateWindows CreateZones DeleteClassificationItems DeleteClassificationSystems DeleteElements
+DeletePropertyDefinitions DeletePropertyGroups ElevateElements MirrorElements ModifyHatches ModifyLamps ModifyLayers
+ModifyMeshes ModifyMorphs ModifyObjects ModifyPolylines ModifyRoofs ModifyShells ModifySlabs ModifyTexts ModifyWalls
+ModifyZones MoveElements RotateElements SetClassificationsOfAttributes SetClassificationsOfElements
+SetDetailsOfElements SetPropertyValuesOfAttributes SetPropertyValuesOfElements UpdateClassificationItems
+UpdateClassificationSystems UpdatePropertyDefinitions UpdatePropertyGroups
+""".split())
+# Where Tapir 3.0.0 reads the home story of a new element (SetTypeSpecificParameters of each command):
+# list of items, field that names the story, and what decides without that field. Dots go into nested objects.
+_NEW_ELEMENTS = {
+    "CreateArcs": ("arcsData", "floorInd", "current_story"),
+    "CreateBeams": ("beamsData", "floorIndex", "zCoordinate"),
+    "CreateCircles": ("circlesData", "floorInd", "current_story"),
+    "CreateColumns": ("columnsData", "floorIndex", "coordinates.z"),
+    "CreateDoors": ("doorsData", None, "owner_wall"),
+    "CreateHatches": ("hatchesData", "floorInd", "current_story"),
+    "CreateHotspots": ("hotspotsData", "floorInd", "current_story"),
+    "CreateLamps": ("lampsData", "floorIndex", "coordinates.z"),
+    "CreateLineElements": ("linesData", "floorInd", "current_story"),
+    "CreateMeshes": ("meshesData", "floorIndex", "current_story"),
+    "CreateMorphs": ("morphsData", "floorIndex", "basePoint.z"),
+    "CreateObjects": ("objectsData", "floorIndex", "coordinates.z"),
+    "CreatePolylines": ("polylinesData", "floorInd", "current_story"),
+    "CreateShells": ("shellsData", "floorIndex", "current_story"),
+    "CreateSlabs": ("slabsData", "floorIndex", "level"),
+    "CreateSplines": ("splinesData", "floorInd", "current_story"),
+    "CreateTexts": ("textsData", "floorIndex", "coordinate.z"),
+    "CreateWalls": ("wallsData", "floorIndex", "zCoordinate"),
+    "CreateWindows": ("windowsData", None, "owner_wall"),
+    "CreateZones": ("zonesData", "floorIndex", "current_story"),
+}
+# These make a new element only with copy: true, and have no field for its story.
+_COPIES = {"ElevateElements": "elementsWithElevations", "MirrorElements": "elementsWithMirrorAxes",
+           "MoveElements": "elementsWithMoveVectors", "RotateElements": "elementsWithRotations"}
+_OPENINGS = {"CreateDoors", "CreateWindows"}
+_ELEVATION_FIELDS = {name: fallback for name, (_, _, fallback) in _NEW_ELEMENTS.items()
+                     if fallback not in ("current_story", "owner_wall")}
+_ABSOLUTE_LINK_COMMANDS = {"CreateWalls", "CreateZones"}
+
+
+# With these valueStatus values Tapir 3.0.0 ignores propertyValue (enum ValueStatus in multiconn_archicad 0.11.2).
+VALUE_IGNORED = {"Default": "back to its default value", "UserUndefined": "to undefined"}
+
+
+def _refuse_ignored_values(commands: list[dict]) -> None:
+    """Refuse property writes that carry a value Archicad would ignore: the preview would show that value, but the
+    model would get another one. A present propertyValue counts whatever it holds, an empty text included."""
+    found = []
+    for i, c in enumerate(commands):
+        items = (c.get("parameters") or {}).get("elementPropertyValues")
+        if c["command"] != "SetPropertyValuesOfElements" or not isinstance(items, list):
+            continue
+        for n, it in enumerate(items):
+            status = it.get("valueStatus") if isinstance(it, dict) else None
+            if isinstance(status, str) and status in VALUE_IGNORED and "propertyValue" in it:
+                e, p = ((ref.get("guid") or ref) if isinstance(ref, dict) else ref
+                        for ref in (it.get("elementId"), it.get("propertyId")))
+                found.append(f"Command {i} ({c['command']}), elementPropertyValues[{n}]: element {e}, property {p} has "
+                             f"valueStatus {status!r}, which sets the property {VALUE_IGNORED[status]}, and also a "
+                             "propertyValue, which Archicad would ignore.")
+    if found:
+        more = f" And {len(found) - 10} more." if len(found) > 10 else ""
+        raise ac.ArchicadDataError(
+            f"{' '.join(found[:10])}{more} Nothing was run. To keep the valueStatus, remove propertyValue (an empty "
+            "value counts too). To write the value, remove valueStatus or set it to 'Value'. Then preview again.")
+
+
+def _validate(commands: list[dict]) -> list[dict]:
+    if not commands or len(commands) > MAX_COMMANDS:
+        raise ac.ArchicadDataError(f"Give 1 to {MAX_COMMANDS} commands.")
+    clean = []
+    for i, c in enumerate(commands):
+        name, params = (c or {}).get("command"), (c or {}).get("parameters")
+        if name not in BATCH_COMMANDS:
+            raise ac.ArchicadDataError(
+                f"Command {i} ({name!r}) cannot run in a guarded batch. Allowed: {', '.join(sorted(BATCH_COMMANDS))}.")
+        if params is not None and not isinstance(params, dict):
+            raise ac.ArchicadDataError(f"Command {i} ({name}): 'parameters' must be an object.")
+        for key in ("dryRun", "databaseId"):
+            if key in (params or {}):
+                raise ac.ArchicadDataError(f"Command {i} ({name}): '{key}' is not accepted inside a batch.")
+        clean.append({"command": name} | ({"parameters": params} if params else {}))
+    _refuse_ignored_values(clean)
+    return clean
+
+
+def _element_guids(node: Any) -> list[str]:
+    """Every literal elementId GUID in a parameter or answer tree, in order, without repeats."""
+    found: dict[str, None] = {}
+
+    def walk(n):
+        if isinstance(n, dict):
+            ref = n.get("elementId")
+            if isinstance(ref, dict) and isinstance(ref.get("guid"), str):
+                found[ref["guid"].lower()] = None
+            for v in n.values():
+                walk(v)
+        elif isinstance(n, list):
+            for v in n:
+                walk(v)
+
+    walk(node)
+    return list(found)
+
+
+def _property_writes(commands: list[dict]) -> dict[tuple[str, str], tuple[str, Any]]:
+    """Last requested status and value for each literal element and property pair."""
+    out = {}
+    for c in commands:
+        if c["command"] != "SetPropertyValuesOfElements":
+            continue
+        items = (c.get("parameters") or {}).get("elementPropertyValues")
+        if not isinstance(items, list):
+            continue
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            element, prop = it.get("elementId"), it.get("propertyId")
+            e = element.get("guid") if isinstance(element, dict) else None
+            p = prop.get("guid") if isinstance(prop, dict) else None
+            if isinstance(e, str) and isinstance(p, str):
+                out[(e.lower(), p.lower())] = (
+                    it.get("valueStatus", "Value"), (it.get("propertyValue") or {}).get("value"))
+    return out
+
+
+def _typed_values(gw, port, elements, props):
+    answer = gw.tapir(port, "GetTypedPropertyValuesOfElements", {
+        "elements": [ac.eid(e) for e in elements], "properties": [ac.pid(p) for p in props]})
+    rows = answer.get("propertyValuesForElements", [])
+    if answer.get("cancelled") or len(rows) != len(elements):
+        raise ac.ArchicadDataError("GetTypedPropertyValuesOfElements did not return all requested elements.")
+    for row in rows:
+        if "error" in row:
+            yield [row for _ in props]
+            continue
+        cells = row.get("propertyValues", [])
+        if len(cells) != len(props):
+            raise ac.ArchicadDataError("GetTypedPropertyValuesOfElements returned a misaligned property row.")
+        yield cells
+
+
+def _read_properties(gw, port, pairs):
+    by_element: dict[str, list[str]] = {}
+    for e, p in pairs:
+        by_element.setdefault(e, []).append(p)
+    groups: dict[tuple[str, ...], list[str]] = {}
+    for e, props in by_element.items():
+        groups.setdefault(tuple(sorted(props)), []).append(e)
+
+    values = {}
+    for props, elements in groups.items():
+        for part in ac.chunks(elements):
+            texts = ac.property_values(gw, port, part, list(props), raw=True)
+            for e, row, typed in zip(part, texts, _typed_values(gw, port, part, props)):
+                for p, text, cell in zip(props, row, typed):
+                    status = (cell.get("propertyValue") or {}).get("status")
+                    if status == "userUndefined" and "error" not in text:
+                        text = {"value": None, "undefined": True}
+                    values[e, p] = {"display": text, "typed": cell}
+    return copy.deepcopy(values)
+
+
+def _whole(value) -> int | None:
+    return int(value) if type(value) in (int, float) and math.isfinite(value) and value == int(value) else None
+
+
+def _story_settings(gw, port) -> tuple[int | None, list[dict]]:
+    """The story that is current in Archicad (actStory), also while the 3D window is in front, and the stories of the
+    project. None if the current story is unreadable; only batches that depend on it are refused then."""
+    try:
+        settings = ac.story_settings(gw, port)
+        rows = settings.get("stories")
+        rows = [s for s in rows if isinstance(s, dict)] if isinstance(rows, list) else []
+        return _whole(settings.get("actStory")), rows
+    except Exception:
+        return None, []
+
+
+def _current_story(gw, port) -> int | None:
+    return _story_settings(gw, port)[0]
+
+
+def _has_key(node, *keys) -> bool:
+    if isinstance(node, dict):
+        return any(key in node for key in keys) or any(_has_key(v, *keys) for v in node.values())
+    return isinstance(node, list) and any(_has_key(v, *keys) for v in node)
+
+
+def _items(command, key) -> list:
+    """The items of a command. What is no readable list counts as one item nothing is known about."""
+    params = command.get("parameters")
+    items = params.get(key) if isinstance(params, dict) and "resultOf" not in params else None
+    return items if isinstance(items, list) else [None]
+
+
+def _new_elements(commands):
+    """(command index, story written in the item or None, what decides the story then, item) of each new element.
+    Only a literal story index in the field Tapir reads counts as written."""
+    for i, c in enumerate(commands):
+        name = c["command"]
+        if name in _COPIES:
+            for item in _items(c, _COPIES[name]):
+                if not isinstance(item, dict) or item.get("copy", False) is not False:
+                    yield i, None, "copy", item
+        elif name in _NEW_ELEMENTS:
+            key, field, otherwise = _NEW_ELEMENTS[name]
+            for item in _items(c, key):
+                if not isinstance(item, dict) or "resultOf" in item:
+                    yield i, None, "unknown", item
+                    continue
+                link = item.get("linkToSettings")
+                mode = link.get("newCreationMode") if isinstance(link, dict) and "resultOf" not in link else None
+                absolute_link = name in _ABSOLUTE_LINK_COMMANDS and mode is False
+                floor = item.get(field)
+                index = _whole(floor) if name == "CreateZones" else (floor if type(floor) is int else None)
+                if (_has_key(item, "homeStoryDifference", "newCreationMode", "linkToSettings") and not absolute_link
+                        or name == "CreateZones" and item.get("favoriteName") and not absolute_link):
+                    # An omitted mode in a supplied link can inherit the Archicad tool or favorite defaults.
+                    yield i, None, "unknown", item
+                elif index is not None:
+                    yield i, index, "written", item
+                else:
+                    yield i, None, "unknown" if floor is not None else otherwise, item
+
+
+def _copy_report(commands, answers) -> dict:
+    """Tapir answers a copy with success only, without the GUID of the copy, so nothing can be read back for it."""
+    items = []
+    for index, command in enumerate(commands):
+        if command["command"] not in _COPIES:
+            continue
+        try:
+            command = command | {"parameters": _resolved(command.get("parameters", {}), answers, index)}
+        except (ac.ArchicadDataError, KeyError, TypeError, IndexError, ValueError):
+            pass  # Keep literal source IDs even if part of the response could not be resolved.
+        for _, _, basis, item in _new_elements([command]):
+            if basis != "copy":
+                continue
+            try:
+                source = _resolved(item.get("elementId"), answers, index) if isinstance(item, dict) else None
+            except (ac.ArchicadDataError, KeyError, TypeError, IndexError, ValueError):
+                source = None
+            items.append(_literal_guid(source))
+    if not items:
+        return {}
+    note = (f"Copies were requested ({len(items)}), but they could not be listed or checked: Tapir does not return "
+            "their GUIDs. They are missing from created, and verification does not cover them. The source elements can be in "
+            "no_visible_change; that does not mean that no copy was made. Ask the user to look at them in Archicad.")
+    unknown = items.count(None)
+    if unknown:
+        note += f" For {unknown} requested copy item(s), the source is unknown."
+    return {"copies_not_checked": {"requested": len(items), "sources": list(dict.fromkeys(g for g in items if g)),
+                                   "sources_unknown": unknown, "note": note}}
+
+
+def _outside_items(command):
+    """The command without the item list of a new element command: _new_elements judges the links inside it."""
+    params = command.get("parameters")
+    if command["command"] not in _NEW_ELEMENTS or not isinstance(params, dict):
+        return command
+    return {key: value for key, value in params.items() if key != _NEW_ELEMENTS[command["command"]][0]}
+
+
+def _bound_to_current_story(commands) -> bool:
+    """True when a new element has no written story, or a home story link (relative to the current one) is set."""
+    return any(story is None for _, story, _, _ in _new_elements(commands)) or _has_key(
+        [_outside_items(c) for c in commands], "homeStoryDifference", "newCreationMode", "linkToSettings")
+
+
+def _literal_guid(value):
+    guid = value.get("guid") if isinstance(value, dict) and "resultOf" not in value else None
+    return guid.lower() if isinstance(guid, str) else None
+
+
+def _opening_hosts(commands):
+    """Find literal walls and direct resultOf references to a wall created earlier in the batch."""
+    hosts = {}
+    for i, command in enumerate(commands):
+        name = command["command"]
+        if name not in _OPENINGS:
+            continue
+        hosts[i] = []
+        for item in _items(command, _NEW_ELEMENTS[name][0]):
+            owner = item.get("ownerWallId") if isinstance(item, dict) and "resultOf" not in item else None
+            if guid := _literal_guid(owner):
+                hosts[i].append((guid, None))
+                continue
+            direct = isinstance(owner, dict) and "resultOf" in owner
+            reference = owner if direct else (owner.get("guid") if isinstance(owner, dict) else None)
+            ref = reference.get("resultOf") if isinstance(reference, dict) else None
+            index, path = (ref.get("commandIndex"), ref.get("path")) if isinstance(ref, dict) else (None, None)
+            target = r"elements\[[0-9]+\]\.elementId" + ("" if direct else r"\.guid")
+            if (type(index) is int and 0 <= index < i and commands[index]["command"] == "CreateWalls"
+                    and isinstance(path, str) and re.fullmatch(target, path)):
+                hosts[i].append((None, index))
+                continue
+            raise ac.ArchicadDataError("Could not determine the opening's host wall before the batch. Give an "
+                                       "ownerWallId GUID or reference elements[0].elementId from an earlier "
+                                       "CreateWalls command, then preview again.")
+    return hosts
+
+
+def _story_layout(stories):
+    rows = []
+    for row in stories:
+        index, level = _whole(row.get("index")), row.get("level")
+        if index is None or type(level) not in (int, float) or not math.isfinite(level):
+            return []
+        rows.append((index, level, row.get("floorId"), row.get("name")))
+    return sorted(rows, key=lambda row: row[0]) if len({r[0] for r in rows}) == len(rows) else []
+
+
+def _elevation_input(item, field):
+    """Read the scalar or a reference supplying it, including a reference to a parent coordinate."""
+    for key in field.split("."):
+        if not isinstance(item, dict):
+            return None
+        if "resultOf" in item:
+            return item
+        item = item.get(key, 0.0 if key in ("z", "zCoordinate", "level") else None)
+    return item
+
+
+def _elevation(item, field):
+    value = _elevation_input(item, field)
+    return value if type(value) in (int, float) and math.isfinite(value) else None
+
+
+def _story_at(elevation, layout):
+    # Match Tapir: walk by story index up to the first level above the requested elevation.
+    if elevation is None or not layout:
+        return None
+    selected = layout[0]
+    for row in layout:
+        if row[1] > elevation:
+            break
+        selected = row
+    return selected
+
+
+def _elevation_snapshot(commands, stories):
+    """For each new element placed by its elevation: index, level and floorId of the story it goes on, which is what
+    decides its placement (names are left out, renaming a story moves nothing). The whole story list when a resultOf
+    reference can decide the elevation or story."""
+    layout = _story_layout(stories)
+    selected = []
+    for i, _, basis, item in _new_elements(commands):
+        command = commands[i]
+        name = command["command"]
+        field = _ELEVATION_FIELDS.get(name)
+        if not field or basis == "written":
+            continue
+        list_key, floor_field, _ = _NEW_ELEMENTS[name]
+        refs = ([_elevation_input(item, key) for key in (field, floor_field, "linkToSettings")]
+                if item is not None else [_elevation_input(command.get("parameters"), list_key)])
+        if _has_key(refs, "resultOf"):
+            # Only a reference that can decide placement requires the complete story layout.
+            selected.append(tuple(row[:3] for row in layout) or None)
+        elif isinstance(item, dict):
+            link = item.get("linkToSettings")
+            if isinstance(link, dict) and link.get("newCreationMode") is True:
+                continue  # This element uses the current story instead of the elevation.
+            if item.get(floor_field) is None and (z := _elevation(item, field)) is not None:
+                row = _story_at(z, layout)
+                selected.append(row[:3] if row else None)
+    if None in selected:
+        raise ac.ArchicadDataError("Could not read the story elevations needed for placement. Nothing was written. "
+                                   "Check the project stories and preview again.")
+    return selected
+
+
+def _story_label(index, stories) -> dict | None:
+    return None if index is None else {
+        "index": index, "name": next((s.get("name") for s in stories if s.get("index") == index), None)}
+
+
+def _story_text(index, stories) -> str:
+    name = (_story_label(index, stories) or {}).get("name")
+    return f"{name} (index {index})" if name else f"index {index}"
+
+
+def _host_walls_changed(walls, now, was_stories, now_stories) -> str:
+    """The refusal when host walls of new doors and windows are not as they were at preview."""
+    changes = []
+    for guid, row in list(walls.items())[:10]:
+        before, after = _whole(row.get("floorIndex")), _whole(now[guid].get("floorIndex"))
+        changes.append(f"wall {guid} was on {_story_text(before, was_stories)} at preview and is on "
+                       f"{_story_text(after, now_stories)} now" + (", but was moved or changed" if before == after else ""))
+    more = f"; and {len(walls) - 10} more" if len(walls) > 10 else ""
+    return (f"Host walls of new doors or windows changed since the preview: {'; '.join(changes)}{more}. Nothing was "
+            "written and the plan_token is used up. Check the walls, then preview again and ask for confirmation.")
+
+
+def _placement_changed(was, was_stories, now, now_stories) -> str:
+    """The refusal when the stories that decide where elements placed by elevation go are not the ones of the preview."""
+    changes = []
+    for before, after in zip(was, now):
+        if before == after:
+            continue
+        if before and after and isinstance(before[0], int) and isinstance(after[0], int):
+            text = (f"{_story_text(before[0], was_stories)} at {before[1]:g} m is now "
+                    f"{_story_text(after[0], now_stories)} at {after[1]:g} m")
+        else:
+            text = "the story list changed, which an elevation or story given by resultOf is placed by"
+        if text not in changes:
+            changes.append(text)
+    return (f"Story elevations that decide where new elements go changed since the preview: "
+            f"{'; '.join(changes) or 'the stories changed'}. The new elements would not be placed as previewed. Nothing "
+            "was written and the plan_token is used up. Check the story settings, then preview again and ask for "
+            "confirmation.")
+
+
+def _new_element_stories(commands, previewed, answers, state) -> dict:
+    """Where the new elements of the batch will be, grouped by command, story and what decides it. No story is given
+    for an element that another command of the batch, before or after, may move or put on another story, itself or its
+    host wall."""
+    current, stories = state["story"], state["stories"]
+    layout = _story_layout(stories)
+    hosts = _opening_hosts(commands)
+    created: dict[int, list] = {}
+    for i, story, basis, item in _new_elements(previewed):
+        created.setdefault(i, []).append((story, basis, item))
+    rows = []
+    for i, items in created.items():
+        for n, (story, basis, item) in enumerate(items):
+            guid = source = None
+            wall_changed = ()
+            changed = () if basis == "copy" else _changed_by(previewed, i, _created_guids(answers, i, n, len(items)))
+            if i in hosts:
+                guid, source = hosts[i][n]
+                story = _whole(state["elements"].get(guid, {}).get("floorIndex"))
+                wall = guid or (_literal_guid(item.get("ownerWallId")) if isinstance(item, dict) else None)
+                wall_changed = tuple(j for j in _changed_by(previewed, i, [wall]) if j != source)
+                basis = "owner_wall_command" if guid is None else "owner_wall_changed" if wall_changed else "owner_wall"
+            elif basis == "current_story":
+                story = current
+            elif basis == _ELEVATION_FIELDS.get(commands[i]["command"]):
+                selected = _story_at(_elevation(item, basis), layout)
+                story = selected[0] if selected else None
+                basis = "elevation"
+            if changed and basis not in ("owner_wall_command", "owner_wall_changed"):
+                basis = "changed_in_batch"
+            rows.append((i, basis, None if changed or wall_changed else story, guid, source, wall_changed, changed))
+    groups: dict[tuple, int] = {}
+    for row in rows:
+        groups[row] = groups.get(row, 0) + 1
+    return {"current_story": _story_label(current, stories),
+            "bound_to_current_story": state["bound"],
+            "stories": [{"commandIndex": i, "command": commands[i]["command"], "count": count,
+                         "story": _story_label(story, stories), "basis": basis}
+                        | ({"owner_wall_guid": guid} if guid else {})
+                        | ({"owner_wall_command_index": source} if source is not None else {})
+                        | ({"owner_wall_changed_by_command_indexes": list(wall_changed)} if wall_changed else {})
+                        | ({"changed_by_command_indexes": list(changed)} if changed else {})
+                        for (i, basis, story, guid, source, wall_changed, changed), count in groups.items()]}
+
+
+# These only write data of an element and cannot move it or change its story.
+_KEEPS_PLACE = {"SetPropertyValuesOfElements", "SetClassificationsOfElements"}
+
+
+def _created_guids(answers, index, position, count) -> list[str]:
+    """The GUID the trial run gave the item at this position, or all of the command when they do not match the items."""
+    response = answers[index].get("response") if index < len(answers) else None
+    rows = response.get("elements") if isinstance(response, dict) else None
+    own = _element_guids(rows[position]) if isinstance(rows, list) and len(rows) == count else []
+    return own or _element_guids(response)
+
+
+def _changed_by(commands, index, guids) -> tuple[int, ...]:
+    """The commands other than index, before or after it, that write to one of these elements and may move it or change
+    its story. A copy leaves its source in place."""
+    found = []
+    for i, command in enumerate(commands):
+        name = command["command"]
+        if i == index or name in _KEEPS_PLACE:
+            continue
+        written = command if name not in _COPIES else [
+            item for item in _items(command, _COPIES[name]) if not (isinstance(item, dict) and item.get("copy") is True)]
+        if set(guids) & set(_element_guids(written)):
+            found.append(i)
+    return tuple(found)
+
+
+def _check_story(previewed, current, stories) -> None:
+    """For a batch bound to the current story: refuse when that is not the story of the preview any more."""
+    if current is None:
+        raise ac.ArchicadDataError(_STORY_UNREADABLE)
+    if current != previewed:
+        was, now = _story_text(previewed, stories), _story_text(current, stories)
+        raise ac.ArchicadDataError(
+            f"The current story was {was} at preview and is {now} now. The batch creates elements without a written "
+            "story or sets a home story link, so the result could be on another story than previewed. Nothing was "
+            f"written and the plan_token is used up. Switch Archicad back to {was}, or stay on {now} if the elements "
+            "belong there, then preview again and ask for confirmation. To be independent of the current story, write "
+            "it in every new element (floorIndex, or floorInd for 2D elements other than texts).")
+
+
+def _with_home_story(row: dict, current: int) -> dict:
+    """The row with every homeStoryDifference (home story minus current story) replaced by the home story itself.
+    A link that does not lead to the element's floorIndex is kept as read together with the current story, so it only
+    matches while the same story is current."""
+    home = _whole(row.get("floorIndex"))
+
+    def walk(node):
+        if isinstance(node, list):
+            return [walk(v) for v in node]
+        if not isinstance(node, dict):
+            return node
+        out = {k: walk(v) for k, v in node.items()}
+        if "homeStoryDifference" in node:
+            difference = _whole(node["homeStoryDifference"])
+            if home is not None and difference is not None and current + difference == home:
+                del out["homeStoryDifference"]
+                out["homeStory"] = home
+            else:
+                out["currentStory"] = current
+        return out
+
+    return walk(row)
+
+
+def _state(gw, port, commands):
+    """What the batch refers to: elements as read, and the same rows without values relative to the current story
+    (compared), which are the ones to compare between two reads."""
+    hosts = {guid for openings in _opening_hosts(commands).values() for guid, _ in openings if guid}
+    referenced = _element_guids(commands)
+    guids = list(dict.fromkeys([*referenced, *sorted(hosts)]))
+    bound = _bound_to_current_story(commands)
+    needed = guids or bound or any(True for _ in _new_elements(commands))
+    story, stories = _story_settings(gw, port) if needed else (None, [])
+    if bound and story is None:
+        raise ac.ArchicadDataError(_STORY_UNREADABLE)
+    try:
+        elements = copy.deepcopy(dict(zip(guids, ac.details_of(gw, port, guids, FIELDS) if guids else [])))
+    except Exception as error:
+        if not hosts:
+            raise
+        raise ac.ArchicadDataError("Could not read the opening host wall. Nothing was written. Check the wall "
+                                   "and preview again.") from error
+    for guid in sorted(hosts):
+        row = elements.get(guid, {})
+        if row.get("type") != "Wall" or _whole(row.get("floorIndex")) is None or not isinstance(row.get("details"), dict):
+            raise ac.ArchicadDataError(f"Could not read host wall {guid} and its home story. Nothing was written. "
+                                       "Check the wall and preview again.")
+    compared = elements
+    if _has_key(list(elements.values()), "homeStoryDifference"):
+        story_after = _current_story(gw, port)
+        if story is None or story_after is None:
+            raise ac.ArchicadDataError("Could not read the current story, which the home story of the elements is "
+                                       "counted from. The batch was not applied. Preview again.")
+        if story != story_after:
+            raise ac.ArchicadDataError("The current story changed while the elements were being read. The batch was "
+                                       "not applied. Preview again.")
+        compared = {g: _with_home_story(row, story) for g, row in elements.items()}
+    return {"elements": elements, "compared": compared, "story": story, "stories": stories, "bound": bound,
+            "elevations": _elevation_snapshot(commands, stories), "host_walls": sorted(hosts - set(referenced)),
+            "hosts": sorted(hosts),
+            "properties": _read_properties(gw, port, _property_writes(commands))}
+
+
+def _same_model(a, b) -> bool:
+    return all(a[key] == b[key] for key in ("compared", "properties", "project"))
+
+
+def _project(gw, port):
+    info = gw.tapir(port, "GetProjectInfo", {})
+    if not isinstance(info.get("isUntitled"), bool) or not isinstance(info.get("isTeamwork"), bool):
+        raise ac.ArchicadDataError("Archicad did not return the current project identity. Preview again.")
+    location, path, name = (info.get(key) for key in ("projectLocation", "projectPath", "projectName"))
+    if info["isUntitled"] or not (location or (path and not info["isTeamwork"])):
+        raise ac.ArchicadDataError("Archicad did not provide a stable project identity. Open a saved project "
+                                   "whose location Archicad can read, then preview again.")
+    return info["isTeamwork"], location, path, name
+
+
+def _fingerprint(port, project, undo_name, commands, state):
+    return plan_token("batch", port, project, undo_name, commands, state["compared"], state["elevations"],
+                      sorted((e, p, v) for (e, p), v in state["properties"].items()))
+
+
+def _request(port, project, undo_name, commands):
+    """What was asked for, without the state of the model: tells a changed model from another batch or project."""
+    return plan_token("batch request", port, project, undo_name, commands)
+
+
+def _issue_token(*preview):
+    token = uuid4().hex
+    with _preview_lock:
+        if len(_previews) >= MAX_PENDING_PREVIEWS:
+            del _previews[next(iter(_previews))]
+        _previews[token] = preview
+    return token
+
+
+def _resolved(value, answers, command_index):
+    """Resolve Tapir resultOf paths against the answers from this execution."""
+    if isinstance(value, list):
+        return [_resolved(item, answers, command_index) for item in value]
+    if not isinstance(value, dict):
+        return value
+    if "resultOf" not in value:
+        return {key: _resolved(item, answers, command_index) for key, item in value.items()}
+    ref = value["resultOf"]
+    index, path = ref["commandIndex"], ref["path"]
+    if not 0 <= index < command_index or not re.fullmatch(r"[^.\[\]]+(?:\[\d+\])*(?:\.[^.\[\]]+(?:\[\d+\])*)*", path):
+        raise ac.ArchicadDataError(f"Tapir returned success, but a resultOf reference could not be checked. "
+                                   f"{_RESULT_OF_GUIDANCE}")
+    item = answers[index]["response"]
+    for key, subscript in re.findall(r"([^.\[\]]+)|\[(\d+)\]", path):
+        item = item[key] if key else item[int(subscript)]
+    return item
+
+
+def _resolve_commands(commands, answers):
+    return [{**c, "parameters": _resolved(c.get("parameters", {}), answers, index)}
+            for index, c in enumerate(commands)]
+
+
+def _result_of_failure_note(response: dict) -> str:
+    failure = response.get("failure")
+    message = failure.get("message") if isinstance(failure, dict) else None
+    return " " + _RESULT_OF_GUIDANCE if isinstance(message, str) and "resultOf" in message else ""
+
+
+def _prepare(gw, port, commands, undo_name) -> tuple[list[dict], str, dict]:
+    commands = _validate(commands)
+    project = _project(gw, port)
+    state = _state(gw, port, commands)
+    if _project(gw, port) != project:
+        raise ac.ArchicadDataError(_STALE_PREVIEW)
+    state["project"] = project
+    missing = [g for g, r in state["elements"].items() if "error" in r]
+    if missing:
+        raise ac.ArchicadDataError(f"Elements not found or not readable: {missing[:10]}. Nothing was run.")
+    hotlinked = [g for g, r in state["elements"].items() if r.get("hotlinkId")]
+    if hotlinked:
+        raise ac.ArchicadDataError(f"Elements belong to a hotlink and must be changed in its source: {hotlinked[:10]}.")
+    for cell in state["properties"].values():
+        status = (cell["typed"].get("propertyValue") or {}).get("status")
+        if cell["display"].get("value") == ac.UNDEFINED_TEXT and status != "normal":
+            raise ac.ArchicadDataError("Could not distinguish an undefined property from literal <Undefined>. "
+                                       "Nothing was run. Preview again.")
+    return commands, (undo_name or "").strip() or DEFAULT_UNDO_NAME, state
+
+
+def _summary(state: dict) -> list[dict]:
+    return [{"guid": g, "type": r.get("type"), "id": r.get("id"), "floorIndex": r.get("floorIndex")}
+            for g, r in list(state["elements"].items())[:SHOWN]]
+
+
+def _exists(gw, port, guids: list[str]) -> list[str]:
+    return [g for g, row in _read_elements(gw, port, guids, ["type"]).items() if "error" not in row]
+
+
+def _preview_property_changes(writes, before):
+    changes = []
+    for (e, p), (status, value) in list(writes.items())[:SHOWN]:
+        old = before["properties"].get((e, p))
+        target = {"guid": e} if e in before["elements"] else {"trial_guid": e}
+        changes.append(target | {"property_guid": p, "old": old["display"] if old else None, "new": value}
+                       | ({"new_status": status} if status != "Value" else {}))
+    return changes
+
+
+def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[dict],
+                               undo_name: str | None = None) -> dict:
+    commands, undo_name, before = _prepare(gw, port, commands, undo_name)
+    res = gw.tapir(port, "ExecuteCommands", {"commands": commands, "undoName": undo_name, "dryRun": True})
+    refused = not res.get("success") and res.get("rolledBack") is False
+    if not res.get("dryRun") and not refused:
+        raise ac.ArchicadDataError("Tapir did not confirm the trial run (no dryRun in its answer). The batch may have "
+                                   "been applied: check the model and undo in Archicad (Ctrl+Z) if needed.")
+    answers = res.get("results") or []
+    known = set(before["elements"])
+    left = _exists(gw, port, [g for g in _element_guids(answers) if g not in known])
+    snapshot = _state(gw, port, commands) | {"project": _project(gw, port)}
+    if left or not _same_model(snapshot, before):
+        raise ac.ArchicadDataError("The model is not the same after the trial run, so the rollback was not complete. "
+                                   "Check the model and undo in Archicad (Ctrl+Z). Do not apply this batch.")
+    if before["bound"] and snapshot["story"] != before["story"]:
+        raise ac.ArchicadDataError("The current story changed during the trial run, which was rolled back; nothing "
+                                   "changed. Stay on the story where the new elements belong and preview again.")
+    if snapshot["elevations"] != before["elevations"]:
+        raise ac.ArchicadDataError("Story elevations affecting the batch placement changed during the trial run. "
+                                   "The batch was rolled back. Check the stories and preview again.")
+    deletes = [c["command"] for c in commands if c["command"].startswith("Delete")]
+    previewed = _resolve_commands(commands, answers) if res.get("success") is True else commands
+    writes = _property_writes(previewed)
+    changes = _preview_property_changes(writes, before)
+    elements = _summary(before)
+    elements_total = len(before["elements"])
+    elements_omitted = elements_total - len(elements)
+    changes_omitted = len(writes) - len(changes)
+    omitted_note = ""
+    if elements_omitted or changes_omitted:
+        if elements_omitted:
+            omitted_note += f" {elements_omitted} elements are omitted from the preview list."
+        if changes_omitted:
+            omitted_note += f" {changes_omitted} property changes are omitted from the preview list."
+        omitted_note += (
+            " The returned commands list contains only command names. Review the full list in the original "
+            "commands input parameter. Tell the user how many were omitted and list the omitted items before "
+            f"confirming, or split into batches of at most {SHOWN} entries per list and preview each batch again."
+        )
+    delete_note = (" For deletion, show the full list of deletion targets before asking for explicit deletion "
+                   "approval. Set allow_delete=true only after that approval." if deletes else "")
+    out = {"success": bool(res.get("success")), "undo_name": undo_name,
+           "commands": [c["command"] for c in commands], "elements_involved": elements_total,
+           "elements": elements, "elements_omitted": elements_omitted,
+           "property_changes": changes, "property_changes_total": len(writes),
+           "property_changes_omitted": changes_omitted,
+           "trial_answers": answers, "deletes": deletes, "preview_only": True}
+    placed = _new_element_stories(commands, previewed, answers, before)
+    if placed["stories"]:
+        out["new_elements"] = placed
+    story_note = ""
+    if before["bound"]:
+        story_note = (f" The current story is {_story_text(before['story'], before['stories'])}. A new element has no "
+                      "written story, or a home story link is set, so apply_command_batch refuses the batch when "
+                      "another story is current then.")
+    if placed["stories"]:
+        story_note += (" Tell the user the story of the new elements from new_elements before asking for "
+                       "confirmation; where story is null, say that it could not be determined.")
+    for row in placed["stories"]:
+        source = row.get("owner_wall_command_index")
+        by = sorted({*([] if source is None else [source]), *row.get("owner_wall_changed_by_command_indexes", []),
+                     *row.get("changed_by_command_indexes", [])})
+        if by:
+            wall = (f" in wall {row['owner_wall_guid']}" if "owner_wall_guid" in row else
+                    f" in walls created by command {source}" if source is not None else "")
+            named = " and ".join(f"command {i} ({commands[i]['command']})" for i in by)
+            story_note += (f" No story is shown for {row['count']} new element(s) of command {row['commandIndex']} "
+                           f"({row['command']}){wall}: another command of this batch creates or may change the element "
+                           f"or its host wall. Their story is decided by {named} and was not checked. Say so; do not "
+                           "report it as checked.")
+    if not res.get("success"):
+        return out | {"failure": res.get("failure"), "plan_token": None,
+                      "note": ("The trial run failed and was rolled back; nothing changed. Fix the command and "
+                               "preview again." + _result_of_failure_note(res) + omitted_note)}
+    return out | {"plan_token": _issue_token(_fingerprint(port, before["project"], undo_name, commands, before),
+                                               before["story"] if before["bound"] else None,
+                                               before["elevations"], before["stories"],
+                                               _request(port, before["project"], undo_name, commands),
+                                               {g: before["compared"][g] for g in before["hosts"]}),
+                  "note": ("Archicad ran the batch and rolled it back; nothing changed. GUIDs in trial_answers no longer "
+                           "exist. Show the user what will change and call apply_command_batch with the same commands "
+                           "and plan_token only after confirmation."
+                           + story_note + omitted_note + delete_note)}
+
+
+def _property_checks(writes, values):
+    mismatches, failures = [], []
+    for (e, p), (expected_status, expected) in writes.items():
+        state = values[e, p]
+        display, typed = state["display"], state["typed"]
+        read_value = typed.get("propertyValue") or {}
+        status, kind = read_value.get("status"), read_value.get("type")
+        reason = display.get("error")
+        if not reason and (typed_error := ac.error_text(typed)):
+            reason = f"Archicad could not confirm the property type or value status ({typed_error})."
+        if not reason and (kind not in _TYPED_KINDS or status not in ("normal", "userUndefined")
+                           or (status == "normal" and "value" not in read_value)):
+            reason = "Archicad could not confirm the property type or value status."
+        if not reason and expected_status in VALUE_IGNORED and type(typed.get("isDefault")) is not bool:
+            reason = "Archicad could not confirm whether the property uses its default value (isDefault missing)."
+        if reason:
+            failures.append(f"Element {e}, property {p}: {reason}")
+        elif expected_status == "Default" and typed["isDefault"]:
+            continue
+        elif expected_status == "UserUndefined" and status == "userUndefined" and not typed["isDefault"]:
+            continue
+        elif (expected_status == "Value" and status == "normal" and typed.get("isDefault") is not True
+              and _same_value(expected, display, read_value)):
+            continue
+        mismatch = {"guid": e, "property_guid": p, "expected": expected, "read_back": display}
+        if expected_status != "Value":
+            mismatch["expected_status"] = "userUndefined" if expected_status == "UserUndefined" else "Default"
+        if reason or expected_status != "Value":
+            mismatch["reason"] = reason or f"Archicad did not confirm the requested {expected_status} status."
+        elif typed.get("isDefault") is True:
+            mismatch["reason"] = "The property still uses its default value."
+        mismatches.append(mismatch)
+    return mismatches, failures
+
+
+def _same_value(expected, display, typed):
+    if not isinstance(expected, str):
+        return False
+    kind, value = typed["type"], typed.get("value")
+    if kind == "string":
+        return expected == value
+    if kind == "boolean":
+        return type(value) is bool and expected.strip().lower() in (str(value).lower(), str(int(value)))
+    if kind in ("integerList", "numberList"):
+        parts = expected.split(";") if expected.strip() else []
+        return isinstance(value, list) and len(parts) == len(value) and all(
+            _same_value(part, {}, {"type": kind.removesuffix("List"), "value": v}) for part, v in zip(parts, value))
+    if kind == "integer":
+        return type(value) is int and _decimal_number(expected.strip()) == value
+    if kind in _REAL_TYPES:
+        decimal = _real_number(expected)
+        if type(value) not in (int, float) or not math.isfinite(value):
+            return False
+        if decimal is None:
+            return expected == display.get("value")
+        wanted = float(decimal)
+        if not math.isfinite(wanted) or (wanted == 0 and decimal != 0):
+            return False
+        if kind == "angle":
+            # Typed angles are radians. Accept nine-place rounding only when the SI text agrees in degrees.
+            shown = display.get("value")
+            displayed_number = _real_number(shown) if isinstance(shown, str) else None
+            if wanted == 0 or value == 0:
+                return wanted == value and (displayed_number is None or displayed_number == 0)
+            radians = math.radians(wanted)
+            if radians == 0 or displayed_number == 0:
+                return False
+            tolerance = 2 * math.ulp(radians)
+            if displayed_number is not None:
+                degrees = float(displayed_number)
+                if math.nextafter(wanted, degrees, steps=4) == degrees:
+                    tolerance = max(tolerance, 5e-10)
+            return math.isclose(radians, value, rel_tol=0, abs_tol=tolerance)
+        return math.isclose(wanted, value, rel_tol=0, abs_tol=math.ulp(wanted))
+    return expected == display.get("value")
+
+
+def _decimal_number(text: str) -> Decimal | None:
+    if re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", text):
+        try:
+            return Decimal(text)
+        except InvalidOperation:
+            pass
+    return None
+
+
+def _real_number(text: str) -> Decimal | None:
+    """Recognize numeric text with Tapir's decimal and grouping separators."""
+    number, *exponent = re.split(r"[eE]", text.strip(), maxsplit=1)
+    number = re.sub(r"(?<=[0-9])[ '  ](?=[0-9])", "", number)
+    if not re.fullmatch(r"[+-]?(?:[0-9][0-9.,]*|[.,][0-9]+)", number):
+        return None
+    last = max(number.rfind("."), number.rfind(","))
+    if last >= 0 and number.count(number[last]) == 1:
+        grouping = "," if number[last] == "." else "."
+        number = number.replace(grouping, "").replace(",", ".")
+    elif "." in number and "," in number:
+        return None
+    else:
+        number = number.replace(".", "").replace(",", "")
+    return _decimal_number("e".join([number, *exponent]))
+
+
+def _read_elements(gw, port, guids, fields):
+    rows = dict(zip(guids, ac.details_of(gw, port, guids, fields)))
+    for guid, row in rows.items():
+        error = row.get("error")
+        if isinstance(error, dict) and error.get("code") in (-2130313115, -2130312914):  # BADID / DELETED
+            continue
+        if error or not row.get("type"):
+            raise ac.ArchicadDataError(f"Could not read element {guid}: {ac.error_text(row) or 'missing type'}.")
+    return rows
+
+
+def _verify(gw, port, commands, before, answers):
+    resolved = _resolve_commands(commands, answers)
+    deleted = set(_element_guids([c for c in resolved if c["command"] == "DeleteElements"]))
+    created = [g for g in _element_guids(answers) if g not in before["elements"] and g not in deleted]
+    affected = list(dict.fromkeys([*before["elements"], *created, *sorted(deleted)]))
+    rows = _read_elements(gw, port, affected, FIELDS)
+    still_there = sorted(g for g in deleted if "error" not in rows[g])
+    lost = [g for g in before["elements"] if g not in deleted and "error" in rows[g]]
+    missing = [g for g in created if "error" in rows[g]]
+    writes = {pair: value for pair, value in _property_writes(resolved).items() if pair[0] not in deleted}
+    readable = {pair: value for pair, value in writes.items() if pair[0] not in lost and pair[0] not in missing}
+    mismatches, failures = _property_checks(readable, _read_properties(gw, port, readable))
+    wrote_props = {e for e, _ in writes}
+    unchanged = [g for g, row in before["elements"].items()
+                 if g not in deleted and g not in wrote_props and g not in before["host_walls"] and rows[g] == row]
+    return {"created": sorted(set(created) - set(missing)), "created_but_missing": missing,
+            "deleted_but_present": still_there, "unexpectedly_missing": lost, "property_mismatch": mismatches,
+            "no_visible_change": unchanged, "read_back_errors": failures,
+            "verification": ("unverified" if failures else
+                             "mismatch" if missing or still_there or lost or mismatches else "checked"),
+            "not_checked": ("Elements in no_visible_change read the same as before; look at them in Archicad. The "
+                            "actual story of new elements is not included in verification. Other requested "
+                            "values than properties, and layer, classification or property definitions, are not "
+                            "compared one by one.")}
+
+
+def apply_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[dict], plan_token_: str,
+                             undo_name: str | None = None, allow_delete: bool = False) -> dict:
+    commands = _validate(commands)
+    with _preview_lock:
+        if plan_token_ not in _previews:
+            raise ac.ArchicadDataError(_STALE_PREVIEW)
+    try:
+        commands, undo_name, before = _prepare(gw, port, commands, undo_name)
+    except ac.ArchicadDataError:
+        with _preview_lock:
+            _previews.pop(plan_token_, None)
+        raise
+    fingerprint = _fingerprint(port, before["project"], undo_name, commands, before)
+    with _preview_lock:
+        expected, previewed_story, placement, previewed_stories, request, previewed_walls = _previews.get(
+            plan_token_, (None, None, [], [], None, {}))
+        if expected != fingerprint:
+            _previews.pop(plan_token_, None)
+            reasons = []
+            if request == _request(port, before["project"], undo_name, commands):  # the refusal names what changed
+                walls = {g: row for g, row in previewed_walls.items() if before["compared"][g] != row}
+                if walls:
+                    reasons.append(_host_walls_changed(walls, before["compared"], previewed_stories, before["stories"]))
+                if placement != before["elevations"]:
+                    reasons.append(_placement_changed(placement, previewed_stories, before["elevations"],
+                                                      before["stories"]))
+            if reasons:
+                raise ac.ArchicadDataError(" ".join(reasons))
+            raise ac.ArchicadDataError(_STALE_PREVIEW)
+        if before["bound"] and before["story"] != previewed_story:
+            del _previews[plan_token_]
+            _check_story(previewed_story, before["story"], before["stories"])
+        if any(c["command"].startswith("Delete") for c in commands) and not allow_delete:
+            raise ac.ArchicadDataError("The batch deletes data. Ask the user to approve the deletion explicitly, then "
+                                       "pass allow_delete=true.")
+        del _previews[plan_token_]
+    if before["bound"] or before["elevations"]:  # Tapir cannot do this check inside the write batch.
+        current, stories = _story_settings(gw, port)
+        if before["bound"]:
+            _check_story(previewed_story, current, stories)
+        now = _elevation_snapshot(commands, stories)
+        if now != before["elevations"]:
+            raise ac.ArchicadDataError(_placement_changed(before["elevations"], previewed_stories, now, stories))
+
+    params = {"commands": commands, "undoName": undo_name}
+    check_model = ("The preview has been used. Check the model for changes before running a new preview and asking "
+                   "for confirmation again.")
+    try:
+        res = gw.tapir(port, "ExecuteCommands", params)
+    except Exception as error:  # the write may have reached Archicad
+        return {"success": False, "written": None, "verification": "unverified", "undo_name": undo_name,
+                "failure": f"{type(error).__name__}: {error}", "note": f"The write result is unknown. {check_model}"}
+    if not isinstance(res, dict):
+        return {"success": False, "written": None, "verification": "unverified", "undo_name": undo_name,
+                "batch_response": res, "note": f"Archicad did not return a write result. {check_model}"}
+    if res.get("success") is not True:
+        rolled_back = res.get("rolledBack")
+        known_failure = res.get("success") is False and type(rolled_back) is bool
+        note = "Archicad reported that no changes were kept. Preview again." if known_failure else check_model
+        return {"success": False, "written": False if known_failure else None, "batch_response": res,
+                "failure": res.get("failure"), "rolled_back": rolled_back,
+                "note": note + _result_of_failure_note(res)} | (
+                    {} if known_failure else {"verification": "unverified"})
+
+    answers = res.get("results")
+    undo = f"If you need to revert the batch, check Archicad's Undo menu for '{undo_name}' before pressing Ctrl+Z."
+    result = {"written": True, "undo_name": undo_name, "answers": answers, "batch_response": res}
+    copies = _copy_report(commands, answers)
+    if copies:
+        result |= copies
+        undo = f"{copies['copies_not_checked']['note']} {undo}"
+    try:
+        if not isinstance(answers, list) or [a.get("command") for a in answers] != [c["command"] for c in commands]:
+            raise ac.ArchicadDataError("ExecuteCommands did not return one answer per command in order.")
+        if _project(gw, port) != before["project"]:
+            raise ac.ArchicadDataError("The project changed before read-back.")
+        checks = _verify(gw, port, commands, before, answers)
+        if _project(gw, port) != before["project"]:
+            raise ac.ArchicadDataError("The project changed during read-back.")
+        result.update(checks)
+    except Exception as error:  # keep the upstream write receipt when verification fails
+        result.update(verification="unverified", read_back_errors=[f"{type(error).__name__}: {error}"])
+    if result["verification"] == "unverified":
+        return result | {"success": False, "note": f"Archicad applied the batch, but read-back was incomplete. "
+                                                   f"{undo} {check_model}"}
+    return result | {"success": result["verification"] == "checked", "note": undo}
+
+
+def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
+    def preview_command_batch(port: int, commands: list[dict[str, Any]], undo_name: str | None = None) -> dict[str, Any]:
+        """Trial-run a batch of Tapir write commands and roll it back, for work no dedicated tool covers.
+        commands: [{"command": "MoveElements", "parameters": {...}}, ...] in Tapir's own format, 1-50 of the
+        commands ExecuteCommands supports (create, modify, move, delete elements; layers; properties;
+        classifications). A value may be {"resultOf": {"commandIndex": 0, "path": "elements[0].elementId"}}.
+        A property write with valueStatus Default or UserUndefined must not carry propertyValue; both tools refuse it.
+        Archicad briefly runs the batch and rolls it back. The preview distinguishes literal text, undefined values
+        and requests to restore defaults. It lists up to 100 elements and 100 property changes, with totals and
+        omitted counts. new_elements gives the story of new elements. If one has no written story, apply refuses when
+        another story is current by then. Elements placed by elevation are bound to the stories that decide it, and
+        doors and windows to their host wall (owner_wall_guid); apply refuses when those changed. A host wall made
+        by the same batch is named by owner_wall_command_index and is not checked. When another command of the batch,
+        before or after, touches a new element (changed_by_command_indexes) or its host wall
+        (owner_wall_changed_by_command_indexes), story is null and was not checked. The returned commands are names.
+        Review the original commands input for full details.
+        Its single-use plan_token binds this project, port and server process.
+        Prefer the dedicated preview tools when one fits."""
+        _validate(commands)  # before the gateway: creating it can already query Archicad
+        return preview_command_batch_impl(gateway_provider(), port, commands, undo_name)
+
+    def apply_command_batch(port: int, commands: list[dict[str, Any]], plan_token: str, undo_name: str | None = None,
+                            allow_delete: bool = False) -> dict[str, Any]:
+        """Run a batch exactly as previewed, as one undo step, then read the elements back. Call only after the user
+        confirmed the preview. The plan_token is consumed before dispatch. If the write result is unknown, check
+        the model before previewing again. Check verification first. Incomplete read-back keeps the batch response
+        and reports unverified. Detailed read-back fields may be absent. Copies cannot be listed or checked: tell the
+        user what copies_not_checked says. Refused when the current story, the story elevations deciding where new
+        elements go, or a host wall changed since the preview.
+        Set allow_delete only when the user explicitly approved deleting."""
+        _validate(commands)  # before the gateway: creating it can already query Archicad
+        return apply_command_batch_impl(gateway_provider(), port, commands, plan_token, undo_name, allow_delete)
+
+    return add_tools(server, [
+        (preview_command_batch, "Preview Command Batch"),
+        (apply_command_batch, "Apply Command Batch"),
+    ])

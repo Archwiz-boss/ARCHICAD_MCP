@@ -125,5 +125,6 @@ def test_source_archive_holds_only_what_the_package_needs(tmp_path):
 def test_wheel_carries_the_license_and_the_third_party_notices(tmp_path):
     subprocess.run(["uv", "build", "--wheel", "--out-dir", str(tmp_path), str(ROOT)], check=True, capture_output=True)
     with zipfile.ZipFile(next(tmp_path.glob("*.whl"))) as z:
+        assert not any(n.startswith("plugin/") for n in z.namelist())
         licenses = {n.partition(".dist-info/licenses/")[2]: z.read(n) for n in z.namelist() if ".dist-info/licenses/" in n}
     assert licenses == {n: (ROOT / n).read_bytes() for n in ("LICENSE", "THIRD_PARTY_NOTICES.md")}
