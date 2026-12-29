@@ -32,6 +32,7 @@ import re
 import sys
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 import markdown
@@ -46,7 +47,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 GENERATED_DIRS = ("d", "s", "p", "en")
 COMMITTED = "img/readme/"  # generated and committed; every other generated file is ignored by git
-REQUIRED = ("index.html", "en/index.html", "domain.html", "skills.html", "tools.html", "principles.html",
+BILINGUAL_INDEXES = ("index.html", "domain.html", "skills.html", "tools.html")
+REQUIRED = ("index.html", "domain.html", "skills.html", "tools.html", "principles.html",
             "platform.html", "site.css", ".nojekyll")
 LINK = re.compile(r"^\s*\*\s*\[[^\]]+\]\(([^)]+)\)")
 HEAD = re.compile(r"^#\s+(.+)$")
@@ -80,6 +82,14 @@ NAV_EN = [
 ]
 ACCESS_LABEL = {"read": "唯讀", "visual": "暫態視覺", "write": "寫入"}
 STATUS_LABEL = {"draft": "draft 草稿", "stable": "stable", "deprecated": "deprecated"}
+METHOD_LABELS = {
+    "zh-Hant": {"draft": "草稿", "stable": "穩定", "deprecated": "已停用"},
+    "en": {"draft": "Draft", "stable": "Stable", "deprecated": "Deprecated"},
+}
+LIVE_LABELS = {
+    "zh-Hant": {"passed": "通過", "ran": "可執行但數值未核對", "retest": "待重測", "offline": "只有離線測試"},
+    "en": {"passed": "Passed", "ran": "Ran, values unchecked", "retest": "Needs retesting", "offline": "Offline tests only"},
+}
 VER_LABEL = {"offline": "離線測試", "partial-windows": "部分工具實機 Windows",
              "live-windows": "實機 Windows", "live-macos": "實機 macOS",
              "live-both": "實機 Win＋Mac"}
@@ -104,6 +114,7 @@ class Concept:
     sheet: str
     section: str
     tools: list[str] = field(default_factory=list)
+    domains: list[Concept] = field(default_factory=list)
 
     @property
     def title(self) -> str:
@@ -192,8 +203,19 @@ def load() -> Site:
         tools, policy, project_version(),
     )
     names = [t.name for t in tools]
-    for c in site.skills:
-        c.tools = [n for n in names if re.search(rf"\b{re.escape(n)}\b", c.body)]
+    tool_name = re.compile(r"(?<![a-zA-Z0-9_])(?:" + "|".join(map(re.escape, names)) + r")(?![a-zA-Z0-9_])")
+    by_path = {c.rel: c for c in site.domain}
+    for c in site.domain + site.skills:
+        c.tools = sorted(set(tool_name.findall(c.body)))
+    for skill in site.skills:
+        references = set(re.findall(r"(?<![\w/.-])domain/[\w-]+\.md(?![\w/.-])", skill.body))
+        skill.domains = [domain for path, domain in by_path.items() if path in references]
+        # A single explicit primary method can inherit tools. A reference in
+        # a multi-method workflow does not identify which tool serves it.
+        primary = re.search(r"^Method: `(domain/[\w-]+\.md)`", skill.body, re.M)
+        if primary and primary[1] in by_path:
+            domain = by_path[primary[1]]
+            domain.tools = sorted(set(domain.tools).union(skill.tools))
     return site
 
 
@@ -204,7 +226,7 @@ HREF = re.compile(r'href="([^"#:]+?)(#[^"]*)?"')
 CODE_PATH = re.compile(r"<code>((?:domain|principles|docs|\.claude/skills)/[\w./-]+\.md|[\w-]+/SKILL\.md|[\w-]+\.md)</code>")
 
 
-def md_to_html(text: str, src_rel: str, page: str, site: Site) -> str:
+def md_to_html(text: str, src_rel: str, page: str, site: Site, *, lang: str = "zh-Hant") -> str:
     body = markdown.markdown(H1.sub("", text, count=1), extensions=MD_EXT,
                              extension_configs={"toc": {"permalink": False, "slugify": slugify_unicode}})
     src_dir = posixpath.dirname(src_rel)
@@ -212,7 +234,7 @@ def md_to_html(text: str, src_rel: str, page: str, site: Site) -> str:
 
     def target(rel: str) -> str:
         page_ = site.page_for_source(rel)
-        return up + page_ if page_ else BLOB + rel
+        return up + localized_page(page_, lang) if page_ else BLOB + rel
 
     def fix(m: re.Match) -> str:
         path, frag = m.group(1), m.group(2) or ""
@@ -240,6 +262,14 @@ def md_to_html(text: str, src_rel: str, page: str, site: Site) -> str:
 
 # ---------------------------------------------------------------- layout
 
+def has_english_page(page: str) -> bool:
+    return page in BILINGUAL_INDEXES or page.startswith(("d/", "s/"))
+
+
+def localized_page(page: str, lang: str) -> str:
+    return f"en/{page}" if lang == "en" and has_english_page(page) else page
+
+
 def marker(num: str, sheet: str) -> str:
     return f'<span class="marker"><b>{esc(num)}</b><i>{esc(sheet)}</i></span>'
 
@@ -252,11 +282,11 @@ def titleblock(sheet: str, name: str, stage: str, site: Site, *, lang: str = "zh
     pct = round(100 * verified / total) if total else 0
     if lang == "en":
         aria, k_sheet, k_title, k_stage, live_txt = (
-            "Drawing title block", "SHEET", "TITLE", "STAGE", f"Live verified {verified}/{total}"
+            "Drawing title block", "SHEET", "TITLE", "STAGE", f"Versions fully live-tested {verified}/{total}"
         )
     else:
         aria, k_sheet, k_title, k_stage, live_txt = (
-            "圖說標題欄", "圖號", "圖名", "階段", f"實機驗證 {verified}/{total}"
+            "圖說標題欄", "圖號", "圖名", "階段", f"全部工具通過實測的版本 {verified}/{total}"
         )
     return f"""<aside class="titleblock" aria-label="{aria}">
 <div class="tb-head"><span>ARCHWIZ BRIDGE</span><span>{esc(site.version)}</span></div>
@@ -273,15 +303,17 @@ def layout(page: str, title: str, sheet: str, body: str, site: Site, *, desc: st
     up = "../" * page.count("/")
     is_en = lang == "en"
     nav_items = NAV_EN if is_en else NAV
+    localized_nav = [(localized_page(href, lang), label) for href, label in nav_items]
     links = "".join(
-        f'<a href="{up}{href}"{" aria-current=\"page\"" if href == page else ""}>{esc(label)}</a>'
-        for href, label in nav_items)
+        f'<a href="{up}{target}"{" aria-current=\"page\"" if target == page else ""}>{esc(label)}</a>'
+        for target, label in localized_nav)
     if is_en:
-        home_href, sub_label, skip_txt, menu_aria = "index.html", "DOCS", "Skip to main content", "Menu"
+        home_href, sub_label, skip_txt, menu_aria = f"{up}en/index.html", "DOCS", "Skip to main content", "Menu"
+        alt = up + page.removeprefix("en/")
         lang_sw = (f'<span class="lang-switch" aria-label="Language">'
-                   f'<a href="{up}index.html" lang="zh-Hant" hreflang="zh-Hant">中</a>'
+                   f'<a href="{alt}" lang="zh-Hant" hreflang="zh-Hant">中</a>'
                    f'<span class="on" aria-current="true">EN</span></span>')
-        alt_link = f'\n<link rel="alternate" hreflang="zh-Hant" href="{up}index.html">'
+        alt_link = f'\n<link rel="alternate" hreflang="zh-Hant" href="{alt}">'
         foot_html = (
             f'<p><b>Archwiz Bridge</b> · Run architectural workflows in Archicad 25–29 with AI · MIT License</p>\n'
             f'<p class="mono">Sheet {esc(sheet)} · Generated from repository sources by <code>scripts/gen_site.py</code>.</p>\n'
@@ -295,10 +327,11 @@ def layout(page: str, title: str, sheet: str, body: str, site: Site, *, desc: st
         )
     else:
         home_href, sub_label, skip_txt, menu_aria = f"{up}index.html", "知識站", "跳到主要內容", "選單"
+        alt = f"{up}en/{page if has_english_page(page) else 'index.html'}"
         lang_sw = (f'<span class="lang-switch" aria-label="語言切換">'
                    f'<span class="on" aria-current="true">中</span>'
-                   f'<a href="{up}en/index.html" lang="en" hreflang="en">EN</a></span>')
-        alt_link = f'\n<link rel="alternate" hreflang="en" href="{up}en/index.html">' if page == "index.html" else ""
+                   f'<a href="{alt}" lang="en" hreflang="en">EN</a></span>')
+        alt_link = f'\n<link rel="alternate" hreflang="en" href="{alt}">' if has_english_page(page) else ""
         foot_html = (
             f'<p><b>Archwiz Bridge</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>\n'
             f'<p class="mono">本頁圖號 {esc(sheet)} · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>\n'
@@ -345,7 +378,7 @@ def layout(page: str, title: str, sheet: str, body: str, site: Site, *, desc: st
 
 
 def sheet_head(num: str, sheet: str, eyebrow: str, title: str, lead: str, site: Site, stage: str,
-               extra: str = "") -> str:
+               extra: str = "", *, lang: str = "zh-Hant") -> str:
     return f"""<section class="sheet-head">
 <div class="sheet-text">
 <p class="eyebrow">{marker(num, sheet)}<span>{esc(eyebrow)}</span></p>
@@ -353,7 +386,7 @@ def sheet_head(num: str, sheet: str, eyebrow: str, title: str, lead: str, site: 
 <p class="lead">{lead}</p>
 {extra}
 </div>
-{titleblock(sheet, title, stage, site)}
+{titleblock(sheet, title, stage, site, lang=lang)}
 </section>"""
 
 
@@ -361,79 +394,178 @@ def tag(text: str, kind: str) -> str:
     return f'<span class="tag {esc(kind)}">{esc(text)}</span>'
 
 
-def concept_tags(c: Concept) -> str:
+def concept_tags(c: Concept, lang: str = "zh-Hant") -> str:
     st = str(c.fm.get("status", "draft"))
-    tags = [tag(STATUS_LABEL.get(st, st), "st-" + st)]
+    labels = METHOD_LABELS["en"] if lang == "en" else STATUS_LABEL
+    tags = [tag(labels.get(st, st), "st-" + st)]
     ver = (c.fm.get("metadata") or {}).get("verification")
-    if ver:
+    if c.kind == "principle" and ver:
         tags.append(tag(VER_LABEL.get(ver, ver), "ver-" + ver))
     return "".join(tags)
 
 
-def concept_card(c: Concept, up: str = "") -> str:
+def concept_card(c: Concept, *, lang: str = "zh-Hant") -> str:
     extra = ""
-    if c.tools:
-        extra = '<p class="uses">' + " ".join(f'<a class="mono" href="{up}tools.html#{t}">{t}</a>' for t in c.tools) + "</p>"
+    href = posixpath.relpath(localized_page(c.page, lang), "en" if lang == "en" else ".")
+    if c.kind == "skill" and c.tools:
+        extra = '<p class="uses">' + " ".join(f'<a class="mono" href="tools.html#{t}">{t}</a>' for t in c.tools) + "</p>"
     words = " ".join([str(c.title), str(c.fm.get("description", "")), " ".join(c.tools)])
     return (f'<article class="card" data-search="{esc(words.lower())}">'
-            f'<p class="card-meta"><span class="mono">{esc(c.sheet)}</span>{concept_tags(c)}</p>'
-            f'<h3><a href="{up}{c.page}">{esc(c.title)}</a></h3>'
+            f'<p class="card-meta"><span class="mono">{esc(c.sheet)}</span>{concept_tags(c, lang)}</p>'
+            f'<h3><a href="{href}">{esc(c.title)}</a></h3>'
             f'<p>{esc(c.fm.get("description"))}</p>{extra}</article>')
 
 
-SEARCH = """<label class="search"><span class="mono">FILTER</span><input type="search" placeholder="輸入關鍵字篩選，例如 zone、樓層、寫入" oninput="var q=this.value.trim().toLowerCase();document.querySelectorAll('[data-search]').forEach(function(e){e.hidden=q&&e.dataset.search.indexOf(q)<0})"></label>"""
+def search_box(lang: str) -> str:
+    placeholder = "Filter by keyword, e.g. zone, story, write" if lang == "en" else "輸入關鍵字篩選，例如 zone、樓層、寫入"
+    return f"""<label class="search"><span class="mono">FILTER</span><input type="search" placeholder="{placeholder}" oninput="var q=this.value.trim().toLowerCase();document.querySelectorAll('[data-search]').forEach(function(e){{e.hidden=q&&e.dataset.search.indexOf(q)<0}})"></label>"""
+
+
+def live_result(name: str) -> str:
+    from archicad_study_mcp.versions import LIVE_TOOLS
+
+    return LIVE_TOOLS.get(28, {}).get(name, "offline")
+
+
+def status_tag(result: str, lang: str, count: int | None = None) -> str:
+    label = LIVE_LABELS[lang][result]
+    return tag(label if count is None else f"{label} {count}", f"live-{result}")
+
+
+def status_panel(tools: str, methods: str, scope_href: str, lang: str) -> str:
+    if lang == "en":
+        tool_label, method_label = "Tool status", "Method status"
+        scope = "Live test results apply to Archicad 28 on Windows. Other versions and macOS have offline tests only."
+        evidence = "Version support (ZH)"
+    else:
+        tool_label, method_label = "工具狀態", "方法狀態"
+        scope = "實測結果僅適用 Archicad 28 Windows。其他版本與 macOS 只有離線測試。"
+        evidence = "版本支援"
+    return (f'<dl class="status-panel"><div class="tool-status"><dt>{tool_label}</dt><dd>{tools}</dd></div>'
+            f'<div class="method-status"><dt>{method_label}</dt><dd>{methods}</dd></div></dl>'
+            f'<p class="status-scope">{scope} <a href="{scope_href}">{evidence}</a></p>')
+
+
+def method_confirmed(c: Concept) -> bool:
+    """A human sign-off in the Domain header that is not older than the content."""
+    generated_at = (c.fm.get("generated") or {}).get("at")
+    events = c.fm.get("verified") or []
+    if isinstance(events, dict):
+        events = [events]
+    for event in events:
+        if not event["by"].startswith("human:"):
+            continue
+        try:
+            reviewed = datetime.fromisoformat(str(event["at"]))
+            current = generated_at is None or reviewed >= datetime.fromisoformat(str(generated_at))
+        except (TypeError, ValueError):
+            continue
+        if current:
+            return True
+    return False
+
+
+def domain_method_status(c: Concept, lang: str) -> str:
+    status = c.fm.get("status", "draft")
+    label = METHOD_LABELS[lang].get(status, status)
+    if method_confirmed(c):
+        review = "Architect reviewed" if lang == "en" else "建築師已確認"
+    else:
+        review = "Awaiting architect review" if lang == "en" else "尚未經建築師確認"
+    return f'{tag(label, "st-" + status)} {review}'
+
+
+def concept_status(c: Concept, up: str, lang: str) -> str:
+    en = lang == "en"
+    local = f"{up}en/" if en else up
+    tools = ('<ul class="status-items">' + "".join(
+        f'<li><a class="mono" href="{local}tools.html#{esc(name)}">{esc(name)}</a>{status_tag(live_result(name), lang)}</li>'
+        for name in c.tools) + "</ul>") if c.tools else ("No associated tools" if en else "沒有對應的工具")
+    if c.kind == "domain":
+        methods = domain_method_status(c, lang)
+    elif c.domains:
+        methods = '<ul class="status-items">' + "".join(
+            f'<li><a lang="zh-Hant" href="{local}{d.page}">{esc(d.title)}</a>{domain_method_status(d, lang)}</li>'
+            for d in c.domains) + "</ul>"
+    else:
+        methods = "No Domain method referenced" if en else "未引用任何 Domain 方法"
+    return status_panel(tools, methods, f"{up}versions.html", lang)
 
 
 # ---------------------------------------------------------------- pages
 
 def list_page(page: str, num: str, sheet: str, eyebrow: str, title: str, lead: str,
-              items: list[Concept], site: Site) -> str:
-    parts = [sheet_head(num, sheet, eyebrow, title, lead, site, f"{len(items)} 份", SEARCH)]
+              items: list[Concept], site: Site, *, lang: str = "zh-Hant") -> str:
+    count = f"{len(items)} entries" if lang == "en" else f"{len(items)} 份"
+    parts = [sheet_head(num, sheet, eyebrow, title, lead, site, count, search_box(lang), lang=lang)]
     sections: dict[str, list[Concept]] = {}
     for c in items:
         sections.setdefault(c.section, []).append(c)
     for i, (sec, cs) in enumerate(sections.items(), 1):
         parts.append(f'<section class="block"><h2 class="sec"><span class="mono">{i:02d}</span>{esc(sec)}</h2>'
-                     f'<div class="grid">{"".join(concept_card(c) for c in cs)}</div></section>')
-    return layout(page, title, sheet, "\n".join(parts), site, desc=lead)
+                     f'<div class="grid">{"".join(concept_card(c, lang=lang) for c in cs)}</div></section>')
+    return layout(page, title, sheet, "\n".join(parts), site, desc=lead, lang=lang)
 
 
-def concept_page(c: Concept, site: Site, kind_label: str, list_page_: str) -> str:
-    up = "../"
+def concept_page(c: Concept, site: Site, kind_label: str, list_page_: str, *, lang: str = "zh-Hant") -> str:
+    page = localized_page(c.page, lang)
+    up = "../" * page.count("/")
+    local = "../"
+    en = lang == "en"
     fm = c.fm
     meta = fm.get("metadata") or {}
-    rows = [("來源檔", f'<a class="mono" href="{BLOB}{esc(c.rel)}">{esc(c.rel)}</a>')]
+    rows = [("Source file" if en else "來源檔", f'<a class="mono" href="{BLOB}{esc(c.rel)}">{esc(c.rel)}</a>')]
     if meta.get("archicad_versions"):
         rows.append(("Archicad", esc("、".join(str(v) for v in meta["archicad_versions"]))))
     gen = fm.get("generated") or {}
     if gen:
-        rows.append(("產生", esc(f'{gen.get("by", "")} · {str(gen.get("at", ""))[:10]}')))
-    if fm.get("verified"):
+        rows.append(("Generated" if en else "產生", esc(f'{gen.get("by", "")} · {str(gen.get("at", ""))[:10]}')))
+    if c.kind == "principle" and fm.get("verified"):
         rows.append(("確認", esc("；".join(f'{v.get("by")} {str(v.get("at"))[:10]}' for v in fm["verified"]))))
-    if c.tools:
-        rows.append(("使用工具", " ".join(f'<a class="mono" href="{up}tools.html#{t}">{t}</a>' for t in c.tools)))
     if c.kind == "domain":
-        users = [s for s in site.skills if c.src.name in s.body]
+        users = [s for s in site.skills if any(d is c for d in s.domains)]
         if users:
-            rows.append(("被這些 skill 引用", " ".join(f'<a href="{up}{s.page}">{esc(s.title)}</a>' for s in users)))
+            rows.append(("Referenced by" if en else "被這些 skill 引用",
+                         " ".join(f'<a href="{local}{s.page}">{esc(s.title)}</a>' for s in users)))
     if fm.get("sources"):
-        rows.append(("出處", "<br>".join(f'<a href="{esc(s.get("resource"))}">{esc(s.get("title") or s.get("resource"))}</a>'
-                                         for s in fm["sources"])))
+        rows.append(("Sources" if en else "出處", "<br>".join(
+            f'<a href="{esc(s.get("resource"))}">{esc(s.get("title") or s.get("resource"))}</a>' for s in fm["sources"])))
     if meta.get("tags"):
-        rows.append(("標籤", " ".join(tag(t, "plain") for t in meta["tags"])))
+        rows.append(("Tags" if en else "標籤", " ".join(tag(t, "plain") for t in meta["tags"])))
     info = "".join(f"<tr><th>{k}</th><td>{v}</td></tr>" for k, v in rows)
-    lead = f'{esc(fm.get("description"))}<br><span class="tags">{concept_tags(c)}</span>'
-    back = f'<p class="crumb"><a href="{up}{list_page_}">← {esc(kind_label)}</a> / <span class="mono">{esc(c.sheet)}</span></p>'
-    body = (back + sheet_head(c.sheet[-2:], c.sheet, f"{kind_label}｜{c.section}", str(c.title), lead, site, kind_label)
-            + f'<section class="doc-wrap"><div class="doc">{md_to_html(c.body, c.rel, c.page, site)}</div>'
+    lead = esc(fm.get("description"))
+    extra = concept_status(c, up, lang) if c.kind != "principle" else ""
+    if c.kind == "principle":
+        lead += f'<br><span class="tags">{concept_tags(c)}</span>'
+    back = f'<p class="crumb"><a href="{local}{list_page_}">← {esc(kind_label)}</a> / <span class="mono">{esc(c.sheet)}</span></p>'
+    content_lang = "en" if c.kind == "skill" else "zh-Hant"
+    body = (back + sheet_head(c.sheet[-2:], c.sheet, f"{kind_label}｜{c.section}", str(c.title), lead, site, kind_label, extra, lang=lang)
+            + f'<section class="doc-wrap"><div class="doc" lang="{content_lang}">{md_to_html(c.body, c.rel, page, site, lang=lang)}</div>'
             + f'<aside class="doc-info"><div class="table"><table class="info">{info}</table></div></aside></section>')
-    return layout(c.page, str(c.title), c.sheet, body, site, desc=str(fm.get("description", "")))
+    return layout(page, str(c.title), c.sheet, body, site, desc=str(fm.get("description", "")), lang=lang)
 
 
-def tools_page(site: Site) -> str:
-    counts = {a: sum(1 for v in site.policy.values() if v == a) for a in ACCESS_LABEL}
-    lead = (f"目前註冊 {len(site.tools)} 支工具：唯讀 {counts['read']}、暫態視覺 {counts['visual']}、寫入 {counts['write']}。"
-            "寫入工具一律先預覽、經使用者確認才執行。卡片內容直接取自 server 註冊的說明。")
+def tools_page(site: Site, *, lang: str = "zh-Hant") -> str:
+    en = lang == "en"
+    access_labels = {"read": "Read-only", "visual": "Temporary visual", "write": "Write"} if en else ACCESS_LABEL
+    counts = Counter(site.policy.values())
+    confirmed = sum(map(method_confirmed, site.domain))
+    pending = len(site.domain) - confirmed
+    if en:
+        lead = (f"{len(site.tools)} registered tools: {counts['read']} read-only, {counts['visual']} temporary visual, "
+                f"{counts['write']} write. Write tools require a preview and user confirmation.")
+        method_summary = (f'<a href="domain.html">Domain methods</a>: {pending} awaiting architect review, '
+                          f'{confirmed} architect reviewed.')
+    else:
+        lead = (f"目前註冊 {len(site.tools)} 支工具：唯讀 {counts['read']}、暫態視覺 {counts['visual']}、寫入 {counts['write']}。"
+                "寫入工具一律先預覽、經使用者確認才執行。卡片內容直接取自 server 註冊的說明。")
+        method_summary = (f'<a href="domain.html">Domain 方法</a>：尚未經建築師確認 {pending} 份，'
+                          f'建築師已確認 {confirmed} 份。')
+    live_counts = Counter(live_result(t.name) for t in site.tools)
+    tool_summary = '<span class="status-counts">' + " ".join(
+        status_tag(result, lang, live_counts[result]) for result in LIVE_LABELS[lang] if live_counts[result]
+    ) + "</span>"
+    required = "<em>Required</em>" if en else "<em>必填</em>"
     used_by: dict[str, list[Concept]] = {}
     for s in site.skills:
         for t in s.tools:
@@ -444,21 +576,24 @@ def tools_page(site: Site) -> str:
         schema = t.input_schema or {}
         req = set(schema.get("required", []))
         params = "".join(
-            f'<li><code>{esc(k)}</code>{"<em>必填</em>" if k in req else ""}'
+            f'<li><code>{esc(k)}</code>{required if k in req else ""}'
             f'<span>{esc(v.get("type") or ("/".join(x.get("type", "") for x in v.get("anyOf", []))))}</span></li>'
             for k, v in schema.get("properties", {}).items())
         desc = "".join(f"<p>{esc(p)}</p>" for p in (t.description or "").split("\n\n") if p.strip())
         skills = " ".join(f'<a href="{s.page}">{esc(s.title)}</a>' for s in used_by.get(t.name, []))
-        words = f"{t.name} {t.title} {acc} {ACCESS_LABEL[acc]} {t.description}".lower()
+        words = f"{t.name} {t.title} {acc} {access_labels[acc]} {t.description}".lower()
         cards.append(
             f'<article class="card tool" id="{esc(t.name)}" data-search="{esc(words)}">'
-            f'<p class="card-meta">{tag(ACCESS_LABEL[acc], "acc-" + acc)}<span class="mono">{esc(acc)}</span></p>'
+            f'<p class="card-meta">{tag(access_labels[acc], "acc-" + acc)}{status_tag(live_result(t.name), lang)}</p>'
             f'<h3 class="mono">{esc(t.name)}</h3><p class="sub">{esc(t.title)}</p>{desc}'
             + (f'<ul class="params">{params}</ul>' if params else "")
-            + (f'<p class="uses">Skill：{skills}</p>' if skills else "") + "</article>")
-    body = (sheet_head("03", "A-300", "TOOLS｜執行層", "Tools", lead, site, f"{len(site.tools)} 支", SEARCH)
+            + (f'<p class="uses">{"Skills " if en else "Skill "}{skills}</p>' if skills else "") + "</article>")
+    status = status_panel(tool_summary, method_summary, "../versions.html" if en else "versions.html", lang)
+    count = f"{len(site.tools)} tools" if en else f"{len(site.tools)} 支"
+    body = (sheet_head("03", "A-300", "TOOLS" if en else "TOOLS｜執行層", "Tools", lead, site, count,
+                       status + search_box(lang), lang=lang)
             + f'<section class="block"><div class="grid wide">{"".join(cards)}</div></section>')
-    return layout("tools.html", "Tools", "A-300", body, site, desc=lead)
+    return layout(localized_page("tools.html", lang), "Tools", "A-300", body, site, desc=lead, lang=lang)
 
 
 def guide_page(src: str, page: str, sheet: str, short: str, site: Site) -> str:
@@ -573,7 +708,7 @@ def index_page_en(site: Site) -> str:
 <p class="eyebrow mono">ARCHWIZ BRIDGE｜WORKFLOWS × METHODS</p>
 <h1>Bring AI into Archicad workflows.</h1>
 <p class="lead">Query, check, and organize Archicad models in plain language. This site indexes the setup guide, domain SOPs, AI skills, named MCP tools, and governance principles—all generated from repository sources. Skills and tool definitions are in English; domain guides and reference docs are primarily in Traditional Chinese.</p>
-<p class="actions"><a class="btn dark" href="{BLOB}README.en.md#installation">Install &amp; Quick Start (EN)</a><a class="btn" href="../tools.html">Browse {len(site.tools)} Tools</a></p>
+<p class="actions"><a class="btn dark" href="{BLOB}README.en.md#installation">Install &amp; Quick Start (EN)</a><a class="btn" href="tools.html">Browse {len(site.tools)} Tools</a></p>
 <dl class="facts"><div><dt>Supported</dt><dd>Archicad {vers} · Windows / macOS</dd></div><div><dt>Requires</dt><dd>Tapir Add-On {esc(MIN_TAPIR_VERSION)}+</dd></div><div><dt>License</dt><dd>MIT · Upstream-ready for BIM_MCP_study</dd></div></dl>
 </div>
 {titleblock("A-000", "Home · Knowledge Site", "0 Overview", site, lang="en")}
@@ -583,7 +718,7 @@ def index_page_en(site: Site) -> str:
         ("1 · Overview", "Understand the three layers", "Domain defines the method, Skill orchestrates the workflow, Tool calls Archicad.", "#layers"),
         ("2 · Install", "Clone repo, Tapir & MCP", "Paste the repo URL to let an AI agent install everything, or follow the manual guide.", f"{BLOB}README.en.md#installation"),
         ("3 · First query", "Run a read-only check", "Ask AI to “list open Archicad projects” to verify the connection without touching the model.", "../install.html#5-確認連線與第一次使用"),
-        ("4 · Workflows", "Browse Skills & Tools", f"{len(site.skills)} AI skills in English and {len(site.tools)} named tools with dry-run previews before writes.", "../skills.html"),
+        ("4 · Workflows", "Browse Skills & Tools", f"{len(site.skills)} AI skills in English and {len(site.tools)} named tools with dry-run previews before writes.", "skills.html"),
         ("5 · Terminology", "Archicad EN ↔ ZH glossary", "Map official Archicad English and Traditional Chinese UI terms and Revit equivalents.", f"{BLOB}README.en.md#archicad-terminology"),
         ("Need help?", "Troubleshooting (ZH)", "Archicad not found, Tapir missing, or partial write failures—look up by symptom.", "../install.html#7-疑難排解"),
     ]
@@ -591,9 +726,9 @@ def index_page_en(site: Site) -> str:
                          for a, b, c, h in steps)
 
     layers = [
-        ("Domain", len(site.domain), "../domain.html", "A-100", "Canonical methods (ZH): SOPs, judgment rules, and boundaries. Domain wins over skill on conflicts."),
-        ("Skill", len(site.skills), "../skills.html", "A-200", "AI workflows (EN): which tools to call first and where to pause for user confirmation."),
-        ("Tool", len(site.tools), "../tools.html", "A-300", "Named MCP tools calling Archicad, classified as read, visual, or write."),
+        ("Domain", len(site.domain), "domain.html", "A-100", "Canonical methods (ZH): SOPs, judgment rules, and boundaries. Domain wins over skill on conflicts."),
+        ("Skill", len(site.skills), "skills.html", "A-200", "AI workflows (EN): which tools to call first and where to pause for user confirmation."),
+        ("Tool", len(site.tools), "tools.html", "A-300", "Named MCP tools calling Archicad, classified as read, visual, or write."),
     ]
     layer_cards = "".join(f'<a class="card layer" href="{h}"><p class="card-meta mono">{s}</p><b class="num">{n}</b><h3>{esc(t)}</h3><p>{esc(d)}</p></a>'
                           for t, n, h, s, d in layers)
@@ -603,13 +738,13 @@ def index_page_en(site: Site) -> str:
                                ("../install.html", "deploy", "Install & setup (ZH)", "Tapir, uv, per-client MCP configs, macOS notes, and troubleshooting."),
                                ("../versions.html", "versions", "Version support (ZH)", "Verification levels and live test evidence across Archicad 25–29.")]),
         ("Design Principles", [("../principles.html", "principles", "Principles (ZH)", f"{len(site.principles)} docs: core principles, capability boundaries, session guard, and lessons."),
-                               ("../d/archicad-terminology-map.html", "terminology", "Revit → Archicad mapping (ZH)", "Terminology, data ownership, SI unit rules, and Zone area boundaries.")]),
-        ("Methods, Skills & Tools", [("../domain.html", "domain", f"{len(site.domain)} Domain guides (ZH)", "Method index generated from domain/*.md."),
-                                     ("../skills.html", "skills", f"{len(site.skills)} AI Skills (EN)", "Workflow index listing the tools used by each skill."),
-                                     ("../tools.html", "tools", f"{len(site.tools)} MCP Tools", "Generated from server registrations, with access levels and parameters.")]),
+                               ("d/archicad-terminology-map.html", "terminology", "Revit → Archicad mapping (ZH)", "Terminology, data ownership, SI unit rules, and Zone area boundaries.")]),
+        ("Methods, Skills & Tools", [("domain.html", "domain", f"{len(site.domain)} Domain guides (ZH)", "Method index generated from domain/*.md."),
+                                     ("skills.html", "skills", f"{len(site.skills)} AI Skills (EN)", "Workflow index listing the tools used by each skill."),
+                                     ("tools.html", "tools", f"{len(site.tools)} MCP Tools", "Generated from server registrations, with access levels and parameters.")]),
         ("Mapping & Upstream", [("../mapping.html", "mapping", "70 BIM_MCP skills mapping (ZH)", "A/B/C classification, batch plan, and verification plan."),
                                 ("../contributing.html", "contribute", "Contributing upstream (ZH)", "How to contribute Archicad domain methods back to BIM_MCP_study.")]),
-        ("Taiwan Architecture KB", [("../d/building-code-lookup-tw.html", "codes", "Building code lookup entry (ZH)", "Topics mapped to Taiwanese code articles, lookup sources, and recording rules."),
+        ("Taiwan Architecture KB", [("d/building-code-lookup-tw.html", "codes", "Building code lookup entry (ZH)", "Topics mapped to Taiwanese code articles, lookup sources, and recording rules."),
                                     ("https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/", "external", "HJPLUS Taiwan Architect KB",
                                      "External site (ZH): Taiwanese building codes, permits, green materials, and practice."),
                                     ("https://github.com/shuotao/REVIT_MCP_study/tree/main/domain", "external", "BIM_MCP_study domain",
@@ -742,6 +877,20 @@ a.card:hover,.card:hover{border-color:var(--ink)}
 .tag.ver-live-windows,.tag.ver-live-macos,.tag.ver-live-both,.tag.st-stable{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 .tag.st-deprecated{text-decoration:line-through}
 .tags{display:inline-flex;gap:8px;margin-top:10px}
+.tag.live-passed{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.tag.live-ran,.tag.live-retest{border-color:var(--oxide);color:var(--oxide)}
+.tag.live-offline{border-style:dashed}
+.status-panel{margin:0;font-size:14px;border-block:1px solid var(--line-2)}
+.status-panel>div{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:10px;padding:8px 0}
+.status-panel>div+div{border-top:1px solid var(--line-2)}
+.status-panel dt{font-weight:600}
+.status-panel dd{margin:0;overflow-wrap:anywhere}
+.status-panel .tag{vertical-align:baseline}
+.status-counts{display:flex;flex-wrap:wrap;gap:4px 8px}
+.status-items{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.status-items li{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}
+.status-panel a,.status-scope a{color:var(--oxide)}
+.status-scope{margin:8px 0 16px;color:var(--ink-2);font-size:13px}
 .search{display:flex;align-items:center;gap:12px;max-width:520px;border:1px solid var(--ink);background:var(--paper-3);padding:0 0 0 12px}
 .search span{font-size:11px;color:var(--ink-3);letter-spacing:.12em}
 .search input{flex:1;border:0;background:transparent;font:15px var(--sans);padding:11px 12px 11px 0;outline:none;color:var(--ink)}
@@ -780,6 +929,9 @@ th{background:var(--paper-2);font-weight:600;white-space:nowrap}
 .foot code{background:#33393d;color:var(--paper)}
 .foot a{color:var(--paper)}
 [hidden]{display:none!important}
+@media (max-width:520px){
+.status-panel>div{grid-template-columns:minmax(0,1fr);gap:4px}
+}
 @media (max-width:980px){
 .hero,.sheet-head,.doc-wrap,.split{grid-template-columns:1fr}
 .titleblock{max-width:420px}
@@ -889,6 +1041,13 @@ def render() -> dict[str, str]:
                                  "AI 工作流：先呼叫哪些工具、在哪裡停下來等你確認。卡片下方列出這支 skill 用到的工具。",
                                  site.skills, site),
         "tools.html": tools_page(site),
+        "en/domain.html": list_page("en/domain.html", "01", "A-100", "DOMAIN", "Domain methods",
+                                    "Architectural methods and review procedures in Traditional Chinese.",
+                                    site.domain, site, lang="en"),
+        "en/skills.html": list_page("en/skills.html", "02", "A-200", "SKILL", "Skills",
+                                    "AI workflows describe when to call tools and when to ask for confirmation.",
+                                    site.skills, site, lang="en"),
+        "en/tools.html": tools_page(site, lang="en"),
         "principles.html": list_page("principles.html", "04", "A-400", "PRINCIPLE｜治理", "原則",
                                      "本專案的原則、撰寫標準、工具能力邊界、session 防呆與正反教材。上游理念文件以連結引用。",
                                      site.principles, site),
@@ -897,10 +1056,10 @@ def render() -> dict[str, str]:
         ".nojekyll": "",
         **readme_images(site),
     }
-    for c in site.domain:
-        pages[c.page] = concept_page(c, site, "Domain", "domain.html")
-    for c in site.skills:
-        pages[c.page] = concept_page(c, site, "Skill", "skills.html")
+    for concepts, label, listing in ((site.domain, "Domain", "domain.html"), (site.skills, "Skill", "skills.html")):
+        for c in concepts:
+            for lang in ("zh-Hant", "en"):
+                pages[localized_page(c.page, lang)] = concept_page(c, site, label, listing, lang=lang)
     for c in site.principles:
         pages[c.page] = concept_page(c, site, "原則", "principles.html")
     for src, page, sheet, short in GUIDES:
@@ -911,7 +1070,7 @@ def render() -> dict[str, str]:
 def orphans(pages: dict[str, str], out: Path = OUT) -> list[str]:
     found = []
     for d in GENERATED_DIRS:
-        for p in sorted((out / d).glob("*.html")) if (out / d).exists() else []:
+        for p in sorted((out / d).rglob("*.html")):
             rel = p.relative_to(out).as_posix()
             if rel not in pages:
                 found.append(rel)
@@ -925,7 +1084,7 @@ def expected_pages() -> list[str]:
     pages += [f"d/{p.stem}.html" for p in sorted((ROOT / "domain").glob("*.md")) if p.name not in skip]
     pages += [f"p/{p.stem}.html" for p in sorted((ROOT / "principles").glob("*.md")) if p.name not in skip]
     pages += [f"s/{p.parent.name}.html" for p in sorted((ROOT / ".claude" / "skills").glob("*/SKILL.md"))]
-    return pages
+    return pages + [f"en/{page}" for page in pages if has_english_page(page)]
 
 
 def problems(pages: dict[str, str], static: Path = OUT) -> list[str]:
