@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugin"
 PACKAGE = Path("src/archicad_study_mcp")
 LOCK = Path("uv.lock")
+README = Path("README.md")
 MAX_FILES = 512
 SKILL_NAMES = {b"GM_inject": b"gm-inject", b"GM_query": b"gm-query"}
 SKILL_NAME = re.compile(rb"\b(?:GM_inject|GM_query)\b")
@@ -160,7 +161,6 @@ if __name__ == "__main__":
         Path(".mcp.json"): (json.dumps(mcp, indent=2) + "\n").encode(),
         Path("pyproject.toml"): pyproject.encode(),
         Path("server.py"): launcher.encode(),
-        Path("README.md"): f"# {listing['display_name']}\n\n說明待補\n".encode(),
     }
 
 
@@ -187,9 +187,10 @@ def build(*, check: bool) -> bool:
         {path.relative_to(PLUGIN) for path in files_below(PLUGIN)}
         if PLUGIN.exists() or PLUGIN.is_symlink() else set()
     )
-    unexpected = actual - expected.keys() - {LOCK}
-    count = len(expected) + int(LOCK in actual)
-    projected_count = len(expected) + 1 + len(unexpected)
+    maintained = {LOCK, README}
+    unexpected = actual - expected.keys() - maintained
+    count = len(expected) + len(actual & maintained)
+    projected_count = len(expected) + len(maintained) + len(unexpected)
     if projected_count > MAX_FILES:
         print(f"Plugin bundle would contain {projected_count} files; limit is {MAX_FILES}.", file=sys.stderr)
         return False
@@ -214,7 +215,10 @@ def build(*, check: bool) -> bool:
             path.write_bytes(content)
 
     lock_matches = check_lock() if check else True
-    if differences or unexpected or not lock_matches:
+    readme_present = README in actual and (PLUGIN / README).stat().st_size > 0
+    if check and not readme_present:
+        print(f"Missing or empty: {README}", file=sys.stderr)
+    if differences or unexpected or not lock_matches or (check and not readme_present):
         return False
     print(f"Plugin bundle {'matches' if check else 'written'}: {count} files.")
     return True
