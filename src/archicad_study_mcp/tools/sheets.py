@@ -553,7 +553,7 @@ def apply_wall_thickness_dimensions_impl(gw, port, story, plan_token_: str, wall
             raise ac.ArchicadDataError("The plan is empty: no straight wall to dimension. Nothing was created.")
         run.consume(p["plan_token"], writes=len(p["plan"]))
         ac.show_story(gw, port, p["story"]["index"])
-        created, failed = [], []
+        created, failed, undo_steps = [], [], 0
         for part in ac.chunks(p["plan"], WRITE_BATCH):
             data = []
             for r in part:
@@ -566,10 +566,12 @@ def apply_wall_thickness_dimensions_impl(gw, port, story, plan_token_: str, wall
             out = gw.tapir(port, "CreateWallThicknessDimensions", {"dimensionsData": data}).get("elements") or []
             if len(out) != len(part):
                 raise ac.ArchicadDataError("CreateWallThicknessDimensions results not aligned with the input.")
+            before = len(created)
             for r, x in zip(part, out):
                 gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
                 run.answered(gid)
                 (created.append((r, gid)) if gid else failed.append({"wall": r["wall"], "error": ac.error_text(x)}))
+            undo_steps += len(created) > before
         mismatched = []
         for (r, gid), row in zip(created, ac.details_of(gw, port, [gid for _, gid in created], ["type"])):
             if "error" in row or row.get("type") != "Dimension":
@@ -600,18 +602,23 @@ def apply_wall_thickness_dimensions_impl(gw, port, story, plan_token_: str, wall
             f"{n} {text}" for n, text in ((matched, "match"), (len(differ), "DIFFER"), (len(unchecked), "NOT CHECKED"),
                                           (len(mismatched), "missing or no Dimension after the write")) if n)
         status = f"{len(created)} of {len(p['plan'])} dimensions created" + (f"; {values_text}" if created else "")
-        note = f"{status}. {NOT_ATOMIC}"
+        many = undo_steps > 1  # Archicad keeps each batch that created something as its own undo step
+        note = f"{status}. " + (
+            f"Writes are not atomic. The dimensions went out in several batches and each is its own undo step. Press Undo "
+            f"(Ctrl+Z) {undo_steps} times in Archicad if the result is not wanted: pressed once, it only takes back the "
+            "last batch." if many else NOT_ATOMIC)
         if differ:
             note += (f" {len(differ)} dimension(s) show another value than previewed, see value_mismatch. They are already "
-                     "in the model and nothing was deleted or changed: show them to the user, who can take the write back "
-                     "with Undo.")
+                     "in the model and nothing was deleted or changed: show them to the user, who can take the "
+                     + (f"whole write back with Undo, pressed {undo_steps} times." if many else "write back with Undo."))
         if unchecked:
             named = "; ".join(f"{r['wall']}: {r['reason']}" for r in unchecked[:NAMED_WALLS])
             more = len(unchecked) - NAMED_WALLS
             note += (f" NOT all values were checked. {len(unchecked)} dimension(s) are already in the model, but their value "
                      f"was not checked: {named}{f'; {more} more in value_not_checked' if more > 0 else ''}. Tell the user "
                      "which walls these are and why, give the values read back, and ask the user to check them by hand in "
-                     "Archicad. Undo takes the write back if it is not wanted.")
+                     "Archicad. " + (f"Undo, pressed {undo_steps} times, takes the whole write back" if many else
+                                     "Undo takes the write back") + " if it is not wanted.")
         verification = ("mismatch" if differ or mismatched else
                         "checked" if matched == len(p["plan"]) else "unverified")
         if created and verification != "checked":

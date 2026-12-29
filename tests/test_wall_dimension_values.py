@@ -409,6 +409,66 @@ def test_long_lists_give_the_total_and_what_was_left_out(gw):
     assert len(out["created"]) == 122 and all(r["read_value_m"] is not None for r in out["created"])
 
 
+def _basic_walls(gw, count):
+    for guid in (BASIC, COMPOSITE):
+        del gw.elements[guid]
+    for i in range(100, 100 + count):
+        add_wall(gw, g(i), f"M{i}", i)
+
+
+ONE_UNDO = "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."
+
+
+@pytest.mark.parametrize("walls, steps", [(1, 1), (50, 1), (51, 2), (100, 2), (101, 3)])
+def test_note_says_how_many_undo_steps_the_write_took(gw, walls, steps):
+    _basic_walls(gw, walls)
+    out = apply(gw, preview(gw))
+    assert out["success"] and len(sent(gw)) == steps
+    if steps == 1:
+        assert out["note"] == f"{out['status']}. {ONE_UNDO}"
+    else:
+        assert f"Press Undo (Ctrl+Z) {steps} times" in out["note"] and ONE_UNDO not in out["note"]
+
+
+@pytest.mark.parametrize("walls, differ, unchecked", [
+    (50, "can take the write back with Undo.", "Undo takes the write back if it is not wanted."),
+    (60, "can take the whole write back with Undo, pressed 2 times.",
+     "Undo, pressed 2 times, takes the whole write back if it is not wanted."),
+])
+def test_every_mention_of_undo_gives_the_same_number(gw, walls, differ, unchecked):
+    _basic_walls(gw, walls)
+    gw.dimension_values[g(100)] = 0.5
+    gw.elements[g(101)]["details"]["structureType"] = "Profile"
+    note = apply(gw, preview(gw))["note"]
+    assert differ in note and unchecked in note
+
+
+def _refuse_batch(number):
+    calls = []
+
+    def change(reply):
+        calls.append(1)
+        return _refuse_all(reply) if len(calls) == number else reply
+    return change
+
+
+@pytest.mark.parametrize("refused", [1, 2, 3])
+def test_batch_without_a_dimension_is_no_undo_step(gw, refused, monkeypatch):
+    """Archicad 28 keeps no undo step for a batch in which every wall failed: counting it would undo earlier work."""
+    _basic_walls(gw, 150)
+    p = preview(gw)
+    answer(gw, monkeypatch, COMMAND, _refuse_batch(refused))
+    out = apply(gw, p)
+    assert len(out["created"]) == 100 and "Press Undo (Ctrl+Z) 2 times" in out["note"]
+
+
+def test_partly_refused_batch_is_still_an_undo_step(gw, monkeypatch):
+    _basic_walls(gw, 60)
+    p = preview(gw)
+    answer(gw, monkeypatch, COMMAND, _refuse_first)
+    assert "Press Undo (Ctrl+Z) 2 times" in apply(gw, p)["note"]
+
+
 # ---- the structure is bound to the preview ---------------------------------
 
 def _basic(gw):
