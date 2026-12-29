@@ -29,4 +29,4 @@ Preview in a saved project with a readable location and get confirmation. The pl
 
 ## Known limit: duplicates are not refused
 
-If someone added columns at the same position after the preview, apply still writes what was previewed, so the model ends up with duplicate or overlapping elements. Tell the user before applying, ask them to check the model afterwards, and mention that Archicad's undo takes the write back. When `note` gives a number of times to press Undo, relay it: every 200 columns are one undo step, so one Undo takes back only the last batch.
+If someone added columns at the same position after the preview, apply still writes what was previewed, so the model ends up with duplicate or overlapping elements. Tell the user before applying, ask them to check the model afterwards, and mention that Archicad's undo takes the write back. When `note` gives a number of times to press Undo, relay it: every 200 columns are one undo step, so one Undo takes back only the last batch. Also relay any warning in `note` about refused batches or unknown results.

@@ -41,7 +41,7 @@
 <li>Agree the rules with the user as an ordered list, e.g. <code>[{"keywords": ["樓梯", "Stair"], "height_m": 3.2}, {"keywords": ["機房"], "height_m": 4.5}]</code>, and whether a <code>default_height_m</code> applies to all other zones.</li>
 <li><code>preview_zone_heights(port, story, rules, default_height_m)</code>.</li>
 <li>Show the user: resolved story, each planned zone (number/name, old → new height, rule), <code>unchanged</code> count, <code>skipped</code> with reasons, and every top-link warning.</li>
-<li>Ask for explicit confirmation. Say the write unlinks linked zone tops and is not atomic (undo in Archicad). After apply: when <code>note</code> gives a number of times to press Undo, relay it: every 100 zones are one undo step, so one Undo takes back only the last batch.</li>
+<li>Ask for explicit confirmation. Say the write unlinks linked zone tops and is not atomic (undo in Archicad). After apply: when <code>note</code> gives a number of times to press Undo, relay it: every 100 zones are one undo step, so one Undo takes back only the last batch. Also relay any warning in <code>note</code> about refused batches or unknown results.</li>
 <li>After confirmation only: <code>apply_zone_heights(port, story, rules, plan_token, default_height_m)</code> with the same arguments.</li>
 <li>Report <code>success</code>; if false, list <code>write_failed</code> and <code>read_back_mismatch</code> element by element.</li>
 </ol>

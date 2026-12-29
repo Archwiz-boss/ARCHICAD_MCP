@@ -43,7 +43,7 @@
 <li>Show the grid: each view with its cell and lower-left position, and the <code>scale</code> if set. Remind that a view already on the layout gets a second drawing.</li>
 <li>Ask for explicit confirmation; the write is not atomic.</li>
 <li>After confirmation only: <code>apply_place_views(...)</code> with the same arguments plus <code>plan_token</code>.</li>
-<li>Report <code>created</code>, <code>write_failed</code>, <code>read_back_mismatch</code> and <code>overlaps</code>. When <code>note</code> gives a number of times to press Undo, relay it: every 50 drawings are one undo step, so one Undo takes back only the last batch. If overlaps exist, propose a larger cell and re-run on a fresh layout or after undo. If <code>window_in_front</code> is a layout, ask the user to bring the floor plan forward. Overlaps include drawings that were already on the layout. If <code>size_unreadable</code> lists drawings, say their overlaps could not be checked.</li>
+<li>Report <code>created</code>, <code>write_failed</code>, <code>read_back_mismatch</code> and <code>overlaps</code>. When <code>note</code> gives a number of times to press Undo, relay it: every 50 drawings are one undo step, so one Undo takes back only the last batch. Also relay any warning in <code>note</code> about refused batches or unknown results. If overlaps exist, propose a larger cell and re-run on a fresh layout or after undo. If <code>window_in_front</code> is a layout, ask the user to bring the floor plan forward. Overlaps include drawings that were already on the layout. If <code>size_unreadable</code> lists drawings, say their overlaps could not be checked.</li>
 </ol>
 <h2 id="never">Never</h2>
 <ul>

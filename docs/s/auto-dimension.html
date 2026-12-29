@@ -48,7 +48,7 @@
    - <code>unverified</code> with <code>value_not_checked</code>: say "created, not checked", not that it failed. The dimensions are in the model. List the walls with the values read back and the reasons, ask the user to check them by hand in Archicad, and mention that undo takes them back. Do not delete them.
    - A <code>mismatch</code> can come with <code>value_not_checked</code> too: report both lists. <code>write_failed</code> lists walls without a dimension.
    When a list was cut, give its <code>_total</code> and <code>_omitted</code>.
-   When <code>note</code> gives a number of times to press Undo, relay it: every 50 walls are one undo step, so one Undo leaves the earlier dimensions in the model.</li>
+   When <code>note</code> gives a number of times to press Undo, relay it: every 50 walls are one undo step, so one Undo leaves the earlier dimensions in the model. Also relay any warning in <code>note</code> about refused batches or unknown results.</li>
 </ol>
 <h2 id="never">Never</h2>
 <ul>

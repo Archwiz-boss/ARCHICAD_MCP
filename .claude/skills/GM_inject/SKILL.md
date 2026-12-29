@@ -24,7 +24,7 @@ Method: `domain/green-material-properties-archicad.md`.
 6. Expired licences: stop and ask. Only on the user's explicit approval pass `allow_expired=true`.
 7. After confirmation: `apply_green_material_write(...)` with the same arguments plus `plan_token`.
 8. If apply refuses because fields changed or could not be read, nothing was written: relay the elements, fields and both values, then preview again and get a new confirmation.
-9. Report `success`, failures, mismatches and `written_with_expired_licence`. When `note` gives a number of times to press Undo, relay it: every 500 values are one undo step, so one Undo takes back only the last batch.
+9. Report `success`, failures, mismatches and `written_with_expired_licence`. When `note` gives a number of times to press Undo, relay it: every 500 values are one undo step, so one Undo takes back only the last batch. Also relay any warning in `note` about refused batches or unknown results.
 
 ## Never
 
