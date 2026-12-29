@@ -10,7 +10,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/archicad-terminology-map.md
     title: "Archwiz Bridge domain/archicad-terminology-map.md 第 4 節 Zone 面積邊界"
 name: building-compliance
-description: Gathers Taiwan code data on daylight and floor area; pending, no verdict. Read-only. 觸發條件：採光、容積、樓地板面積、法規檢討、daylight、FAR。
+description: Gathers Archicad daylight and floor area data for Taiwan code; pending, no verdict. Read-only. 觸發條件：採光、容積、樓地板面積、法規檢討、daylight、FAR。
 ---
 
 # Building compliance review data (Archicad)

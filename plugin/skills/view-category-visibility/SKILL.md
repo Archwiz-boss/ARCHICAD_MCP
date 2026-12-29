@@ -7,7 +7,7 @@ sources:
     resource: references/layer-visibility-archicad.md
     title: "Archwiz Bridge references/layer-visibility-archicad.md"
 name: view-category-visibility
-description: Hides or shows layers by name keyword. Writes after preview and confirmation. 觸發條件：隱藏、顯示、圖層、隱藏植栽、隱藏家具、category visibility、layer visibility。
+description: Hides or shows Archicad layers by name keyword. Writes after preview and confirmation. 觸發條件：隱藏、顯示、圖層、隱藏植栽、隱藏家具、category visibility、layer visibility。
 ---
 
 # Layer visibility (Archicad)

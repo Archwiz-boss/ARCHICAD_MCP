@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/wall-interior-exterior-candidates.md
     title: "Archwiz Bridge domain/wall-interior-exterior-candidates.md"
 name: wall-orientation-check
-description: Classifies walls as interior or exterior candidates from zone boundaries. Read-only. 觸發條件：內外牆、外牆清單、牆方向、wall orientation、exterior wall。
+description: Classifies Archicad walls as interior or exterior candidates from zone boundaries. Read-only. 觸發條件：內外牆、外牆清單、牆方向、wall orientation、exterior wall。
 ---
 
 # Wall orientation check (Archicad)

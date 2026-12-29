@@ -7,7 +7,7 @@ sources:
     resource: references/dxf-column-beam-import-archicad.md
     title: "Archwiz Bridge references/dxf-column-beam-import-archicad.md"
 name: dwg-beam-import
-description: Creates beams from a DXF layer, one beam type per batch. Writes after preview and confirmation. 觸發條件：結構樑翻模、dwg 建樑、cad 建樑、圖層建樑、beam from dwg。
+description: Creates Archicad beams from a DXF layer, one beam type per batch. Writes after preview and confirmation. 觸發條件：結構樑翻模、dwg 建樑、cad 建樑、圖層建樑、beam from dwg。
 ---
 
 # DXF beam import (Archicad)

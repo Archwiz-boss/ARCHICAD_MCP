@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/clash-detection-archicad.md
     title: "Archwiz Bridge domain/clash-detection-archicad.md"
 name: detect-clashes
-description: Checks collisions between two element groups; no penetration depth. Read-only. 觸發條件：碰撞、干涉、穿梁、穿牆、clash、collision、interference。
+description: Checks collisions between two Archicad element groups; no penetration depth. Read-only. 觸發條件：碰撞、干涉、穿梁、穿牆、clash、collision、interference。
 ---
 
 # Detect clashes (Archicad)

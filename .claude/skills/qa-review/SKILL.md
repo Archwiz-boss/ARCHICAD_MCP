@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/model-qa-archicad.md
     title: "Archwiz Bridge domain/model-qa-archicad.md"
 name: qa-review
-description: Reviews a model (overview plus user-picked checks) and lists findings. Read-only. 觸發條件：品質檢查、模型檢核、出圖前檢查、QA、model review。
+description: Reviews an Archicad model (overview plus user-picked checks) and lists findings. Read-only. 觸發條件：品質檢查、模型檢核、出圖前檢查、QA、model review。
 ---
 
 # Model QA review (Archicad)

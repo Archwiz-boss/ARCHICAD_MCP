@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/curtain-wall-pattern-archicad.md
     title: "Archwiz Bridge domain/curtain-wall-pattern-archicad.md"
 name: curtain-wall
-description: Reads curtain wall panels and assigns classes by pattern. Writes after preview and confirmation. 觸發條件：帷幕牆、面板排列、curtain wall、panel pattern。
+description: Reads Archicad curtain wall panels and assigns classes by pattern. Writes after preview and confirmation. 觸發條件：帷幕牆、面板排列、curtain wall、panel pattern。
 ---
 
 # Curtain wall panel pattern (Archicad)

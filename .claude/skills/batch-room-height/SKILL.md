@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/zone-height-batch-archicad.md
     title: "Archwiz Bridge domain/zone-height-batch-archicad.md"
 name: batch-room-height
-description: Sets zone heights by keyword rules, unlinking zone tops. Writes after preview and confirmation. 觸發條件：房間高度、房高、批次房高、統一房高、zone height、room height。
+description: Sets Archicad zone heights by keyword rules, unlinking zone tops. Writes after preview and confirmation. 觸發條件：房間高度、房高、批次房高、統一房高、zone height、room height。
 ---
 
 # Batch zone height (Archicad)

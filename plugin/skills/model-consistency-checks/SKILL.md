@@ -7,7 +7,7 @@ sources:
     resource: references/model-consistency-archicad.md
     title: "Archwiz Bridge references/model-consistency-archicad.md"
 name: model-consistency-checks
-description: Checks only duplicate door/window marks and conflicting Zone area definitions. Read-only. 觸發條件：模型一致性、門窗編號重複、面積定義不一致、duplicate mark、model audit。
+description: Checks only duplicate Archicad door/window marks and conflicting Zone area definitions. Read-only. 觸發條件：模型一致性、門窗編號重複、面積定義不一致、duplicate mark、model audit。
 ---
 
 # Model consistency checks (Archicad, batch 1)

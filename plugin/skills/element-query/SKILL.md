@@ -7,7 +7,7 @@ sources:
     resource: references/element-query.md
     title: "Archwiz Bridge references/element-query.md"
 name: element-query
-description: Queries and lists elements by type, story, selection or property, with GUIDs. Read-only. 觸發條件：查詢、篩選、元素屬性、列表、統計、find elements、property query。
+description: Queries and lists Archicad elements by type, story, selection or property, with GUIDs. Read-only. 觸發條件：查詢、篩選、元素屬性、列表、統計、find elements、property query。
 ---
 
 # Element query (Archicad)

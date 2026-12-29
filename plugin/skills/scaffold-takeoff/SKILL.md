@@ -7,7 +7,7 @@ sources:
     resource: references/zone-takeoff-archicad.md
     title: "Archwiz Bridge references/zone-takeoff-archicad.md 室內施工架"
 name: scaffold-takeoff
-description: Computes indoor scaffolding quantities per story from zones. Read-only. 觸發條件：施工架、室內裝修施工架、scaffold takeoff。
+description: Computes indoor scaffolding quantities per story from Archicad zones. Read-only. 觸發條件：施工架、室內裝修施工架、scaffold takeoff。
 ---
 
 # Indoor scaffold takeoff (Archicad)

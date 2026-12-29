@@ -7,7 +7,7 @@ sources:
     resource: references/building-material-review-archicad.md
     title: "Archwiz Bridge references/building-material-review-archicad.md"
 name: batch-material
-description: Lists building materials and guides white models without duplicating materials. Read-only. 觸發條件：材料、材質、白模、building material、white model、render。
+description: Lists Archicad building materials and guides white models without duplicating materials. Read-only. 觸發條件：材料、材質、白模、building material、white model、render。
 ---
 
 # Building material review (Archicad)

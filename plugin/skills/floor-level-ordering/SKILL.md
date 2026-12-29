@@ -7,7 +7,7 @@ sources:
     resource: references/floor-level-ordering.md
     title: "Archwiz Bridge references/floor-level-ordering.md"
 name: floor-level-ordering
-description: Orders stories by name and resolves names like B1F; use before per-floor reports. Read-only. 觸發條件：樓層排序、樓層正規化、B1F、B-1F、RF、夾層、story order。
+description: Orders Archicad stories by name and resolves names like B1F; use before per-floor reports. Read-only. 觸發條件：樓層排序、樓層正規化、B1F、B-1F、RF、夾層、story order。
 ---
 
 # Floor level ordering (Archicad)

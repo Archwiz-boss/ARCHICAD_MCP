@@ -7,7 +7,7 @@ sources:
     resource: references/walking-distance-archicad.md
     title: "Archwiz Bridge references/walking-distance-archicad.md"
 name: walking-egress-review
-description: Estimates walking distance from each zone to exits; pending data, no verdict. Read-only. 觸發條件：步行距離、避難步行距離、逃生距離、walking egress。
+description: Estimates walking distance from each Archicad zone to exits; pending data, no verdict. Read-only. 觸發條件：步行距離、避難步行距離、逃生距離、walking egress。
 ---
 
 # Walking distance review (Archicad)

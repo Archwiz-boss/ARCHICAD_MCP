@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/zone-numbering.md
     title: "Archwiz Bridge domain/zone-numbering.md"
 name: zone-numbering
-description: Renumbers one story's Zones top-down, left to right. Writes after preview and confirmation. 觸發條件：房間編號、區域編號、重新排序、B1F 從 B134 開始、renumber zones、room numbering、renumber 1F from 101。
+description: Renumbers one story's Archicad Zones top-down, left to right. Writes after preview and confirmation. 觸發條件：房間編號、區域編號、重新排序、B1F 從 B134 開始、renumber zones、room numbering、renumber 1F from 101。
 ---
 
 # Zone numbering (Archicad)

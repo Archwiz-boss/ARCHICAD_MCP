@@ -7,7 +7,7 @@ sources:
     resource: references/green-material-properties-archicad.md
     title: "Archwiz Bridge references/green-material-properties-archicad.md"
 name: gm-query
-description: Reads green material data on elements, grouped by certificate with validity. Read-only. 觸發條件：查詢綠建材、有沒有綠建材、綠建材標示、green material query。
+description: Reads green material data on Archicad elements, grouped by certificate with validity. Read-only. 觸發條件：查詢綠建材、有沒有綠建材、綠建材標示、green material query。
 ---
 
 # Green material query (Archicad)

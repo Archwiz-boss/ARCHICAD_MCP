@@ -7,7 +7,7 @@ sources:
     resource: references/ifc-structural-review-archicad.md
     title: "Archwiz Bridge references/ifc-structural-review-archicad.md"
 name: ifc-structural-sync
-description: Lists elements exported as structural IFC types but not the native tool. Read-only. 觸發條件：IFC 結構、IFC 梁柱、梁柱同步、IFC structural。
+description: Lists Archicad elements exported as structural IFC types but not the native tool. Read-only. 觸發條件：IFC 結構、IFC 梁柱、梁柱同步、IFC structural。
 ---
 
 # IFC structural review (Archicad)

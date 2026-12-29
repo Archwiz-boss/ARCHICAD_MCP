@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/element-highlight-by-value.md
     title: "Archwiz Bridge domain/element-highlight-by-value.md"
 name: element-coloring
-description: Highlights elements by property value, temporarily; does not change the model. 觸發條件：上色、顏色標示、參數上色、highlight、color code。
+description: Highlights Archicad elements by property value, temporarily; does not change the model. 觸發條件：上色、顏色標示、參數上色、highlight、color code。
 ---
 
 # Element coloring (Archicad highlight)

@@ -7,7 +7,7 @@ sources:
     resource: references/smoke-detector-check-archicad.md
     title: "Archwiz Bridge references/smoke-detector-check-archicad.md"
 name: smoke-detector-check
-description: Counts detectors per zone against a user-given coverage; pending, no verdict. Read-only. 觸發條件：偵煙探測器、偵煙設置、探測器檢討、smoke detector check。
+description: Counts Archicad detectors per zone against a user-given coverage; pending, no verdict. Read-only. 觸發條件：偵煙探測器、偵煙設置、探測器檢討、smoke detector check。
 ---
 
 # Smoke detector review (Archicad)

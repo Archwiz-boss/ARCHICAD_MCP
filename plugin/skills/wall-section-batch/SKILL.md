@@ -7,7 +7,7 @@ sources:
     resource: references/wall-section-batch-archicad.md
     title: "Archwiz Bridge references/wall-section-batch-archicad.md"
 name: wall-section-batch
-description: Creates sections per wall or opening on walls with openings. Writes after preview and confirmation. 觸發條件：牆面套管剖面、批次建立剖面、開孔剖面、wall section batch。
+description: Creates Archicad sections per wall or opening on walls with openings. Writes after preview and confirmation. 觸發條件：牆面套管剖面、批次建立剖面、開孔剖面、wall section batch。
 ---
 
 # Wall section batch (Archicad)

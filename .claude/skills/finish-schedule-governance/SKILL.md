@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/finish-code-governance-archicad.md
     title: "Archwiz Bridge domain/finish-code-governance-archicad.md"
 name: finish-schedule-governance
-description: Audits zone finish codes and renames them; writes only after preview and confirmation. 觸發條件：粉刷明細、材料代碼、跳號、重排、finish schedule、finish code remap。
+description: Audits Archicad zone finish codes and renames them; writes only after preview and confirmation. 觸發條件：粉刷明細、材料代碼、跳號、重排、finish schedule、finish code remap。
 ---
 
 # Finish code governance (Archicad)

@@ -7,7 +7,7 @@ sources:
     resource: references/parking-space-check-archicad.md
     title: "Archwiz Bridge references/parking-space-check-archicad.md"
 name: parking-check
-description: Counts parking spaces and lists undersized ones; pending data, no verdict. Read-only. 觸發條件：停車位、車位數量、車位尺寸、無障礙車位、parking check。
+description: Counts Archicad parking spaces and lists undersized ones; pending data, no verdict. Read-only. 觸發條件：停車位、車位數量、車位尺寸、無障礙車位、parking check。
 ---
 
 # Parking check (Archicad)

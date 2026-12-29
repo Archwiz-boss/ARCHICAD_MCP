@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/opening-count-by-zone.md
     title: "Archwiz Bridge domain/opening-count-by-zone.md"
 name: threshold-opening-takeoff
-description: Counts doors or windows by the zones on both sides, not areas or threshold lengths. Read-only. 觸發條件：門檻、門窗統計、房間門數、threshold takeoff、door count、opening statistics。
+description: Counts Archicad doors or windows by the zones on both sides, not areas or threshold lengths. Read-only. 觸發條件：門檻、門窗統計、房間門數、threshold takeoff、door count、opening statistics。
 ---
 
 # Threshold / opening takeoff (Archicad)

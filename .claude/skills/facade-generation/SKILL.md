@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/facade-panels-archicad.md
     title: "Archwiz Bridge domain/facade-panels-archicad.md"
 name: facade-generation
-description: Creates flat box panels (Morphs) on one side of a straight wall. Writes after preview and confirmation. 觸發條件：立面、立面板、格柵、facade panels。
+description: Creates flat box panels (Morphs) on one side of a straight Archicad wall. Writes after preview and confirmation. 觸發條件：立面、立面板、格柵、facade panels。
 ---
 
 # Facade panels (Archicad)

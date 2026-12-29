@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/mep-preference-tables-archicad.md
     title: "Archwiz Bridge domain/mep-preference-tables-archicad.md"
 name: mep-settings-curation
-description: Inventories MEP preference table sizes, not their use in the model. Read-only. 觸發條件：盤點管徑、風管尺寸表、MEP preferences、segments and sizes。
+description: Inventories Archicad MEP preference table sizes, not their use in the model. Read-only. 觸發條件：盤點管徑、風管尺寸表、MEP preferences、segments and sizes。
 ---
 
 # MEP preference tables (Archicad)

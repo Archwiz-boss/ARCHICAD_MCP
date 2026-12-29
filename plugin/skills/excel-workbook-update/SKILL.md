@@ -7,7 +7,7 @@ sources:
     resource: references/excel-workbook-update-archicad.md
     title: "Archwiz Bridge references/excel-workbook-update-archicad.md"
 name: excel-workbook-update
-description: Writes takeoff results into an existing Excel file; backup, dry-run and confirmation first. 觸發條件：更新既有 Excel、回寫估算表、update existing workbook。
+description: Writes Archicad takeoff results into an existing Excel file; backup, dry-run and confirmation first. 觸發條件：更新既有 Excel、回寫估算表、update existing workbook。
 ---
 
 # Update an existing Excel workbook from Archicad quantities

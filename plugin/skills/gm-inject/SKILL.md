@@ -7,7 +7,7 @@ sources:
     resource: references/green-material-properties-archicad.md
     title: "Archwiz Bridge references/green-material-properties-archicad.md"
 name: gm-inject
-description: Writes green material data after preview and confirmation; expired licences need approval. 觸發條件：寫入綠建材、綠建材標註、GM inject、green material write。
+description: Writes green material data to Archicad after preview and confirmation; expired licences need approval. 觸發條件：寫入綠建材、綠建材標註、GM inject、green material write。
 ---
 
 # Green material write (Archicad)

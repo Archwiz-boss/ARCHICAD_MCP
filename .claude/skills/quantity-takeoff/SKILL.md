@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/zone-takeoff-archicad.md
     title: "Archwiz Bridge domain/zone-takeoff-archicad.md"
 name: quantity-takeoff
-description: Computes zone-based baseboard, wall finish, room table and volume quantities. Read-only. 觸發條件：數量計算、踢腳、內牆粉刷、空間表、room perimeter、finish takeoff。
+description: Computes Archicad zone-based baseboard, wall finish, room table and volume quantities. Read-only. 觸發條件：數量計算、踢腳、內牆粉刷、空間表、room perimeter、finish takeoff。
 ---
 
 # Zone-based quantity takeoff (Archicad)

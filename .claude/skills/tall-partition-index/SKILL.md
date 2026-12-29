@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/tall-partition-index-archicad.md
     title: "Archwiz Bridge domain/tall-partition-index-archicad.md"
 name: tall-partition-index
-description: Indexes walls at or above a height (default 6 m) and their zones; not a takeoff. Read-only. 觸發條件：高牆、高隔間、6m 以上牆、tall partition。
+description: Indexes Archicad walls at or above a height (default 6 m) and their zones; not a takeoff. Read-only. 觸發條件：高牆、高隔間、6m 以上牆、tall partition。
 ---
 
 # Tall partition index (Archicad)

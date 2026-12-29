@@ -7,7 +7,7 @@ sources:
     resource: references/dxf-column-beam-import-archicad.md
     title: "Archwiz Bridge references/dxf-column-beam-import-archicad.md"
 name: dwg-column-import
-description: Creates columns from a DXF layer (save DWG as DXF). Writes after preview and confirmation. 觸發條件：dwg 建柱、cad 建柱、圖層建柱、柱號對應、column from dwg。
+description: Creates Archicad columns from a DXF layer (save DWG as DXF). Writes after preview and confirmation. 觸發條件：dwg 建柱、cad 建柱、圖層建柱、柱號對應、column from dwg。
 ---
 
 # DXF column import (Archicad)

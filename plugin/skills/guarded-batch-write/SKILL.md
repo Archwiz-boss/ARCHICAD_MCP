@@ -7,7 +7,7 @@ sources:
     resource: references/guarded-batch-write-archicad.md
     title: "Archwiz Bridge references/guarded-batch-write-archicad.md"
 name: guarded-batch-write
-description: Batch-writes via Tapir only when no dedicated tool fits; trial run and confirmation first. 觸發條件：批次寫入、批次修改、批次移動、批次刪除、batch write、ExecuteCommands。
+description: Batch-writes Archicad via Tapir only when no dedicated tool fits; trial run and confirmation first. 觸發條件：批次寫入、批次修改、批次移動、批次刪除、batch write、ExecuteCommands。
 ---
 
 # Guarded batch write
