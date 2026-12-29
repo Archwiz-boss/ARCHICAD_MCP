@@ -170,6 +170,16 @@ def test_method_review_uses_current_human_evidence():
     assert "Architect reviewed" in gen_site.domain_method_status(concept, "en")
 
 
+def test_tools_page_method_row_counts_domain_reviews(pages, monkeypatch):
+    total = len(list((ROOT / "domain").glob("*.md"))) - 3  # README, index, log
+    row = re.compile(r'<div class="method-status">.*?</div>')
+    assert f"尚未經建築師確認 {total} 份，建築師已確認 0 份" in row.search(pages["tools.html"])[0]
+    monkeypatch.setattr(gen_site, "method_confirmed", lambda c: c.page == "d/element-query.html")
+    changed = gen_site.render()
+    assert f"尚未經建築師確認 {total - 1} 份，建築師已確認 1 份" in row.search(changed["tools.html"])[0]
+    assert f"{total - 1} awaiting architect review, 1 architect reviewed" in row.search(changed["en/tools.html"])[0]
+
+
 def test_status_page_language_switch_keeps_the_same_topic(pages):
     for name in ("d/zone-numbering.html", "s/zone-numbering.html", "tools.html"):
         up = "../" * name.count("/")

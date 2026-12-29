@@ -446,9 +446,8 @@ def status_panel(tools: str, methods: str, scope_href: str, lang: str) -> str:
             f'<p class="status-scope">{scope} <a href="{scope_href}">{evidence}</a></p>')
 
 
-def domain_method_status(c: Concept, lang: str) -> str:
-    status = c.fm.get("status", "draft")
-    label = METHOD_LABELS[lang].get(status, status)
+def method_confirmed(c: Concept) -> bool:
+    """A human sign-off in the Domain header that is not older than the content."""
     generated_at = (c.fm.get("generated") or {}).get("at")
     events = c.fm.get("verified") or []
     if isinstance(events, dict):
@@ -462,10 +461,18 @@ def domain_method_status(c: Concept, lang: str) -> str:
         except (TypeError, ValueError):
             continue
         if current:
-            confirmed = "Architect reviewed" if lang == "en" else "建築師已確認"
-            return f'{tag(label, "st-" + status)} {confirmed}'
-    pending = "Awaiting architect review" if lang == "en" else "尚未經建築師確認"
-    return f'{tag(label, "st-" + status)} {pending}'
+            return True
+    return False
+
+
+def domain_method_status(c: Concept, lang: str) -> str:
+    status = c.fm.get("status", "draft")
+    label = METHOD_LABELS[lang].get(status, status)
+    if method_confirmed(c):
+        review = "Architect reviewed" if lang == "en" else "建築師已確認"
+    else:
+        review = "Awaiting architect review" if lang == "en" else "尚未經建築師確認"
+    return f'{tag(label, "st-" + status)} {review}'
 
 
 def concept_status(c: Concept, up: str, lang: str) -> str:
@@ -542,14 +549,18 @@ def tools_page(site: Site, *, lang: str = "zh-Hant") -> str:
     en = lang == "en"
     access_labels = {"read": "Read-only", "visual": "Temporary visual", "write": "Write"} if en else ACCESS_LABEL
     counts = Counter(site.policy.values())
+    confirmed = sum(map(method_confirmed, site.domain))
+    pending = len(site.domain) - confirmed
     if en:
         lead = (f"{len(site.tools)} registered tools: {counts['read']} read-only, {counts['visual']} temporary visual, "
                 f"{counts['write']} write. Write tools require a preview and user confirmation.")
-        method_summary = 'See the <a href="domain.html">Domain methods</a> for architect review status.'
+        method_summary = (f'<a href="domain.html">Domain methods</a>: {pending} awaiting architect review, '
+                          f'{confirmed} architect reviewed.')
     else:
         lead = (f"目前註冊 {len(site.tools)} 支工具：唯讀 {counts['read']}、暫態視覺 {counts['visual']}、寫入 {counts['write']}。"
                 "寫入工具一律先預覽、經使用者確認才執行。卡片內容直接取自 server 註冊的說明。")
-        method_summary = '建築師確認進度請查看<a href="domain.html">各 Domain 方法</a>。'
+        method_summary = (f'<a href="domain.html">Domain 方法</a>：尚未經建築師確認 {pending} 份，'
+                          f'建築師已確認 {confirmed} 份。')
     live_counts = Counter(live_result(t.name) for t in site.tools)
     tool_summary = '<span class="status-counts">' + " ".join(
         status_tag(result, lang, live_counts[result]) for result in LIVE_LABELS[lang] if live_counts[result]
