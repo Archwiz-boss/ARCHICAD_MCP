@@ -224,7 +224,7 @@ Start building code reviews at the [Taiwan building code lookup guide](domain/bu
 The [knowledge site](https://mcp.archwiz.net/en/) (with an English home page and a switch to Traditional Chinese) is built from this repository. `scripts/gen_site.py` generates the pages under `docs/` from domain guides, skills, principles, `docs/*.md` guides, registered server tools, the version matrix, and the changelog. Each source document has its own page, styled after architectural drawings to match archwiz.net.
 
 - After editing site source content, run `python scripts/gen_site.py` to regenerate the pages. CI checks for outdated pages and pages without a source.
-- [Archwiz Platform](https://mcp.archwiz.net/platform.html) is an upcoming Archicad 28 add-on. The page source lives in `site/platform/` and screenshots live in `docs/img/platform/`. This project works with Archicad and Tapir alone.
+- A separate product: [Archwiz Platform introduction](https://mcp.archwiz.net/platform.html) (Traditional Chinese).
 - When changes are pushed to `main`, `.github/workflows/pages.yml` rebuilds and publishes the site at [mcp.archwiz.net](https://mcp.archwiz.net/).
 
 ## Development
@@ -243,6 +243,17 @@ See [CLAUDE.md](CLAUDE.md) for project rules for AI contributors, the [skill map
 - [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) provided the working methods and the three-layer architecture. Each domain guide lists the corresponding upstream files in its `sources` field.
 - The [Tapir Archicad Add-On](https://github.com/ENZYME-APD/tapir-archicad-automation) and [multiconn_archicad](https://github.com/SzamosiMate/multiconn_archicad) are MIT-licensed dependencies for connecting to Archicad. Their source code lives upstream.
 - The [HJPLUS Taiwan Architect Knowledge Base](https://github.com/h30190/HJPLUS_Taiwan_Architect_KB) provides further reading on Taiwanese architecture practice under CC BY-SA 4.0.
+
+## Privacy and security
+
+- [Privacy notice](docs/privacy.md#privacy-notice): the server does not collect or send usage data. Model data goes to the AI client and model you choose.
+- [Security policy](SECURITY.md): report vulnerabilities privately through GitHub.
+
+## Trademarks
+
+Graphisoft and Archicad are registered trademarks of Graphisoft SE. Other names may be trademarks of their respective owners.
+
+Archwiz Bridge is an independent open-source project for use with Archicad software. It is not affiliated with, authorized, sponsored, endorsed or otherwise approved by Graphisoft SE. Tapir, Revit and the names of AI clients are used only to describe origin and compatibility and do not imply affiliation, sponsorship or endorsement.
 
 ## License
 

@@ -433,7 +433,7 @@ def apply_wall_thickness_dimensions_impl(gw, port, story, plan_token_: str, wall
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
     def get_layout_book(port: int) -> dict:
-        """List the Layout Book: subsets, layouts with their shown ID (sheet number) and name, master layouts,
+        """Open-source Archwiz Bridge tool that lists the Layout Book: subsets, layouts with their shown ID (sheet number) and name, master layouts,
         duplicate sheet numbers and unnumbered layouts. Read-only."""
         return get_layout_book_impl(gateway_provider(), port)
 

@@ -49,6 +49,7 @@ GUIDES = [
     ("docs/skill-mapping.md", "mapping.html", "A-020", "Skill 轉譯對照"),
     ("docs/version-support.md", "versions.html", "A-030", "版本支援"),
     ("docs/contributing-upstream.md", "contributing.html", "A-040", "回貢獻上游"),
+    ("docs/privacy.md", "privacy.html", "A-050", "隱私權說明"),
 ]
 NAV = [
     ("install.html", "安裝"),
@@ -275,7 +276,9 @@ def layout(page: str, title: str, sheet: str, body: str, site: Site, *, desc: st
         foot_html = (
             f'<p><b>Archwiz Bridge</b> · Run architectural workflows in Archicad 25–29 with AI · MIT License</p>\n'
             f'<p class="mono">Sheet {esc(sheet)} · Generated from repository sources by <code>scripts/gen_site.py</code>.</p>\n'
-            f'<p><a href="{REPO_URL}">Source</a> · <a href="{BLOB}README.en.md">English README</a> · '
+            f'<p>Graphisoft and Archicad are registered trademarks of Graphisoft SE. Other names may be trademarks of their respective owners. '
+            f'Archwiz Bridge is an independent project for use with Archicad software and is not affiliated with, authorized, sponsored, endorsed or otherwise approved by Graphisoft SE.</p>\n'
+            f'<p><a href="{up}privacy.html#privacy-notice">Privacy</a> · <a href="{BLOB}SECURITY.md">Security</a> · <a href="{REPO_URL}">Source</a> · <a href="{BLOB}README.en.md">English README</a> · '
             f'<a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · '
             f'<a href="https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/">HJPLUS KB</a> · '
             f'<a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · '
@@ -290,7 +293,9 @@ def layout(page: str, title: str, sheet: str, body: str, site: Site, *, desc: st
         foot_html = (
             f'<p><b>Archwiz Bridge</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>\n'
             f'<p class="mono">本頁圖號 {esc(sheet)} · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>\n'
-            f'<p><a href="{REPO_URL}">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · '
+            f'<p>Graphisoft 與 Archicad 是 Graphisoft SE 的註冊商標，其他名稱可能是各自所有人的商標。'
+            f'Archwiz Bridge 是獨立專案，供 Archicad 軟體使用，與 Graphisoft SE 沒有隸屬關係，也未經其授權、贊助、背書或核准。</p>\n'
+            f'<p><a href="{up}privacy.html">隱私權說明</a> · <a href="{BLOB}SECURITY.md">資安回報</a> · <a href="{REPO_URL}">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · '
             f'<a href="https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/">HJPLUS 知識庫</a> · '
             f'<a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · '
             f'<a href="https://archwiz.net">archwiz.net</a></p>'
