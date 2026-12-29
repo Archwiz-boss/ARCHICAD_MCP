@@ -12,6 +12,8 @@ DELETE = {"command": "DeleteElements", "parameters": {"elements": [{"elementId":
 
 def model(link=LINK):
     gw = FakeArchicad()
+    gw.add_story(0, "1F")
+    gw.add_story(1, "2F", 3.0)
     gw.shown_story = 1
     gw.add_element(ZONE, "Zone", 1, details={"height": 3.0, "linkToSettings": dict(link)}, props={PROP: "a"})
     return gw

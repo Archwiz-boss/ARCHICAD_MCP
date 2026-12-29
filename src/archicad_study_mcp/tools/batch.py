@@ -81,6 +81,12 @@ _LINK_KEYS = ("homeStoryDifference", "newCreationMode", "linkToSettings")
 # Tapir reads a new wall's zCoordinate as absolute only without floorIndex; the batch always has one.
 _WALL_Z = (" For CreateWalls, zCoordinate is the height above the written story, not above project zero: "
            "subtract the story level from an absolute elevation.")
+# A wall read back within 1 mm of the elevation shown in the preview is where it was asked for. Archicad and the JSON
+# answers carry doubles, so rounding is far smaller, and a mix-up of relative and absolute is a whole story level.
+WALL_BOTTOM_TOLERANCE_M = 0.001
+_STORIES_UNREADABLE = ("Could not read the stories of the project, so the stories written for the new elements could not "
+                       "be checked. Nothing was written. Check that Archicad has the project open and answers, then "
+                       "preview again.")
 
 
 # With these valueStatus values Tapir 3.0.0 ignores propertyValue (enum ValueStatus in multiconn_archicad 0.11.2).
@@ -218,7 +224,7 @@ def _story_settings(gw, port) -> tuple[int | None, list[dict]]:
     try:
         settings = ac.story_settings(gw, port)
         rows = settings.get("stories")
-        rows = [s for s in rows if isinstance(s, dict)] if isinstance(rows, list) else []
+        rows = [dict(s) for s in rows if isinstance(s, dict)] if isinstance(rows, list) else []
         return _whole(settings.get("actStory")), rows
     except Exception:
         return None, []
@@ -271,9 +277,7 @@ def _refuse_unwritten_stories(commands: list[dict]) -> None:
                 found.append(f"{where}: the new element is not written out in the batch itself, so its story cannot "
                              f"be read. Write the item out, with {field}.")
                 continue
-            label = item.get("id") if isinstance(item.get("id"), str) and item.get("id") else item.get("name")
-            if isinstance(label, str) and label:
-                where += f" ({label[:40]!r})"
+            where += _item_label(item)
             if item.get(field) is None:
                 found.append(f"{where}: no story is written. Add {field} with the story index.")
             elif _written_story(name, item) is None:
@@ -290,6 +294,89 @@ def _refuse_unwritten_stories(commands: list[dict]) -> None:
             f"{' '.join(found[:10])}{more} Nothing was run. Every new element must name its story; the batch does not "
             "guess it from the current story or an elevation. Take the story index from get_stories, write it in the "
             f"field named above, then preview again.{wall_z}")
+
+
+def _written_items(commands):
+    """(command index, command name, item position, item, written story) of every new element that names its story."""
+    for i, c in enumerate(commands):
+        name = c["command"]
+        key, field = _NEW_ELEMENTS.get(name, (None, None))
+        if field:
+            for n, item in enumerate(_items(c, key)):
+                if (story := _written_story(name, item)) is not None:  # None: _validate refused the batch
+                    yield i, name, n, item, story
+
+
+def _story_row(index, stories) -> dict | None:
+    return next((s for s in stories if _whole(s.get("index")) == index), None)
+
+
+def _metres(value) -> float | None:
+    """A finite number as Archicad gives it. A text or a yes/no value is no height."""
+    return float(value) if type(value) in (int, float) and math.isfinite(value) else None
+
+
+def _level(index, stories) -> float | None:
+    return _metres((_story_row(index, stories) or {}).get("level"))
+
+
+def _refuse_unknown_stories(commands, stories) -> None:
+    """Refuse, before the trial run, when a new element names a story the project does not have, or when the stories
+    cannot be read. A batch without new elements that name a story is not concerned."""
+    items = list(_written_items(commands))
+    if not items:
+        return
+    if not stories:
+        raise ac.ArchicadDataError(_STORIES_UNREADABLE)
+    found = [f"Command {i} ({name}), {_NEW_ELEMENTS[name][0]}[{n}]{_item_label(item)}: {_NEW_ELEMENTS[name][1]} is "
+             f"{story}, which is no story of this project." for i, name, n, item, story in items
+             if _story_row(story, stories) is None]
+    if found:
+        more = f" And {len(found) - 10} more." if len(found) > 10 else ""
+        listed = [_story_text(_whole(s.get("index")), stories) for s in stories]
+        rest = f", and {len(listed) - 30} more" if len(listed) > 30 else ""
+        raise ac.ArchicadDataError(
+            f"{' '.join(found[:10])}{more} Nothing was run. Stories of the project: {', '.join(listed[:30])}{rest}. Ask "
+            "the user which story is meant, write its index, then preview again.")
+
+
+def _check_written_stories(commands, was, now) -> None:
+    """Refuse the apply when a story written for a new element is not the story of the preview any more. Tapir's
+    floorId stays with a story while its index can go to another one. The level counts only for new walls: it decides
+    their absolute elevation. Names and the levels of other stories do not matter."""
+    items = list(_written_items(commands))
+    if not items:
+        return
+    if not now:
+        raise ac.ArchicadDataError(_STORIES_UNREADABLE)
+    walls = {story for _, name, _, _, story in items if name == "CreateWalls"}
+    found = []
+    for story in sorted({story for *_, story in items}):
+        before, after = _story_row(story, was) or {}, _story_row(story, now)
+        named = _story_text(story, was)
+        if after is None:
+            found.append(f"{named} is not in the project any more.")
+        elif before.get("floorId") != after.get("floorId"):
+            found.append(f"{named} is another story now: {_story_text(story, now)}.")
+        elif story in walls:
+            old, new = _level(story, was), _level(story, now)
+            if old is None or old != new:
+                found.append(f"The level of {named} was {_level_text(old)} at preview and is {_level_text(new)} now, "
+                             "which decides the elevation of the new walls.")
+    if found:
+        raise ac.ArchicadDataError(
+            f"Stories written for new elements are not as they were at preview. {' '.join(found)} Nothing was written "
+            "and the plan_token is used up. Check the stories, then preview again and ask for confirmation.")
+
+
+def _level_text(level) -> str:
+    return "unreadable" if level is None else f"{level!r} m"
+
+
+def _item_label(item) -> str:
+    """The id or name of an item, for a message that points to it."""
+    label = item.get("id") if isinstance(item.get("id"), str) and item.get("id") else item.get("name")
+    return f" ({label[:40]!r})" if isinstance(label, str) and label else ""
 
 
 def _short(value) -> str:
@@ -471,6 +558,68 @@ def _new_element_stories(commands, previewed, answers, state) -> dict:
                         for (i, basis, story, guid, source, wall_changed, changed), count in groups.items()]}
 
 
+def _wall_bottoms(commands, resolved, answers, stories) -> list[dict]:
+    """The bottom of every new wall as an absolute elevation, or None and why it is not known. Tapir 3.0.0 and 3.2.0
+    (CreateWallsCommand::SetTypeSpecificParameters) set the bottom offset of a wall with a written floorIndex to
+    zCoordinate, 0 when it is not written, after the tool defaults and the favorite, so neither brings an offset in."""
+    rows = []
+    for i, name, n, item, story in _written_items(commands):
+        if name != "CreateWalls":
+            continue
+        level, z = _level(story, stories), item.get("zCoordinate", 0.0)
+        count = len(_items(commands[i], "wallsData"))
+        changed = _changed_by(resolved, i, _created_guids(answers, i, n, count))
+        reason = None
+        if changed:
+            named = " and ".join(f"command {j} ({commands[j]['command']})" for j in changed)
+            reason = f"Changed in the same batch by {named}, which may move the wall."
+        elif _relative_link(name, item):
+            reason = "The item sets a home story link that counts from the current story and can decide the story."
+        elif "bottomOffset" in item:
+            reason = "The item also writes bottomOffset, which would replace zCoordinate."
+        elif _has_key(z, "resultOf"):
+            reason = "zCoordinate is a resultOf reference; its value is not written in the batch."
+        elif _metres(z) is None:
+            reason = f"zCoordinate is {_short(z)}, which is no height in metres."
+        elif level is None:
+            reason = "The level of the written story could not be read. The batch cannot be applied like this."
+        row = {"commandIndex": i, "item": n}
+        if isinstance(item.get("id"), str) and item["id"]:
+            row["id"] = item["id"]
+        row |= {"story": _story_label(story, stories) | {"level_m": level}, "zCoordinate": item.get("zCoordinate"),
+                "bottom_elevation_m": None if reason else round(level + z, 6)}
+        if "zCoordinate" not in item:
+            row["zCoordinate_note"] = "Not written: Tapir uses 0, the level of the written story."
+        if reason:
+            row["reason"] = reason
+        rows.append(row | ({"changed_by_command_indexes": list(changed)} if changed else {}))
+    return rows
+
+
+def _wall_elevations(rows) -> dict:
+    """The walls of the preview, at most SHOWN one by one, and all of them grouped by story and elevation."""
+    groups: dict[tuple, dict] = {}
+    for row in rows:
+        key = (row["story"]["index"], row["bottom_elevation_m"], row.get("reason"))
+        group = groups.setdefault(key, {"story": row["story"], "bottom_elevation_m": row["bottom_elevation_m"],
+                                        "count": 0} | ({"reason": row["reason"]} if "reason" in row else {}))
+        group["count"] += 1
+    return {"walls": rows[:SHOWN], "walls_total": len(rows), "walls_omitted": max(0, len(rows) - SHOWN),
+            "groups": list(groups.values())}
+
+
+def _wall_note(elevations) -> str:
+    note = (_WALL_Z + " Before asking for confirmation, tell the user the absolute bottom elevation of the new walls "
+            "from wall_elevations.groups, which counts all of them, in metres above project zero. Where "
+            "bottom_elevation_m is null, say that it is not known and give the reason. apply_command_batch refuses the "
+            "batch when the level of a story written for a new wall has changed, and after the write it reads the "
+            "bottom of every new wall back; a difference, or a wall that cannot be compared, is no success.")
+    if elevations["walls_omitted"]:
+        note += (f" {elevations['walls_omitted']} walls are omitted from wall_elevations.walls; tell the user how many. "
+                 "wall_elevations.groups includes them.")
+    return note
+
+
 # These only write data of an element and cannot move it or change its story.
 _KEEPS_PLACE = {"SetPropertyValuesOfElements", "SetClassificationsOfElements"}
 
@@ -622,13 +771,18 @@ def _result_of_failure_note(response: dict) -> str:
     return " " + _RESULT_OF_GUIDANCE if isinstance(message, str) and "resultOf" in message else ""
 
 
-def _prepare(gw, port, commands, undo_name) -> tuple[list[dict], str, dict]:
+def _prepare(gw, port, commands, undo_name, was=None) -> tuple[list[dict], str, dict]:
+    """Read and check what the batch refers to. was: the stories of the preview, when this is the apply."""
     commands = _validate(commands)
     project = _project(gw, port)
     state = _state(gw, port, commands)
     if _project(gw, port) != project:
         raise ac.ArchicadDataError(STALE_PREVIEW)
     state["project"] = project
+    if was is None:
+        _refuse_unknown_stories(commands, state["stories"])
+    else:  # before anything else is compared, so that the refusal can name the story and its levels
+        _check_written_stories(commands, was, state["stories"])
     missing = [g for g, r in state["elements"].items() if "error" in r]
     if missing:
         raise ac.ArchicadDataError(f"Elements not found or not readable: {missing[:10]}. Nothing was run.")
@@ -721,8 +875,9 @@ def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[di
                        "apply_command_batch reads the story of every new element back and compares it with the written "
                        "one, a door or window with the story of its host wall; a difference or an unreadable story is "
                        "reported and is no success. Copies cannot be read back.")
-    if any(c["command"] == "CreateWalls" for c in commands):
-        story_note += _WALL_Z + " The read-back compares the story only, not this height."
+    if res.get("success") is True and (bottoms := _wall_bottoms(commands, previewed, answers, before["stories"])):
+        out["wall_elevations"] = _wall_elevations(bottoms)
+        story_note += _wall_note(out["wall_elevations"])
     for row in placed["stories"]:
         source = row.get("owner_wall_command_index")
         by = sorted({*([] if source is None else [source]), *row.get("owner_wall_changed_by_command_indexes", []),
@@ -921,6 +1076,46 @@ def _story_checks(targets, rows, deleted, stories) -> dict:
     return {"stories_checked": checked, "story_mismatch": mismatches, "story_unreadable": unreadable}
 
 
+def _wall_checks(gw, port, bottoms, targets, rows, deleted) -> dict:
+    """Compare the bottom of each new wall with the elevation of the preview. Tapir gives bottomOffset above the
+    wall's own home story (the reading of heights.wall_base), so the level of the story read back is added, from the
+    stories as they are after the write. A wall whose elevation the preview did not know is not counted as checked."""
+    if not bottoms:
+        return {}
+    guids = {(t["commandIndex"], t["item"]): t["guid"] for t in targets}
+    stories = _story_settings(gw, port)[1]
+    checked, mismatches, unverified = 0, [], []
+    for bottom in bottoms:
+        guid = guids.get((bottom["commandIndex"], bottom["item"]))
+        if guid in deleted or (guid and "error" in rows[guid]):
+            continue  # deleted again by the batch, or listed as created_but_missing
+        row = rows[guid] if guid else {}
+        expected, level = bottom["bottom_elevation_m"], _level(_whole(row.get("floorIndex")), stories)
+        details = row.get("details")
+        offset = _metres(details.get("bottomOffset")) if isinstance(details, dict) else None
+        actual = None if level is None or offset is None else round(level + offset, 6)
+        if guid is None:
+            reason = "Tapir returned no GUID for this new wall, so its bottom could not be read."
+        elif expected is None:
+            reason = f"The preview could not tell the elevation. {bottom['reason']}"
+        elif offset is None:
+            reason = "Archicad returned no bottom offset for this new wall."
+        elif level is None:
+            reason = "The level of the story this new wall is on could not be read."
+        else:
+            reason = None
+        found = {"commandIndex": bottom["commandIndex"], "item": bottom["item"], "guid": guid,
+                 "expected_m": expected, "read_back_m": actual}
+        if reason:
+            unverified.append(found | {"reason": reason})
+        elif abs(actual - expected) > WALL_BOTTOM_TOLERANCE_M + 1e-9:
+            mismatches.append(found)
+        else:
+            checked += 1
+    return {"wall_elevations_checked": checked, "wall_elevation_mismatch": mismatches,
+            "wall_elevation_unverified": unverified}
+
+
 def _verify(gw, port, commands, before, answers, copies=0):
     resolved = _resolve_commands(commands, answers)
     deleted = set(_element_guids([c for c in resolved if c["command"] == "DeleteElements"]))
@@ -939,6 +1134,10 @@ def _verify(gw, port, commands, before, answers, copies=0):
     stories = _story_checks(targets, rows, deleted, before["stories"])
     failures += [f"Command {row['commandIndex']} ({row['command']}), item {row['item']}: {row['reason']}"
                  for row in stories["story_unreadable"]]
+    walls_read = _wall_checks(gw, port, _wall_bottoms(commands, resolved, answers, before["stories"]), targets, rows,
+                              deleted)
+    failures += [f"Command {row['commandIndex']} (CreateWalls), item {row['item']}: bottom elevation not checked. "
+                 f"{row['reason']}" for row in walls_read.get("wall_elevation_unverified", [])]
     if copies:
         failures.append(f"The story of {copies} requested copy item(s) could not be read back: Tapir does not return "
                         "the GUID of a copy.")
@@ -947,20 +1146,20 @@ def _verify(gw, port, commands, before, answers, copies=0):
                  if g not in deleted and g not in wrote_props and g not in before["host_walls"] and rows[g] == row]
     return {"created": sorted(set(created) - set(missing)), "created_but_missing": missing,
             "deleted_but_present": still_there, "unexpectedly_missing": lost, "property_mismatch": mismatches,
-            "no_visible_change": unchanged, "read_back_errors": failures, **stories,
+            "no_visible_change": unchanged, "read_back_errors": failures, **stories, **walls_read,
             "verification": ("unverified" if failures else
                              "mismatch" if missing or still_there or lost or mismatches or stories["story_mismatch"]
-                             else "checked"),
+                             or walls_read.get("wall_elevation_mismatch") else "checked"),
             "not_checked": ("Elements in no_visible_change read the same as before; look at them in Archicad. Of new "
-                            "elements, only their existence and their story are read back; copies are not read back "
-                            "at all. Other requested values than properties, and layer, classification or property "
+                            "elements, only their existence, their story and the bottom elevation of walls are read "
+                            "back; copies are not read back at all. Other requested values than properties, and layer, classification or property "
                             "definitions, are not compared one by one.")}
 
 
 def apply_command_batch_impl(gw: ArchicadGateway, port: int, plan_token_: str, *, allow_delete: bool = False) -> dict:
     with apply_preview(gw, port, plan_token_, "command_batch", store=_previews) as run:
-        commands, undo_name, before = _prepare(gw, port, *run.inputs)
         expected = run.previewed()
+        commands, undo_name, before = _prepare(gw, port, *run.inputs, was=expected.stories)
         walls = {g: expected.elements[g] for g in before["hosts"] if before["compared"][g] != expected.elements[g]}
         if walls:  # the refusal names the walls
             raise ac.ArchicadDataError(_host_walls_changed(walls, before["compared"], expected.stories,
@@ -976,9 +1175,27 @@ def apply_command_batch_impl(gw: ArchicadGateway, port: int, plan_token_: str, *
                                   "pass allow_delete=true.")
         run.consume(plan, writes=len(commands), confirmation_error=confirmation_error)
     # The token is claimed: from here on nothing makes it usable again, and a refusal says that it is used up.
-    if before["bound"]:  # Tapir cannot do this check inside the write batch.
-        _check_story(expected.story, *_story_settings(gw, port))
+    if before["bound"] or any(True for _ in _written_items(commands)):
+        # Tapir cannot do these checks inside the write batch.
+        current, stories = _story_settings(gw, port)
+        _check_project_before_sending(run, len(commands))  # the last read: the comparisons below ask Archicad nothing
+        _check_written_stories(commands, expected.stories, stories)
+        if before["bound"]:
+            _check_story(expected.story, current, stories)
+    # Without the read of the stories, the project check of run.consume is the last read before sending.
     return _execute(gw, port, commands, undo_name, before)
+
+
+def _check_project_before_sending(run, writes) -> None:
+    """The project check of the shared write flow, once more after the token is claimed: reading the stories took
+    another round trip, in which the user can open another project."""
+    try:
+        run.sending(writes)
+    except Exception as error:
+        what = ("The open project is not the one of the preview any more." if str(error) == STALE_PREVIEW else
+                f"Could not read which project is open ({type(error).__name__}: {error}).")
+        raise ac.ArchicadDataError(f"{what} Nothing was written and the plan_token is used up. Check which project is "
+                                   "open in Archicad, then preview again and ask for confirmation.") from error
 
 
 def _execute(gw, port, commands, undo_name, before):
@@ -1037,8 +1254,12 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         and requests to restore defaults. It lists up to 100 elements and 100 property changes, with totals and
         omitted counts. Every new element must name its story as a whole number in its item: floorInd for arcs,
         circles, hatches, hotspots, lines, polylines and splines, floorIndex for the other elements. Without it the
-        batch is refused before anything runs; a story is never guessed from the current story or an elevation.
-        For CreateWalls, zCoordinate is the height above the written story, not an absolute elevation.
+        batch is refused before anything runs; a story is never guessed from the current story or an elevation. A
+        story index the project does not have is refused too, before the trial run, with the stories it has.
+        For CreateWalls, zCoordinate is the height above the written story, not an absolute elevation (0 if not
+        written). wall_elevations gives the absolute bottom elevation in metres: up to 100 walls one by one, and all
+        of them in groups by story and elevation. Tell the user these elevations before asking for confirmation;
+        bottom_elevation_m is null with a reason where it is not known.
         Doors and windows have no story field: give ownerWallId, they go on the story of that wall, which is read
         and bound (owner_wall_guid); apply refuses when the wall changed. new_elements gives the story of new
         elements. With a door, a window, a copy or a home story link in the batch, apply refuses when another story
@@ -1058,9 +1279,12 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         the model before previewing again. Check verification first. Incomplete read-back keeps the batch response
         and reports unverified. Detailed read-back fields may be absent. The story of every new element is read back
         and compared with the written one, a door or window with its host wall: story_mismatch and story_unreadable
-        name the elements, and either one is no success. Copies cannot be listed or read back, so a batch with
+        name the elements, and either one is no success. The bottom of every new wall is read back too and compared
+        with the elevation of the preview (1 mm): wall_elevation_mismatch and wall_elevation_unverified name the
+        walls, and either one is no success. Copies cannot be listed or read back, so a batch with
         copies is reported as unverified: tell the user what copies_not_checked says. Refused when a host wall
-        changed since the preview, or the current story for a batch bound to it.
+        changed since the preview, a story written for a new element is gone or is another one, the level of a
+        story written for a new wall changed, or the current story for a batch bound to it.
         Set allow_delete only when the user explicitly approved deleting."""
         return apply_command_batch_impl(gateway_provider(), port, plan_token, allow_delete=allow_delete)
 

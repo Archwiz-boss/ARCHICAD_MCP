@@ -66,8 +66,9 @@ def put(gw, row, story):
 
 def stored(item):
     """What the fake keeps of a new element. The link is left out: the fake reads one back only in the form Tapir
-    reports for an existing element."""
-    return {key: value for key, value in item.items() if key != "linkToSettings"}
+    reports for an existing element. The bottom offset is what Tapir makes of a wall's zCoordinate."""
+    return {key: value for key, value in item.items() if key != "linkToSettings"} | {
+        "bottomOffset": item.get("zCoordinate", 0.0)}
 
 
 def model():
@@ -656,8 +657,9 @@ def test_an_unreadable_current_story_is_refused(answer):
     refused(gw, [DOOR], token, "Could not read the current story")
     with pytest.raises(ArchicadDataError, match="Could not read the current story"):
         preview(gw, [DOOR])
-    explicit = [cmd("CreateWalls", on("CreateWalls", 1))]  # needs no current story
-    assert batch.apply_command_batch_impl(gw, 1, preview(gw, explicit)["plan_token"])["success"]
+    explicit = [cmd("CreateWalls", on("CreateWalls", 1))]  # needs no current story, but the stories themselves
+    with pytest.raises(ArchicadDataError, match="Could not read the stories of the project"):
+        preview(gw, explicit)
 
 
 def test_the_story_is_read_last_before_sending():
@@ -665,7 +667,8 @@ def test_the_story_is_read_last_before_sending():
     token, calls, real = preview(gw, [DOOR])["plan_token"], [], gw.tapir
     gw.tapir = lambda port, name, p=None: calls.append(name) or real(port, name, p)
     batch.apply_command_batch_impl(gw, 1, token)
-    assert calls[calls.index("ExecuteCommands") - 1] == "GetStories"
+    sent = calls.index("ExecuteCommands")
+    assert calls[sent - 2:sent] == ["GetStories", "GetProjectInfo"]
 
 
 def test_a_switch_between_the_checks_and_sending_is_refused():
@@ -707,9 +710,11 @@ def test_deletion_approval_is_asked_only_on_the_right_story():
     assert batch.apply_command_batch_impl(gw, 1, token, allow_delete=True)["written"]
 
 
-def test_story_levels_do_not_bind_a_batch_that_names_its_stories():
-    """Nothing is placed by elevation any more, so changing a story level after the preview refuses nothing."""
-    gw, commands = model(), [cmd("CreateWalls", on("CreateWalls", 1, zCoordinate=3.2))]
+@pytest.mark.parametrize("name", [name for name in CREATE if name != "CreateWalls"])
+def test_story_levels_do_not_bind_a_batch_that_names_its_stories(name):
+    """Nothing is placed by elevation any more, so changing a story level after the preview refuses nothing. For walls,
+    whose absolute elevation the preview shows, see test_batch_wall_elevation.py."""
+    gw, commands = model(), [cmd(name, on(name, 1))]
     token = preview(gw, commands)["plan_token"]
     gw.stories[1]["level"], gw.stories[1]["name"] = 3.5, "Level 2"
     out = batch.apply_command_batch_impl(gw, 1, token)
@@ -923,16 +928,17 @@ def test_a_new_element_that_is_missing_is_reported_once():
 
 def test_without_the_read_back_a_wrong_story_would_pass(monkeypatch):
     """What the read-back is for: with it switched off, the same wrong story is reported as success."""
-    commands = [cmd("CreateWalls", on("CreateWalls", 2))]
-    assert not applied(commands, elsewhere(model(), "CreateWalls"))["success"]
+    commands = [cmd("CreateSlabs", on("CreateSlabs", 2))]
+    assert not applied(commands, elsewhere(model(), "CreateSlabs"))["success"]
     monkeypatch.setattr(batch, "_story_checks", lambda *a: {
         "stories_checked": 0, "story_mismatch": [], "story_unreadable": []})
-    assert applied(commands, elsewhere(model(), "CreateWalls"))["success"]
+    assert applied(commands, elsewhere(model(), "CreateSlabs"))["success"]
 
 
 def test_the_result_says_what_is_read_back_of_new_elements():
     text = applied([cmd("CreateWalls", on("CreateWalls", 1))])["not_checked"]
-    assert "only their existence and their story are read back" in text and "copies are not read back" in text
+    assert "only their existence, their story and the bottom elevation of walls are read back" in text
+    assert "copies are not read back" in text
 
 
 # -- Copies: Tapir returns no GUID, so their story cannot be read back --

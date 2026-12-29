@@ -416,6 +416,17 @@ class FakeArchicad:
         style["angle"] = d.get("angle", style["angle"])
         return d | {"position": {k: d["coordinate"][k] for k in "xy"}, "angle": style["angle"], "style": style}
 
+    def _t_CreateWalls(self, p):
+        """As Tapir 3.0.0 and 3.2.0 with floorIndex written: zCoordinate is the bottom offset above that story."""
+        out = []
+        for d in p["wallsData"]:
+            kept = {k: v for k, v in d.items() if k not in ("zCoordinate", "floorIndex", "linkToSettings")}
+            made = self._created("Wall", kept | {"bottomOffset": d.get("zCoordinate", 0.0)})
+            if made["elementId"]["guid"] in self.elements:
+                self.elements[made["elementId"]["guid"]] |= {"floorIndex": d["floorIndex"], "id": d.get("id", "")}
+            out.append(made)
+        return {"elements": out}
+
     def _t_CreateColumns(self, p):
         self.writes.append({"CreateColumns": p})
         out = []
