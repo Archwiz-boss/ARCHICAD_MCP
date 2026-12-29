@@ -204,7 +204,7 @@ Tapir 安裝程式、各 client 設定檔位置、macOS、DXF 選用套件與疑
 
 repo 就是知識站的資料庫。`scripts/gen_site.py` 從 domain、skill、原則、`docs/*.md` 說明、server 註冊的工具、版本矩陣與 CHANGELOG 產生 `docs/` 底下的網頁，每份文件都有自己的頁面，視覺風格延續 archwiz.net 的圖紙語彙。
 
-- 改了 repo 內容，在本機執行 `python scripts/gen_site.py` 重新產生；CI 會檢查頁面是否過期或多出沒有來源的頁面。
+- 改了 repo 內容，可在本機執行 `python scripts/gen_site.py` 預覽；網頁不放進程式庫，合併到主線時由發佈流程重新產生。CI 會檢查網站能完整產生、連結與圖片不斷。
 - 另一個獨立產品：[Archwiz Platform 介紹頁](https://mcp.archwiz.net/platform.html)。
 - 推上 `main` 後，`.github/workflows/pages.yml` 會重新產生網站並發布到 [mcp.archwiz.net](https://mcp.archwiz.net/)。
 
