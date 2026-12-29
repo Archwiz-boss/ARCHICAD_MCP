@@ -120,11 +120,12 @@
 <li>第六輪測 0.18.3（commit f120e50）的步行距離，指定的 5 項全部通過。走過 6 個樓層並和舊版比較，沒有距離變短，失去路徑的 13 個 Zone 全部恢復。</li>
 <li>第七輪（2026-12-23）測 0.19.0（commit b2ff246）的重疊檢查，指定的 5 項中 4 項實機通過，關鍵字排除只用模擬名稱測過。已知的 9 對重疊全部列出，另外 5 個樓層沒有誤報。其他數量與距離和前一版相同。</li>
 <li>第八輪（2026-12-27 至 12-28）改用另一個專門建立的小型測試模型（6 個樓層、虛構資料），對照官方 JSON API、手算與固定規則。最後一次測的是 commit 2df8c96。6 支由「未核對」改為通過，3 支寫入工具與改過讀值方式的工具重測後維持通過。範圍見<a href="#第八輪的範圍">第八輪的範圍</a>。</li>
+<li>第九輪（2026-12-29）用新建的小型測試模型（3 個樓層、虛構資料）重測 commit 08348b5 的 <code>get_zone_takeoff</code>、<code>get_exterior_openings_by_zone</code>、<code>get_wall_takeoff</code>，三支都和手算相符，改回通過。範圍見<a href="#第九輪的範圍">第九輪的範圍</a>。</li>
 <li>批次寫入的 2 支另外在四個提交上分段測試：d978fa8、b2ef7e2、66fe975、5fe3dfe，全部符合預期，當時改為通過。之後又改了樓層標高、宿主牆與 Zone 樓層的判斷，新行為只有離線測試，所以改回待重測。範圍見<a href="#批次寫入的範圍">批次寫入的範圍</a>。</li>
 </ul>
-<h3 id="通過52-支">通過（52 支）</h3>
+<h3 id="通過54-支">通過（54 支）</h3>
 <p>讀取結果與已知答案一致，或寫入後讀回正確：</p>
-<p><code>list_archicad_instances</code>、<code>find_elements</code>、<code>list_layers</code>、<code>get_wall_takeoff</code>、<code>check_collisions</code>、<code>check_finish_codes</code>、<code>check_green_material_schema</code>、<code>read_dxf_layers</code>、<code>read_dxf_columns</code>、<code>read_dxf_beams</code>、<code>preview_zone_heights</code>、<code>apply_zone_heights</code>、<code>preview_zone_numbering</code>、<code>apply_zone_numbering</code>、<code>preview_finish_code_remap</code>、<code>apply_finish_code_remap</code>、<code>preview_beam_slab_alignment</code>、<code>apply_beam_slab_alignment</code>、<code>check_wall_orientation</code>、<code>get_green_material_info</code>、<code>preview_green_material_write</code>、<code>apply_green_material_write</code>、<code>preview_place_views</code>、<code>preview_create_columns</code>、<code>apply_create_columns</code>、<code>preview_create_beams</code>、<code>apply_create_beams</code>、<code>preview_create_grids</code>、<code>apply_create_grids</code>、<code>preview_wall_sections</code>、<code>apply_wall_sections</code>、<code>preview_wall_thickness_dimensions</code>、<code>apply_wall_thickness_dimensions</code>、<code>preview_facade_panels</code>、<code>apply_facade_panels</code>、<code>preview_curtain_panel_pattern</code>、<code>apply_curtain_panel_pattern</code>、<code>preview_text_edits</code>、<code>apply_text_edits</code>、<code>preview_layer_visibility</code>、<code>apply_layer_visibility</code>、<code>preview_table_worksheet</code>、<code>apply_table_worksheet</code>、<code>count_openings_by_zone</code>、<code>apply_place_views</code>、<code>check_walking_distance</code>、<code>get_stories</code>、<code>list_properties</code>、<code>get_element_table</code>、<code>check_duplicate_marks</code>、<code>highlight_elements_by_value</code>、<code>clear_highlight</code></p>
+<p><code>list_archicad_instances</code>、<code>find_elements</code>、<code>list_layers</code>、<code>get_wall_takeoff</code>、<code>check_collisions</code>、<code>check_finish_codes</code>、<code>check_green_material_schema</code>、<code>read_dxf_layers</code>、<code>read_dxf_columns</code>、<code>read_dxf_beams</code>、<code>preview_zone_heights</code>、<code>apply_zone_heights</code>、<code>preview_zone_numbering</code>、<code>apply_zone_numbering</code>、<code>preview_finish_code_remap</code>、<code>apply_finish_code_remap</code>、<code>preview_beam_slab_alignment</code>、<code>apply_beam_slab_alignment</code>、<code>check_wall_orientation</code>、<code>get_green_material_info</code>、<code>preview_green_material_write</code>、<code>apply_green_material_write</code>、<code>preview_place_views</code>、<code>preview_create_columns</code>、<code>apply_create_columns</code>、<code>preview_create_beams</code>、<code>apply_create_beams</code>、<code>preview_create_grids</code>、<code>apply_create_grids</code>、<code>preview_wall_sections</code>、<code>apply_wall_sections</code>、<code>preview_wall_thickness_dimensions</code>、<code>apply_wall_thickness_dimensions</code>、<code>preview_facade_panels</code>、<code>apply_facade_panels</code>、<code>preview_curtain_panel_pattern</code>、<code>apply_curtain_panel_pattern</code>、<code>preview_text_edits</code>、<code>apply_text_edits</code>、<code>preview_layer_visibility</code>、<code>apply_layer_visibility</code>、<code>preview_table_worksheet</code>、<code>apply_table_worksheet</code>、<code>count_openings_by_zone</code>、<code>apply_place_views</code>、<code>check_walking_distance</code>、<code>get_stories</code>、<code>list_properties</code>、<code>get_element_table</code>、<code>check_duplicate_marks</code>、<code>highlight_elements_by_value</code>、<code>clear_highlight</code>、<code>get_zone_takeoff</code>、<code>get_exterior_openings_by_zone</code></p>
 <p>有些情境沒有測到：</p>
 <ul>
 <li>依類型列出元件的工具，需要平面圖或 3D 視窗在前景；前景是其他視窗時會停止並提示。</li>
@@ -134,27 +135,30 @@
 <li><code>apply_table_worksheet</code>：文字是否看得見，用 API 的可見性篩選確認，沒有用眼睛確認。</li>
 <li><code>check_walking_distance</code>：距離是網格估算。以直線距離下限、不同格子大小、新舊版比較與追蹤路徑確認，沒有用量測工具逐一核對。前後兩層牆各有一扇門的情況只有離線測試。Zone 只有一部分走不到時，目前和完全沒有路徑顯示同樣的訊息，之後會改成分開列出。</li>
 <li><code>check_wall_orientation</code>：真實樓層的結果沒有逐一核對。</li>
+<li><code>get_exterior_openings_by_zone</code>：高度帶的跨樓層換算與錨定方式只用窗、直牆核對，沒有測門、斜牆與牆頂連結樓層的牆。換算用的樓層標高只在公制專案實測，英制專案未實測。真實樓層的結果沒有逐一核對。</li>
+<li><code>get_zone_takeoff</code>：用關鍵字排除重疊 Zone 中的一個，只用模擬名稱測過。真實模型裡每一對的兩個 Zone 名稱相同，關鍵字無法只排除其中一個，要先在 Archicad 改名或刪除。真實樓層的結果沒有逐一核對。</li>
+</ul>
+<p>下列工具仍標為通過，但有些行為是在實機測試之後才改的，或實機沒有遇到，<strong>這些部分只有離線測試</strong>：</p>
+<ul>
+<li><code>count_openings_by_zone</code>：天窗的各 Zone 數量，以及沒有 ID 或圖庫元件名稱的門窗分組。</li>
+<li><code>get_green_material_info</code>：整列讀取失敗的元件改計入「資料不明」；部分欄位讀不到時的合併。</li>
+<li><code>highlight_elements_by_value</code>：輸入的文字剛好等於圖例「其他」那一列時，分開顯示。</li>
+<li><code>count_openings_by_zone</code>、<code>get_exterior_openings_by_zone</code>、<code>get_zone_takeoff</code>：關聯資料或元件清單的 GUID 大小寫不同時，仍視為同一個元件。兩側同一個 Zone 的開口清單超過 300 筆時截短。</li>
+<li><code>get_exterior_openings_by_zone</code>：有一樘算不出來時整區高度帶留空，以及讀不到 Zone 頂部標高、樓層標高，或缺寬、缺高、缺窗台高度的開口。</li>
+<li><code>get_zone_takeoff</code>：同一道牆另有開口缺少 Zone 關係時，相關工項留空。</li>
+<li><code>get_exterior_openings_by_zone</code>、<code>get_zone_takeoff</code> 的別層開口清單：開口的始位樓層是別層，但 Archicad 仍把它關聯到這一層的 Zone；缺資料而無法判斷高度；讀不到 Zone 頂部標高時，改用底部偏移加高度，並以上方最近的樓層線或再加地板厚度為上限；清單需要的讀取失敗時回傳 null 與原因，主要結果照常回傳。</li>
+<li><code>get_exterior_openings_by_zone</code>、<code>get_zone_takeoff</code> 的警告：開口、Zone 或開口所在的牆讀不到，Zone 缺底部偏移，隱藏圖層的檢查失敗。</li>
+<li><code>get_zone_takeoff</code>、<code>get_exterior_openings_by_zone</code>、<code>get_wall_takeoff</code>：開口尺寸或 Zone 高度不是有限數值（例如 NaN）時視為缺值。</li>
 </ul>
 <h3 id="可執行數值未核對19-支">可執行，數值未核對（19 支）</h3>
 <p>指令正常回應，但沒有獨立核對數值：</p>
 <p><code>get_version_support</code>、<code>get_model_summary</code>、<code>check_zone_area_definitions</code>、<code>check_parking_spaces</code>、<code>find_tall_walls</code>、<code>list_building_materials</code>、<code>get_unused_attributes</code>、<code>get_mep_preference_tables</code>、<code>get_attribute_folders</code>、<code>get_classification_tree</code>、<code>get_profile_preview</code>、<code>get_layout_book</code>、<code>list_views</code>、<code>get_grids</code>、<code>find_ifc_structural_candidates</code>、<code>get_library_part_usage</code>、<code>get_zone_contents</code>、<code>get_curtain_wall_panels</code>、<code>check_detectors_by_zone</code></p>
 <ul>
 <li><code>check_detectors_by_zone</code> 只測到「數量不足」，沒有測到距離檢查。</li>
-<li><code>check_parking_spaces</code>、<code>find_tall_walls</code> 這一輪改了讀不到屬性時的處理。<code>find_tall_walls</code> 新舊版在實機比較過，有填值的結果相同，但數值沒有逐一核對；測試模型沒有車位，<code>check_parking_spaces</code> 的新處理只有離線測試。</li>
+<li><code>check_parking_spaces</code>、<code>find_tall_walls</code> 這一輪改了讀不到屬性時的處理。<code>find_tall_walls</code> 新舊版在實機比較過，有填值的結果相同，但數值沒有逐一核對；第八輪的模型沒有車位；之後另放 6 個車位補測，分組、數量與寬長不足都和手算相同，熱連結與讀不到尺寸的車位沒有測到，所以維持未核對。</li>
 </ul>
-<h3 id="待重測4-支">待重測（4 支）</h3>
+<h3 id="待重測2-支">待重測（2 支）</h3>
 <p><code>preview_command_batch</code>、<code>apply_command_batch</code> 先前實測通過，之後又改了樓層標高、宿主牆與 Zone 樓層的判斷，新行為只有離線測試。先前的紀錄見<a href="#批次寫入的範圍">批次寫入的範圍</a>。</p>
-<p><code>get_exterior_openings_by_zone</code>、<code>get_zone_takeoff</code> 在 Archicad 28 測試模型上發現重複計算。同一個門或窗的兩側都回報為同一個 Zone 時：</p>
-<ul>
-<li><code>get_exterior_openings_by_zone</code>（採光、排煙檢討用）把開口面積算兩次，開口面積與開口比偏大。</li>
-<li><code>get_zone_takeoff</code> 把開口扣兩次，踢腳長度與粉刷面積偏小。</li>
-</ul>
-<p><strong>修好前，這兩支工具算出的外部開口面積、開口比、踢腳與粉刷數量，請人工複核。</strong> 開口兩側是不同 Zone，或只有一側有 Zone 時，不受這個問題影響。</p>
-<p><code>get_zone_takeoff</code> 原本就沒有測到的情境：</p>
-<ul>
-<li>用關鍵字排除重疊 Zone 中的一個，只用模擬名稱測過。真實模型裡每一對的兩個 Zone 名稱相同，關鍵字無法只排除其中一個，要先在 Archicad 改名或刪除。</li>
-<li>真實樓層的結果沒有逐一核對。</li>
-</ul>
 <h3 id="第八輪的範圍">第八輪的範圍</h3>
 <p>由「未核對」改為通過：</p>
 <div class="table"><table>
@@ -206,10 +210,115 @@
 <li>以上三支寫入工具的「讀回不符」，是在寫入與讀回之間真的改掉模型值（別的值、未定義、空字串），工具都列為不符。</li>
 <li><code>apply_command_batch</code>：把 21 格設為未定義，官方狀態確認後不再誤報；測完副本的值與寫入前相同。</li>
 <li><code>preview_command_batch</code>、<code>apply_command_batch</code>：第八輪之後改為拒絕附了值的 <code>Default</code> 與 <code>UserUndefined</code>，並在同一份副本重測。兩種狀態各試一般值、空字串、與現值相同的值，預覽和套用都拒絕，沒有送出寫入指令，模型不變。一般寫值、明寫 <code>Value</code>、空字串、不附值的設為未定義照常寫入並讀回相符，測完已還原。不附值的 <code>Default</code> 會寫入，但當時讀回仍誤報不符，之後已修正並通過實測。這次重測的是 commit 211d613；之後把矛盾檢查提前到連線之前，這一項只有離線測試。</li>
-<li><code>get_wall_takeoff</code>、<code>count_openings_by_zone</code>、<code>get_green_material_info</code>、<code>check_finish_codes</code>、<code>get_zone_takeoff</code>：和修正前的版本比較，有填值的結果相同，讀不到的屬性另外列出並有警告或計數。同一輪較早的 133 項手算比對也都相符。</li>
+<li><code>get_wall_takeoff</code>、<code>count_openings_by_zone</code>、<code>get_green_material_info</code>、<code>check_finish_codes</code>、<code>get_zone_takeoff</code>：和修正前的版本比較，有填值的結果相同。讀不到的屬性，前三支另外計數並附警告，<code>check_finish_codes</code> 只列出，<code>get_zone_takeoff</code> 只在該 Zone 的欄位顯示錯誤，當時沒有警告或計數。同一輪較早的 133 項手算比對也都相符。</li>
 </ul>
-<p>只有離線測試：同一元件只有部分綠建材欄位讀不到、讀取狀態或屬性型別的指令整個失敗、清單型是／否屬性、停車位分組，以及 500 個元件以上的分批。</p>
+<p>只有離線測試：同一元件只有部分綠建材欄位讀不到、讀取狀態或屬性型別的指令整個失敗、清單型是／否屬性，以及 500 個元件以上的分批。</p>
+<p>第八輪之後的補測（同一模型的另一份副本，指令經過預覽與確認，測完已把改過的值還原）：</p>
+<ul>
+<li>分組標籤：真的輸入「(empty)」「(unreadable)」「"(empty)"」的門、牆、車位，都和沒填、讀不到分開。<code>count_openings_by_zone</code>、<code>get_wall_takeoff</code>、<code>highlight_elements_by_value</code>、<code>check_parking_spaces</code> 都測過。Archicad 沒有接受空白的元件 ID，所以沒有 ID 的門只有離線測試；沒有名稱的圖庫元件也只有離線測試。</li>
+<li>不適用與沒讀到：16 個元件、269 個屬性共 4304 格，官方 API 回報「不適用」的 1980 格，Tapir 的 <code>isAvailable</code> 全部是 false；「適用但未計算」的 85 格全部是 true，錯誤文字卻相同。同一次呼叫就能取得，沒有增加呼叫次數。<code>get_element_table</code>、<code>check_duplicate_marks</code>、<code>find_tall_walls</code>、<code>check_finish_codes</code> 也測過。真正的讀取失敗在實機沒有遇到，只有離線測試。</li>
+<li><code>get_zone_takeoff</code>：面積屬性不適用的 Zone 有警告與計數，面積合計和手算相同。</li>
+<li><code>get_green_material_info</code>：同一標章的名稱與效期互相矛盾時列出所有值、不選；同一天的不同寫法不算矛盾。部分欄位讀不到時的合併只有離線測試。</li>
+<li><code>count_openings_by_zone</code> 的各 Zone 數量改為同一樘只算一次，用 6 樘門、2 樘窗和手算核對：兩側不同 Zone 的門 2 樘、只有一側有 Zone 的門 2 樘、兩側是同一個 Zone 的門 2 樘與窗 1 樘，都相符。把兩個 Zone 改成同號同名後仍分開計數。總數、分組、寬度合計與排除規則不變。天窗只有離線測試。</li>
+<li>屬性群組：Archicad 28 可以建立名稱以「BuiltIn:」開頭的屬性群組，照抄 <code>list_properties</code> 的 <code>ref</code> 可以讀到值。</li>
+<li>沒有改動的資料，新舊版的讀取結果除了新欄位都相同；<code>preview_command_batch</code>、<code>preview_zone_numbering</code>、<code>preview_finish_code_remap</code> 的預覽與 token 完全相同。</li>
+</ul>
+<h3 id="重複計算與高度帶的補測">重複計算與高度帶的補測</h3>
+<p>2026-12-28，在同一模型的另一份副本，先手算再執行，測完已還原：</p>
+<ul>
+<li>兩側是同一個 Zone 的開口（房間 4.8 × 3.8 m，門、窗各一）：踢腳 16.3 公尺、粉刷 43.35 平方公尺、外部開口面積 3.09 平方公尺、開口比 0.169，都和手算相同。修正前是 15.4、40.26、6.18、0.339。其他 Zone 新舊版相同。</li>
+<li><code>get_exterior_openings_by_zone</code> 的高度帶，牆與 Zone 同一始位樓層：以前的 Zone 頂部是底部偏移加高度，漏算地板厚度。現在直接讀 Archicad 顯示的「相對於始位樓層的頂部標高」，和 Zone 的 3D 範圍相同。下表是上述房間的結果，每個開口都和手算相同：</li>
+</ul>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Zone 設定</th>
+<th style="text-align: right;">顯示的頂部（m）</th>
+<th style="text-align: right;">高度帶（m）</th>
+<th style="text-align: right;">門（m²）</th>
+<th style="text-align: right;">窗（m²）</th>
+<th style="text-align: right;">合計（m²）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>地板厚度 0.1</td>
+<td style="text-align: right;">2.8</td>
+<td style="text-align: right;">0.8</td>
+<td style="text-align: right;">0.18</td>
+<td style="text-align: right;">0.10</td>
+<td style="text-align: right;">0.28</td>
+</tr>
+<tr>
+<td>地板厚度 0.1</td>
+<td style="text-align: right;">2.8</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>地板厚度 0</td>
+<td style="text-align: right;">2.7</td>
+<td style="text-align: right;">0.8</td>
+<td style="text-align: right;">0.27</td>
+<td style="text-align: right;">0.20</td>
+<td style="text-align: right;">0.47</td>
+</tr>
+<tr>
+<td>地板厚度 0.1、底部偏移 −0.5</td>
+<td style="text-align: right;">2.3</td>
+<td style="text-align: right;">0.8</td>
+<td style="text-align: right;">0.63</td>
+<td style="text-align: right;">0.60</td>
+<td style="text-align: right;">1.23</td>
+</tr>
+<tr>
+<td>地板厚度 0.1、底部偏移 −0.5</td>
+<td style="text-align: right;">2.3</td>
+<td style="text-align: right;">1.2</td>
+<td style="text-align: right;">0.99</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">1.99</td>
+</tr>
+<tr>
+<td>地板厚度 0、底部偏移 −0.5</td>
+<td style="text-align: right;">2.2</td>
+<td style="text-align: right;">0.8</td>
+<td style="text-align: right;">0.72</td>
+<td style="text-align: right;">0.70</td>
+<td style="text-align: right;">1.42</td>
+</tr>
+<tr>
+<td>地板厚度 0.1、頂部鏈接上一樓層</td>
+<td style="text-align: right;">1.35</td>
+<td style="text-align: right;">0.8</td>
+<td style="text-align: right;">0.72</td>
+<td style="text-align: right;">0.45</td>
+<td style="text-align: right;">1.17</td>
+</tr>
+</tbody>
+</table></div>
+<p>另外三個房間（各一個開口）、底部偏移 +0.3 的 Zone，以及底部偏移 0.2 的牆，也都相符。
+- <code>get_exterior_openings_by_zone</code> 的高度帶，換算樓層與錨定方式：2F 的房間 4.6 × 5.6 m，頂部 2.8 m，帶高 0.8 m，共 7 樘窗。一樘在始位樓層為 1F、高 7.5 m 的牆上，手算 0.60 平方公尺；其餘六樘各用一種錨定方式。合計手算與工具都是 2.04。把六樘所在牆的底部偏移由 0.3 改為 0.1、牆高由 3.0 改為 2.6 後，三類錨定方式的窗各自移動，逐樘仍相符，合計都是 1.32。
+- <code>other_story_openings</code>：兩樘始位樓層為 1F、上緣伸進 2F 房間高度的窗，Archicad 沒有給任何 Zone 關聯。<code>get_exterior_openings_by_zone</code> 與 <code>get_zone_takeoff</code> 都列為 <code>reaches_zone_height</code>。把高 7.5 m 的牆改成只在始位樓層顯示後，牆上兩樘 2F 的窗失去 Zone 關聯，都列為 <code>no_zone_relation</code>。
+- <code>count_openings_by_zone</code>：Zone 的真實名稱剛好等於另一個 Zone 加上 GUID 的名稱時，各自保留小計。
+- <code>get_green_material_info</code>：同一元件的兩個槽位用同一證號、同一元件的 GUID 以大寫與小寫各傳一次，都只算一個。
+- <code>check_finish_codes</code>：<code>zones_per_code</code> 以 GUID 計數，同號同名的不同 Zone 分別計算。
+- <code>check_zone_area_definitions</code>：標出屬性不適用的那一邊，另一邊的數字照常回傳。預設的兩個內建屬性名稱可以使用。沒有測到兩種面積真的不一致的 Zone，所以維持未核對。</p>
 <p>觀察到的情況：用 API 切換工作單位後，樓層設定畫面中正在編輯的那一列仍顯示原單位，其他列才是新單位，原因未查。上表的核對用非編輯的列。</p>
+<h3 id="第九輪的範圍">第九輪的範圍</h3>
+<p>2026-12-29，新建的測試模型：樓層標高 0、3、6 m，牆厚 0.2 m、高 3 m。每一例先手算再執行。工作單位是公釐，樓層設定畫面的 6000 換算後等於工具的 6 m。</p>
+<ul>
+<li><code>get_zone_takeoff</code>：3 個 Zone（20、16、30 平方公尺），3 樘門、9 樘窗，其中一樘門在兩個 Zone 之間。踢腳 16.3、15.2、21.0 公尺，粉刷 41.81、38.3、47.12 平方公尺，開口、周長、面積、體積與合計都和手算相同。</li>
+<li><code>get_exterior_openings_by_zone</code>：同一批 Zone，地板厚度 0 與 0.1，其中一個底部偏移 +0.3；頂部 2.7、2.8、2.8，帶高 0.8。11 樘外部開口有在帶內、帶外與部分在帶內的，逐樘面積都相符，帶內合計 1.28、0.98、0.93 平方公尺。兩個 Zone 之間的門沒有列為外部開口。</li>
+<li>高度帶的跨樓層換算：2F 的窗在始位樓層為 1F、高 6 m 的牆上，帶內 0.80 平方公尺，和手算相同。</li>
+<li>別層開口清單（<code>get_zone_takeoff</code> 與 <code>get_exterior_openings_by_zone</code> 相同）：上一層的窗底部在 2.7 m，只伸進頂部 2.8 m 的 Zone 裡含地板厚度的那一段，有列出；底部 3.9 m 的窗與 3.0 m 的門沒有列出。1F 的牆上、兩側沒有 Zone 的 2F 窗列為 <code>no_zone_relation</code>。</li>
+<li>Zone 高度等於層高 3 m 時：地板厚度 0，頂部 3.0 m，上一層的門沒有列出；地板厚度 0.1，頂部 3.1 m，上一層的門會列出。清單只比高度，不比平面位置，所以這種 Zone 會讓上一層從樓板面起的門都列進來，要由使用者判斷。</li>
+<li><code>get_wall_takeoff</code>：11 道牆，6 道有門窗。逐道的長度、毛面積、扣除面積、淨面積都和手算相同，合計 162.6、15.77、146.83 平方公尺。</li>
+<li>Zone 邊線落在牆內 5 cm（沒有貼齊牆面）時，Archicad 沒有回報邊界牆，<code>get_zone_takeoff</code> 對每個 Zone 附警告，門窗沒有扣除。</li>
+<li>三支工具的輸出都沒有 NaN 或 Infinity。</li>
+</ul>
 <h3 id="批次寫入的範圍">批次寫入的範圍</h3>
 <p>這 2 支目前是待重測。以下「實測」指先前四個提交的結果，不包含之後改動的樓層標高、宿主牆與 Zone 樓層判斷；這些新行為只有離線測試。</p>
 <p><code>preview_command_batch</code>、<code>apply_command_batch</code> 先前列出的五個問題都已修正：</p>

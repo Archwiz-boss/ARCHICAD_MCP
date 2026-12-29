@@ -40,7 +40,7 @@
 <li>Get element GUIDs with the <code>element-query</code> skill (<code>find_elements</code>).</li>
 <li>Pick the property with <code>list_properties</code>.</li>
 <li><code>highlight_elements_by_value(port, element_guids, property_ref)</code>.</li>
-<li>Show the legend (value, count, colour). Deep purple "(empty)" covers empty and undefined values, black is unreadable. Mention merged "other" values if present.</li>
+<li>Show the legend (value, count, colour). Deep purple "(empty)" covers empty and undefined values, black is unreadable (<code>not_available</code> counts those the property does not exist for). A typed text that equals a label is shown in quotation marks, e.g. <code>"(empty)"</code>; it is a real value. Mention merged "other" values if present.</li>
 <li>When done, or before a new highlight, <code>clear_highlight(port)</code>.</li>
 </ol>
 <h2 id="rules">Rules</h2>

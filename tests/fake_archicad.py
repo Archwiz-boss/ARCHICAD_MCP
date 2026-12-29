@@ -36,6 +36,8 @@ class FakeArchicad:
         self.profile_tool_default = False  # Column/Beam tool default uses a complex profile
         self.skip_null_floor = False  # Story Settings: the story numbers shown have no 0; None: not reported
         self.typed_unreadable: set[str] = set()  # properties whose typed value Archicad does not give
+        self.read_errors: set[tuple[str, str]] = set()  # (element, property) that is available but cannot be read
+        self.value_requests: list[dict] = []  # GetPropertyValuesOfElements parameters, without the elements
         self.failing: set[str] = set()  # commands that fail as a whole
         self.project_location = "Fixtures/Test.pln"
         self._n = 10_000
@@ -137,6 +139,7 @@ class FakeArchicad:
         return "num" if pguid == self.builtins.get("Zone_ZoneNumber") else pguid
 
     def _t_GetPropertyValuesOfElements(self, p):
+        self.value_requests.append({k: v for k, v in p.items() if k != "elements"})
         rows = []
         for item in p["elements"]:
             e = self.elements.get(item["elementId"]["guid"])
@@ -146,11 +149,15 @@ class FakeArchicad:
             cells = []
             for prop in p["properties"]:
                 key = self._prop_key(prop["propertyId"]["guid"])
-                if key in e["props"]:  # None: the user left it undefined, which Tapir writes as this text
+                if (item["elementId"]["guid"], key) in self.read_errors:
+                    cells.append({"error": {"code": -3, "message": "read failed"}})
+                elif key in e["props"]:  # None: the user left it undefined, which Tapir writes as this text
                     text = "<Undefined>" if e["props"][key] is None else e["props"][key]
                     cells.append({"propertyValue": {"value": text}})
                 else:
                     cells.append({"error": {"code": -2, "message": "not available"}})
+                if p.get("includeAvailability"):
+                    cells[-1]["isAvailable"] = key in e["props"]
             rows.append({"propertyValues": cells})
         return {"propertyValuesForElements": rows}
 

@@ -49,9 +49,9 @@ def get_stories_impl(gw: ArchicadGateway, port: int, use_preprocess: bool = True
     }
 
 
-def resolve_story(gw: ArchicadGateway, port: int, story: str | int) -> dict:
-    """Find one story by index or by name (exact, or unique normalised alias)."""
-    raw = ac.stories(gw, port)
+def resolve_story(gw: ArchicadGateway, port: int, story: str | int, table: list[dict] | None = None) -> dict:
+    """Find one story by index or by name (exact, or unique normalised alias). table: the stories, when already read."""
+    raw = ac.stories(gw, port) if table is None else table
     if isinstance(story, int) or (isinstance(story, str) and story.lstrip("-").isdigit()):
         idx = int(story)
         for s in raw:
@@ -77,7 +77,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
     def get_stories(port: int, use_preprocess: bool = True) -> dict:
         """List Archicad stories with index, level and height, plus the floor-level-ordering parse of each name
         (building prefix, basement/above/roof, sort value) and the report order. level_m and height_m are
-        always metres; Archicad's Story Settings shows them in the project's working units. Flags names that cannot be
+        in metres, passed on from Tapir without unit conversion (checked on Archicad 28 with working units of mm, cm
+        and m; imperial units are untested). Archicad's Story Settings shows them in the project's working units. Flags names that cannot be
         parsed and whether name order agrees with Archicad's story order. 'index' is what other tools take as story_index;
         'shown_number' is the number Archicad shows, one higher from the ground floor up when the project skips 0
         (null when Archicad does not say whether it does)."""

@@ -86,19 +86,20 @@ def get_element_table_impl(gw: ArchicadGateway, port: int, guids: list[str], pro
         raise ac.ArchicadDataError(f"At most {MAX_ROWS} elements per call; page with find_elements offset/limit.")
     cache: dict = {}
     resolved = [ac.resolve_property(gw, port, p, cache) for p in properties]
-    values = ac.property_values(gw, port, guids, [r["guid"] for r in resolved], si_units)
+    values = ac.property_values(gw, port, guids, [r["guid"] for r in resolved], si_units, availability=True)
     columns = list(properties)  # as the caller wrote them, so a listed ref finds its own column
     rows = []
     for g, cells in zip(guids, values):
         row: dict[str, Any] = {"guid": g}
         for col, cell in zip(columns, cells):
             row[col] = {"undefined": True} if cell.get("undefined") else \
-                cell["value"] if "value" in cell else {"error": cell["error"]}
+                ac.value_or_error(cell)
         rows.append(row)
     return {"columns": columns, "si_units": si_units, "rows": rows,
             "note": "Per cell: text is a value, \"\" is an empty text, {\"undefined\": true} means undefined (nobody "
                     "filled it in, or a user set it to undefined), "
-                    "{\"error\": ...} means it could not be read. Do not count one as another."}
+                    "{\"error\": ...} means it could not be read; with \"not_available\": true the property does not "
+                    "exist for that element, otherwise Archicad has not evaluated it or the read failed. Do not count one as another."}
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
@@ -120,7 +121,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         """Read property values for up to 200 elements. properties: GUIDs, 'BuiltIn:<name>' or '<group>/<name>'
         from list_properties. si_units=True returns locale-independent SI numbers (m, m², m³, degrees; recommended
         for maths). si_units=False uses the project's calculation units, which can differ from what the element
-        settings dialog shows. An undefined value is {"undefined": true}; an unreadable one is {"error": ...}."""
+        settings dialog shows. An undefined value is {"undefined": true}; an unreadable one is {"error": ...}, with
+        "not_available": true when the property does not exist for that element."""
         return get_element_table_impl(gateway_provider(), port, element_guids, properties, si_units)
 
     return add_tools(server, [

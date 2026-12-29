@@ -22,7 +22,7 @@ Method: `domain/element-query.md`. Read it first.
    - story → first `get_stories(port)`, then pass its `index` as `story_index` (not `shown_number`, the number the user sees in Archicad);
    - selection → `selection_only=true`; if it returns 0, tell the user nothing is selected. Do not widen.
 4. Extract: `get_element_table(port, element_guids, properties, si_units=true)` in pages of ≤200 (use `next_offset`).
-5. Report the scope, totals, `unavailable_count` and, separately: cells with `{"undefined": true}` (undefined: nobody filled it in, or a user set it to undefined; the two cannot be told apart), empty text, and per-cell errors.
+5. Report the scope, totals, `unavailable_count` and, separately: cells with `{"undefined": true}` (undefined: nobody filled it in, or a user set it to undefined; the two cannot be told apart), empty text, cells with `"not_available": true` (the property does not exist for that element), and other per-cell errors.
 
 ## Rules
 
@@ -30,4 +30,4 @@ Method: `domain/element-query.md`. Read it first.
 
 - Every GUID, name and number in the answer comes from this turn's tool results.
 - Use `si_units=true` for any maths, grouping or comparison. Angles are in degrees.
-- `si_units=false` follows the project's calculation units. It need not match the element settings dialog, which uses working units; say so when the user compares the two. SI values never change with project units; convert them before comparing with the screen.
+- `si_units=false` follows the project's calculation units. It need not match the element settings dialog, which uses working units; say so when the user compares the two. SI lengths and angles stayed the same when the working and calculation units were switched (tested on Archicad 28); switching area and volume units is untested. Convert SI values before comparing with the screen.

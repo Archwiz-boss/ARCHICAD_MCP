@@ -58,6 +58,8 @@ metadata:
 
 面積先逐項四捨五入再加總，規則見[名詞與資料對照](archicad-terminology-map.md)的面積捨入一節。
 
+和 Archicad 明細表的合計核對時，先看明細表的設定。Archicad 28 預設用顯示值加總（先捨入再加），也可以改用精確值加總，合計可能因此不同（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/140_UserInterfaceDialogBoxes/140_UserInterfaceDialogBoxes-26.htm)）。這只用來說明差額，不改上面的捨入規則。
+
 ## 來源
 
 改寫自 BIM_MCP_study 的同主題文件，只保留方法，Revit API 與 Revit 工具的部分已改成 Archicad 做法。原文連結在頁首的 `sources`。

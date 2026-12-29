@@ -112,7 +112,7 @@ def find_tall_walls_impl(gw: ArchicadGateway, port: int, story: str | int, min_h
     prop_vals: dict[str, object] = {}
     if wall_property:
         prop = ac.resolve_property(gw, port, wall_property)
-        for w, cells in zip(walls, ac.property_values(gw, port, walls, [prop["guid"]], True)):
+        for w, cells in zip(walls, ac.property_values(gw, port, walls, [prop["guid"]], True, availability=True)):
             prop_vals[w] = ac.value_or_error(cells[0])
     hits, unjudged, filtered_out = [], [], 0
     for w in walls:
@@ -137,7 +137,7 @@ def find_tall_walls_impl(gw: ArchicadGateway, port: int, story: str | int, min_h
     zones_hit = sorted({n for h in hits for n in h["zones"]})
     return {"story": {"index": idx, "name": st.get("name")}, "min_height_m": min_height_m, "walls": hits,
             "warnings": ac.zone_layer_warnings(gw, port, idx) + ac.unreadable_warning(
-                len(unjudged), "walls that are tall enough", wall_property or "",
+                [prop_vals[w] for w in unjudged], "walls that are tall enough", wall_property or "",
                 "The keywords could not be checked; these walls are in property_unreadable, not in walls."),
             "zones": zones_hit, "filtered_out": filtered_out, "property_unreadable": unjudged, "unreadable": wbad,
             "note": "Height is the wall's own height setting; walls linked to a top story report their computed height. "
@@ -146,7 +146,7 @@ def find_tall_walls_impl(gw: ArchicadGateway, port: int, story: str | int, min_h
 
 # ---------------------------------------------------------------- finish codes
 
-def _zone_codes(gw, port, story, code_properties: list[str]):
+def _zone_codes(gw, port, story, code_properties: list[str], availability: bool = False):
     resolved = [ac.resolve_property(gw, port, p) for p in code_properties]
     if story is not None:
         st = resolve_story(gw, port, story)
@@ -154,7 +154,8 @@ def _zone_codes(gw, port, story, code_properties: list[str]):
     else:
         zones = ac.elements_by_type(gw, port, "Zone")
         zrows = dict(zip(zones, ac.details_of(gw, port, zones, ["type", "floorIndex", "details"])))
-    values = ac.property_values(gw, port, zones, [r["guid"] for r in resolved], False) if zones else []
+    values = ac.property_values(gw, port, zones, [r["guid"] for r in resolved], False,
+                                availability=availability) if zones else []
     return resolved, zones, zrows, values
 
 
@@ -166,7 +167,7 @@ def check_finish_codes_impl(gw: ArchicadGateway, port: int, code_properties: lis
                             story: str | int | None = None) -> dict:
     if not code_properties:
         raise ac.ArchicadDataError("Give at least one zone property that holds finish codes.")
-    resolved, zones, zrows, values = _zone_codes(gw, port, story, code_properties)
+    resolved, zones, zrows, values = _zone_codes(gw, port, story, code_properties, availability=True)
     used: dict[str, dict[int, set[str]]] = defaultdict(lambda: defaultdict(set))
     malformed, missing, unreadable = [], [], []
     for z, cells in zip(zones, values):
@@ -174,7 +175,8 @@ def check_finish_codes_impl(gw: ArchicadGateway, port: int, code_properties: lis
         for prop, cell in zip(resolved, cells):
             name = prop.get("name") or prop["ref"]
             if "error" in cell:
-                unreadable.append({"zone": label, "property": name})
+                unreadable.append({"zone": label, "property": name}
+                                  | ({"not_available": True} if cell.get("not_available") else {}))
                 continue
             codes = split_codes(cell.get("value"))
             if not codes:
@@ -184,7 +186,7 @@ def check_finish_codes_impl(gw: ArchicadGateway, port: int, code_properties: lis
                 if not m:
                     malformed.append({"zone": label, "property": name, "code": c})
                     continue
-                used[m.group(1).upper()][int(m.group(2))].add(label)
+                used[m.group(1).upper()][int(m.group(2))].add(z)  # by GUID: zones can share a label
     summary = {}
     for prefix, nums in sorted(used.items()):
         ks = sorted(nums)
@@ -194,7 +196,8 @@ def check_finish_codes_impl(gw: ArchicadGateway, port: int, code_properties: lis
     return {"zones_checked": len(zones), "by_prefix": summary, "malformed": malformed, "missing": missing,
             "unreadable": unreadable,
             "note": "Codes are read as <letters><number>, e.g. F01, W-12. Several codes in one value may be separated "
-                    "by comma, slash, semicolon or space."}
+                    "by comma, slash, semicolon or space. In unreadable, not_available means the property does not "
+                    "exist for that zone; the others were not evaluated or failed to read."}
 
 
 def build_remap_plan(gw, port, code_properties: list[str], mapping: dict[str, str], story=None) -> dict:
