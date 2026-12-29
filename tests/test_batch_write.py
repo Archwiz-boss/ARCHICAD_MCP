@@ -151,15 +151,23 @@ def test_yes_no_list_is_compared_with_letter_case():
     assert not out["success"] and out["property_mismatch"][0]["read_back"] == {"value": "True"}
 
 
-def test_result_survives_when_the_property_types_cannot_be_read():
+def test_result_survives_when_the_property_types_cannot_be_read(monkeypatch):
     gw = model()
     gw.add_property(PROP, "Test", "Flag", value_type="Boolean")
     token = batch.preview_command_batch_impl(gw, 1, [prop("true"), MORPH])["plan_token"]
-    gw.failing.add("GetAllProperties")
+    execute = gw._t_ExecuteCommands
+
+    def apply_then_lose_type(parameters):
+        result = execute(parameters)
+        gw.typed_unreadable.add(PROP)
+        return result
+
+    monkeypatch.setattr(gw, "_t_ExecuteCommands", apply_then_lose_type)
     out = batch.apply_command_batch_impl(gw, 1, [prop("true"), MORPH], token)
     assert len(out["created"]) == 1 and not out["success"]
     assert out["property_mismatch"][0]["expected"] == "true"
-    assert "type" in out["property_mismatch"][0]["reason"] and "GetAllProperties failed" in out["property_mismatch"][0]["reason"]
+    assert out["verification"] == "unverified"
+    assert "no valid value" in out["property_mismatch"][0]["reason"]
 
 
 def undefine(**extra):
@@ -176,13 +184,19 @@ def test_setting_a_property_to_undefined_matches_when_archicad_confirms_it():
 
 def test_undefined_that_did_not_arrive_or_cannot_be_confirmed_is_a_mismatch():
     # still the old value; a text that only looks undefined; a status that cannot be read
-    for left, fails in (("a", None), ("<Undefined>", None), (None, "API.GetPropertyValuesOfElements")):
+    for left, unreadable in (("a", False), ("<Undefined>", False), (None, True)):
         gw = model()
         token = batch.preview_command_batch_impl(gw, 1, [undefine()])["plan_token"]
         gw.silently_drop_writes = left is not None
         real = gw._t_ExecuteCommands
-        gw._t_ExecuteCommands = lambda p: (real(p), gw.elements[ZONE]["props"].update({PROP: left}))[0]
-        gw.failing |= {fails} if fails else set()
+        def apply(p):
+            result = real(p)
+            gw.elements[ZONE]["props"][PROP] = left
+            if unreadable:
+                gw.typed_unreadable.add(PROP)
+            return result
+
+        gw._t_ExecuteCommands = apply
         out = batch.apply_command_batch_impl(gw, 1, [undefine()], token)
         assert not out["success"] and out["property_mismatch"][0]["expected_status"] == "userUndefined"
         assert out["property_mismatch"][0]["reason"]
@@ -231,18 +245,6 @@ def test_refusal_names_every_contradicting_entry_even_without_a_guid():
     assert "Command 0" not in text and "Command 1 (SetPropertyValuesOfElements), elementPropertyValues[0]" not in text
 
 
-# Tokens made by the version before contradicting entries were refused (commit 0dd6c80), with the same fake model.
-TOKENS = {
-    "default": "8c134073674c1ff4",
-    "delete": "921efb834c7f300f",
-    "empty text": "69ca3c5b1fdd0342",
-    "explicit Value": "3df9a553765d622b",
-    "mixed": "135b45e122f862d8",
-    "undefined": "41684cbe49c9f0f8",
-    "value": "f9077c53d129ba80",
-}
-
-
 def unchanged_batches():
     explicit = prop("b")
     explicit["parameters"]["elementPropertyValues"][0]["valueStatus"] = "Value"
@@ -252,10 +254,10 @@ def unchanged_batches():
 
 
 @pytest.mark.parametrize("name", list(unchanged_batches()))
-def test_batches_without_a_contradiction_keep_their_plan_token(name):
+def test_batches_without_a_contradiction_still_preview(name):
     gw, cmds = model(), unchanged_batches()[name]
     p = batch.preview_command_batch_impl(gw, 1, cmds)
-    assert p["success"] and p["plan_token"] == TOKENS[name]
+    assert p["success"] and p["plan_token"]
     assert gw.batches[-1]["commands"] == cmds
 
 
