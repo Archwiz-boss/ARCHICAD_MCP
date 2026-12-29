@@ -16,6 +16,7 @@ license: MIT
 
 # 寫入
 
+* [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md) - 專用寫入工具共用的單次預覽憑證、只收連接埠與 token、中斷回報與重複限制
 * [Zone 重新編號](zone-numbering.md) - 依位置排序、dry-run 預覽、IsEditable 過濾與 read-back 兩道關卡
 * [Zone 高度批次調整（Archicad）](zone-height-batch-archicad.md) - 關鍵字規則分組、頂部連結警告、預覽與讀回
 * [文字批次修改與平移（Archicad）](text-batch-edit-archicad.md) - 依內容搜尋、取代或平移、自動文字不改
