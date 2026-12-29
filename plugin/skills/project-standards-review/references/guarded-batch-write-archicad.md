@@ -13,7 +13,7 @@ sources:
 name: guarded-batch-write-archicad
 description: "沒有專用工具可用時，把一批 Tapir 寫入指令先在 Archicad 內試跑並還原，使用者確認後再以單一復原步驟寫入、讀回核對。使用者要做專用工具以外的批次建立、修改、移動或刪除時讀這份。"
 metadata:
-  version: "1.5"
+  version: "1.6"
   created: "2026-12-22"
   updated: "2026-12-30"
   archicad_versions: [25, 26, 27, 28, 29]
@@ -51,6 +51,7 @@ metadata:
    - 每個新元件的實際樓層都讀回，和指令寫明的樓層比對；門窗和宿主牆寫入後所在的樓層比對。相符的數量見 `stories_checked`。樓層不同的列在 `story_mismatch`（第幾個指令、第幾筆、GUID、寫明的樓層與讀回的樓層），`verification` 為 `mismatch`。讀不到樓層、Tapir 沒有回傳新元件的 GUID，或宿主牆讀不到的，列在 `story_unreadable` 並附原因，`verification` 為 `unverified`。兩種都不算成功。同一批又刪掉的新元件不比對；已列在 `created_but_missing` 的不重複列。
    - 每面新牆的牆底也讀回，和預覽的絕對高程比對，容許誤差 1 mm：Archicad 與回應都用雙精度數值，捨入誤差遠小於 1 mm；相對與絕對弄混時，差距是整個樓層標高。讀回值 = 牆所在始位樓層的標高 + `bottomOffset`，`bottomOffset` 是相對於始位樓層的值（Tapir 3.0.0、3.2.0 原始碼）。相符的數量見 `wall_elevations_checked`。不符的列在 `wall_elevation_mismatch`（第幾個指令、第幾筆、GUID、預期與讀回的絕對高程），`verification` 為 `mismatch`。讀不到，或預覽就沒有高程可比的，列在 `wall_elevation_unverified` 並附原因，`verification` 為 `unverified`。兩種都不算成功。
    - 複製產生的複本無法列出或讀回，因為 Tapir 只回報成功，不給 GUID。批次中有複本時，寫入照常進行，但 `verification` 為 `unverified`，不算成功；`copies_not_checked` 列出要求的份數與來源元件。來源是同批新建的元件時，從執行結果解析出來源；解析不到時以 `sources_unknown` 計數並在說明中寫明來源未知。來源元件可能出現在「沒有變更」清單，這不表示沒有建立複本。請使用者在 Archicad 查看。
+   - 套用結果的每份清單最多列 100 筆，旁邊的 `<清單名稱>_total` 是完整總數，`<清單名稱>_omitted` 是省略筆數：`created`、`created_but_missing`、`deleted_but_present`、`unexpectedly_missing`、`property_mismatch`、`no_visible_change`、`read_back_errors`、`story_mismatch`、`story_unreadable`、`wall_elevation_mismatch`、`wall_elevation_unverified`，以及 `copies_not_checked` 裡的 `sources`。各份清單分開計算上限；`property_mismatch` 先列讀到不同值的，再列無法確認的。`success` 與 `verification` 一律依完整清單判定。有省略時，把總數與省略筆數告訴使用者，不要把列出來的筆數當成全部。Tapir 的原始回應（`answers`、`batch_response`）不截斷，新元件的完整 GUID 在那裡。
 6. 套用後先看 `verification`。若 Archicad 回報寫入成功但讀回未確認，回報批次回應與復原提示。整體讀回失敗時，`created`、`property_mismatch` 等明細可能沒有回傳。需要退回時，先確認 Archicad 的「復原」選單顯示該批次，再按 Ctrl+Z。若送出後逾時或結果不明，先請使用者確認模型有沒有改變，再重新預覽。
 
 ## 新元件的樓層
@@ -101,6 +102,6 @@ metadata:
 - 送出前的最後一次讀取一律是專案識別：已換成別的專案，或讀不到，就拒絕，不寫入，須重新預覽。核對到執行之間仍有極短的空檔，套用完成前請不要切換專案。
 - 牆同時寫 `favoriteName` 與 `floorIndex` 時，喜好設定若帶相對樓層連結，新牆可能不在寫明的樓層。預覽顯示寫明的樓層，寫入後讀回比對，不在該層就列為不符。Archicad 28 實測由帶相對樓層連結的牆建立的喜好設定，3 次都建在寫明的樓層；喜好設定本身的 `newCreationMode` 為 `true` 時沒有測到。
 - 預覽的屬性變更也會列出新值與舊值相同的寫入。
-- Archicad 28 已實測一般流程、刪除核准、復原、寫明樓層的新元件、複本的說明、宿主牆的讀取與綁定、同一批其他指令改動新元件或宿主牆、明寫 `newCreationMode: false` 的 Zone 與牆，以及超過 100 筆的省略提示。這些實測用的是改動前的版本。只有離線測試的部分：沒寫明樓層的拒絕、不存在的樓層的拒絕、新牆絕對高程的預覽與讀回、樓層標高改變時的拒絕、寫入後的樓層讀回與不符回報、有複本時不算成功、讀回失敗的回報、宿主牆讀不到、來源解析不到的複本。
+- Archicad 28 已實測一般流程、刪除核准、復原、寫明樓層的新元件、複本的說明、宿主牆的讀取與綁定、同一批其他指令改動新元件或宿主牆、明寫 `newCreationMode: false` 的 Zone 與牆，以及超過 100 筆的省略提示。這些實測用的是改動前的版本。只有離線測試的部分：沒寫明樓層的拒絕、不存在的樓層的拒絕、新牆絕對高程的預覽與讀回、樓層標高改變時的拒絕、送出前再核對專案、寫入後的樓層讀回與不符回報、有複本時不算成功、讀回失敗的回報、宿主牆讀不到、來源解析不到的複本、套用結果清單超過 100 筆時的省略。
 - 同一批先開門、再改宿主牆的樓層時，Archicad 28 讀回的門仍在原樓層，牆已在新樓層；讀回會把這扇門列為樓層不符。要改牆的樓層，請先改牆再開門。
 - 尚未實測：Teamwork、熱連結、大量寫入，以及 Archicad 28 以外的版本。
