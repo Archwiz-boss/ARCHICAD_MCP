@@ -123,15 +123,119 @@ def _wall_crossings(segs: list, cell_m: float, xmin: float, ymin: float, walk: s
     return blocked
 
 
+def _story_label(idx: int | None, story_names: dict[int, str]) -> str:
+    if idx is None:
+        return "unknown story"
+    return f"{story_names.get(idx, f'index {idx}')} (index {idx})"
+
+
+def _resolve_exit_doors(gw: ArchicadGateway, port: int, exit_doors: list[str] | None,
+                        doors: list[str], door_rows: dict[str, dict], other_doors: dict[str, dict],
+                        walls: dict[str, dict], rels: dict[str, dict | None], zinfo: dict[str, dict],
+                        same_zone: Callable, idx: int, story_names: dict[int, str]) -> dict[str, str]:
+    """Resolve user-designated exit door references (GUID or Element ID) to canonical door GUIDs on this story.
+    Raises ArchicadDataError on missing, non-door, wrong-story, ambiguous, or unplaceable doors."""
+    if not exit_doors:
+        return {}
+    st_label = _story_label(idx, story_names)
+    on_story_by_guid = {d.lower(): d for d in doors}
+    other_by_guid = {d.lower(): d for d in other_doors}
+    on_story_by_id: dict[str, list[str]] = {}
+    for d in doors:
+        did = door_rows[d].get("id")
+        if did:
+            on_story_by_id.setdefault(did, []).append(d)
+    other_by_id: dict[str, list[str]] = {}
+    for d, row in other_doors.items():
+        did = row.get("id")
+        if did:
+            other_by_id.setdefault(did, []).append(d)
+
+    def door_pos(dgid: str) -> tuple[float, float] | None:
+        dd = door_rows[dgid].get("details") or {}
+        w = walls.get((dd.get("ownerElementId") or {}).get("guid"), {}).get("details") or {}
+        b, e, c = w.get("begCoordinate"), w.get("endCoordinate"), dd.get("centerOffset")
+        if not b or not e or not isinstance(c, (int, float)):
+            return None
+        ln = math.hypot(e["x"] - b["x"], e["y"] - b["y"]) or 1.0
+        return (b["x"] + (e["x"] - b["x"]) / ln * c, b["y"] + (e["y"] - b["y"]) / ln * c)
+
+    resolved: dict[str, str] = {}
+    for raw_ref in exit_doors:
+        if not isinstance(raw_ref, str) or not raw_ref.strip():
+            raise ac.ArchicadDataError("Each entry in exit_doors must be a non-empty door GUID or Element ID.")
+        ref = raw_ref.strip()
+        if ac.GUID_RE.match(ref):
+            low = ref.lower()
+            if low in on_story_by_guid:
+                dgid = on_story_by_guid[low]
+            elif low in other_by_guid:
+                og = other_by_guid[low]
+                ofloor = other_doors[og].get("floorIndex")
+                oid = other_doors[og].get("id") or "(no id)"
+                olabel = _story_label(None if ofloor is None else int(ofloor), story_names)
+                raise ac.ArchicadDataError(f"Exit door {ref!r} (id={oid}) is on story {olabel}, not on {st_label}.")
+            else:
+                row = ac.details_of(gw, port, [ref], ["type", "id", "floorIndex"])[0]
+                if "error" not in row:
+                    etype = row.get("type")
+                    if etype != "Door":
+                        raise ac.ArchicadDataError(f"Exit door {ref!r} is a {etype}, not a Door.")
+                    ofloor = row.get("floorIndex")
+                    olabel = _story_label(None if ofloor is None else int(ofloor), story_names)
+                    raise ac.ArchicadDataError(f"Exit door {ref!r} is on story {olabel}, not on {st_label}.")
+                raise ac.ArchicadDataError(f"Exit door {ref!r} not found.")
+        else:
+            hits = on_story_by_id.get(raw_ref) or (on_story_by_id.get(ref) if ref != raw_ref else None) or []
+            if len(hits) == 1:
+                dgid = hits[0]
+            elif len(hits) > 1:
+                cands = []
+                for h in hits:
+                    pos = door_pos(h)
+                    pstr = f" at ({round(pos[0], 3)}, {round(pos[1], 3)})" if pos else ""
+                    hsides = [same_zone(x) for x in _sides(rels.get(h))]
+                    hzones = sorted(zinfo[z]["label"] for z in hsides if z in zinfo)
+                    cands.append(f"guid={h}{pstr} zones={hzones}")
+                raise ac.ArchicadDataError(
+                    f"Exit door ID {ref!r} matches {len(hits)} doors on story {st_label}: "
+                    f"{'; '.join(cands)}. Pass the door GUID instead."
+                )
+            else:
+                ohits = other_by_id.get(raw_ref) or (other_by_id.get(ref) if ref != raw_ref else None) or []
+                if ohits:
+                    where = sorted({
+                        _story_label(None if other_doors[og].get("floorIndex") is None
+                                     else int(other_doors[og]["floorIndex"]), story_names)
+                        for og in ohits
+                    })
+                    raise ac.ArchicadDataError(
+                        f"Exit door ID {ref!r} is not on story {st_label}; found on other story/stories: "
+                        f"{', '.join(where)}."
+                    )
+                raise ac.ArchicadDataError(f"Exit door {ref!r} not found on story {st_label}.")
+        if door_pos(dgid) is None:
+            raise ac.ArchicadDataError(
+                f"Exit door {ref!r} (guid={dgid}) is on story {st_label}, but its host wall geometry or "
+                "centerOffset is missing so it cannot be placed on the grid."
+            )
+        resolved.setdefault(dgid, ref)
+    return resolved
+
+
 def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int, cell_m: float = 0.25,
                                 limit_m: float | None = None, stair_zone_keywords: list[str] | None = None,
                                 exit_door_keywords: list[str] | None = None,
+                                exit_doors: list[str] | None = None,
                                 exclude_zone_keywords: list[str] | None = None,
                                 passages: list[dict] | None = None) -> dict:
     if cell_m < 0.1:
         raise ac.ArchicadDataError("cell_m must be at least 0.1 m.")
-    st = resolve_story(gw, port, story)
+    table = ac.stories(gw, port)
+    st = resolve_story(gw, port, story, table)
     idx = int(st["index"])
+    story_names = {int(s["index"]): s.get("name") or f"index {s['index']}"
+                   for s in table if s.get("index") is not None}
     zones, zrows, zbad = _on_story(gw, port, "Zone", idx, ["type", "floorIndex", "details"])
     zinfo = {}
     for z in zones:
@@ -139,7 +243,14 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         if len(d.get("polygonOutline") or []) >= 3:
             zinfo[z] = {"label": f"{d.get('numberStr') or ''} {d.get('name') or ''}".strip(),
                         "outline": d["polygonOutline"], "holes": [h.get("polygonOutline") or [] for h in d.get("holes") or []]}
-    stairs = {z for z, i in zinfo.items() if keyword_hit(i["label"], stair_zone_keywords or STAIR_KEYWORDS)}
+    default_stairs = stair_zone_keywords is None
+    stair_kw = STAIR_KEYWORDS if default_stairs else list(stair_zone_keywords)
+    stair_hits: dict[str, str] = {}
+    for z, i in zinfo.items():
+        hit = keyword_hit(i["label"], stair_kw)
+        if hit:
+            stair_hits[z] = hit
+    stairs = set(stair_hits)
     pts = [p for i in zinfo.values() for p in i["outline"]]
     if not pts:
         raise ac.ArchicadDataError("No zone polygons on this story.")
@@ -162,10 +273,15 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                     zone_cells[z].append((gx, gy))
                     cell_zones.setdefault((gx, gy), []).append(z)
     # doors: bridge cells across the owner wall at the door centre
-    doors, door_rows, dbad = _on_story(gw, port, "Door", idx, ["type", "id", "floorIndex", "details"])
+    other_doors: dict[str, dict] = {}
+    doors, door_rows, dbad = _on_story(gw, port, "Door", idx, ["type", "id", "floorIndex", "details"], other_doors)
     rels = _relations(gw, port, doors, "openingRelations")
     wall_guids = list({(door_rows[d].get("details") or {}).get("ownerElementId", {}).get("guid") for d in doors} - {None})
     walls = dict(zip(wall_guids, ac.details_of(gw, port, wall_guids, ["details"]))) if wall_guids else {}
+    same_zone = ac.guid_spelling(zinfo)
+    designated_doors = _resolve_exit_doors(gw, port, exit_doors, doors, door_rows, other_doors, walls, rels,
+                                           zinfo, same_zone, idx, story_names)
+
     def cell(x: float, y: float) -> tuple[int, int]:
         return int((x - xmin) / cell_m), int((y - ymin) / cell_m)
 
@@ -198,6 +314,20 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
 
     ways: list[_Way] = []
     door_report = []
+    undesignated_exterior_doors = []
+    exits_report = [
+        {
+            "kind": "stair_zone",
+            "guid": z,
+            "zone": zinfo[z]["label"],
+            "basis": "default_stair_zone_keywords" if default_stairs else "stair_zone_keywords",
+            "matched_keyword": stair_hits[z],
+            "auto_detected": default_stairs,
+        }
+        for z in sorted(stairs, key=lambda s: zinfo[s]["label"])
+    ]
+    touched_by_blocked_door: set[str] = set()
+
     for dgid in doors:
         dd = door_rows[dgid].get("details") or {}
         w = walls.get((dd.get("ownerElementId") or {}).get("guid"), {}).get("details") or {}
@@ -205,16 +335,63 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         c = dd.get("centerOffset")
         if not b or not e or not isinstance(c, (int, float)):
             continue
-        rel = rels.get(dgid) or {}
-        sides = [x for x in ((rel.get("fromRoom") or {}).get("guid"), (rel.get("toRoom") or {}).get("guid")) if x]
-        is_exit = (len(sides) == 1) or any(s in stairs for s in sides) or \
-            (exit_door_keywords and keyword_hit((dd.get("libPart") or {}).get("name"), exit_door_keywords))
+        sides = [same_zone(x) for x in _sides(rels.get(dgid))]
         # The way out ends on the door line itself, never in front of it: the cells before the door count as distance.
         way = span(b, e, c, float(dd.get("width") or 0.8), float(w.get("begThickness") or 0.3), sides)
-        way.exit = bool(is_exit)
-        ways.append(way)
-        door_report.append({"door": dgid, "exit": bool(is_exit),
-                            "zones": sorted(zinfo[z]["label"] for z in way.zones if z in zinfo)})
+        px, py = round(way.at[0], 3), round(way.at[1], 3)
+        door_id = door_rows[dgid].get("id") or ""
+        libpart = (dd.get("libPart") or {}).get("name")
+        door_zones = sorted(zinfo[z]["label"] for z in way.zones if z in zinfo)
+
+        basis: list[str] = []
+        if dgid in designated_doors:
+            basis.append("exit_doors")
+        kw_hit = keyword_hit(libpart, exit_door_keywords) if exit_door_keywords else None
+        if kw_hit:
+            basis.append(f"exit_door_keywords:{kw_hit}")
+        if any(s in stairs for s in sides):
+            basis.append("door_to_stair_zone (default_stair_zone_keywords)" if default_stairs
+                         else "door_to_stair_zone (stair_zone_keywords)")
+
+        is_exit = bool(basis)
+        one_sided = len(sides) == 1
+        blocked_ext = one_sided and not is_exit
+        way.exit = is_exit
+        if blocked_ext:
+            # Undesignated one-sided (exterior) doors are not exits and are blocked during pathfinding so paths cannot
+            # step outside through them or use them as shortcuts.
+            touched_by_blocked_door.update(z for z in way.zones if z in zinfo)
+            undesignated_exterior_doors.append({
+                "door": dgid,
+                "id": door_id,
+                "libpart": libpart,
+                "x": px,
+                "y": py,
+                "zones": door_zones,
+            })
+        else:
+            ways.append(way)
+
+        entry = {"door": dgid, "id": door_id, "libpart": libpart, "x": px, "y": py,
+                 "exit": is_exit, "zones": door_zones}
+        if basis:
+            entry["exit_basis"] = basis
+        if blocked_ext:
+            entry["blocked_as_undesignated_exterior"] = True
+        door_report.append(entry)
+        if is_exit:
+            auto_only = default_stairs and basis == ["door_to_stair_zone (default_stair_zone_keywords)"]
+            exits_report.append({
+                "kind": "door",
+                "door": dgid,
+                "id": door_id,
+                "libpart": libpart,
+                "x": px,
+                "y": py,
+                "zones": door_zones,
+                "basis": basis,
+                "auto_detected": auto_only,
+            })
     segs = _straight_walls(gw, port, idx)
     passage_report = []
     for n, p in enumerate(passages or []):
@@ -231,10 +408,21 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         way = span(b, e, (x - b["x"]) * ux + (y - b["y"]) * uy, width, thickness, [])
         way.exit = bool(p.get("exit"))
         ways.append(way)
+        pzones = sorted(zinfo[z]["label"] for z in way.zones if z in zinfo)
         passage_report.append({"x": x, "y": y, "width_m": width, "exit": way.exit, "assumed": True,
-                               "zones": sorted(zinfo[z]["label"] for z in way.zones)})
+                               "zones": pzones})
+        if way.exit:
+            exits_report.append({
+                "kind": "passage",
+                "x": x,
+                "y": y,
+                "width_m": width,
+                "zones": pzones,
+                "basis": "passages (exit: true)",
+                "auto_detected": False,
+            })
     ignored = _on_story(gw, port, "Opening", idx, ["type", "floorIndex"])[0]
-    connected = {z for way in ways for z in way.zones}  # zones that a door or a given passage reaches
+    connected = {z for way in ways for z in way.zones}  # zones that a walkable door or a given passage reaches
     walk = set(owner).union(*(way.cells for way in ways))
     blocked = _wall_crossings(segs, cell_m, xmin, ymin, set(owner))
     at_cell: dict[tuple[int, int], list[_Way]] = {}
@@ -245,7 +433,15 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
     # A place on a path is a cell plus the way it is in; None means inside a zone. Stair zones are destinations.
     start = [(c, None) for z in stairs for c in zone_cells[z]] + [(c, way) for way in ways if way.exit for c in way.line]
     if not start:
-        raise ac.ArchicadDataError("No exits found: name stair zones (stair_zone_keywords) or exit doors.")
+        msg = ("No designated exits found on this story. Specify exit doors with exit_doors (door GUID or Element ID) "
+               "or exit_door_keywords, mark a passage with exit: true, or match stair zones with stair_zone_keywords.")
+        if undesignated_exterior_doors:
+            cands = "; ".join(
+                f"id={d['id'] or '(no id)'} guid={d['door']} at ({d['x']}, {d['y']}) zones={d['zones']}"
+                for d in undesignated_exterior_doors
+            )
+            msg += f" Candidate exterior doors (one-sided, not designated): {cands}."
+        raise ac.ArchicadDataError(msg)
     best: dict[tuple, float] = {n: 0.0 for n in start}
     heap = [(0.0, i, n) for i, n in enumerate(start)]  # i keeps the heap from comparing ways
     count = len(heap)
@@ -297,15 +493,20 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         row = {"zone": i["label"], "guid": z, "max_walking_m": None if worst is None else round(worst, 2),
                "farthest_point": {"x": round(xmin + (far[0] + 0.5) * cell_m, 2), "y": round(ymin + (far[1] + 0.5) * cell_m, 2)}}
         if worst is None:
-            row["warning"] = ("no path to an exit (check doors and zone boundaries)"
-                              if z in connected or any(owner[c] in connected for c in cells) else
-                              "no path to an exit: no door touches this zone. If people walk through an empty "
-                              "opening, a gap or past a low wall there, give that point in passages")
+            if z in connected or any(owner[c] in connected for c in cells):
+                row["warning"] = "no path to an exit (check doors and zone boundaries)"
+            elif z in touched_by_blocked_door or any(owner[c] in touched_by_blocked_door for c in cells):
+                row["warning"] = ("no path to an exit (only undesignated exterior door(s) touch this zone; "
+                                  "pass them in exit_doors or exit_door_keywords if they are designated exits)")
+            else:
+                row["warning"] = ("no path to an exit: no door touches this zone. If people walk through an empty "
+                                  "opening, a gap or past a low wall there, give that point in passages")
         elif limit_m is not None and worst > limit_m:
             row["over_limit_by_m"] = round(worst - limit_m, 2)
         rows.append(row)
-    no_door = {r["guid"] for r in rows if r.get("max_walking_m", 0) is None and r["guid"] not in connected
-               and not any(owner[c] in connected for c in zone_cells[r["guid"]])}
+    no_door = {r["guid"] for r in rows if r.get("max_walking_m", 0) is None
+               and r["guid"] not in connected and r["guid"] not in touched_by_blocked_door
+               and not any(owner[c] in connected or owner[c] in touched_by_blocked_door for c in zone_cells[r["guid"]])}
     windows = _floor_windows(gw, port, idx, no_door)
     for row in rows:
         if row["guid"] in windows:
@@ -318,14 +519,21 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
             "grid_allowance_m": round(allowance, 3),
             "warnings": ac.zone_layer_warnings(gw, port, idx) + overlap_warnings,
             "overlapping_zones": overlaps,
-            "zones": rows, "stair_zones": sorted(zinfo[s]["label"] for s in stairs), "doors": door_report,
+            "zones": rows, "stair_zones": sorted(zinfo[s]["label"] for s in stairs),
+            "exits": exits_report,
+            "undesignated_exterior_doors": undesignated_exterior_doors,
+            "doors": door_report,
             "passages": passage_report, "opening_elements_ignored": len(ignored),
             "unreadable": zbad + dbad,
             "note": ("Approximate: grid path at cell_m resolution inside zone polygons, through doors only, from every "
-                     "cell of a zone to the line of the nearest exit door (a door to a stair zone, an exterior door, "
-                     "a keyword exit door) or a stair zone. grid_allowance_m (one cell diagonal) is included, so the "
-                     "result errs on the long side. Straight walls block the "
-                     "way except at doors and at the given passages; elements of the Opening tool are only counted "
+                     "cell of a zone to the line of the nearest designated exit (stair zones matching stair_zone_keywords "
+                     "or the default stair keywords, doors into them, doors designated via exit_doors or exit_door_keywords, "
+                     "and passages with exit true). Check exits for every recognized exit and its basis (auto_detected is "
+                     "true when matched only by the default stair keywords). One-sided doors that are not designated are "
+                     "not counted as exits and are blocked during pathfinding so paths cannot exit through them; they are "
+                     "listed in undesignated_exterior_doors for the user to review. grid_allowance_m (one cell diagonal) "
+                     "is included, so the result errs on the long side. Straight walls block the way except at walkable "
+                     "doors and at the given passages; elements of the Opening tool are only counted "
                      "(opening_elements_ignored). A passage is the user's assumption: whether the model has an "
                      "opening there is not checked, and it is an exit only with exit true. Furniture, corridor width and "
                      "code-specific measuring rules are not applied; error is about one cell per turn.")}
@@ -335,15 +543,19 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
     def check_walking_distance(port: int, story: str, cell_m: float = 0.25, limit_m: float | None = None,
                                stair_zone_keywords: list[str] | None = None,
                                exit_door_keywords: list[str] | None = None,
+                               exit_doors: list[str] | None = None,
                                exclude_zone_keywords: list[str] | None = None,
                                passages: list[dict] | None = None) -> dict:
         """Walking distance review data for one story: approximate shortest path on a grid from every part of each
-        zone, through doors, to the nearest exit (stair zones, doors into them, exterior doors, keyword exit doors);
-        reports the worst distance per zone and the farthest point, flagged against limit_m if given. passages
+        zone, through interior doors, to the nearest designated exit only (stair zones matched by stair_zone_keywords
+        or default stair keywords, doors into them, doors designated via exit_doors by GUID or Element ID, doors whose
+        library part matches exit_door_keywords, and passages with exit true). One-sided exterior doors that are not
+        designated are blocked and listed in undesignated_exterior_doors; exits lists every recognized exit and its
+        basis. Reports the worst distance per zone and the farthest point, flagged against limit_m if given. passages
         ([{"x", "y", "width_m", "exit"}], project metres) adds ways through a wall that are not doors; exit true
         when it leads outside. They are the user's assumption and are not checked against the model. Read-only;
         status is always pending, never a verdict."""
         return check_walking_distance_impl(gateway_provider(), port, story, cell_m, limit_m, stair_zone_keywords,
-                                           exit_door_keywords, exclude_zone_keywords, passages)
+                                           exit_door_keywords, exit_doors, exclude_zone_keywords, passages)
 
     return add_tools(server, [(check_walking_distance, "Check Walking Distance")])

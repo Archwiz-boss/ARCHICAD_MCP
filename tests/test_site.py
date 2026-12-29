@@ -106,6 +106,87 @@ def test_every_tool_and_concept_has_a_card_and_a_page(pages):
         assert page in pages and f'href="{page}"' in pages["skills.html"], p
 
 
+def test_status_rows_on_each_domain_skill_and_tool_page(pages):
+    for name, content in pages.items():
+        page = name.removeprefix("en/")
+        if not (page.startswith(("d/", "s/")) or page == "tools.html"):
+            continue
+        labels = ("Tool status", "Method status") if name.startswith("en/") else ("工具狀態", "方法狀態")
+        panel = re.search(r'<dl class="status-panel">(.*?)</dl>', content, re.S)[1]
+        assert re.findall(r"<dt>([^<]+)</dt>", panel) == list(labels), name
+        scope = re.search(r'<p class="status-scope">(.*?)</p>', content, re.S)[1]
+        assert all(word in scope for word in ("Archicad 28", "Windows", "macOS")), name
+        assert ("offline tests only" if name.startswith("en/") else "只有離線測試") in scope, name
+
+
+def test_domain_tool_associations_use_explicit_method_sources(pages):
+    manual = pages["d/building-code-lookup-tw.html"]
+    assert '<dd>沒有對應的工具</dd>' in manual
+    assert '<dd>No associated tools</dd>' in pages["en/d/building-code-lookup-tw.html"]
+    assert "尚未經建築師確認" in manual
+    # The Domain has no registered tool identifier, but the Skill names it as its method.
+    assert 'href="../tools.html#preview_curtain_panel_pattern"' in pages["d/curtain-wall-pattern-archicad.html"]
+    # This tool is named directly in the Domain body.
+    assert 'href="../tools.html#get_layout_book"' in pages["d/pdf-drawing-diff-archicad.html"]
+
+
+def test_tool_status_changes_with_live_tools(monkeypatch):
+    from archicad_study_mcp import versions
+
+    monkeypatch.setitem(versions.LIVE_TOOLS, 28, {
+        "get_stories": "retest", "find_elements": "ran", "get_element_table": "passed",
+    })
+    changed = gen_site.render()
+    for prefix, labels in (
+        ("", ("待重測", "可執行但數值未核對", "通過", "只有離線測試")),
+        ("en/", ("Needs retesting", "Ran, values unchecked", "Passed", "Offline tests only")),
+    ):
+        for name, code, label in zip(("get_stories", "find_elements", "get_element_table", "list_properties"),
+                                     ("retest", "ran", "passed", "offline"), labels, strict=True):
+            badge = f'<span class="tag live-{code}">{label}</span>'
+            for page in ("d/element-query.html", "s/element-query.html"):
+                assert f'#{name}">{name}</a>{badge}' in changed[prefix + page]
+            card = re.search(rf'<article class="card tool" id="{name}".*?</article>', changed[prefix + "tools.html"], re.S)
+            assert badge in card[0]
+            if code != "offline":
+                assert f'<span class="tag live-{code}">{label} 1</span>' in changed[prefix + "tools.html"]
+        method_row = re.search(r'<div class="method-status">.*?</div>', changed[prefix + "d/element-query.html"])[0]
+        assert ("Awaiting architect review" if prefix else "尚未經建築師確認") in method_row
+
+
+def test_method_review_uses_current_human_evidence():
+    concept = gen_site.Concept("domain", Path("method.md"), {
+        "status": "stable",
+        "generated": {"at": "2026-12-28T00:00:00Z"},
+        "verified": [
+            {"by": "automation", "at": "2026-12-29T00:00:00Z"},
+            {"by": "human:example", "at": "2026-12-27T00:00:00Z"},
+        ],
+    }, "", "d/method.html", "A-100", "")
+    pending = gen_site.domain_method_status(concept, "zh-Hant")
+    assert "穩定" in pending and "尚未經建築師確認" in pending
+    concept.fm["verified"] = {"by": "human:example", "at": "2026-12-29T00:00:00Z"}
+    assert "建築師已確認" in gen_site.domain_method_status(concept, "zh-Hant")
+    assert "Architect reviewed" in gen_site.domain_method_status(concept, "en")
+
+
+def test_tools_page_method_row_counts_domain_reviews(pages, monkeypatch):
+    total = len(list((ROOT / "domain").glob("*.md"))) - 3  # README, index, log
+    row = re.compile(r'<div class="method-status">.*?</div>')
+    assert f"尚未經建築師確認 {total} 份，建築師已確認 0 份" in row.search(pages["tools.html"])[0]
+    monkeypatch.setattr(gen_site, "method_confirmed", lambda c: c.page == "d/element-query.html")
+    changed = gen_site.render()
+    assert f"尚未經建築師確認 {total - 1} 份，建築師已確認 1 份" in row.search(changed["tools.html"])[0]
+    assert f"{total - 1} awaiting architect review, 1 architect reviewed" in row.search(changed["en/tools.html"])[0]
+
+
+def test_status_page_language_switch_keeps_the_same_topic(pages):
+    for name in ("d/zone-numbering.html", "s/zone-numbering.html", "tools.html"):
+        up = "../" * name.count("/")
+        assert f'href="{up}en/{name}" lang="en" hreflang="en"' in pages[name]
+        assert f'href="../{up}{name}" lang="zh-Hant" hreflang="zh-Hant"' in pages["en/" + name]
+
+
 def test_internal_links_resolve(pages):
     import posixpath
     import re
