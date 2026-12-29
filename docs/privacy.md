@@ -13,7 +13,7 @@ Archwiz Bridge 在你自己的電腦上執行，沒有使用者帳號，也不�
 ## 會連到哪裡
 
 - 預設只連這台電腦上的 Archicad：`127.0.0.1` 的 19723 到 19743 埠。
-- **代理伺服器**：如果系統設定了代理伺服器的環境變數（例如 `HTTP_PROXY`），而且沒有把本機排除，連到本機 Archicad 的流量目前也可能經過那個代理，其中包含模型資料。要避免，請在 `NO_PROXY` 加上 `127.0.0.1`。
+- **代理伺服器**：如果設定了代理伺服器（環境變數如 `HTTP_PROXY`，或 Windows 的系統代理），而且沒有用 `NO_PROXY` 把本機排除，連到本機 Archicad 的流量目前也可能經過那個代理，其中包含模型資料。要避免，請在環境變數 `NO_PROXY` 加上 `127.0.0.1`；只寫 `localhost` 無效。macOS 的系統代理沒有測過。
 - **啟動參數 `--host`**：連線套件接受 `--host`，可以把連線主機改成別台電腦。預設不使用；只有你自己在設定裡加上時才會生效，模型資料就會往那台主機傳送。
 - 安裝與更新時，uv 會從 GitHub 與 PyPI 下載程式與套件。這是安裝工具的行為，不會送出模型資料。
 
@@ -41,7 +41,7 @@ Archwiz Bridge runs on your own computer. It has no user accounts and does not c
 ### What it connects to
 
 - By default only Archicad on this computer: `127.0.0.1`, ports 19723 to 19743.
-- **Proxies**: if your system sets proxy environment variables (such as `HTTP_PROXY`) and does not exclude the local machine, traffic to your local Archicad may currently pass through that proxy, including model data. To avoid this, add `127.0.0.1` to `NO_PROXY`.
+- **Proxies**: if a proxy is configured (through environment variables such as `HTTP_PROXY`, or as the Windows system proxy) and `NO_PROXY` does not exclude the local machine, traffic to your local Archicad may currently pass through that proxy, including model data. To avoid this, add `127.0.0.1` to the `NO_PROXY` environment variable; `localhost` alone does not work. The macOS system proxy has not been tested.
 - **The `--host` start argument**: the connection library accepts `--host`, which changes the host it connects to. It is not used by default. If you add it to your own settings, model data travels to that host.
 - During installation and updates, uv downloads code and packages from GitHub and PyPI. This is done by the installer and sends no model data.
 

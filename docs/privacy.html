@@ -45,7 +45,7 @@
 <h2 id="會連到哪裡">會連到哪裡</h2>
 <ul>
 <li>預設只連這台電腦上的 Archicad：<code>127.0.0.1</code> 的 19723 到 19743 埠。</li>
-<li><strong>代理伺服器</strong>：如果系統設定了代理伺服器的環境變數（例如 <code>HTTP_PROXY</code>），而且沒有把本機排除，連到本機 Archicad 的流量目前也可能經過那個代理，其中包含模型資料。要避免，請在 <code>NO_PROXY</code> 加上 <code>127.0.0.1</code>。</li>
+<li><strong>代理伺服器</strong>：如果設定了代理伺服器（環境變數如 <code>HTTP_PROXY</code>，或 Windows 的系統代理），而且沒有用 <code>NO_PROXY</code> 把本機排除，連到本機 Archicad 的流量目前也可能經過那個代理，其中包含模型資料。要避免，請在環境變數 <code>NO_PROXY</code> 加上 <code>127.0.0.1</code>；只寫 <code>localhost</code> 無效。macOS 的系統代理沒有測過。</li>
 <li><strong>啟動參數 <code>--host</code></strong>：連線套件接受 <code>--host</code>，可以把連線主機改成別台電腦。預設不使用；只有你自己在設定裡加上時才會生效，模型資料就會往那台主機傳送。</li>
 <li>安裝與更新時，uv 會從 GitHub 與 PyPI 下載程式與套件。這是安裝工具的行為，不會送出模型資料。</li>
 </ul>
@@ -69,7 +69,7 @@
 <h3 id="what-it-connects-to">What it connects to</h3>
 <ul>
 <li>By default only Archicad on this computer: <code>127.0.0.1</code>, ports 19723 to 19743.</li>
-<li><strong>Proxies</strong>: if your system sets proxy environment variables (such as <code>HTTP_PROXY</code>) and does not exclude the local machine, traffic to your local Archicad may currently pass through that proxy, including model data. To avoid this, add <code>127.0.0.1</code> to <code>NO_PROXY</code>.</li>
+<li><strong>Proxies</strong>: if a proxy is configured (through environment variables such as <code>HTTP_PROXY</code>, or as the Windows system proxy) and <code>NO_PROXY</code> does not exclude the local machine, traffic to your local Archicad may currently pass through that proxy, including model data. To avoid this, add <code>127.0.0.1</code> to the <code>NO_PROXY</code> environment variable; <code>localhost</code> alone does not work. The macOS system proxy has not been tested.</li>
 <li><strong>The <code>--host</code> start argument</strong>: the connection library accepts <code>--host</code>, which changes the host it connects to. It is not used by default. If you add it to your own settings, model data travels to that host.</li>
 <li>During installation and updates, uv downloads code and packages from GitHub and PyPI. This is done by the installer and sends no model data.</li>
 </ul>
