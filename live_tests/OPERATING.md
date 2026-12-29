@@ -31,13 +31,13 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 
 1. 依「建立測試模型」做好副本，停在 `MCP-LIVE-01` 平面圖。
 2. 先跑一次唯讀（不加 `--write`），修正模型到唯讀案例都相符。
-3. 跑 `--write`。唯讀案例與三個拒絕案例先跑，不需要輸入。
-4. 依序看 17 份預覽，每份輸入 `APPLY`（輸入別的字就略過該案例）。
-5. 批次案例之前，腳本會請你把畫面切到 `MCP-LIVE-02` 平面圖再按 Enter（輸入 `s` 跳過）。
+3. 跑 `--write`。唯讀案例與四個拒絕案例先跑，不需要輸入。
+4. 依序看 18 份預覽，每份輸入 `APPLY`（輸入別的字就略過該案例）。
+5. 第一個批次案例之前，腳本會請你把畫面切到 `MCP-LIVE-02` 平面圖再按 Enter（輸入 `s` 跳過）。最後的批次建牆需要 `MCP-LIVE-04`；完整執行時前面的案例已停在這一層，只有用 `--tool` 單獨跑時才會請你切換。
 6. Archicad 跳出對話框時，由你處理。腳本停在「請先開啟平面圖」時，切回平面圖，用 `--tool` 重跑還沒跑的案例。
 7. 看完「畫面核對」各項後復原：最簡單是不存檔關閉，重新開啟乾淨副本。
 
-寫入順序：Zone 高度、文字、Zone 編號、裝修代碼、批次、梁貼板、綠建材、圖層、表格、視圖上圖、帷幕面板、牆剖面、牆厚標註、柱、梁、軸線、立面板。
+寫入順序：Zone 高度、文字、Zone 編號、裝修代碼、批次、梁貼板、綠建材、圖層、表格、視圖上圖、帷幕面板、牆剖面、牆厚標註、柱、梁、軸線、立面板、批次建牆。
 
 ## 復原與殘留
 
@@ -45,6 +45,7 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 
 | 案例 | 復原方式 | 留下的東西 |
 | --- | --- | --- |
+| `apply_command_batch_wall`（批次建牆） | 復原一次（步驟名稱 `MCP-LIVE batch wall`） | 無；畫面停在 `MCP-LIVE-04` |
 | `apply_facade_panels` | 復原一次 | 無 |
 | `apply_create_grids`、`apply_create_beams`、`apply_create_columns` | 各復原一次 | 無；畫面停在 `MCP-LIVE-04` |
 | `apply_wall_thickness_dimensions` | 復原一次 | 無 |
@@ -123,7 +124,7 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | 牆 `MCP-LIVE-FW` | (0,28)→(4,28) | — |
 | 帷幕牆 `MCP-LIVE-CW` | (0,32)→(4,32)，單段直線、高 2 | 直立（90°）、參考線偏移 0.25（面板在參考線南側，y = 31.75）；分格 1 × 1、圖樣從起點開始；面板類別 1、2 都存在（名稱不要是純數字），8 片都是類別 1，沒有合併或刪除 |
 
-這一層沒有柱、梁、軸線、Morph。沒有名稱以 `MCP-LIVE-S` 開頭的剖面。
+這一層沒有柱、梁、軸線、Morph，也沒有 Element ID 為 `MCP-LIVE-BW` 的牆；(10,12)–(14,12) 附近留空，批次建牆案例會用到。牆工具的預設圖層要顯示、不鎖定。沒有名稱以 `MCP-LIVE-S` 開頭的剖面。
 
 ### 屬性、自訂屬性與導覽器
 
@@ -161,6 +162,7 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 3. 工作圖 `MCP-LIVE-TABLE`：格線閉合、三個文字在格子內。
 4. 圖紙 `MCP-LIVE-LAYOUT`：圖面左下角離原點 (20 mm, 20 mm)。
 5. 立面板在 `MCP-LIVE-FW` 的南側，離參考線 0.2。
+6. 牆 `MCP-LIVE-BW` 在 (10,12)–(14,12)，始位樓層 `MCP-LIVE-04`，底部相對樓層 0.5、相對專案原點 9.5。
 
 ## 沒有自動化的項目
 
