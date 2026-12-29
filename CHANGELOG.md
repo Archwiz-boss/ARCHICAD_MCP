@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Docs: compare the upstream methods for regulatory reviews and quantity takeoffs against current Archicad capabilities, and require Domain step citations and explicit handling of missing data in review results.
 - Site: the generated knowledge site pages are no longer committed. The `pages` workflow builds them when `main` is deployed, and `gen_site.py --check` now renders the site and checks pages, links and images on every pull request instead of comparing committed pages. The published site is unchanged. README images, hand-written docs and screenshots stay in the repository. Tool behaviour is unchanged.
 - Docs: new `THIRD_PARTY_NOTICES.md` (Traditional Chinese and English) lists what comes from the upstream project BIM_MCP_study and the licenses that upstream and the dependencies state. No behaviour changed.
 - Packaging: from the next version on, `THIRD_PARTY_NOTICES.md` ships in the wheel, the source archive and the `.mcpb` bundle. The published 0.20.0 bundle does not contain it.

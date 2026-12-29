@@ -2,6 +2,9 @@
 
 建築作業的方法正本：SOP、法規、算式、檢核步驟。AI 執行工作流前必須先讀對應的 domain 檔；skill 與 domain 衝突時以 domain 為準。
 
+- 回報數字或檢討結果時，寫出依據的 Domain 檔及步驟。
+- 工具回傳缺少方法需要的欄位時，先停下來補資料，或說明資料不足。不可用一般知識補足。
+
 ## 格式：OKF v0.3
 
 本目錄是一個 [Open Knowledge Format v0.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) bundle，目錄清單在 [index.md](index.md)，變更紀錄在 [log.md](log.md)。同時保留 BIM_MCP_study 的欄位，所以同一份檔案可以送 BIM_MCP_study，也可以送 [HJPLUS 台灣建築師知識庫](https://github.com/h30190/HJPLUS_Taiwan_Architect_KB)。

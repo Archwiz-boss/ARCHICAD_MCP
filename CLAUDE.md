@@ -50,6 +50,9 @@ The listing files are `server.json` and `mcpb/manifest.json`; build the bundle w
 
 If a skill and a domain file disagree on method, the domain file wins.
 
+- When reporting a number or review result, cite the Domain file and the step used.
+- If tool output lacks a field required by the Domain method, stop and obtain the missing data or say that the data is insufficient. Do not fill the gap with general knowledge.
+
 `domain/`, `.claude/skills/` and `principles/` are OKF v0.3 bundles (see `domain/README.md`). Every concept carries OKF keys (`type`, `status`, `generated`, `sources`, and `title` for domain entries) plus the BIM_MCP_study keys (`name`, `description`, `metadata`). Adding or removing a concept means updating that bundle's `index.md` and `log.md`. Never write `verified` without live or human evidence; AI-written content gets `generated`, not `verified`.
 
 ## Upstream relationships

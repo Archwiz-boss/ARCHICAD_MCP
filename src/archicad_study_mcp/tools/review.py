@@ -8,12 +8,13 @@ from typing import Callable
 
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.archicad import geometry as geo
+from archicad_study_mcp.archicad import heights
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.openings import keyword_hit, same_zone_report
 from archicad_study_mcp.tools.stories import resolve_story
 from archicad_study_mcp.tools.takeoff import (_on_story, _relation_warnings, _relations, other_story_openings,
-                                               same_zone_row, story_levels, unread_warnings, wall_bases, zone_tops)
+                                               same_zone_row, unread_warnings)
 from archicad_study_mcp.tools.walls import _side
 
 STATUS = "pending: design-review data only; verify the rule, ratio and area basis against the official code"
@@ -26,7 +27,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                                        required_ratio: float | None = None,
                                        band_below_top_m: float | None = None) -> dict:
     table = ac.stories(gw, port)
-    st, levels = resolve_story(gw, port, story, table), story_levels(table)
+    st, levels = resolve_story(gw, port, story, table), heights.story_levels(table)
     idx = st["index"]
     zone_ids, zone_rows, zone_bad = _on_story(gw, port, "Zone", idx, ["type", "floorIndex", "details"])
     zrel = _relations(gw, port, zone_ids, "zoneRelations")
@@ -64,7 +65,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                 sides_of[w].add(_side(wall_d[w], zone_rows[z].get("details") or {},
                                       float(wp.get("begDistance") or 0.0), float(wp.get("endDistance") or 0.0)))
     # A wall base is given above the wall's own home story, a zone top above the zone's: bring both to the zone's story.
-    wall_base = wall_bases(dict(zip(owners, owner_details)), idx, levels)
+    wall_base = heights.wall_bases(dict(zip(owners, owner_details)), idx, levels)
 
     kw = list(exclude_zone_keywords or [])
     per_zone: dict[str, list[dict]] = defaultdict(list)
@@ -82,7 +83,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         if len(sides) == 2 and sides[0] == sides[1] and sides[0] in zone_rows:
             d = zone_rows[sides[0]].get("details") or {}
             if not keyword_hit(f"{d.get('numberStr') or ''} {d.get('name') or ''}".strip(), kw):
-                w, h = ac.plain_number(o["width_m"]), ac.plain_number(o["height_m"])
+                w, h = heights.finite_number(o["width_m"]), heights.finite_number(o["height_m"])
                 area = None if w is None or h is None else w * h
                 same_zone.append(same_zone_row(o | {"width_m": w, "height_m": h}, area, sides[0], d)
                                  | {"skipped_as_interior": not wall_one_side})
@@ -97,7 +98,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         for z in dict.fromkeys(sides):  # once per zone, also when the zone is on both sides
             per_zone[z].append(o | {"evidence": evidence})
 
-    tops = zone_tops(gw, port, zone_ids)
+    tops = heights.zone_tops(gw, port, zone_ids)
     out_zones = []
     for z in zone_ids:
         d = zone_rows[z].get("details") or {}
@@ -110,7 +111,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         if top is None:
             warnings.append(f"zone top not read from Archicad ({why}); zone_top_m and the band areas are left empty")
         for o in per_zone.get(z, []):
-            w, h, sill = (ac.plain_number(o[k]) for k in ("width_m", "height_m", "sill_m"))
+            w, h = heights.finite_number(o["width_m"]), heights.finite_number(o["height_m"])
             o = o | {"width_m": w, "height_m": h}
             if w is None or h is None:
                 warnings.append(f"{o['id'] or o['guid']}: size missing")
@@ -121,19 +122,16 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
             total += a
             row = o | {"area_m2": a}
             if band_below_top_m is not None:
-                base, lacking = wall_base.get(same(o["owner"]), (None, "wall base missing"))
-                if sill is None:
-                    lacking = "sill height missing"
+                base, base_err = wall_base.get(same(o["owner"]), (None, "wall base missing"))
+                op_bottom, op_top, lacking = heights.opening_span(base, o["sill_m"], h, base_error=base_err)
                 if top is None or lacking:
                     row["band_area_m2"] = None
                     band_unknown += 1
                     if lacking:
                         warnings.append(f"{o['id'] or o['guid']}: band area not computed ({lacking})")
                 else:
-                    bottom = base + sill
-                    lo, hi = max(bottom, top - band_below_top_m), min(bottom + h, top)
-                    row["band_area_m2"] = w * max(0.0, hi - lo)
-                    row["opening_bottom_m"], row["opening_top_m"] = bottom, bottom + h
+                    row["band_area_m2"] = w * heights.span_overlap(op_bottom, op_top, top - band_below_top_m, top)
+                    row["opening_bottom_m"], row["opening_top_m"] = op_bottom, op_top
                     band_known.append(row["band_area_m2"])
             rows.append(row)
         rec = {"guid": z, "number": d.get("numberStr"), "name": d.get("name"), "polygon_area_m2": area,
