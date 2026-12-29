@@ -16,6 +16,22 @@ When a "passed" tool's code changes, there are only two ways to proceed:
 
 After live re-testing on Archicad (with evidence in ``docs/version-support.md``),
 update the live baseline with ``--record-live``.
+
+Coverage boundaries (changes NOT caught by this guard):
+  - ``connection.py`` (``MultiConnGateway``): tools call the connection layer
+    through an injected ``ArchicadGateway`` object, so static tracing only sees
+    the protocol/dataclass annotations and misses changes to ``MultiConnGateway``.
+  - ``versions.py`` command-version gates called only from ``MultiConnGateway``
+    (``require_command_version``, ``COMMAND_MIN_ARCHICAD``, ``ArchicadVersionError``).
+  - ``tools/base.py`` (``add_tools`` registration wrapper, error handling, and
+    empty-plan guard) as well as the outer ``register()`` wiring in each
+    ``tools/*.py`` module.
+  - ``tools/registry.py`` (``TOOL_POLICY``, ``annotations_for``, ``Access``).
+  - ``server.py`` (``build_server``, ``_default_gateway``, ``main``, ``MODULES``,
+    ``INSTRUCTIONS``) and ``__init__.py`` (``__version__``).
+
+Authors changing any of the modules above must judge for themselves whether
+affected tools need to be set back to ``retest``.
 """
 
 from __future__ import annotations

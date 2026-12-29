@@ -1347,6 +1347,34 @@
           "tools.takeoff.wall_bases": "8a907b7e493482bd",
           "tools.takeoff.zone_tops": "0f9b4cd163b50074",
           "tools.walls._side": "d4ae3f1ec1697b77"
+        },
+        "no_behaviour_change": {
+          "reason": "PR 21 把高度計算移到 archicad/heights.py；同一份 207 項固定結果測試（tests/test_shared_height_calc.py）在改動前後都通過；只有離線測試，還沒實機重測。",
+          "changed": {
+            "tools.review.get_exterior_openings_by_zone_impl": "f952f3afd95cbdff",
+            "tools.takeoff.other_story_openings": "150a90ef37397576"
+          },
+          "added": {
+            "archicad.heights.ZONE_TOP_PROPERTY": "f761258c83f97405",
+            "archicad.heights.finite_number": "d988a4ae1d7a4d41",
+            "archicad.heights.opening_span": "597b8c5cd45cffef",
+            "archicad.heights.span_overlap": "8e3c0349a767d34e",
+            "archicad.heights.story_levels": "4715d8a2002099d8",
+            "archicad.heights.story_lines_above": "c231de34375eaf29",
+            "archicad.heights.wall_base": "08abac7a2d0c9ada",
+            "archicad.heights.wall_bases": "729cb335cc0bd052",
+            "archicad.heights.zone_bottom": "de6ff1adc45c57d2",
+            "archicad.heights.zone_floor_thickness": "1a32f606307855e2",
+            "archicad.heights.zone_span": "56e2c82461fce489",
+            "archicad.heights.zone_tops": "4bfb686cc3be8bad"
+          },
+          "removed": [
+            "tools.takeoff.ZONE_TOP_PROPERTY",
+            "tools.takeoff._zone_span",
+            "tools.takeoff.story_levels",
+            "tools.takeoff.wall_bases",
+            "tools.takeoff.zone_tops"
+          ]
         }
       },
       "get_green_material_info": {
@@ -1465,6 +1493,15 @@
           "tools.takeoff._openings_on_story": "9a0147d5ffed0ea3",
           "tools.takeoff.get_wall_takeoff": "b6fa8ba35362821d",
           "tools.takeoff.get_wall_takeoff_impl": "775eb79ed08fb703"
+        },
+        "no_behaviour_change": {
+          "reason": "PR 21 把高度計算移到 archicad/heights.py；同一份 207 項固定結果測試（tests/test_shared_height_calc.py）在改動前後都通過；只有離線測試，還沒實機重測。",
+          "changed": {
+            "tools.takeoff._opening_area": "cd71784a8213dc27"
+          },
+          "added": {
+            "archicad.heights.finite_number": "d988a4ae1d7a4d41"
+          }
         }
       },
       "get_zone_takeoff": {
@@ -1548,6 +1585,35 @@
           "tools.takeoff.wall_bases": "8a907b7e493482bd",
           "tools.takeoff.zone_overlaps": "945584cda399487c",
           "tools.takeoff.zone_tops": "0f9b4cd163b50074"
+        },
+        "no_behaviour_change": {
+          "reason": "PR 21 把高度計算移到 archicad/heights.py；同一份 207 項固定結果測試（tests/test_shared_height_calc.py）在改動前後都通過；只有離線測試，還沒實機重測。",
+          "changed": {
+            "tools.takeoff._opening_area": "cd71784a8213dc27",
+            "tools.takeoff.get_zone_takeoff_impl": "dc6d1e2acac71ac7",
+            "tools.takeoff.other_story_openings": "150a90ef37397576"
+          },
+          "added": {
+            "archicad.heights.ZONE_TOP_PROPERTY": "f761258c83f97405",
+            "archicad.heights.finite_number": "d988a4ae1d7a4d41",
+            "archicad.heights.opening_span": "597b8c5cd45cffef",
+            "archicad.heights.span_overlap": "8e3c0349a767d34e",
+            "archicad.heights.story_levels": "4715d8a2002099d8",
+            "archicad.heights.story_lines_above": "c231de34375eaf29",
+            "archicad.heights.wall_base": "08abac7a2d0c9ada",
+            "archicad.heights.wall_bases": "729cb335cc0bd052",
+            "archicad.heights.zone_bottom": "de6ff1adc45c57d2",
+            "archicad.heights.zone_floor_thickness": "1a32f606307855e2",
+            "archicad.heights.zone_span": "56e2c82461fce489",
+            "archicad.heights.zone_tops": "4bfb686cc3be8bad"
+          },
+          "removed": [
+            "tools.takeoff.ZONE_TOP_PROPERTY",
+            "tools.takeoff._zone_span",
+            "tools.takeoff.story_levels",
+            "tools.takeoff.wall_bases",
+            "tools.takeoff.zone_tops"
+          ]
         }
       },
       "highlight_elements_by_value": {
