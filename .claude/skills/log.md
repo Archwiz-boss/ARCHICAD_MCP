@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-29
+* **Update**: curtain-wall and cad-floor-grid-align no longer treat a refused write as proof that nothing changed (judged from the source code of Tapir, not reproduced live); view-category-visibility goes back one name per run (offline tests).
 * **Update**: curtain-wall and cad-floor-grid-align do not ask for Undo when nothing was written (offline tests).
 * **Update**: view-category-visibility goes back in two runs when layer names contain each other; facade-generation says that a pre-release version of Tapir counts as unreadable (offline tests).
 * **Update**: facade-generation needs Tapir 3.2.0 or later and says why; the refusal of older versions has offline tests only.

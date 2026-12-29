@@ -21,4 +21,4 @@ Method: `domain/curtain-wall-pattern-archicad.md`.
 3. Agree a pattern with the user (rows from the top, class names or indexes).
 4. `preview_curtain_panel_pattern(port, cw_guid, pattern)`; show the resulting grid and change count. If `blocked` is set, give the reason and stop. Tell the user that Archicad rebuilds the frames and panels, so hand-made changes to single ones can be lost.
 5. After confirmation: `apply_curtain_panel_pattern(...)` with the same arguments plus `plan_token`.
-6. Report success, mismatches and `grid_changed`; relay what `note` says about undo. If the grid moved after a write, ask the user to undo. If `note` says nothing was written, do not ask for Undo; if the result is unknown, ask the user to check the model first.
+6. Report success, mismatches and `grid_changed`; relay what `note` says about undo. If the grid moved after a write, ask the user to undo. If `note` says nothing was written, do not ask for Undo; if the write was refused or its result is unknown, ask the user to check the model and the name of the step in Edit > Undo first.
