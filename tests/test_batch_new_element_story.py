@@ -1,8 +1,12 @@
 """New elements whose item names no story: the batch is only valid while the story of the preview is current."""
+import asyncio
+
 import pytest
 from fake_archicad import FakeArchicad, g
+from mcp.server.mcpserver.exceptions import ToolError
 
 from archicad_study_mcp.archicad.common import ArchicadDataError
+from archicad_study_mcp.server import build_server
 from archicad_study_mcp.tools import batch
 
 WALL = g(1)
@@ -69,7 +73,7 @@ def written(gw):
 
 def refused(gw, commands, token, match=r"(?s)2F \(index 1\).*1F \(index 0\).*preview again"):
     with pytest.raises(ArchicadDataError, match=match):
-        batch.apply_command_batch_impl(gw, 1, commands, token)
+        batch.apply_command_batch_impl(gw, 1, token)
     assert written(gw) == 0
 
 
@@ -80,14 +84,14 @@ def bound(commands):
     refused(gw, commands, token)
     gw.shown_story = 1
     refused(gw, commands, token, "plan_token")  # used up by the refusal
-    assert batch.apply_command_batch_impl(gw, 1, commands, preview(gw, commands)["plan_token"])["written"]
+    assert batch.apply_command_batch_impl(gw, 1, preview(gw, commands)["plan_token"])["written"]
 
 
 def free(commands):
     gw = model()
     token = preview(gw, commands)["plan_token"]
     gw.shown_story = 0
-    assert batch.apply_command_batch_impl(gw, 1, commands, token)["written"]
+    assert batch.apply_command_batch_impl(gw, 1, token)["written"]
 
 
 def test_every_command_that_creates_elements_is_covered():
@@ -133,7 +137,7 @@ def test_what_cannot_be_judged_counts_as_not_written(parameters):
 
 def test_an_unchanged_current_story_passes():
     gw, commands = model(), [cmd("CreateWalls", item("CreateWalls"))]
-    assert batch.apply_command_batch_impl(gw, 1, commands, preview(gw, commands)["plan_token"])["written"]
+    assert batch.apply_command_batch_impl(gw, 1, preview(gw, commands)["plan_token"])["written"]
 
 
 @pytest.mark.parametrize("name", sorted(set(CREATE) - CURRENT))
@@ -152,7 +156,7 @@ def test_elevation_of_an_unrelated_story_does_not_expire_the_preview():
     commands = [cmd("CreateWalls", item("CreateWalls", zCoordinate=3.2))]
     token = preview(gw, commands)["plan_token"]
     gw.stories[2]["level"] = 7.0
-    assert batch.apply_command_batch_impl(gw, 1, commands, token)["written"]
+    assert batch.apply_command_batch_impl(gw, 1, token)["written"]
 
 
 def test_non_placement_reference_does_not_bind_unrelated_story_elevation():
@@ -164,7 +168,7 @@ def test_non_placement_reference_does_not_bind_unrelated_story_elevation():
     ]
     token = preview(gw, commands)["plan_token"]
     gw.stories[2]["level"] = 7.0
-    assert batch.apply_command_batch_impl(gw, 1, commands, token)["written"]
+    assert batch.apply_command_batch_impl(gw, 1, token)["written"]
 
 
 def test_relevant_elevation_is_checked_again_before_dispatch():
@@ -202,7 +206,7 @@ def test_renaming_the_target_story_does_not_expire_the_preview():
     commands = [cmd("CreateWalls", item("CreateWalls", zCoordinate=3.2))]
     token = preview(gw, commands)["plan_token"]
     gw.stories[1]["name"] = "Level 2"
-    assert batch.apply_command_batch_impl(gw, 1, commands, token)["written"]
+    assert batch.apply_command_batch_impl(gw, 1, token)["written"]
 
 
 def test_the_last_check_before_dispatch_names_the_stories():
@@ -251,7 +255,7 @@ def test_zone_with_absolute_creation_mode_can_apply_after_story_switch(floor):
     assert not result["new_elements"]["bound_to_current_story"]
     assert result["new_elements"]["stories"][0]["story"] == {"index": 2, "name": "3F"}
     gw.shown_story = 0
-    assert batch.apply_command_batch_impl(gw, 1, commands, result["plan_token"])["written"]
+    assert batch.apply_command_batch_impl(gw, 1, result["plan_token"])["written"]
 
 
 @pytest.mark.parametrize("name", ["CreateDoors", "CreateWindows"])
@@ -471,7 +475,7 @@ def test_the_refusal_names_only_the_host_wall_that_moved():
     token = preview(gw, commands)["plan_token"]
     gw.elements[g(2)]["details"]["begCoordinate"] = {"x": 5.0, "y": 0.0}
     with pytest.raises(ArchicadDataError) as error:
-        batch.apply_command_batch_impl(gw, 1, commands, token)
+        batch.apply_command_batch_impl(gw, 1, token)
     assert (f"wall {g(2)} was on 3F (index 2) at preview and is on 3F (index 2) now, but was moved or changed"
             in str(error.value))
     assert WALL not in str(error.value) and written(gw) == 0
@@ -489,10 +493,17 @@ def test_the_refusal_names_the_host_wall_when_other_things_changed_too():
 
 @pytest.mark.parametrize("other", [WINDOW, move()])
 def test_another_batch_is_refused_without_blaming_the_host_wall(other):
+    """Apply takes no commands, so another batch cannot be run on this token: the server refuses the call before
+    anything is read, and so without a word about the host wall. The token still belongs to its own batch."""
     gw = model()
     token = preview(gw, [DOOR])["plan_token"]
     gw.elements[WALL]["floorIndex"] = 0
-    refused(gw, [other], token, "no longer matches")
+    with pytest.raises(ToolError) as caught:
+        asyncio.run(build_server(lambda: gw).call_tool(
+            "apply_command_batch", {"port": 1, "plan_token": token, "commands": [other]}))
+    assert "apply_command_batch does not take commands" in str(caught.value) and "wall" not in str(caught.value)
+    assert written(gw) == 0
+    refused(gw, [DOOR], token, rf"wall {WALL} was on 2F")
 
 
 @pytest.mark.parametrize("commands", [[cmd("CreateWalls", item("CreateWalls", floorIndex=1))], [DOOR]])
@@ -549,14 +560,14 @@ def test_an_unreadable_current_story_is_refused(answer):
     with pytest.raises(ArchicadDataError, match="Could not read the current story"):
         preview(gw, commands)
     explicit = [cmd("CreateWalls", item("CreateWalls", floorIndex=1))]
-    assert batch.apply_command_batch_impl(gw, 1, explicit, preview(gw, explicit)["plan_token"])["written"]
+    assert batch.apply_command_batch_impl(gw, 1, preview(gw, explicit)["plan_token"])["written"]
 
 
 def test_the_story_is_read_last_before_sending():
     gw, commands = model(), [cmd("CreateWalls", item("CreateWalls"))]
     token, calls, real = preview(gw, commands)["plan_token"], [], gw.tapir
     gw.tapir = lambda port, name, p=None: calls.append(name) or real(port, name, p)
-    batch.apply_command_batch_impl(gw, 1, commands, token)
+    batch.apply_command_batch_impl(gw, 1, token)
     assert calls[calls.index("ExecuteCommands") - 1] == "GetStories"
 
 
@@ -596,7 +607,7 @@ def test_deletion_approval_is_asked_only_on_the_right_story():
                 {"command": "DeleteElements", "parameters": {"elements": [{"elementId": {"guid": WALL}}]}}]
     token = preview(gw, commands)["plan_token"]
     refused(gw, commands, token, "approve the deletion")
-    assert batch.apply_command_batch_impl(gw, 1, commands, token, allow_delete=True)["written"]
+    assert batch.apply_command_batch_impl(gw, 1, token, allow_delete=True)["written"]
 
 
 @pytest.mark.parametrize("name", CREATE)
@@ -638,7 +649,7 @@ def test_no_new_elements_no_field():
 
 def applied(commands):
     gw = model()
-    return batch.apply_command_batch_impl(gw, 1, commands, preview(gw, commands)["plan_token"])
+    return batch.apply_command_batch_impl(gw, 1, preview(gw, commands)["plan_token"])
 
 
 @pytest.mark.parametrize("name", EDIT)
@@ -664,7 +675,7 @@ def test_copies_are_reported_when_the_read_back_fails_too():
         return out
 
     gw._t_ExecuteCommands = then_unreadable
-    out = batch.apply_command_batch_impl(gw, 1, commands, token)
+    out = batch.apply_command_batch_impl(gw, 1, token)
     assert out["verification"] == "unverified" and out["copies_not_checked"]["requested"] == 1
     assert "could not be listed or checked" in out["note"]
 
@@ -696,7 +707,7 @@ def test_missing_copy_source_in_response_is_explicit():
         return out
 
     gw._t_ExecuteCommands = omit_source
-    out = batch.apply_command_batch_impl(gw, 1, commands, token)
+    out = batch.apply_command_batch_impl(gw, 1, token)
     assert out["copies_not_checked"]["sources"] == []
     assert out["copies_not_checked"]["sources_unknown"] == 1
     assert "source is unknown" in out["copies_not_checked"]["note"]
