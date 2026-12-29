@@ -53,12 +53,13 @@ def test_readmes_give_the_live_counts():
     from archicad_study_mcp.versions import LIVE_TOOLS
 
     n, root = Counter(LIVE_TOOLS[28].values()), Path(__file__).parents[1]
-    zh = (root / "README.md").read_text(encoding="utf-8")
-    en = (root / "README.en.md").read_text(encoding="utf-8")
-    assert f"有 {n['passed']} 支通過，{n['ran']} 支可以執行但數值未核對，{n['retest']} 支待重測" in zh
     retest_verb = "needs" if n["retest"] == 1 else "need"
-    assert f"{n['passed']} of {sum(n.values())} tools passed live testing, {n['ran']} ran with output values still to be " \
-           f"checked, and {n['retest']} {retest_verb} retesting" in en
+    zh = f"有 {n['passed']} 支通過，{n['ran']} 支可以執行但數值未核對，{n['retest']} 支待重測"
+    en = f"{n['passed']} of {sum(n.values())} tools passed live testing, {n['ran']} ran with output values still to be " \
+         f"checked, and {n['retest']} {retest_verb} retesting"
+    # plugin/README.md is hand-written and carries both languages in one file.
+    for name, counts in (("README.md", zh), ("README.en.md", en), ("plugin/README.md", zh), ("plugin/README.md", en)):
+        assert counts in (root / name).read_text(encoding="utf-8"), f"{name}: expected {counts!r}"
 
 
 def test_tapir_minimum():
