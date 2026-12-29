@@ -11,7 +11,7 @@ license: MIT
 
 # 撰寫與邊界
 
-* [Skill 撰寫標準（Archwiz Bridge）](skill-authoring-standard.md) - description、本體結構、驗收段落
+* [Skill 撰寫標準（Archwiz Bridge）](skill-authoring-standard.md) - description、本體結構、寫入關卡、與上游的差異、自動檢查
 * [工具能力邊界（Archicad）](tool-capability-boundary.md) - JSON API 與 Tapir 的已知陷阱與降級方式
 * [Session 防呆：狀態重新錨定（Archicad）](session-context-guard.md) - port、專案、樓層、選取的重新確認
 

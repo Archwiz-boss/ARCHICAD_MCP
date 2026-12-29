@@ -16,7 +16,7 @@ Method: `domain/excel-workbook-update-archicad.md`.
 
 ## Steps
 
-1. Run the takeoff tool the workbook needs (e.g. `get_zone_takeoff`, `get_wall_takeoff`) and keep its formulas and sources.
+1. `archicad-connect` → `port`; run the takeoff tool the workbook needs (e.g. `get_zone_takeoff`, `get_wall_takeoff`) and keep its formulas and sources.
 2. Inspect the workbook locally: sheet, header row, column addresses, formula columns.
 3. Match model records to rows; list unmatched records and rows instead of guessing.
 4. Dry-run: show old → new per cell; never touch formula cells.

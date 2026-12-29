@@ -16,7 +16,7 @@ Method: `domain/floor-level-ordering.md`.
 
 ## Steps
 
-1. `get_stories(port)`.
+1. `archicad-connect` → `port`; `get_stories(port)`.
 2. Use `report_order` for any per-floor table. Never sort floor names as strings.
 3. If `unresolved` is non-empty, list those names and ask the user how to map them; do not guess.
 4. If `name_order_matches_story_index` is false, tell the user which names look out of order; do not rename stories.
