@@ -100,6 +100,7 @@
 - Docs: added a trademark notice (README, site footer), a privacy notice in Chinese and English (`docs/privacy.md`) and `SECURITY.md`.
 - Docs: the descriptions of `list_archicad_instances`, `get_element_table`, `get_model_summary`, `get_layout_book` and `clear_highlight` now start by saying they are tools of the open-source Archwiz Bridge. Names, parameters and behaviour did not change.
 - Added: preparation for a listing in the official MCP registry (`server.json`, not published), a `.mcpb` bundle (`mcpb/`, `scripts/build_mcpb.py`) and the release steps in `docs/publishing.md`. The source archive now holds only the package, README and license instead of the whole repository.
+- Changed: the default undo step of `apply_command_batch` is now named "Archwiz Bridge batch" in Archicad. Preview and apply checks did not change.
 
 ## 0.19.1 — 2026-12-23
 
