@@ -19,18 +19,10 @@ Method: `domain/facade-panels-archicad.md`.
 1. `archicad-connect` → `port`; get the wall GUID. These tools need Tapir 3.2.0 or later and refuse older or unreadable versions (a pre-release such as 3.2.0-beta counts as unreadable): according to the release notes and source code of Tapir, earlier versions turn a new Morph the opposite way, so panels land in the wrong place on walls in some directions (3.2.0 is tested live, 3.0.0 and 3.1.0 are not). If refused, relay the reason and the connected version, and ask the user to update Tapir.
 2. If the user brings a photo, agree panel width, height, gap and depth rhythm from it; state the result as numbers.
 3. `preview_facade_panels(port, wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m, bottom_m, top_m, favorite_name, layer_index)`; `favorite_name` and `layer_index` if any.
-4. Show grid size, favorite, layer index, panel count, first panels and which side they face; confirm the side with the user. Relay `warning` if set.
-5. After confirmation: `apply_facade_panels(port, plan_token)`.
-6. Report created count and failures.
+4. Show grid size, favorite, layer index, panel count, first panels and which side they face; confirm the side with the user. Relay `warning` if set. If `plan_omitted` is above 0, the preview lists only the first `plan_listed` rows: before asking for confirmation, tell the user `plan_total`, `plan_omitted` and the count of each size in `sizes`. Warn that duplicates added after the preview (or applying two previews of the same wall) are not refused (read `domain/write-preview-archicad.md` section 重複套用不會被擋).
+5. After confirmation: `apply_facade_panels(port, plan_token)`. Apply takes only `port` and `plan_token`; to change a setting, preview again and get a new confirmation. If apply is refused, interrupted, or its result cannot be verified, read `domain/write-preview-archicad.md` section 單次預覽與套用規則 and section 寫入中斷與結果不明.
+6. Report created count and failures; ask the user to check the model afterwards. When `note` gives a number of times to press Undo, relay it: every 100 panels are one undo step, so one Undo takes back only the last batch. Also relay any warning in `note` about refused batches or unknown results.
 
 ## Never
 
 - Promise curved, chamfered or tilted panels; they are not implemented.
-
-## Single-use preview (live-tested on Archicad 28 before apply took the token alone; that change and the report of an interrupted write have offline tests only)
-
-Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project, plan and every setting that affects the result, and is consumed before dispatch. Give all settings at preview. Apply takes only `port` and `plan_token` and refuses any other argument; to change a setting, preview again and get a new confirmation. If a write times out, fails partway or cannot be verified, relay what the error says: confirmed count and identifiers, the batch whose result is unknown, and what was not sent. Never call the unknown batch written or failed. Inspect the model first, then preview again and get a new confirmation.
-
-## Known limit: duplicates are not refused
-
-If someone added panels on the same wall after the preview, apply still writes what was previewed, so the model ends up with duplicate or overlapping elements. Applying two previews of the same wall does the same. Tell the user before applying, ask them to check the model afterwards, and mention that Archicad's undo takes the write back. When `note` gives a number of times to press Undo, relay it: every 100 panels are one undo step, so one Undo takes back only the last batch. Also relay any warning in `note` about refused batches or unknown results.

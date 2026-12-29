@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "綠建材資料寫入與查詢（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-30T01:38:00Z" }
 sources:
   - id: bim-gm-schema
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/GM_parameter-schema.md
@@ -18,10 +18,10 @@ description: "把綠建材標章資料以 Archicad 自訂屬性（沿用 BIM_MCP
 metadata:
   version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-29"
+  updated: "2026-12-30"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  related: [building-material-review-archicad.md, finish-code-governance-archicad.md]
+  related: [building-material-review-archicad.md, finish-code-governance-archicad.md, write-preview-archicad.md]
   tags: [綠建材, green material, GBM, TABC, property, 效期]
 ---
 
@@ -68,11 +68,9 @@ TABC 資料的抓取、材料組（Set）規劃與比對（上游 `GM_update`、
 - 不建立構造層或複合結構（上游 Scenario 3 的建立組合牆）。
 - 不判斷綠建材使用率是否達標。
 
-## 只可套用一次的預覽（Archicad 28 已實測）
+## 只可套用一次的預覽
 
-在已儲存且可辨識位置的專案預覽，請使用者確認後再套用。每份 `plan_token` 綁定伺服器行程、連接埠、專案、預覽方案與所有會影響結果的設定，開始派送前即消耗。設定要在預覽時就給；套用只交連接埠與 `plan_token`，另外再附設定會被拒絕，要改設定就重新預覽。
-
-若逾時、寫入或讀回中斷，錯誤訊息會列出已確認寫入的數量與識別碼（最多 50 個，並註明省略幾個）、結果不明的是哪一批與幾個，以及還沒送出的數量（中斷時的回報只有離線測試）。結果不明的不能當成成功或失敗。先檢查模型，再重新預覽並請使用者確認。
+單次預覽憑證的專案前提、套用規則、拒絕或重啟後處理與中斷回報，見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#單次預覽與套用規則) 與 [寫入中斷與結果不明](write-preview-archicad.md#寫入中斷與結果不明)（實測與離線測試範圍見 [測試狀態](write-preview-archicad.md#測試狀態)）。
 
 **綁定的設定**：元件、欄位與值、判定效期的日期（`as_of`）、可編輯而實際會寫入的項目，以及每個要寫入的欄位在預覽時的值。過期標章的核准（`allow_expired`）不是設定，仍須使用者明確核准。
 

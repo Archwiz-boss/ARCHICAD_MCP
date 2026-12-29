@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "Zone 高度批次調整（Archicad）"
 status: draft
-generated: { by: claude-code/claude-fable-5-2, at: "2026-12-29T00:00:00Z" }
+generated: { by: claude-code/claude-fable-5-2, at: "2026-12-30T01:38:00Z" }
 sources:
   - id: bim-room-height
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/room-height-limit.md
@@ -15,10 +15,10 @@ description: "依 Zone 名稱或號碼關鍵字分組，批次設定一層樓 Zo
 metadata:
   version: "1.2"
   created: "2026-12-21"
-  updated: "2026-12-29"
+  updated: "2026-12-30"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  related: [zone-numbering.md, zone-takeoff-archicad.md, floor-level-ordering.md, building-code-lookup-tw.md]
+  related: [zone-numbering.md, zone-takeoff-archicad.md, floor-level-ordering.md, building-code-lookup-tw.md, write-preview-archicad.md]
   tags: [zone, height, 房間高度, 批次, write, read-back]
 ---
 
@@ -51,7 +51,7 @@ Tapir 的 `ModifyZones` 寫入高度時，會把 Zone 的頂部連結改成「�
 
 ## 預覽與確認
 
-`ModifyZones` 沒有 dryRun，所以預覽是**讀取模型後算出的計畫**，本身不碰模型。預覽附一個只能用一次的 `plan_token`，伺服器記下這次預覽的設定與計畫，專案要先儲存才能預覽。套用只交連接埠與 `plan_token`；寫入前用記下的設定重算計畫，和預覽不同就拒絕寫入，代表模型在預覽後變過，要重新預覽給使用者看。
+`ModifyZones` 沒有 dryRun，所以預覽是**讀取模型後算出的計畫**，本身不碰模型。預覽附單次 `plan_token`，套用只交連接埠與 `plan_token`（專案前提、憑證規則與中斷處理見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#單次預覽與套用規則)）；寫入前用預覽時記下的設定重算計畫，和預覽不同就拒絕寫入，代表模型在預覽後變過，要重新預覽給使用者看。
 
 ## 輸出
 

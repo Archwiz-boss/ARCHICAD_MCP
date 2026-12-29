@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "牆厚尺寸批次標註（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-30T01:38:00Z" }
 sources:
   - id: bim-auto-dimension
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/auto-dimension-workflow.md
@@ -15,10 +15,10 @@ description: "為一層樓的直牆批次建立關聯式牆厚尺寸：每道牆
 metadata:
   version: "1.0"
   created: "2026-12-21"
-  updated: "2026-12-29"
+  updated: "2026-12-30"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  related: [wall-section-batch-archicad.md]
+  related: [wall-section-batch-archicad.md, write-preview-archicad.md]
   tags: [dimension, 尺寸, 標註, 牆厚, wall, batch]
 ---
 
@@ -91,14 +91,12 @@ Archicad 28、Tapir 3.2.0 實測：
 - 若針對已標註的牆重新預覽並套用，仍會新增另一組尺寸，預覽前請先檢查既有標註。
 - 寫入後逐筆確認新元件存在且類型為 Dimension，再核對標註值（見上節）。
 
-## 只可套用一次的預覽（Archicad 28 已實測）
+## 只可套用一次的預覽
 
-在已儲存且可辨識位置的專案預覽，請使用者確認後再套用。每份 `plan_token` 綁定伺服器行程、連接埠、專案、預覽方案與所有會影響結果的設定，開始派送前即消耗。設定要在預覽時就給；套用只交連接埠與 `plan_token`，另外再附設定會被拒絕，要改設定就重新預覽。
-
-若逾時、寫入或讀回中斷，錯誤訊息會列出已確認寫入的數量與識別碼（最多 50 個，並註明省略幾個）、結果不明的是哪一批與幾個，以及還沒送出的數量（中斷時的回報只有離線測試）。結果不明的不能當成成功或失敗。先檢查模型，再重新預覽並請使用者確認。
+單次預覽憑證的專案前提、套用規則、拒絕或重啟後處理與中斷回報，見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#單次預覽與套用規則) 與 [寫入中斷與結果不明](write-preview-archicad.md#寫入中斷與結果不明)（實測與離線測試範圍見 [測試狀態](write-preview-archicad.md#測試狀態)）。
 
 **綁定的設定**：樓層、牆、每個尺寸的參考點（`position_ratio` 算入）、方向、牆厚、尺寸喜好設定（`favorite_name`），以及牆的構造與預期標註值。
 
 ## 已知限制：不擋重複的尺寸標註
 
-預覽之後、套用之前，如果別人在模型裡加了同樣的東西（同一道牆已多了尺寸標註），工具仍會照預覽套用，不會拒絕，結果會多出重複或重疊的尺寸標註。套用後請檢查模型；不要的可以在 Archicad 用復原退回，超過 50 道時要按多次。
+同一道牆在預覽後已多了尺寸標註時，套用仍會照預覽建立而不會拒絕，共通說明見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#重複套用不會被擋)。套用後請檢查模型；不要的可以在 Archicad 用復原退回，超過 50 道時要按多次。

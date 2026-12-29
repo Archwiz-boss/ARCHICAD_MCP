@@ -22,7 +22,7 @@ Method: `references/text-batch-edit-archicad.md`. Read it first.
 4. Show the user each planned text (old → new text, old → new position), and `skipped` with reasons (autotext, hotlinked, not editable).
 5. State the scope limit: model Text elements only, not Layout texts or Labels.
 6. Ask for explicit confirmation; the write is not atomic (undo in Archicad).
-7. After confirmation only: `apply_text_edits(port, plan_token)`. Apply takes only `port` and `plan_token` and writes what the preview showed. The token works once and preview needs a saved project; to change a setting, or after a refusal or a server restart, preview again and get a new confirmation.
+7. After confirmation only: `apply_text_edits(port, plan_token)`. Apply takes only `port` and `plan_token`; to change a setting, preview again and get a new confirmation. If apply is refused, interrupted, or its result cannot be verified, read `references/write-preview-archicad.md` section 單次預覽與套用規則 and section 寫入中斷與結果不明.
 8. Report `success`; if false, list `write_failed` and `read_back_mismatch`. When `note` gives a number of times to press Undo, relay it: every 100 texts are one undo step, so one Undo takes back only the last batch. Also relay any warning in `note` about refused batches or unknown results.
 
 ## Never
