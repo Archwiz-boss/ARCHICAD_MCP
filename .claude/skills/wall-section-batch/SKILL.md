@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/wall-section-batch-archicad.md
     title: "Archwiz Bridge domain/wall-section-batch-archicad.md"
 name: wall-section-batch
-description: Creates sections in batch for the straight walls of one Archicad story that host openings or sleeves - one section looking at each wall (parallel) or one across each opening (perpendicular) - after confirming the name prefix and start number, with a computed preview, name-conflict check and Project Map read-back. Use for 牆面套管剖面, 批次建立剖面, 開孔剖面, wall section batch.
+description: Creates sections per wall or opening on walls with openings. Writes after preview and confirmation. 觸發條件：牆面套管剖面、批次建立剖面、開孔剖面、wall section batch。
 ---
 
 # Wall section batch (Archicad)

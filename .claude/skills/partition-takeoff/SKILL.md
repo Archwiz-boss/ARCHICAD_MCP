@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/partition-takeoff-archicad.md
     title: "Archwiz Bridge domain/partition-takeoff-archicad.md"
 name: partition-takeoff
-description: Computes partition (light-gauge) wall quantities on an Archicad story - reference-line length, height, gross area, hosted door/window deductions and net area per wall and per group - selecting walls by a property and keywords the user confirms. Read-only. Use for 輕隔間, 隔間牆面積, partition wall takeoff.
+description: Computes partition wall length and area, less hosted openings. Read-only. 觸發條件：輕隔間、隔間牆面積、partition wall takeoff。
 ---
 
 # Partition wall takeoff (Archicad)
