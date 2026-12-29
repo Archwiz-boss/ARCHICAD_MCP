@@ -12,6 +12,24 @@
 - [網域驗證](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/authentication.mdx)
 - [MCPB manifest](https://github.com/modelcontextprotocol/mcpb/blob/main/MANIFEST.md)
 
+## Claude 目錄外掛
+
+`plugin/` 是 Claude 目錄的外掛資料夾，目前準備中，尚未送件。Claude 目錄外掛由 Anthropic 另外審查。MCP Registry 的 `net.archwiz/bridge` 是伺服器登記，兩邊分開送件。Verified 申請與外掛送件由專案擁有者辦理。請參考 [Claude 外掛發佈說明](https://code.claude.com/docs/en/plugins/publish)。
+
+從 repo 根目錄執行以下指令，重新產生外掛，更新 `plugin/uv.lock` 並檢查一致性。每次修改伺服器程式、Skill、Domain 或版本號後都重跑。若 `--check` 列出不再由來源產生的舊檔，核對來源後再處理。
+
+```bash
+python scripts/build_plugin.py
+uv lock --project plugin --no-config --no-python-downloads
+python scripts/build_plugin.py --check
+```
+
+進入 `plugin/` 後，執行 Claude CLI 的本機目錄驗證。指令中的 `.` 指向目前的外掛資料夾：
+
+```bash
+claude plugin validate . --profile directory --strict
+```
+
 ## 步驟
 
 已決定：第一個公開發佈版是 0.20.0；repo 不改名；登記名稱用 `archwiz.net` 網域證明。
