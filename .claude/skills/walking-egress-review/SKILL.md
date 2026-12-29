@@ -17,11 +17,14 @@ Method: `domain/walking-distance-archicad.md`.
 ## Steps
 
 1. `archicad-connect` → `port`; resolve the story.
-2. Ask for the limit (depends on the code and occupancy) and confirm stair zone names and any exit door keywords.
-3. `check_walking_distance(port, story, cell_m, limit_m, stair_zone_keywords, exit_door_keywords, exclude_zone_keywords, passages)`.
-4. Present zones by worst distance with the farthest point; list zones over the limit and zones with no path. For a large zone that no door touches, show its `floor_level_windows`, ask where people walk through and rerun with `passages` (`exit: true` if it leads outside). State that passages are assumptions the user made; shafts are expected to have no path.
-5. Relay `warnings` (hidden layers) before any number. State the approximation (grid path, cell size, `grid_allowance_m` included) and the pending status.
+2. Ask for the limit (`limit_m`, depends on the code and occupancy — never assume a default; see `domain/walking-distance-archicad.md` for upstream reference values). Confirm stair zone keywords (`stair_zone_keywords`; pass `[]` on an egress floor if stairs are not exits) and any designated exit doors (`exit_doors` by door GUID or Element ID, or `exit_door_keywords`).
+3. `check_walking_distance(port, story, cell_m, limit_m, stair_zone_keywords, exit_door_keywords, exit_doors, exclude_zone_keywords, passages)`.
+4. If the call fails with no designated exits, show the candidate exterior doors listed in the error message and ask the user which doors to pass in `exit_doors` (or `passages` with `exit: true`). If `exit_doors` fails because an Element ID matches multiple doors on the story, show the candidate GUIDs and coordinates and ask the user to choose by GUID.
+5. State which exits were recognized (`exits`) and on what basis (`basis`, calling out any `auto_detected: true` stair zones or stair doors matched by default keywords). Also list `undesignated_exterior_doors` (one-sided doors that were blocked and not counted as exits, with ID, GUID, and coordinates) so the user can decide whether any should be designated.
+6. Present zones by worst distance with the farthest point; list zones over the limit and zones with no path. For a large zone that no door touches, show its `floor_level_windows`, ask where people walk through and rerun with `passages` (`exit: true` if it leads outside). State that passages are assumptions the user made; shafts are expected to have no path.
+7. Relay `warnings` (hidden layers, overlapping zones) before any number. State the approximation (grid path, cell size, `grid_allowance_m` included) and the pending status.
 
 ## Never
 
 - Present the distance as the code-measured value or as compliant.
+- Assume a default walking-distance limit or treat undesignated exterior doors as exits.

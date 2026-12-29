@@ -75,7 +75,8 @@ def test_test_counts_in_the_bundle_text_match_the_live_results():
     text = read_json("mcpb/manifest.json")["long_description"]
     passed, ran = f"{n['passed']} of {len(TOOL_POLICY)} tools passed live testing", f"{n['ran']} ran with values still to be checked"
     if n["retest"]:
-        assert f"{passed}, {ran} and {n['retest']} need retesting." in text
+        retest_verb = "needs" if n["retest"] == 1 else "need"
+        assert f"{passed}, {ran} and {n['retest']} {retest_verb} retesting." in text
     else:
         assert f"{passed} and {ran}." in text
         assert "retest" not in text
