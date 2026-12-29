@@ -1,6 +1,18 @@
 # Directory Update Log
 
+## 2026-12-29
+* **Correction**: the 2026-12-28 entry saying that the sill height is checked live for every anchor claims too much. Only windows in straight walls were checked on Archicad 28, with six anchor settings and a wall one story below the zone; doors, slanted walls and walls whose top is linked to the story above were not.
+
 ## 2026-12-28
+* **Update**: smoke-exhaust and quantity-takeoff read the `reason` and `height_unknown` of `other_story_openings`; the sill height is checked live for every anchor.
+* **Update**: smoke-exhaust tells an unknown band area from zero and reports the known part; it and quantity-takeoff report `other_story_openings`.
+* **Update**: smoke-exhaust takes the zone top from Archicad, floor thickness included, and says what is null when it cannot be read.
+* **Update**: quantity-takeoff, building-compliance, smoke-exhaust and fire-safety-check say that `same_zone_both_sides` is a list to check, not proof that an opening was counted.
+* **Update**: quantity-takeoff, building-compliance, smoke-exhaust and fire-safety-check list the openings with the same zone on both sides for the user to check.
+* **Update**: model-consistency-checks says that the other side of an unreadable zone can still hold a valid number.
+* **Update**: GM_query reports `properties_unavailable` and `not_available_fields`; model-consistency-checks names the side that is not available.
+* **Update**: threshold-opening-takeoff asks the user to check openings with the same zone on both sides.
+* **Update**: skills follow the quoted labels, `not_available`, certificate `conflicts` and the area property warning.
 * **Update**: guarded-batch-write keeps `propertyValue` out of writes with `valueStatus` `Default` or `UserUndefined`.
 * **Update**: element-coloring shows empty values in deep purple.
 * **Update**: skills that read property values report unreadable values apart from empty ones; element-query, element-coloring and floor-level-ordering follow the undefined wording, `exact_values` and unknown story numbers.

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import math
 import re
-from typing import Any, Iterable, Iterator
+from typing import Any, Callable, Iterable, Iterator
 
 from archicad_study_mcp.connection import ArchicadGateway
 
@@ -25,6 +26,13 @@ def pid(guid: str) -> dict:
 
 def guid_of(item: dict) -> str | None:
     return (item.get("elementId") or {}).get("guid")
+
+
+def guid_spelling(seen: Iterable[str] = ()) -> Callable[[Any], Any]:
+    """A function that gives every GUID the spelling it was first seen with, so GUIDs that differ only in letter case
+    compare equal while answers keep a spelling Archicad gave. Anything that is no text passes through."""
+    first = {g.lower(): g for g in seen}
+    return lambda guid: first.setdefault(guid.lower(), guid) if isinstance(guid, str) else guid
 
 
 def chunks(seq: list, size: int = BATCH) -> Iterator[list]:
@@ -72,7 +80,12 @@ def elements_by_type(gw: ArchicadGateway, port: int, element_type: str, filters:
     res = gw.tapir(port, "GetElementsByType", params)
     if res.get("cancelled"):
         raise ArchicadDataError("GetElementsByType was cancelled in Archicad; the list is incomplete.")
-    return [g for g in (guid_of(e) for e in res.get("elements", [])) if g]
+    # one element listed again in other letter case is still one element: keep the first spelling
+    first: dict[str, str] = {}
+    for g in map(guid_of, res.get("elements", [])):
+        if g:
+            first.setdefault(g.lower(), g)
+    return list(first.values())
 
 
 def selected_elements(gw: ArchicadGateway, port: int) -> list[str]:
@@ -106,8 +119,8 @@ def element_types(gw: ArchicadGateway, port: int, guids: list[str]) -> list[str 
 def zone_layer_warnings(gw: ArchicadGateway, port: int, story_index: int | None) -> list[str]:
     """Archicad leaves zones on hidden layers out of the two sides of an opening, without an error. Hidden walls, doors and windows
     do not matter: their relations stay complete (checked on Archicad 28). story_index None means every story."""
-    visible = set(elements_by_type(gw, port, "Zone", ["IsVisibleByLayer"]))
-    hidden = [g for g in elements_by_type(gw, port, "Zone") if g not in visible]
+    visible = {g.lower() for g in elements_by_type(gw, port, "Zone", ["IsVisibleByLayer"])}
+    hidden = [g for g in elements_by_type(gw, port, "Zone") if g.lower() not in visible]
     if story_index is not None and hidden:
         hidden = [g for g, row in zip(hidden, details_of(gw, port, hidden, ["floorIndex"]))
                   if "error" in row or row.get("floorIndex") is None or int(row["floorIndex"]) == story_index]
@@ -180,11 +193,13 @@ def resolve_property(gw: ArchicadGateway, port: int, ref: str, cache: dict | Non
       - a GUID string
       - 'BuiltIn:<nonLocalizedName>'   e.g. BuiltIn:General_ElementID
       - '<group>/<name>'               as shown by list_properties (localized)
+
+    A group may itself be called 'BuiltIn:...', so with a slash the listed references are searched first.
     """
     as_given, ref = ref, ref.strip()
     if GUID_RE.match(ref):
         return {"guid": ref, "name": None, "group": None, "ref": ref}
-    if ref.lower().startswith("builtin:"):
+    if ref.lower().startswith("builtin:") and "/" not in ref:
         name = ref.split(":", 1)[1]
         res = gw.official(port, "API.GetPropertyIds", {"properties": [{"type": "BuiltIn", "nonLocalizedName": name}]})
         item = (res.get("properties") or [{}])[0]
@@ -257,18 +272,27 @@ def _mark_undefined(gw: ArchicadGateway, port: int, guids: list[str], prop_guids
                                    "text a user typed."}
 
 
+def _cell(cell: dict) -> dict:
+    if (err := error_text(cell)) is None:
+        return {"value": (cell.get("propertyValue") or {}).get("value")}
+    return {"error": err} | ({"not_available": True} if cell.get("isAvailable") is False else {})
+
+
 def property_values(gw: ArchicadGateway, port: int, guids: list[str], prop_guids: list[str],
-                    si_units: bool = True, raw: bool = False) -> list[list[dict]]:
+                    si_units: bool = True, raw: bool = False, availability: bool = False) -> list[list[dict]]:
     """Return per element a list of {'value': str} or {'error': str}, aligned with inputs. An undefined
     value (nobody filled it in, or a user set it to undefined) is {'value': None, 'undefined': True}; raw=True keeps
-    Tapir's text for it instead."""
+    Tapir's text for it instead. availability=True asks Tapir in the same call whether the property exists for the
+    element: an error for that reason carries 'not_available': True, any other error is a failed read. Only read
+    tools ask; write tools keep the request, and so the previews, they always had."""
+    extra = {"includeAvailability": True} if availability else {}
     out: list[list[dict]] = []
     for part in chunks(guids):
         res = gw.tapir(port, "GetPropertyValuesOfElements", {
             "elements": [eid(g) for g in part],
             "properties": [pid(p) for p in prop_guids],
             "useSIUnits": si_units,
-        })
+        } | extra)
         if res.get("cancelled"):
             raise ArchicadDataError("GetPropertyValuesOfElements was cancelled in Archicad.")
         rows = res.get("propertyValuesForElements", [])
@@ -279,12 +303,7 @@ def property_values(gw: ArchicadGateway, port: int, guids: list[str], prop_guids
             if err := error_text(row):
                 table.append([{"error": err} for _ in prop_guids])
                 continue
-            cells = []
-            for cell in row.get("propertyValues", []):
-                if err := error_text(cell):
-                    cells.append({"error": err})
-                else:
-                    cells.append({"value": (cell.get("propertyValue") or {}).get("value")})
+            cells = [_cell(c) for c in row.get("propertyValues", [])]
             if len(cells) != len(prop_guids):
                 raise ArchicadDataError("Property value row not aligned with requested properties.")
             table.append(cells)
@@ -294,25 +313,53 @@ def property_values(gw: ArchicadGateway, port: int, guids: list[str], prop_guids
     return out
 
 
+def plain_number(value: Any) -> float | None:
+    """A finite number, or a text that can only mean one ('2.8'). None for NaN, infinity, yes/no values and texts with a
+    comma or a space, which could be a decimal mark or a thousands separator."""
+    if isinstance(value, str) and re.fullmatch(r"[+-]?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?", value.strip()):
+        value = float(value)
+    return float(value) if type(value) in (int, float) and math.isfinite(value) else None
+
+
 def value_or_error(cell: dict) -> Any:
     """The value of a property_values cell, None when empty by definition (undefined), or {'error': ...} when it could
     not be read. Use this instead of .get('value'), which turns a failed read into a missing value."""
-    return {"error": cell["error"]} if "error" in cell else cell.get("value")
+    return {k: v for k, v in cell.items() if k != "value"} if "error" in cell else cell.get("value")
 
 
 def is_unreadable(value: Any) -> bool:
     return isinstance(value, dict) and "error" in value
 
 
+def not_available_count(values: Iterable[Any]) -> int:
+    """How many value_or_error results are errors because the property does not exist for the element."""
+    return sum(1 for v in values if is_unreadable(v) and v.get("not_available"))
+
+
+VALUE_LABELS = r"\((?:empty|unreadable)\)"
+LABEL_NOTE = " A name or value typed exactly like a label in parentheses, such as (empty), is shown in quotation marks."
+
+
+def typed_label(text: str, reserved: str = VALUE_LABELS) -> str:
+    """Text from the model as a group name. Text that equals one of the tool's own labels (a regular expression) is
+    put in quotation marks, and so is text that already looks like that, so two groups never share a name."""
+    return f'"{text}"' if re.fullmatch(f'"*(?:{reserved})"*', text, re.DOTALL) else text
+
+
 def group_label(value: Any) -> str:
     """Group name of a value_or_error result."""
-    return "(unreadable)" if is_unreadable(value) else "(empty)" if value in (None, "") else str(value)
+    return "(unreadable)" if is_unreadable(value) else "(empty)" if value in (None, "") else typed_label(str(value))
 
 
-def unreadable_warning(count: int, what: str, ref: str, effect: str) -> list[str]:
-    """A warning for values that could not be read, or nothing."""
-    return [f"The property {ref!r} could not be read on {count} {what} (not available on the element, or a read "
-            f"error). {effect}"] if count else []
+def unreadable_warning(values: Iterable[Any], what: str, ref: str, effect: str) -> list[str]:
+    """A warning for the value_or_error results that could not be read, or nothing."""
+    bad = [v for v in values if is_unreadable(v)]
+    if not bad:
+        return []
+    absent = not_available_count(bad)
+    why = [f"{n} {text}" for n, text in ((absent, "not available for the element"),
+                                         (len(bad) - absent, "available but not evaluated, or a read error")) if n]
+    return [f"The property {ref!r} could not be read on {len(bad)} {what} ({', '.join(why)}). {effect}"]
 
 
 def property_text(value: Any) -> str:
