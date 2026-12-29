@@ -7,7 +7,7 @@ sources:
     resource: references/library-part-inventory-archicad.md
     title: "Archwiz Bridge references/library-part-inventory-archicad.md"
 name: family-inventory-cleanup
-description: Inventories Archicad library parts placed in the model (counts by element type, hotlinked share), loaded library parts nothing is placed from, and unused attributes per type, so the user can clean up in Archicad. Read-only, never deletes. Use for 圖庫整理, 未使用元件, 清理屬性, purge, family inventory, unused type.
+description: Inventories placed and unused library parts and attributes. Read-only, never deletes. 觸發條件：圖庫整理、未使用元件、清理屬性、purge、family inventory、unused type。
 ---
 
 # Library part and attribute inventory (Archicad)

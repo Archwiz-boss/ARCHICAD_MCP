@@ -7,7 +7,7 @@ sources:
     resource: references/model-qa-archicad.md
     title: "Archwiz Bridge references/model-qa-archicad.md"
 name: qa-review
-description: Runs an Archicad model QA review - an element-count overview, then the checks the user picks (duplicate marks, zone area definitions, sheet numbers, wall orientation, clashes, finish codes), summarised as a findings list with unchecked items stated. Read-only. Use for QA, 品質檢查, 模型檢核, 出圖前檢查, model review.
+description: Reviews a model with an overview and user-picked checks into a findings list. Read-only. 觸發條件：品質檢查、模型檢核、出圖前檢查、QA、model review。
 ---
 
 # Model QA review (Archicad)

@@ -7,7 +7,7 @@ sources:
     resource: references/tall-partition-index-archicad.md
     title: "Archwiz Bridge references/tall-partition-index-archicad.md"
 name: tall-partition-index
-description: Finds walls of one Archicad story at or above a height threshold (default 6 m), filtered by Element ID or property keywords and excluding walls bounding shafts or stairs, and lists the zones they bound for a structural feedback index. Read-only. Use for 高牆, 高隔間, tall partition, 6m 以上牆.
+description: Indexes walls at or above a height (default 6 m) and their zones; not a takeoff. Read-only. 觸發條件：高牆、高隔間、6m 以上牆、tall partition。
 ---
 
 # Tall partition index (Archicad)
