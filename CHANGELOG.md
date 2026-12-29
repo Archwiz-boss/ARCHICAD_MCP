@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.20.0 — 2026-12-29
+
 - Fixed, message only, offline tests only: `apply_curtain_panel_pattern` and `apply_create_grids` no longer simply ask for Undo when no write is confirmed. With no panel to change the note says that there is nothing to undo. When Archicad refused the write or the result is unknown, it asks to check the model and the name of the undo step first; if the panel grid moved, it also says when to press Undo once.
 - Live test on Archicad 28 (Windows) with Tapir 3.2.0: `get_curtain_wall_panels`, `preview_curtain_panel_pattern` and `apply_curtain_panel_pattern` were checked panel by panel on a curtain wall of 3 rows and 6 columns, and one Undo restored it. `get_curtain_wall_panels` now counts as passed. 57 tools count as passed, 18 ran without their values being checked, 0 await a retest. Hand-changed frames and curtain walls with several or curved segments were not tested.
 - Changed: `preview_facade_panels` and `apply_facade_panels` need Tapir 3.2.0 or later. With an older version, or when the version cannot be read, both refuse, nothing is created and no `plan_token` is given. Only two to four plain numbers count as a version; 3.2.0-beta, for example, counts as unreadable. According to the release notes and source code of Tapir, earlier versions turn a new Morph the opposite way, so panels land in the wrong place on walls in some directions. Tapir 3.2.0 was tested live and is right; 3.0.0 and 3.1.0 were not tested live. The refusal has offline tests only. The minimum of the other tools stays 3.0.0.
@@ -115,6 +117,7 @@
 - Added: preparation for a listing in the official MCP registry (`server.json`, not published), a `.mcpb` bundle (`mcpb/`, `scripts/build_mcpb.py`) and the release steps in `docs/publishing.md`. The source archive now holds only the package, README and license instead of the whole repository.
 - Changed: the default undo step of `apply_command_batch` is now named "Archwiz Bridge batch" in Archicad. Preview and apply checks did not change.
 - Added: the Archwiz logo as the icon of the `.mcpb` bundle and of the registry entry.
+- Docs: the repository keeps its name `ARCHICAD_MCP`. `docs/publishing.md` lists which release steps are done and which wait for the owner, and sets the tag name to `v` plus the version.
 
 ## 0.19.1 — 2026-12-23
 

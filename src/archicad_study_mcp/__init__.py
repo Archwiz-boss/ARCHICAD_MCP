@@ -1,3 +1,3 @@
 """Archicad MCP workflows on top of Tapir and the official Archicad JSON API."""
 
-__version__ = "0.19.1"
+__version__ = "0.20.0"

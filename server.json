@@ -3,7 +3,7 @@
   "name": "net.archwiz/bridge",
   "title": "Archwiz Bridge",
   "description": "Workflow tools for use with Archicad: query, check, take off, and edit with a preview first.",
-  "version": "0.19.1",
+  "version": "0.20.0",
   "websiteUrl": "https://mcp.archwiz.net",
   "icons": [
     {
