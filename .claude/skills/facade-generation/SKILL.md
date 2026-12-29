@@ -27,7 +27,7 @@ Method: `domain/facade-panels-archicad.md`.
 
 - Promise curved, chamfered or tilted panels; they are not implemented.
 
-## Single-use preview (離線測試)
+## Single-use preview (live-tested on Archicad 28; the report of an interrupted write has offline tests only)
 
 Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project, plan and every setting that affects the result, and is consumed before dispatch. Give all settings at preview; a different setting at apply is refused before writing. If a write times out, fails partway or cannot be verified, relay what the error says: confirmed count and identifiers, the batch whose result is unknown, and what was not sent. Never call the unknown batch written or failed. Inspect the model first, then preview again and get a new confirmation.
 

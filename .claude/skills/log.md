@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-29
+* **Update**: the single-use write skills follow the live retest on Archicad 28 with Tapir 3.2.0; auto-dimension warns that composite walls are dimensioned by their core thickness and asks for a check of the values.
 * **Update**: GM_inject handles refusals when a field to write changed since the preview or cannot be read (offline tests).
 * **Update**: cad-floor-grid-align, dwg-column-import, dwg-beam-import, facade-generation, viewport-arrangement and auto-dimension say that duplicates added after the preview are not refused.
 * **Update**: guarded-batch-write follows the live retest on Archicad 28 with Tapir 3.2.0: story elevations, host walls and other commands of the same batch are checked live, and a batch should change the story of a wall before it adds a door to it.

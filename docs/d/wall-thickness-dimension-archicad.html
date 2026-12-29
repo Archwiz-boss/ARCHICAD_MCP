@@ -42,17 +42,24 @@
 <li>每道牆一個尺寸：參考點在參考線上 <code>position_ratio</code>（預設 0.5，即中點），方向為牆的法向。</li>
 <li>可給尺寸最愛設定名稱（favorite_name）統一圖層、筆號與標記，在預覽時就要給。</li>
 </ol>
-<h2 id="待實機確認">待實機確認</h2>
-<p><code>referencePoint</code> 與 <code>direction</code> 的意義是依 Tapir 參數名稱推定（尺寸線通過的點、尺寸線方向），尚未在實機上確認。實機驗證時要先對一道牆試做，確認尺寸位置正確再批次。</p>
+<h2 id="已知限制複合牆標到核心厚度">已知限制：複合牆標到核心厚度</h2>
+<p>Archicad 28、Tapir 3.2.0 實測：</p>
+<ul>
+<li>單一材料牆的標註值等於牆厚，參考線在外側、中心、內側都一樣。</li>
+<li>複合牆的標註值是<strong>核心厚度，不是總厚</strong>，參考線的六種位置都一樣。例如總厚 0.287 m、核心 0.100 m 的牆標成 0.100。兩個量測點落在核心的外側面與內側面。</li>
+<li>預覽寫的 <code>thickness_m</code> 是總厚，和標註值不同。工具只核對標註有建立，不核對標註值，所以仍回報成功。</li>
+<li>套用後請人工核對標註值，複合牆尤其要查。</li>
+</ul>
+<p>尺寸線通過 <code>referencePoint</code>，方向與牆垂直，實測位置與預覽相符。</p>
 <h2 id="關卡">關卡</h2>
 <ul>
 <li>沒有 dryRun；預覽由讀取算出，附 plan_token。</li>
 <li>若針對已標註的牆重新預覽並套用，仍會新增另一組尺寸，預覽前請先檢查既有標註。</li>
 <li>寫入後逐筆確認新元件存在且類型為 Dimension。</li>
 </ul>
-<h2 id="只可套用一次的預覽離線測試">只可套用一次的預覽（離線測試）</h2>
+<h2 id="只可套用一次的預覽archicad-28-已實測">只可套用一次的預覽（Archicad 28 已實測）</h2>
 <p>在已儲存且可辨識位置的專案預覽，請使用者確認後再套用。每份 <code>plan_token</code> 綁定伺服器行程、連接埠、專案、預覽方案與所有會影響結果的設定，開始派送前即消耗。設定要在預覽時就給；套用時和預覽不同，會在寫入前拒絕。</p>
-<p>若逾時、寫入或讀回中斷，錯誤訊息會列出已確認寫入的數量與識別碼（最多 50 個，並註明省略幾個）、結果不明的是哪一批與幾個，以及還沒送出的數量。結果不明的不能當成成功或失敗。先檢查模型，再重新預覽並請使用者確認。</p>
+<p>若逾時、寫入或讀回中斷，錯誤訊息會列出已確認寫入的數量與識別碼（最多 50 個，並註明省略幾個）、結果不明的是哪一批與幾個，以及還沒送出的數量（中斷時的回報只有離線測試）。結果不明的不能當成成功或失敗。先檢查模型，再重新預覽並請使用者確認。</p>
 <p><strong>綁定的設定</strong>：樓層、牆、每個尺寸的參考點（<code>position_ratio</code> 算入）、方向、牆厚、尺寸喜好設定（<code>favorite_name</code>）。</p>
 <h2 id="已知限制不擋重複的尺寸標註">已知限制：不擋重複的尺寸標註</h2>
 <p>預覽之後、套用之前，如果別人在模型裡加了同樣的東西（同一道牆已多了尺寸標註），工具仍會照預覽套用，不會拒絕，結果會多出重複或重疊的尺寸標註。套用後請檢查模型；不要的可以在 Archicad 用復原退回。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/wall-thickness-dimension-archicad.md">domain/wall-thickness-dimension-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/auto-dimension.html">auto-dimension</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/auto-dimension-workflow.md">BIM_MCP_study 自動標註（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad（CreateWallThicknessDimensions）</a></td></tr><tr><th>標籤</th><td><span class="tag plain">dimension</span> <span class="tag plain">尺寸</span> <span class="tag plain">標註</span> <span class="tag plain">牆厚</span> <span class="tag plain">wall</span> <span class="tag plain">batch</span></td></tr></table></div></aside></section>

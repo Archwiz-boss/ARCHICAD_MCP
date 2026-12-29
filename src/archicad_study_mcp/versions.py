@@ -43,18 +43,19 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "preview_table_worksheet", "apply_table_worksheet", "count_openings_by_zone",
                      "check_walking_distance", "get_stories", "list_properties", "get_element_table",
                      "check_duplicate_marks", "highlight_elements_by_value", "clear_highlight", "get_zone_takeoff",
-                     "get_exterior_openings_by_zone", "preview_command_batch", "apply_command_batch"), "passed"),
+                     "get_exterior_openings_by_zone", "preview_command_batch", "apply_command_batch",
+                     "preview_create_columns", "apply_create_columns", "preview_create_beams", "apply_create_beams",
+                     "preview_create_grids", "apply_create_grids", "preview_facade_panels", "apply_facade_panels",
+                     "preview_place_views", "apply_place_views", "preview_green_material_write",
+                     "apply_green_material_write"), "passed"),
     **dict.fromkeys(("get_version_support", "get_model_summary", "check_zone_area_definitions",
                      "check_parking_spaces", "find_tall_walls", "list_building_materials", "get_unused_attributes",
                      "get_mep_preference_tables", "get_attribute_folders", "get_classification_tree",
                      "get_profile_preview", "get_layout_book", "list_views", "get_grids",
                      "find_ifc_structural_candidates", "get_library_part_usage", "get_zone_contents",
                      "get_curtain_wall_panels", "check_detectors_by_zone"), "ran"),
-    **dict.fromkeys(("preview_green_material_write", "apply_green_material_write", "preview_place_views",
-                     "apply_place_views", "preview_create_columns", "apply_create_columns", "preview_create_beams",
-                     "apply_create_beams", "preview_create_grids", "apply_create_grids",
-                     "preview_wall_thickness_dimensions", "apply_wall_thickness_dimensions", "preview_facade_panels",
-                     "apply_facade_panels"), "retest"),
+    # Composite walls: the dimension shows the core thickness, not the total, and apply still reports success.
+    **dict.fromkeys(("preview_wall_thickness_dimensions", "apply_wall_thickness_dimensions"), "retest"),
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that
