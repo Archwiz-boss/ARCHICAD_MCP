@@ -142,3 +142,11 @@ def test_other_tools_take_odd_versions_as_before(build, command, size, version, 
     ("2.9.9", False), ("2.9-rc", False), ("3", False), ("unknown", False), ("", None), (None, None)])
 def test_project_minimum_reads_versions_as_before(version, meets):
     assert tapir_meets_minimum(version) is meets
+
+
+@pytest.mark.parametrize("version", ODD + ["unknown"])
+def test_refusal_shows_the_version_as_it_was_read(gw, version):
+    gw.tapir_version = version
+    with pytest.raises(ArchicadDataError) as error:
+        preview(gw)
+    assert f"it says {version!r}." in str(error.value)
