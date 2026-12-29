@@ -1,0 +1,273 @@
+"""Layer visibility and table worksheets (batch 3f). Methods: domain/layer-visibility-archicad.md,
+domain/table-worksheet-archicad.md."""
+
+from __future__ import annotations
+
+from typing import Callable
+
+from archicad_study_mcp.archicad import common as ac
+from archicad_study_mcp.connection import ArchicadGateway
+from archicad_study_mcp.tools.base import add_tools
+from archicad_study_mcp.tools.edits import _results, plan_token
+from archicad_study_mcp.tools.openings import keyword_hit
+from archicad_study_mcp.tools.undo import outcome, refused_note, undo_note, unknown_note
+
+
+def _layers(gw, port) -> list[dict]:
+    heads = gw.tapir(port, "GetAttributesByType", {"attributeType": "Layer"}).get("attributes") or []
+    if not heads:
+        return []
+    rows = gw.tapir(port, "GetLayers", {"attributeIds": [{"attributeId": h["attributeId"]} for h in heads]}
+                    ).get("layers") or []
+    return [r for r in rows if isinstance(r, dict) and "error" not in r]
+
+
+def _guid(row: dict) -> str:
+    """The attribute GUID in lower case, empty when Archicad left it out."""
+    ref = row.get("attributeId")
+    return str((ref.get("guid") if isinstance(ref, dict) else None) or "").lower()
+
+
+def _with_official_names(gw, port, rows: list[dict]) -> list[dict]:
+    """Archicad gives add-ons, and so Tapir, only a control character as the name of its built-in layer. The official
+    JSON API gives the name Archicad shows. Without that answer the rows stay as they are."""
+    odd = [r for r in rows if _guid(r) and not any(c.isprintable() and not c.isspace() for c in r.get("name") or "")]
+    if not odd:
+        return rows
+    try:
+        found = gw.official(port, "API.GetLayerAttributes", {"attributeIds": [{"attributeId": r["attributeId"]}
+                                                                              for r in odd]})["attributes"]
+        names = {x["layerAttribute"]["attributeId"]["guid"].lower(): x["layerAttribute"]["name"]
+                 for x in found if "layerAttribute" in x}
+    except Exception:  # only the name is missing; the layer states were read
+        return rows
+    return [r | {"name": names.get(_guid(r)) or r.get("name")} for r in rows]
+
+
+def list_layers_impl(gw: ArchicadGateway, port: int, keyword: str | None = None) -> dict:
+    rows = [{"index": r.get("index"), "name": r.get("name"), "hidden": r.get("isHidden"), "locked": r.get("isLocked"),
+             "wireframe": r.get("isWireframe"), "intersection_group": r.get("intersectionGroupNr")}
+            for r in _with_official_names(gw, port, _layers(gw, port))
+            if not keyword or keyword_hit(r.get("name"), [keyword])]
+    return {"layers": rows, "count": len(rows), "hidden": sum(1 for r in rows if r["hidden"]),
+            "note": "Hidden/locked is the layer state of the window in front; other windows can differ. "
+                    "Saved layer combinations are managed in Archicad."}
+
+
+def build_layer_plan(gw, port, hide_keywords: list[str] | None, show_keywords: list[str] | None) -> dict:
+    if not hide_keywords and not show_keywords:
+        raise ac.ArchicadDataError("Give hide_keywords and/or show_keywords.")
+    plan, conflicts = [], []
+    window = ac.current_window(gw, port)
+    for r in _layers(gw, port):
+        h = keyword_hit(r.get("name"), hide_keywords or [])
+        s = keyword_hit(r.get("name"), show_keywords or [])
+        if h and s:
+            conflicts.append(r.get("name"))
+            continue
+        want = True if h else (False if s else None)
+        if want is None or bool(r.get("isHidden")) == want:
+            continue
+        plan.append({"guid": r["attributeId"]["guid"], "name": r.get("name"), "hide": want})
+    token = plan_token("layers", window, [(p["guid"], p["hide"]) for p in plan])
+    return {"window": window, "plan": plan, "conflicts": conflicts, "plan_token": token}
+
+
+def preview_layer_visibility_impl(gw, port, hide_keywords=None, show_keywords=None) -> dict:
+    p = build_layer_plan(gw, port, hide_keywords, show_keywords)
+    return p | {"preview_only": True,
+                "note": "Nothing changed. This changes the layer state of the window in front (see window); a worksheet "
+                        "or layout keeps its own state. Bring the right window forward first, and "
+                        "record the current combination first if it must be restored. Archicad's undo (Ctrl+Z) does not "
+                        "take this change back; apply lists the state before the change in previous_state."}
+
+
+def apply_layer_visibility_impl(gw, port, plan_token_: str, hide_keywords=None, show_keywords=None) -> dict:
+    p = build_layer_plan(gw, port, hide_keywords, show_keywords)
+    if p["plan_token"] != plan_token_:
+        raise ac.ArchicadDataError("The layers or the window in front changed since the preview (plan_token differs). Preview again.")
+    if p["conflicts"]:
+        raise ac.ArchicadDataError(f"Layers match both hide and show: {p['conflicts']}.")
+    failed = []
+    if p["plan"]:
+        res = gw.tapir(port, "ModifyLayers", {"layers": [{"attributeId": {"guid": r["guid"]}, "isHidden": r["hide"]}
+                                                         for r in p["plan"]]})
+        for r, x in zip(p["plan"], _results(res, len(p["plan"]), "ModifyLayers")):
+            if not x.get("success"):
+                failed.append({"layer": r["name"], "error": ac.error_text(x)})
+    after = _layers(gw, port)
+    now = {r["attributeId"]["guid"]: bool(r.get("isHidden")) for r in after}
+    mismatched = [r["name"] for r in p["plan"] if now.get(r["guid"]) != r["hide"]]
+    nested = any(keyword_hit(q.get("name"), [r["name"]]) or keyword_hit(r["name"], [q["name"]])
+                 for r in p["plan"] for q in after if q.get("name") and q["attributeId"]["guid"] != r["guid"])
+    return {"window": p["window"], "attempted": len(p["plan"]), "write_failed": failed, "read_back_mismatch": mismatched,
+            "success": not failed and not mismatched,
+            "previous_state": [{"layer": r["name"], "hidden": not r["hide"]} for r in p["plan"]],
+            "note": "Writes are not atomic. Layer visibility is not in Archicad's undo list: Ctrl+Z does not take it back "
+                    "and can undo earlier work instead. To go back, bring the same window to the front and set the layers "
+                    "in previous_state again with preview_layer_visibility and apply_layer_visibility: hide_keywords for "
+                    "those with hidden true, show_keywords for the others. A keyword also matches other layers whose "
+                    "names contain it, so check that preview." +
+                    (" The name of a layer in previous_state contains the name of another layer, or the other way round. If "
+                     "these layers go back to different states, set one name per run, from the shortest to the longest: in "
+                     "one run a layer that matches both hide and show is refused." if nested else "")}
+
+
+# ---------------------------------------------------------------- table worksheet
+
+def build_table_plan(rows: list[list[str]], col_widths_m: list[float], row_height_m: float,
+                     text_height_mm: float = 2.5, padding_m: float | None = None) -> dict:
+    if not rows or not all(isinstance(r, list) for r in rows):
+        raise ac.ArchicadDataError("rows must be a list of rows (lists of cell strings).")
+    ncol = max(len(r) for r in rows)
+    if len(col_widths_m) != ncol or any(w <= 0 for w in col_widths_m) or row_height_m <= 0:
+        raise ac.ArchicadDataError(f"Give {ncol} positive column widths and a positive row height.")
+    pad = padding_m if padding_m is not None else row_height_m * 0.2
+    xs = [0.0]
+    for w in col_widths_m:
+        xs.append(xs[-1] + w)
+    height = row_height_m * len(rows)
+    lines = [{"start": {"x": xs[0], "y": -r * row_height_m}, "end": {"x": xs[-1], "y": -r * row_height_m}}
+             for r in range(len(rows) + 1)]
+    lines += [{"start": {"x": x, "y": 0.0}, "end": {"x": x, "y": -height}} for x in xs]
+    texts = []
+    for r, row in enumerate(rows):
+        for c, cell in enumerate(row):
+            if cell is None or str(cell) == "":
+                continue
+            texts.append({"text": str(cell), "x": round(xs[c] + pad, 6), "y": round(-(r + 1) * row_height_m + pad, 6)})
+    return {"lines": lines, "texts": texts, "size_m": [xs[-1], height], "text_height_mm": text_height_mm}
+
+
+def preview_table_worksheet_impl(gw, port, name, reference_id, rows, col_widths_m, row_height_m,
+                                 text_height_mm=2.5, layer_index=None) -> dict:
+    p = build_table_plan(rows, col_widths_m, row_height_m, text_height_mm)
+    layer = None
+    if layer_index is not None:
+        hit = next((r for r in _layers(gw, port) if r.get("index") == layer_index), None)
+        if hit is None:
+            raise ac.ArchicadDataError(f"No layer with index {layer_index}; see list_layers.")
+        layer = {"index": layer_index, "name": _with_official_names(gw, port, [hit])[0].get("name"),
+                 "hidden_in_this_window": hit.get("isHidden")}
+    existing = [d for d in gw.tapir(port, "GetDatabases", {}).get("databases") or []
+                if d.get("name") == name or d.get("referenceId") == reference_id]
+    return {"worksheet": {"name": name, "reference_id": reference_id}, "rows": len(rows),
+            "lines": len(p["lines"]), "texts": len(p["texts"]), "size_m": p["size_m"],
+            "name_conflicts": [{"name": d.get("name"), "reference_id": d.get("referenceId")} for d in existing],
+            "plan_token": plan_token("table", name, reference_id, rows, col_widths_m, row_height_m, text_height_mm,
+                                     layer_index),
+            "layer": layer,
+            "preview_only": True,
+            "note": "Nothing changed. A new worksheet gets the table as lines and texts, top-left at the origin, sizes "
+                    "in model metres. Merged cells are not supported. Without layer_index the lines and texts go to the "
+                    "default layers of the Line and Text tools, which may be hidden in a worksheet. Archicad's undo "
+                    "takes back the lines and texts of an apply but leaves the empty worksheet."}
+
+
+def _table_undo_note(name: str, lines: list[bool | None], texts: list[bool | None]) -> str:
+    """Lines and texts are one undo step each. Creating the worksheet is none, so undo leaves it. lines and texts give
+    the outcome of every item sent."""
+    steps = any(lines) + any(texts)
+    if not steps:
+        sent = lines + texts
+        return ((undo_note(sent, len(sent), "lines and texts") if sent else
+                 "Writes are not atomic. No line or text was created, so there is nothing to undo.") +
+                f" The empty worksheet {name!r} is in the project: delete it by hand in Archicad if it is not wanted.")
+    what = "the lines and the texts" if steps == 2 else "the lines" if any(lines) else "the texts"
+    other = [] if steps == 2 else texts if any(lines) else lines  # sent, but nothing of it is confirmed
+    doubt = unknown_note(other.count(None)) or (
+        refused_note("all of the texts" if any(lines) else "all of the lines") if other else "")
+    return (f"Writes are not atomic. Press Undo (Ctrl+Z) {steps} time{'s' if steps > 1 else ''} in Archicad if the result is "
+            f"not wanted: it takes back {what}. The empty worksheet {name!r} stays, because undo does not remove it: delete "
+            "it by hand in Archicad." + doubt)
+
+
+def _table_outcomes(answers: list, sent: int) -> list[bool | None]:
+    """The outcome of every line or text sent, for the undo note only. An item without an answer is unknown."""
+    done = [outcome(x, isinstance(x, dict) and "error" not in x) for x in answers]
+    return done + [None] * (sent - len(done))
+
+
+def apply_table_worksheet_impl(gw, port, name, reference_id, rows, col_widths_m, row_height_m, plan_token_: str,
+                               text_height_mm=2.5, layer_index=None) -> dict:
+    prev = preview_table_worksheet_impl(gw, port, name, reference_id, rows, col_widths_m, row_height_m, text_height_mm,
+                                        layer_index)
+    if prev["plan_token"] != plan_token_:
+        raise ac.ArchicadDataError("Arguments differ from the preview (plan_token differs). Preview again.")
+    if prev["name_conflicts"]:
+        raise ac.ArchicadDataError(f"A view or worksheet already uses this name or ID: {prev['name_conflicts']}.")
+    p = build_table_plan(rows, col_widths_m, row_height_m, text_height_mm)
+    made = (gw.tapir(port, "CreateWorksheets", {"worksheetsData": [{"name": name, "referenceId": reference_id}]})
+            .get("databases") or [{}])[0]
+    db = (made.get("databaseId") or {}).get("guid")
+    if not db:
+        raise ac.ArchicadDataError(f"Worksheet not created: {ac.error_text(made)}.")
+    on_layer = {} if layer_index is None else {"layerIndex": layer_index}
+    out_l = gw.tapir(port, "CreateLineElements", {"databaseId": {"guid": db}, "linesData": [
+        {"begCoordinate": l["start"], "endCoordinate": l["end"]} | on_layer for l in p["lines"]]}).get("elements") or []
+    out_t = gw.tapir(port, "CreateTexts", {"databaseId": {"guid": db}, "textsData": [
+        {"coordinate": {"x": t["x"], "y": t["y"], "z": 0.0}, "text": t["text"], "height": text_height_mm} | on_layer
+        for t in p["texts"]]}).get("elements") or [] if p["texts"] else []
+    bad_l = [ac.error_text(x) for x in out_l if not isinstance(x, dict) or "error" in x]
+    bad_t = [ac.error_text(x) for x in out_t if not isinstance(x, dict) or "error" in x]
+    ok = len(out_l) == len(p["lines"]) and len(out_t) == len(p["texts"]) and not bad_l and not bad_t
+    hidden = {}
+    for etype, rows_ in (("Line", out_l), ("Text", out_t)):
+        made_ = {ac.guid_of(x) for x in rows_ if isinstance(x, dict)} - {None}
+        there = made_ & set(ac.elements_by_type(gw, port, etype, database=db)) if made_ else set()
+        n = len(there - set(ac.elements_by_type(gw, port, etype, ["IsVisibleByLayer"], database=db))) if there else 0
+        if n:
+            hidden[etype] = n
+    warnings = [f"{n} {t} elements were created on a layer that is hidden in the worksheet, so they cannot be seen. Show "
+                "the layer there, or take the table back as note says and use layer_index." for t, n in hidden.items()]
+    return {"worksheet_database": db, "navigator_guid": (made.get("navigatorItemId") or {}).get("guid"),
+            "lines_created": len(out_l) - len(bad_l), "texts_created": len(out_t) - len(bad_t),
+            "errors": (bad_l + bad_t)[:20], "success": ok and not hidden, "on_hidden_layer": hidden,
+            "warnings": warnings,
+            "note": _table_undo_note(name, _table_outcomes(out_l, len(p["lines"])),
+                                     _table_outcomes(out_t, len(p["texts"]))) +
+                    " Place the worksheet on a layout with preview_place_views (map=project)."}
+
+
+def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
+    def list_layers(port: int, keyword: str | None = None) -> dict:
+        """Layers with hidden, locked, wireframe state and intersection group, optionally filtered by name keyword.
+        Read-only."""
+        return list_layers_impl(gateway_provider(), port, keyword)
+
+    def preview_layer_visibility(port: int, hide_keywords: list[str] | None = None,
+                                 show_keywords: list[str] | None = None) -> dict:
+        """Preview hiding layers whose names match hide_keywords and showing those matching show_keywords (e.g. hide
+        landscape and furniture), in the window in front only. Nothing changes; returns a plan_token."""
+        return preview_layer_visibility_impl(gateway_provider(), port, hide_keywords, show_keywords)
+
+    def apply_layer_visibility(port: int, plan_token: str, hide_keywords: list[str] | None = None,
+                               show_keywords: list[str] | None = None) -> dict:
+        """Apply the layer visibility previewed by preview_layer_visibility. Call only after the user confirmed that
+        preview. Acts on the window in front only. Reads the layer states back."""
+        return apply_layer_visibility_impl(gateway_provider(), port, plan_token, hide_keywords, show_keywords)
+
+    def preview_table_worksheet(port: int, name: str, reference_id: str, rows: list[list[str]],
+                                col_widths_m: list[float], row_height_m: float, text_height_mm: float = 2.5,
+                                layer_index: int | None = None) -> dict:
+        """Preview drawing a table (rows of cell strings, e.g. read from Excel by the client) into a new worksheet as
+        lines and texts, on layer_index if given (see list_layers). Nothing changes; flags name/ID
+        conflicts; returns a plan_token."""
+        return preview_table_worksheet_impl(gateway_provider(), port, name, reference_id, rows, col_widths_m,
+                                            row_height_m, text_height_mm, layer_index)
+
+    def apply_table_worksheet(port: int, name: str, reference_id: str, rows: list[list[str]],
+                              col_widths_m: list[float], row_height_m: float, plan_token: str,
+                              text_height_mm: float = 2.5, layer_index: int | None = None) -> dict:
+        """Create the worksheet table previewed by preview_table_worksheet. Call only after the user confirmed that
+        preview. Reports the created lines and texts, and any that landed on a hidden layer."""
+        return apply_table_worksheet_impl(gateway_provider(), port, name, reference_id, rows, col_widths_m,
+                                          row_height_m, plan_token, text_height_mm, layer_index)
+
+    return add_tools(server, [
+        (list_layers, "List Layers"),
+        (preview_layer_visibility, "Preview Layer Visibility"),
+        (apply_layer_visibility, "Apply Layer Visibility"),
+        (preview_table_worksheet, "Preview Table Worksheet"),
+        (apply_table_worksheet, "Apply Table Worksheet"),
+    ])
