@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "Zone 高度批次調整（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+generated: { by: claude-code/claude-fable-5-2, at: "2026-12-29T00:00:00Z" }
 sources:
   - id: bim-room-height
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/room-height-limit.md
@@ -13,12 +13,12 @@ sources:
 name: zone-height-batch-archicad
 description: "依 Zone 名稱或號碼關鍵字分組，批次設定一層樓 Zone 的高度：先由讀取模型算出預覽，確認後才寫，寫完逐筆讀回核對。使用者要批次改房高、統一 Zone 高度時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-29"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  related: [zone-numbering.md, zone-takeoff-archicad.md, floor-level-ordering.md]
+  related: [zone-numbering.md, zone-takeoff-archicad.md, floor-level-ordering.md, building-code-lookup-tw.md]
   tags: [zone, height, 房間高度, 批次, write, read-back]
 ---
 
@@ -59,6 +59,29 @@ Tapir 的 `ModifyZones` 寫入高度時，會把 Zone 的頂部連結改成「�
 - unchanged：高度已經等於目標值的數量。
 - skipped 與原因。
 - 寫入後：attempted、write_failed、read_back_mismatch、success。
+
+## 上游記錄的建議高度（須核驗）
+
+以下數值照抄上游 BIM_MCP_study 的原文（2026-12-29 讀取，上游提交 `031580c`）。它們是上游記錄的檢討值，不是 AI 憑記憶寫的，也沒有對照現行條文。使用前由使用者核驗，並依建築法規查證入口（`building-code-lookup-tw.md`）的記錄格式留下條號與查詢日期。
+
+出處：上游 `room-height-limit.md`「法規建議高度（台灣建技規）」。條號是上游寫的，照錄。
+
+| 用途 | 最小淨高 | 來源 |
+|---|---|---|
+| 居室 | 2.1 m | 建技規 §36 |
+| 浴室/廚房 | 2.0 m | 建技規 §36 |
+| 樓梯平台/走廊 | 2.1 m | 建技規 §33 |
+| 停車位 | 2.1 m | 建技規 §60-1 |
+
+上游在表下的提醒（照錄）：「這是淨高最低值；實際 Room 的 Limit Offset 需考慮天花板厚度與梁底深度，通常設定為結構樓高（例 3.0~3.6 m），再由天花板元素壓低可見淨高。」
+
+上游的標示：該檔頁首的法規依據欄是空的，註記「TODO: 月小聚補法規建議值出處」，也就是這張表的出處上游自己還沒補。
+
+使用時注意：
+
+- 這張表是淨高。Zone 高度是 Zone 幾何的高度，不是量到的天花板淨高，不能直接拿 Zone 高度和這張表比。
+- 工具不拿這張表檢查，也不把它當預設值。`preview_zone_heights` 與 `apply_zone_heights` 只照使用者給的規則寫入高度。
+- 上游寫的條號和建築法規查證入口（`building-code-lookup-tw.md`）列的不同：查證入口寫天花板淨高先查第 32 條、停車空間先查第 59、60 條。兩邊都沒有核對過適用條件，以現行條文為準。
 
 ## 不做
 
