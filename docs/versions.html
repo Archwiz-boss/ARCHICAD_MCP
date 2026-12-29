@@ -313,18 +313,6 @@
 - <code>check_finish_codes</code>：<code>zones_per_code</code> 以 GUID 計數，同號同名的不同 Zone 分別計算。
 - <code>check_zone_area_definitions</code>：標出屬性不適用的那一邊，另一邊的數字照常回傳。預設的兩個內建屬性名稱可以使用。沒有測到兩種面積真的不一致的 Zone，所以維持未核對。</p>
 <p>觀察到的情況：用 API 切換工作單位後，樓層設定畫面中正在編輯的那一列仍顯示原單位，其他列才是新單位，原因未查。上表的核對用非編輯的列。</p>
-<h3 id="沒有測到的範圍">沒有測到的範圍</h3>
-<ul>
-<li>Archicad 25、26、27、29 與 macOS。</li>
-<li>Teamwork 專案、同時開啟多個專案、大量寫入。</li>
-<li>曲牆、斜牆、多邊形牆、複合牆的數量計算。</li>
-</ul>
-<h2 id="驗證等級">驗證等級</h2>
-<ul>
-<li><code>offline</code>：只跑過離線單元測試，<strong>不代表</strong>該版本可用。</li>
-<li><code>partial-windows</code>：在 Windows 實機跑過，只有上面列為「通過」的工具有證據，其他工具視同 offline。</li>
-<li><code>live-windows</code> / <code>live-macos</code> / <code>live-both</code>：在實機 Archicad 上跑過該版本的驗收清單。</li>
-</ul>
 <h3 id="第九輪的範圍">第九輪的範圍</h3>
 <p>2026-12-29，新建的測試模型：樓層標高 0、3、6 m，牆厚 0.2 m、高 3 m。每一例先手算再執行。工作單位是公釐，樓層設定畫面的 6000 換算後等於工具的 6 m。</p>
 <ul>
@@ -336,6 +324,18 @@
 <li><code>get_wall_takeoff</code>：11 道牆，6 道有門窗。逐道的長度、毛面積、扣除面積、淨面積都和手算相同，合計 162.6、15.77、146.83 平方公尺。</li>
 <li>Zone 邊線落在牆內 5 cm（沒有貼齊牆面）時，Archicad 沒有回報邊界牆，<code>get_zone_takeoff</code> 對每個 Zone 附警告，門窗沒有扣除。</li>
 <li>三支工具的輸出都沒有 NaN 或 Infinity。</li>
+</ul>
+<h3 id="沒有測到的範圍">沒有測到的範圍</h3>
+<ul>
+<li>Archicad 25、26、27、29 與 macOS。</li>
+<li>Teamwork 專案、同時開啟多個專案、大量寫入。</li>
+<li>曲牆、斜牆、多邊形牆、複合牆的數量計算。</li>
+</ul>
+<h2 id="驗證等級">驗證等級</h2>
+<ul>
+<li><code>offline</code>：只跑過離線單元測試，<strong>不代表</strong>該版本可用。</li>
+<li><code>partial-windows</code>：在 Windows 實機跑過，只有上面列為「通過」的工具有證據，其他工具視同 offline。</li>
+<li><code>live-windows</code> / <code>live-macos</code> / <code>live-both</code>：在實機 Archicad 上跑過該版本的驗收清單。</li>
 </ul>
 <h2 id="升級驗證等級的條件">升級驗證等級的條件</h2>
 <ol>
