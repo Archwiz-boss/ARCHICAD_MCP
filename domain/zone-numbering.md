@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "Zone 重新編號"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+generated: { by: gemini-4-neon, at: "2026-12-30T01:38:00Z" }
 sources:
   - id: bim-room-numbering
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/room-numbering-workflow.md
@@ -18,10 +18,10 @@ description: "Archicad Zone 重新編號 SOP：指定樓層與起始號碼，依
 metadata:
   version: "1.0"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-30"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  related: [floor-level-ordering.md, element-query.md]
+  related: [floor-level-ordering.md, element-query.md, write-preview-archicad.md]
   tags: [zone, numbering, 區域編號, 房間編號, dry-run, read-back]
 ---
 
@@ -59,7 +59,7 @@ Revit Room → Archicad Zone；Level → Story；房號 → Zone 號碼屬性（
    - `conflicts` 必須為空（新號碼已被其他樓層或未處理的 Zone 使用）；
    - `dry_run_failures` 必須為空。
 2. **給使用者確認**預覽結果。
-3. **寫入**（`apply_zone_numbering`）：只交連接埠與預覽回傳的 `plan_token`，樓層與起始號碼沿用預覽時給的；`plan_token` 只能用一次，專案要先儲存才能預覽。模型在預覽後有變動時會拒絕，必須重新預覽。
+3. **寫入**（`apply_zone_numbering`）：只交連接埠與預覽回傳的 `plan_token`，樓層與起始號碼沿用預覽時給的；專案前提、單次憑證規則與中斷處理見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#單次預覽與套用規則)。模型在預覽後有變動時會拒絕，必須重新預覽。
 4. **驗證**：`success` 為真才算完成；有 `write_failed` 或 `read_back_mismatch` 要逐筆回報。
 
 ## 限制
