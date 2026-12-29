@@ -7,7 +7,7 @@ sources:
     resource: references/partition-takeoff-archicad.md
     title: "Archwiz Bridge references/partition-takeoff-archicad.md"
 name: partition-takeoff
-description: Computes partition wall length and area, less hosted openings. Read-only. 觸發條件：輕隔間、隔間牆面積、partition wall takeoff。
+description: Computes partition wall length and area, deducting hosted openings. Read-only. 觸發條件：輕隔間、隔間牆面積、partition wall takeoff。
 ---
 
 # Partition wall takeoff (Archicad)

@@ -7,7 +7,7 @@ sources:
     resource: references/exterior-openings-review-archicad.md
     title: "Archwiz Bridge references/exterior-openings-review-archicad.md 高度帶"
 name: smoke-exhaust
-description: Gathers opening area in a band below zone tops; pending data, no verdict. Read-only. 觸發條件：排煙、排煙窗、無窗居室、有效開口、smoke exhaust。
+description: Gathers exterior opening area in a band below zone tops; pending data, no verdict. Read-only. 觸發條件：排煙、排煙窗、無窗居室、有效開口、smoke exhaust。
 ---
 
 # Smoke exhaust review data (Archicad)
