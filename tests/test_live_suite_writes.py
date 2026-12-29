@@ -8,8 +8,8 @@ import pytest
 from archicad_study_mcp.archicad.common import ArchicadDataError
 from archicad_study_mcp.tools import base
 from test_live_suite_runner import (  # noqa: F401 - model is a fixture
-    FAILED, MATCH, MISMATCH, REJECTIONS, SKIPPED, STORY_2, WRITE_CASES, WRITE_COMMANDS, model, run_fake, runner,
-    scenario, write_report, STORY, g,
+    FAILED, MATCH, MISMATCH, REJECTIONS, SKIPPED, STORY_2, STORY_4, WRITE_CASES, WRITE_COMMANDS, model, run_fake,
+    runner, scenario, write_report, STORY, g,
 )
 
 from live_tests.safety import Approval, GuardedGateway, StopRun  # noqa: E402 - on sys.path after the import above
@@ -25,7 +25,7 @@ def run_writes(ac, confirm=lambda *_: True, switch=True, **kwargs):
     def pause(message):
         asked.append(message)
         if switch:
-            ac.shown_story = 1
+            ac.shown_story = next(s["index"] for s in ac.stories if s["name"] in message)
         return switch
 
     report = run_fake(ac, write=True, confirm=confirm, pause=pause, **kwargs)
@@ -93,7 +93,8 @@ def test_a_later_failure_keeps_earlier_results_and_stops_the_rest(model, monkeyp
 def test_refused_batch_switch_skips_only_the_batch(model):
     report, _ = run_writes(model, switch=False)
     assert scenario(report, "apply_command_batch")["status"] == SKIPPED
-    assert "ExecuteCommands" not in model.commands
+    # The wall batch needs no switch: the cases before it leave its story in front.
+    assert [c["command"] for batch in model.batches for c in batch["commands"]] == ["CreateWalls"] * 2
     assert scenario(report, "apply_beam_slab_alignment")["status"] == MATCH
     assert report["stop_reason"] is None
 
@@ -172,6 +173,72 @@ def test_batch_with_another_story_read_back_is_a_mismatch(model, monkeypatch, an
     report, _ = run_writes(model, selected=["apply_command_batch"], cases=WRITE_CASES)
     assert scenario(report, "apply_command_batch")["status"] == MISMATCH
     assert STOPPED in report["stop_reason"]
+
+
+WALL_BATCH = "apply_command_batch_wall"
+WALL_CASE = [case for case in WRITE_CASES if case.id == WALL_BATCH]
+
+
+def test_the_batch_wall_case_reads_the_bottom_itself(model):
+    report, asked = run_writes(model, cases=WALL_CASE)
+    row = scenario(report, WALL_BATCH)
+    assert row["status"] == MATCH and len(asked) == 1 and STORY_4 in asked[0]
+    assert row["observed"]["preview"]["wall_elevations"]["walls"][0]["bottom_elevation_m"] == 9.5
+    assert row["observed"]["after"] == {"walls": [{"floorIndex": 3, "bottom_m": 9.5}]}
+    assert [b.get("dryRun", False) for b in model.batches] == [True, False]
+
+
+@pytest.mark.parametrize("bottom_offset", [9.5, -8.5])  # one story level too high; taken as an absolute elevation
+def test_a_batch_wall_at_another_height_is_a_mismatch_even_if_the_tool_says_success(model, monkeypatch, bottom_offset):
+    real, create = runner.TOOLS["apply_command_batch"], model._t_CreateWalls
+
+    def elsewhere(p):
+        out = create(p)
+        for made in out["elements"]:
+            model.elements[made["elementId"]["guid"]]["details"]["bottomOffset"] = bottom_offset
+        return out
+
+    monkeypatch.setattr(model, "_t_CreateWalls", elsewhere)
+    monkeypatch.setitem(runner.TOOLS, "apply_command_batch", lambda *a, **k: real(*a, **k) | {
+        "success": True, "wall_elevations_checked": 1, "wall_elevation_mismatch": []})
+    report, _ = run_writes(model, cases=WALL_CASE)
+    row = scenario(report, WALL_BATCH)
+    assert row["status"] == MISMATCH and row["observed"]["after"]["walls"][0]["bottom_m"] == 9.0 + bottom_offset
+    assert STOPPED in report["stop_reason"]
+
+
+@pytest.mark.parametrize("key, value", [("wall_elevations_checked", 0), ("wall_elevation_mismatch", [{"item": 0}]),
+                                        ("wall_elevation_unverified", [{"item": 0}])])
+def test_a_batch_wall_the_tool_did_not_check_is_a_mismatch(model, monkeypatch, key, value):
+    real = runner.TOOLS["apply_command_batch"]
+    monkeypatch.setitem(runner.TOOLS, "apply_command_batch", lambda *a, **k: real(*a, **k) | {key: value})
+    report, _ = run_writes(model, cases=WALL_CASE)
+    assert scenario(report, WALL_BATCH)["status"] == MISMATCH
+
+
+UNKNOWN_STORY = "reject_batch_unknown_story"
+UNKNOWN_STORY_CASE = [case for case in REJECTIONS if case.id == UNKNOWN_STORY]
+
+
+def test_an_unknown_story_is_refused_without_a_trial_run(model):
+    report, _ = run_writes(model, cases=UNKNOWN_STORY_CASE)
+    row = scenario(report, UNKNOWN_STORY)
+    assert row["status"] == MATCH and not row["wrote"] and not hasattr(model, "batches")
+    assert not WRITE_COMMANDS.intersection(model.commands)
+
+
+def test_a_preview_that_tries_an_unknown_story_is_stopped_at_the_gateway(model, monkeypatch):
+    from archicad_study_mcp.tools import batch
+    monkeypatch.setattr(batch, "_refuse_unknown_stories", lambda *_: None)
+    report, _ = run_writes(model, cases=UNKNOWN_STORY_CASE)
+    assert scenario(report, UNKNOWN_STORY)["status"] != MATCH and STOPPED in report["stop_reason"]
+    assert "ExecuteCommands" not in model.commands
+
+
+def test_a_project_that_has_the_story_skips_the_unknown_story_case(model):
+    model.add_story(99, "Far up", 300.0)
+    report, _ = run_writes(model, cases=UNKNOWN_STORY_CASE)
+    assert scenario(report, UNKNOWN_STORY)["status"] == SKIPPED and report["stop_reason"] is None
 
 
 def test_older_tapir_skips_the_facade_write(model):

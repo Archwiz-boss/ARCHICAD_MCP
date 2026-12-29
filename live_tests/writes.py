@@ -40,10 +40,11 @@ class WriteCase:
     stale: bool = False  # a second preview taken before the write must be refused after it
     story: str = ""  # the story that has to be shown before the preview
     min_tapir: tuple = ()
+    case_id: str = ""  # for a second case of the same tool
 
     @property
     def id(self) -> str:
-        return self.tool
+        return self.case_id or self.tool
 
     @property
     def preview(self) -> str:
@@ -191,6 +192,28 @@ def prepare_command_batch(read: Reader) -> Plan:
     return Plan({"commands": commands, "undo_name": BATCH_NAME}, state,
                 [Approval("ExecuteCommands", body)],
                 lambda p: same_ids(guids(p, "elements"), [zone]),
+                [Approval("ExecuteCommands", body | {"dryRun": True})])
+
+
+BATCH_WALL = "MCP-LIVE-BW"
+BATCH_WALL_NAME = "MCP-LIVE batch wall"
+BATCH_WALL_COMMANDS = [{"command": "CreateWalls", "parameters": {"wallsData": [
+    {"id": BATCH_WALL, "begCoordinate": xy(10.0, 12.0), "endCoordinate": xy(14.0, 12.0), "floorIndex": 3,
+     "zCoordinate": 0.5, "height": 2.0}]}}]
+
+
+def prepare_batch_wall(read: Reader) -> Plan:
+    creation_story(read)
+    body = {"commands": BATCH_WALL_COMMANDS, "undoName": BATCH_WALL_NAME}
+
+    def state():
+        """The bottom comes from the 3D box, which knows nothing of stories, offsets or what the tool reads."""
+        found = read.named("Wall", BATCH_WALL)
+        return {"walls": [{"floorIndex": row["floorIndex"], "bottom_m": box["zMin"]}
+                          for (_, row), box in zip(found, read.boxes([guid for guid, _ in found]), strict=True)]}
+
+    return Plan({"commands": BATCH_WALL_COMMANDS, "undo_name": BATCH_WALL_NAME}, state,
+                [Approval("ExecuteCommands", body)], lambda p: p.get("elements") == [],
                 [Approval("ExecuteCommands", body | {"dryRun": True})])
 
 
@@ -705,9 +728,33 @@ WRITE_CASES = (
          "after": {"panels": [{"x_min": x, "x_max": x + 1.0, "y_min": 27.75, "y_max": 27.8, "z_min": z,
                                "z_max": z + 1.0} for x, z in PANELS]}},
         prepare_facade, tolerance=0.001, min_tapir=(3, 2, 0)),
+    # Last: the cases before it leave MCP-LIVE-04 in front, and none of them has to work with one more wall.
+    WriteCase(
+        "apply_command_batch", "批次：在 MCP-LIVE-04 建一道牆 MCP-LIVE-BW，牆底在樓層上方 0.5 m",
+        "MCP-LIVE-04 為 index 3、標高 9 m，且是畫面上顯示的樓層；沒有 Element ID 為 MCP-LIVE-BW 的牆；"
+        "牆工具的預設圖層看得到、沒有鎖定。",
+        {"commands": "CreateWalls（(10, 12)–(14, 12)、floorIndex 3、zCoordinate 0.5、高 2 m）",
+         "undo_name": BATCH_WALL_NAME},
+        "寫了樓層時 zCoordinate 是相對該樓層的高度：牆底 = 9 + 0.5 = 9.5 m。若被當成絕對高程，牆底會在 0.5 m；"
+        "若多加一次樓層標高，會在 18.5 m。套用後用 Get3DBoundingBoxes 的 zMin 讀牆底，不用工具自己的讀法。",
+        "在 Archicad 按一次復原（步驟名稱 MCP-LIVE batch wall）。",
+        {"preview": {"success": True, "commands": ["CreateWalls"], "deletes": [], "new_elements": {
+            "current_story": story_row(3, STORY_4), "bound_to_current_story": False,
+            "stories": [{"commandIndex": 0, "command": "CreateWalls", "count": 1, "story": story_row(3, STORY_4),
+                         "basis": "written"}]},
+                     "wall_elevations": {
+                         "walls": [{"commandIndex": 0, "item": 0, "id": BATCH_WALL, "zCoordinate": 0.5,
+                                    "story": story_row(3, STORY_4) | {"level_m": 9.0}, "bottom_elevation_m": 9.5}],
+                         "walls_total": 1, "walls_omitted": 0,
+                         "groups": [{"story": story_row(3, STORY_4) | {"level_m": 9.0}, "bottom_elevation_m": 9.5,
+                                     "count": 1}]}},
+         "before": {"walls": []}, "after": {"walls": [{"floorIndex": 3, "bottom_m": 9.5}]},
+         "apply": {"stories_checked": 1, "story_mismatch": [], "story_unreadable": [], "wall_elevations_checked": 1,
+                   "wall_elevation_mismatch": [], "wall_elevation_unverified": []}},
+        prepare_batch_wall, tolerance=0.001, story=STORY_4, case_id="apply_command_batch_wall"),
 )
 
-BY_TOOL = {case.tool: case for case in WRITE_CASES}
+BY_TOOL = {case.tool: case for case in reversed(WRITE_CASES)}  # the first case of a tool stands for it
 
 
 @dataclass(frozen=True)
@@ -730,6 +777,23 @@ class Rejection:
         return BY_TOOL[self.preview_of].preconditions + "（在寫入案例之前執行）"
 
 
+@dataclass(frozen=True)
+class PreviewRejection:
+    """A preview that has to refuse before anything is sent, a trial run included."""
+
+    id: str
+    preview: str
+    inputs: dict
+    absent_story: int  # the index the project must not have
+    preconditions: str
+    oracle: str
+    expect: str
+
+    @property
+    def tools(self) -> list[str]:
+        return [self.preview]
+
+
 REJECTIONS = (
     Rejection("reject_extra_settings", "apply_zone_heights", "apply_zone_heights",
               "經 MCP server 呼叫套用時多給 story 與 rules：應在詢問 Archicad 之前就拒絕。",
@@ -738,4 +802,11 @@ REJECTIONS = (
               "把文字修改預覽的憑證交給 Zone 高度套用：應拒絕，文字與高度都不變。"),
     Rejection("reject_batch_token", "apply_zone_heights", "apply_command_batch",
               "把 Zone 高度預覽的憑證交給批次套用：應拒絕，高度不變。"),
+    PreviewRejection(
+        "reject_batch_unknown_story", "preview_command_batch",
+        {"commands": [{"command": "CreateWalls", "parameters": {"wallsData": [
+            {"begCoordinate": xy(10.0, 12.0), "endCoordinate": xy(14.0, 12.0), "floorIndex": 99}]}}]},
+        99, "專案沒有 index 99 的樓層。（在寫入案例之前執行）",
+        "批次建牆寫了不存在的樓層 index 99：預覽應在試跑前拒絕，不送出試跑或寫入，牆的數量不變。",
+        "floorIndex is 99, which is no story of this project"),
 )

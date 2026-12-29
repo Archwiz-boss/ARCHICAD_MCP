@@ -19,7 +19,7 @@ from .reader import MissingFixture, Reader
 from .report import FAILED, MATCH, MISMATCH, SKIPPED, compare, project, public_value, vocabulary
 from .safety import GuardedGateway, StopRun
 from .scenarios import SCENARIOS, Scenario
-from .writes import BY_TOOL, REJECTIONS, WRITE_CASES, Rejection, WriteCase
+from .writes import BY_TOOL, REJECTIONS, WRITE_CASES, PreviewRejection, Rejection, WriteCase
 
 TOOLS = {name: getattr(module, f"{name}_impl") for module in MODULES for name in TOOL_POLICY
          if hasattr(module, f"{name}_impl")}
@@ -36,7 +36,7 @@ PARTIAL_OR_OFFLINE = {
     "get_profile_preview": "已核對官方 API 圖檔一致性；編輯器內的斷面外觀需人工核對。",
     "check_zone_area_definitions": "已涵蓋已知自訂面積值；內建面積的扣除規則與單位切換待補。",
     "check_walking_distance": "已涵蓋單一 Zone 與指定出口門；樓梯 Zone、通道、兩層牆與走不到的情況見人工步驟。",
-    "apply_command_batch": "已涵蓋一筆修改加一個新元件；刪除核准與 resultOf 見人工步驟。",
+    "apply_command_batch": "已涵蓋一筆修改加一個新元件、一道牆的絕對高程，以及不存在的樓層；刪除核准與 resultOf 見人工步驟。",
     "apply_green_material_write": "已涵蓋一個是／否欄位；過期標章的 allow_expired 見人工步驟。",
 }
 COVERED = {tool for case in ALL_CASES for tool in case.tools}
@@ -212,6 +212,27 @@ def rejection_scenario(gw, case: Rejection, row):
     return MATCH if compare(row["expected"], observed) else MISMATCH
 
 
+def preview_rejection_scenario(gw, case: PreviewRejection, row):
+    """Nothing is approved here: a trial run or a write would be stopped at the gateway, counted, and end the run."""
+    read = Reader(gw)
+    if case.absent_story in [int(story["index"]) for story in read.stories()["stories"]]:
+        raise MissingFixture(f"專案有 index {case.absent_story} 的樓層。")
+
+    def walls():
+        return sorted(guid for guid, _ in read.elements("Wall", ["type"]))
+
+    before, blocked = walls(), gw.blocked
+    observed = row["observed"] = {}
+    try:
+        call_tool(case.preview, gw, case.inputs)
+        observed["refused"] = False
+    except ArchicadDataError as exc:
+        observed["refused"] = case.expect in str(exc)
+    observed["writes_sent"] = int(gw.write_dispatched) + int(gw.dry_run_dispatched) + gw.blocked - blocked
+    observed["model_unchanged"] = walls() == before
+    return MATCH if compare(row["expected"], observed) else MISMATCH
+
+
 def show_required_story(gw, case: WriteCase, pause):
     """Creating on a story that is not shown can open a dialog in Archicad. The operator switches, not the script."""
     read = Reader(gw)
@@ -289,6 +310,9 @@ def write_scenario(gw, case: WriteCase, row, confirm, pause):
 def initial_row(case) -> dict:
     if isinstance(case, Scenario):
         inputs, expected, tolerance = copy.deepcopy(case.inputs), copy.deepcopy(case.expected), case.tolerance
+    elif isinstance(case, PreviewRejection):
+        inputs, tolerance = copy.deepcopy(case.inputs), 0.0
+        expected = {"refused": True, "writes_sent": 0, "model_unchanged": True}
     elif isinstance(case, Rejection):
         inputs = {"preview": BY_TOOL[case.preview_of].preview, "apply": case.apply}
         expected = {"refused": True, "writes_sent": 0, "model_unchanged": True}
@@ -353,6 +377,8 @@ def run(gateway_factory, process_ids, *, date, commit, selected=(), write=False,
             if isinstance(case, WriteCase):
                 row["status"] = write_scenario(guard, case, row, confirm or (lambda *_: False),
                                                pause or (lambda *_: False))
+            elif isinstance(case, PreviewRejection):
+                row["status"] = preview_rejection_scenario(guard, case, row)
             elif isinstance(case, Rejection):
                 row["status"] = rejection_scenario(guard, case, row)
             else:

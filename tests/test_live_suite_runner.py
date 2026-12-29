@@ -93,6 +93,10 @@ class LiveFixture(FakeArchicad):
                 top = self.stories[element["floorIndex"]]["level"] + element["details"]["level"]
                 rows.append({"boundingBox3D": {"xMin": 21, "xMax": 27, "yMin": 11.85, "yMax": 12.15,
                                                "zMin": top - 0.6, "zMax": top}})
+            elif element["type"] == "Wall":
+                bottom = self.stories[element["floorIndex"]]["level"] + element["details"]["bottomOffset"]
+                rows.append({"boundingBox3D": {"xMin": 0, "xMax": 1, "yMin": 0, "yMax": 1, "zMin": bottom,
+                                               "zMax": bottom + element["details"]["height"]}})
             else:
                 rows.append({"boundingBox3D": self.boxes3d[guid]})
         return {"boundingBoxes3D": rows}
