@@ -30,3 +30,18 @@ def test_allow_marker_skips_line(tmp_path, monkeypatch):
     f = tmp_path / "c.md"
     f.write_text("x@example.org " + cps.ALLOW_MARKER + "\n")  # public-safety: allow
     assert cps.scan([f], []) == []
+
+
+def test_plugin_copy_is_excluded_only_with_a_tracked_source_and_matching_bytes(tmp_path, monkeypatch):
+    monkeypatch.setattr(cps, "ROOT", tmp_path)
+    source = tmp_path / "source.md"
+    source.write_bytes(b"original")
+    copy = tmp_path / "plugin" / "copy.md"
+    copy.parent.mkdir()
+    copy.write_bytes(b"generated")
+    derived = {Path("copy.md"): (source, b"generated")}
+
+    assert cps.exclude_plugin_copies([source, copy], derived) == [source]
+    assert cps.exclude_plugin_copies([copy], derived) == [copy]
+    copy.write_bytes(b"edited")
+    assert cps.exclude_plugin_copies([source, copy], derived) == [source, copy]

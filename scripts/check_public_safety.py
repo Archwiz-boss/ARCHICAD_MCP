@@ -45,6 +45,20 @@ def tracked_files() -> list[Path]:
     return [ROOT / p for p in out.decode().split("\0") if p]
 
 
+def exclude_plugin_copies(files: list[Path], derived: dict[Path, tuple[Path, bytes]]) -> list[Path]:
+    """Scan canonical sources once and keep any differing or extra bundle files."""
+    tracked = set(files)
+    plugin = ROOT / "plugin"
+    copies = set()
+    for relative, (source, content) in derived.items():
+        copy = plugin / relative
+        if source not in tracked or copy not in tracked or copy.is_symlink():
+            continue
+        if copy.is_file() and copy.read_bytes() == content:
+            copies.add(copy)
+    return [path for path in files if path not in copies]
+
+
 def load_denylist() -> list[str]:
     if not DENYLIST.exists():
         return []
@@ -83,10 +97,17 @@ def scan(files: list[Path], terms: list[str]) -> list[str]:
 
 
 def main() -> int:
+    from build_plugin import derived_files
+
     files = tracked_files()
     if not files:
         print("SKIP: no tracked files (not a git repo?)", file=sys.stderr)
         return 2
+    if any(path.is_relative_to(ROOT / "plugin") for path in files):
+        try:
+            files = exclude_plugin_copies(files, derived_files())
+        except (OSError, ValueError):
+            print("WARN: plugin copies could not be verified; scanning the full bundle.", file=sys.stderr)
     terms = load_denylist()
     if not terms:
         print("WARN: .private-terms.txt missing or empty; only generic patterns checked.", file=sys.stderr)
