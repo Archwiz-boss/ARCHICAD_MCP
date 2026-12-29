@@ -5,6 +5,7 @@
 - Docs: new `THIRD_PARTY_NOTICES.md` (Traditional Chinese and English) lists what comes from the upstream project BIM_MCP_study and the licenses that upstream and the dependencies state. No behaviour changed.
 - Packaging: from the next version on, `THIRD_PARTY_NOTICES.md` ships in the wheel, the source archive and the `.mcpb` bundle. The published 0.20.0 bundle does not contain it.
 - Packaging: added a Claude directory plugin folder. It is in preparation and has yet to be submitted. Tool behaviour is unchanged.
+- Docs: the plugin README records an offline trial install in Claude Code on Windows, without connecting to Archicad, and adds a `uv` check for when the server fails to connect. Tool behaviour is unchanged.
 
 ## 0.20.0 — 2026-12-29
 
