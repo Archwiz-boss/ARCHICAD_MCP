@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-29
+* **Update**: auto-dimension follows the live retest on Archicad 28 with Tapir 3.2.0 and relays how many times to press Undo when more than 50 walls were written.
 * **Update**: auto-dimension reports dimensions that were created but not checked as no success, with walls and reasons (offline tests).
 * **Update**: auto-dimension shows the expected dimension values before confirmation, names composite walls and unknown values, and reports `verification` after the values were read back (offline tests).
 * **Update**: the single-use write skills follow the live retest on Archicad 28 with Tapir 3.2.0; auto-dimension warns that composite walls are dimensioned by their core thickness and asks for a check of the values.

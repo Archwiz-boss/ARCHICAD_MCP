@@ -47,16 +47,14 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "preview_create_columns", "apply_create_columns", "preview_create_beams", "apply_create_beams",
                      "preview_create_grids", "apply_create_grids", "preview_facade_panels", "apply_facade_panels",
                      "preview_place_views", "apply_place_views", "preview_green_material_write",
-                     "apply_green_material_write"), "passed"),
+                     "apply_green_material_write", "preview_wall_thickness_dimensions",
+                     "apply_wall_thickness_dimensions"), "passed"),
     **dict.fromkeys(("get_version_support", "get_model_summary", "check_zone_area_definitions",
                      "check_parking_spaces", "find_tall_walls", "list_building_materials", "get_unused_attributes",
                      "get_mep_preference_tables", "get_attribute_folders", "get_classification_tree",
                      "get_profile_preview", "get_layout_book", "list_views", "get_grids",
                      "find_ifc_structural_candidates", "get_library_part_usage", "get_zone_contents",
                      "get_curtain_wall_panels", "check_detectors_by_zone"), "ran"),
-    # Composite walls: the dimension shows the core thickness, not the total. The preview says so now and apply compares
-    # the values read back; both changes have offline tests only.
-    **dict.fromkeys(("preview_wall_thickness_dimensions", "apply_wall_thickness_dimensions"), "retest"),
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that

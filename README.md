@@ -23,7 +23,7 @@
 
 讓 AI 透過 MCP 在 Archicad 裡完成具體的建築工作流。本專案是 [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) 的 Archicad 對應版：同樣用「domain SOP + skill + 具名工具」三層，把建築師的作業方法交給 AI 執行。
 
-> **狀態：0.19.1，所有批次完成，Archicad 28 部分工具通過實機測試。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（加上批次寫入閘門與官方 API 補充工具，共 75 支工具）已完成。Archicad 28（Windows）有 54 支通過，19 支可以執行但數值未核對，2 支待重測：牆厚標註（預覽與套用）在複合牆上標到的是核心厚度，不是總厚；預覽會標出複合牆與預期的標註值，套用後讀回數字核對，數字不同或無法核對都不算成功，這些新行為只有離線測試。批次寫入（`preview_command_batch`、`apply_command_batch`）改了樓層標高、宿主牆與 Zone 樓層的判斷後，已用 Tapir 3.2.0 重測通過；建柱、建梁、軸線、立面板、放置視圖與綠建材寫入也用 3.2.0 重測通過；其他工具的實測用的是 Tapir 3.0.0。踢腳、粉刷算量（`get_zone_takeoff`）、外部開口（`get_exterior_openings_by_zone`）與隔間牆算量（`get_wall_takeoff`）改版後已重測，和手算相符；讀取失敗與缺資料時的處理只有離線測試。Archicad 25、26、27、29 與 macOS 只跑過離線測試。逐支結果見 [docs/version-support.md](docs/version-support.md)。
+> **狀態：0.19.1，所有批次完成，Archicad 28 部分工具通過實機測試。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（加上批次寫入閘門與官方 API 補充工具，共 75 支工具）已完成。Archicad 28（Windows）有 56 支通過，19 支可以執行但數值未核對，0 支待重測。牆厚標註（預覽與套用）在複合牆上標到的是核心厚度，不是總厚；預覽會標出複合牆與預期的標註值，套用後讀回數字核對，數字不同或無法核對都不算成功，已用 Tapir 3.2.0 重測通過，其中讀回數字不同與讀取失敗的處理只有離線測試。批次寫入（`preview_command_batch`、`apply_command_batch`）改了樓層標高、宿主牆與 Zone 樓層的判斷後，已用 Tapir 3.2.0 重測通過；建柱、建梁、軸線、立面板、放置視圖與綠建材寫入也用 3.2.0 重測通過；其他工具的實測用的是 Tapir 3.0.0。踢腳、粉刷算量（`get_zone_takeoff`）、外部開口（`get_exterior_openings_by_zone`）與隔間牆算量（`get_wall_takeoff`）改版後已重測，和手算相符；讀取失敗與缺資料時的處理只有離線測試。Archicad 25、26、27、29 與 macOS 只跑過離線測試。逐支結果見 [docs/version-support.md](docs/version-support.md)。
 
 ## 架構
 

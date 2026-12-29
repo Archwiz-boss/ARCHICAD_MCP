@@ -27,6 +27,7 @@ Method: `domain/wall-thickness-dimension-archicad.md`. Only wall-thickness dimen
    - `unverified` with `value_not_checked`: say "created, not checked", not that it failed. The dimensions are in the model. List the walls with the values read back and the reasons, ask the user to check them by hand in Archicad, and mention that undo takes them back. Do not delete them.
    - A `mismatch` can come with `value_not_checked` too: report both lists. `write_failed` lists walls without a dimension.
    When a list was cut, give its `_total` and `_omitted`.
+   When `note` gives a number of times to press Undo, relay it: every 50 walls are one undo step, so one Undo leaves the earlier dimensions in the model.
 
 ## Never
 
@@ -40,8 +41,8 @@ Preview in a saved project with a readable location and get confirmation. The pl
 
 ## Composite walls show the core thickness
 
-Live-tested on Archicad 28 with Tapir 3.2.0: on composite walls the dimension measures the core, not the total thickness, for all six reference line positions; on basic walls it equals the wall thickness. The expected values in the preview and the comparison after the write have offline tests only. Whether a core dimension suits the drawing is the user's decision.
+Live-tested on Archicad 28 with Tapir 3.2.0: on composite walls the dimension measures the core, not the total thickness, for all six reference line positions; on basic walls it equals the wall thickness. The expected values in the preview and the comparison after the write were live-tested too; a value that differs and failed reads have offline tests only. Walls with several core skins or none, complex profiles and slanted walls stay unknown in the preview; what a few of them showed is in the domain file. Whether a core dimension suits the drawing is the user's decision.
 
 ## Known limit: duplicates are not refused
 
-If someone added dimensions on the same walls after the preview, apply still writes what was previewed, so the model ends up with duplicate or overlapping elements. Tell the user before applying, ask them to check the model afterwards, and mention that Archicad's undo takes the write back.
+If someone added dimensions on the same walls after the preview, apply still writes what was previewed, so the model ends up with duplicate or overlapping elements. Tell the user before applying, ask them to check the model afterwards, and mention that Archicad's undo takes the write back, in several steps for more than 50 walls.
