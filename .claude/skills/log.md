@@ -4,6 +4,7 @@
 * **Correction**: the 2026-12-28 entry saying that the sill height is checked live for every anchor claims too much. Only windows in straight walls were checked on Archicad 28, with six anchor settings and a wall one story below the zone; doors, slanted walls and walls whose top is linked to the story above were not.
 
 ## 2026-12-28
+* **Update**: model-consistency-checks no longer calls differing zone areas a missing area definition; element-query and floor-level-ordering limit the unit statements to what was tested.
 * **Update**: smoke-exhaust and quantity-takeoff read the `reason` and `height_unknown` of `other_story_openings`; the sill height is checked live for every anchor.
 * **Update**: smoke-exhaust tells an unknown band area from zero and reports the known part; it and quantity-takeoff report `other_story_openings`.
 * **Update**: smoke-exhaust takes the zone top from Archicad, floor thickness included, and says what is null when it cannot be read.

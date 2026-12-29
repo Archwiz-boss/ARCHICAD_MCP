@@ -49,8 +49,13 @@ metadata:
 
 ## 數值與單位
 
-- 要計算或比較時用 `si_units=true`：回傳不受專案小數位與地區設定影響的 SI 數字字串（長度 m、面積 m²、體積 m³，角度為**度**，不是弧度）。數字可能帶二進位捨入的尾數（例如 `29.999999999999996`），計算時照用，給人看時再取位數。
-- 不開 SI 時回傳的是依專案「計算單位」格式化的字串，**不等於元件設定畫面**：那個畫面用「工作單位」，單位與小數位都可能不同。改「工作單位」不影響工具回傳的任何數字；改「計算單位」只影響不開 SI 的字串（AC28 實測）。和畫面核對時，先把工具的公尺換算成工作單位。小數位來自專案設定，**不同數值可能被顯示成同一個字串**，不可用來分組或加總。
+- 要計算或比較時用 `si_units=true`：回傳 SI 數字字串（長度 m、面積 m²、體積 m³，角度為**度**，不是弧度），不用專案的顯示格式。數字可能帶二進位捨入的尾數（例如 `29.999999999999996`），計算時照用，給人看時再取位數。
+- 不開 SI 時回傳的是依專案「計算單位」格式化的字串，**不等於元件設定畫面**：那個畫面用「工作單位」，單位與小數位都可能不同。Archicad 28 實測：切換「工作單位」與「計算單位」，SI 的長度與角度都不變；面積與體積未實測。和畫面核對時，先把工具的公尺換算成工作單位。小數位來自專案設定，**不同數值可能被顯示成同一個字串**，不可用來分組或加總。
+- 明細表裡的欄位不一定用同一種單位：計算值依「計算單位」，使用者輸入的基本參數依「尺寸標註」單位（[計算單位](https://help.graphisoft.com/AC/28/INT/_AC28_Help/140_UserInterfaceDialogBoxes/140_UserInterfaceDialogBoxes-25.htm)、[尺寸標註單位](https://help.graphisoft.com/AC/28/INT/_AC28_Help/140_UserInterfaceDialogBoxes/140_UserInterfaceDialogBoxes-24.htm)）。和明細表核對時，先確認那一欄用哪一種。
+- 「計算單位」的體積單位選公制或英制，也會影響建築材料的密度（Density）與隱含碳（Embodied Carbon）所用的單位（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/140_UserInterfaceDialogBoxes/140_UserInterfaceDialogBoxes-25.htm)）。引用這兩個值時要連單位一起看；工具讀到的值會不會跟著變，未實測。
+- 團隊專案的「工作單位」是個人設定，不會存到伺服器，同一個專案兩個人看到的格式可能不同。傾斜角這類核心資料的角度，在對話框裡固定用十進位度數顯示，不受角度單位設定影響（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/020_Configuration/020_Configuration-34.htm)）。
+- 樓層數值只實測過公制的工作單位，英制未實測，見 [floor-level-ordering.md](floor-level-ordering.md)。
+- 查詢工具不會說明一個值是使用者填的，還是沿用屬性的預設值。
 
 ## 錯誤與空值
 

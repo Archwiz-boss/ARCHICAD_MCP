@@ -24,4 +24,4 @@ Method: `domain/model-consistency-archicad.md`.
 ## Rules
 
 - Read-only. Offer `element-coloring` to visualise findings; do not fix anything automatically.
-- If zone areas disagree, say the model needs one area definition before any area summary, and that zone areas are never a permit basis.
+- If zone areas disagree, do not call it a modelling error: the two properties can be calculated differently. Before any area summary, ask the user which area to use, what the deduction settings are, and whether the zones have been updated in Archicad. Zone areas are never a permit basis.

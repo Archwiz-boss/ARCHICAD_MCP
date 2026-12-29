@@ -51,6 +51,27 @@ metadata:
 
 Zone 多邊形的面積是幾何面積。Archicad 另有計算面積、被測量的面積等屬性，彼此可能不同（見 [archicad-terminology-map.md](archicad-terminology-map.md) 第 4 節）。需要用 Archicad 的面積屬性時，同時讀出來並列；加總前先確定用哪一個，並在報告中寫明。
 
+Archicad 28 的 Zone 設定列出 Measured、Measured Net、Reduced、Calculated 四種面積，計算口徑不同，數字本來就可能不同（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/150_UserInterfaceToolSettings/150_UserInterfaceToolSettings-7.htm)）。Zone 偏好設定也會影響這些面積，見下方；它和工具的開口扣除是兩回事。
+
+四種面積的差別（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/060_ElementParameters/060_ElementParameters-31.htm)）：
+
+- **Measured**：Zone 多邊形的總面積；Zone 延伸到牆的參考線時，會含到參考線為止的牆。
+- **Measured Net**：不含邊界牆，也不含 Zone 裡設為 Zone Boundary 的構件。
+- **Reduced**：Measured Net 再依 Zone 偏好設定扣除牆、柱、填充與低天花板。
+- **Calculated**：Reduced 再依 Zone 設定裡的 Reduce by 百分比扣減。
+
+面積對不上時，請使用者先看 Zone 設定的面積計算面板：Area Subtraction 分開列出牆／帷幕牆／柱、填充、低天花板各扣了多少，只能看不能改。用參考線方式建立的 Zone 另有 Gross／Net 選項，它只改平面圖上的多邊形顯示，不改面積（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/150_UserInterfaceToolSettings/150_UserInterfaceToolSettings-7.htm)）。
+
+核對時一併確認 Zone 偏好設定（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/140_UserInterfaceDialogBoxes/140_UserInterfaceDialogBoxes-27.htm)）：
+
+- **門窗凹入**：門與窗可以分別啟用，門檻有最小深度與最小面積；兩個門檻都使用時，才需要選 AND 或 OR。凹入如何影響面積，兩個官方頁的說法不同：[Zones Preferences](https://help.graphisoft.com/AC/28/INT/_AC28_Help/140_UserInterfaceDialogBoxes/140_UserInterfaceDialogBoxes-27.htm) 說符合條件的門或窗凹入會計入 Zone；[Zone Tool Settings](https://help.graphisoft.com/AC/28/INT/_AC28_Help/150_UserInterfaceToolSettings/150_UserInterfaceToolSettings-7.htm) 的 Reduced Area 段說依同一偏好扣除牆凹入（wall recesses）。哪些面積欄位會增減、工具讀到的值會不會跟著變，都未實測。
+- **牆、帷幕牆、柱**：超過最小面積才扣，並可設定扣除百分比。只對 Relation to Zones 設為 Reduce Zone Area Only 或 Subtract from Zones 的構件有效；設為 Zone Boundary 的構件在 Measured Net 就已經排除。
+- **低天花板**：最多設兩個高度界線，各有自己的扣除百分比。
+
+改過 Zone 的計算設定後，請使用者先在 Archicad 執行 Design > Update Zones，再核對面積（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/040_ElementsVB/040_ElementsVB-145.htm)）。更新前後工具讀到的值是否不同，還沒有實測。
+
+移動牆之類的設計修改後，自動建立的 Zone 也不會自己調整，同樣要執行 Update Zones。手動建立的 Zone、圖層鎖定的 Zone，以及邊界不再封閉的 Zone 無法更新，Update Zones 視窗會標示出來，要先處理再採用數字（[Graphisoft 說明](https://help.graphisoft.com/AC/28/INT/_AC28_Help/040_ElementsVB/040_ElementsVB-147.htm)）。
+
 ## Zone 不可重疊
 
 同一個位置有兩個 Zone 時，兩個都會計入，合計就會偏大。工具會提醒並列出每一對的共用面積、各自的高度與面積。先請使用者確認哪一個是多出來的，刪除或排除後再採用合計。兩個 Zone 名稱相同時，關鍵字無法只排除其中一個，要先在 Archicad 改名或刪除。高度和同樓層其他 Zone 不同，常是線索，但不可自行決定刪哪一個。相鄰的 Zone 只重疊一點點邊緣時不列。
