@@ -33,6 +33,8 @@ WRITE_BATCH = 50
 OVERLAP_TOL = 1e-4  # paper metres; touching edges are not an overlap
 DIMENSION_TOL = 1e-5  # metres (0.01 mm); GetDimensionData gives metres, not rounded to the displayed decimals
 NAMED_WALLS = 10  # walls named in the note of an apply; the lists hold more
+FEW_WALLS = "which was tried on only a few walls in Archicad and is not used as a check"
+TRIED_PROFILES = ("Slanted", "Trapez")
 
 
 # ---------------------------------------------------------------- navigator
@@ -393,17 +395,17 @@ def _composite_skins(gw, port, details: list[dict]) -> dict[str, list | None]:
 
 
 def _core_thickness(skins: list | None, total: float) -> tuple[float | None, str | None]:
-    """The core thickness of a composite wall, or None and the reason why it is not known. Only composites with one core
-    skin were dimensioned in Archicad."""
+    """The core thickness of a composite wall, or None and the reason why it is not known. Composites with several core
+    skins or none were tried on only a few walls in Archicad, too few to expect a value from."""
     if skins is None:
         return None, "the skins of the composite could not be read"
     core = [i for i, k in enumerate(skins) if k[0] == "Core"]
     if not core:
-        return None, "no skin is marked as core"
+        return None, f"no skin is marked as core, {FEW_WALLS}"
     if core[-1] - core[0] + 1 != len(core):
-        return None, "the composite has several core skins not next to each other, which was not tried in Archicad"
+        return None, f"the composite has several core skins not next to each other, {FEW_WALLS}"
     if len(core) > 1:
-        return None, "the composite has several core skins, which was not tried in Archicad"
+        return None, f"the composite has several core skins, {FEW_WALLS}"
     if abs(sum(k[1] for k in skins) - total) > DIMENSION_TOL:
         return None, "the skins do not add up to the wall thickness"
     return skins[core[0]][1], None
@@ -411,12 +413,14 @@ def _core_thickness(skins: list | None, total: float) -> tuple[float | None, str
 
 def _expected_dimension(d: dict, skins: dict[str, list | None]) -> dict:
     """What the dimension of a wall is expected to show. Seen on Archicad 28: the thickness of a basic wall, the core
-    thickness of a composite one. Anything else was not tried, so its value is unknown, not guessed."""
+    thickness of a composite one. Anything else was tried on a few walls or not at all, so its value is unknown, not
+    guessed."""
     kind, total = d.get("structureType"), ac.plain_number(d.get("begThickness"))
     out = {"structure": kind}
     core = None
     if d.get("profileType") != "Normal":
-        reason = f"the wall is not a plain vertical one (cross-section {d.get('profileType')!r})"
+        reason = (f"the wall is not a plain vertical one (cross-section {d.get('profileType')!r})"
+                  + (f", {FEW_WALLS}" if d.get("profileType") in TRIED_PROFILES else ""))
     elif total is None or total <= 0:
         reason = "the wall thickness could not be read"
     elif kind == "Basic":
@@ -425,7 +429,8 @@ def _expected_dimension(d: dict, skins: dict[str, list | None]) -> dict:
         core, reason = _core_thickness(skins.get(_guid_text(d.get("compositeId"))), total)
         reason = reason and f"no core thickness to expect, because {reason}"
     else:
-        reason = f"dimensions of walls with the structure {kind!r} were not tried in Archicad"
+        reason = (f"the wall has a complex profile (structure {kind!r}), {FEW_WALLS}" if kind == "Profile" else
+                  f"dimensions of walls with the structure {kind!r} were not tried in Archicad")
     if kind == "Composite":
         out["core_thickness_m"] = core
     if core is None:

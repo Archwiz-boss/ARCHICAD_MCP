@@ -40,7 +40,8 @@ def _with_official_names(gw, port, rows: list[dict]) -> list[dict]:
 def list_layers_impl(gw: ArchicadGateway, port: int, keyword: str | None = None) -> dict:
     rows = [{"index": r.get("index"), "name": r.get("name"), "hidden": r.get("isHidden"), "locked": r.get("isLocked"),
              "wireframe": r.get("isWireframe"), "intersection_group": r.get("intersectionGroupNr")}
-            for r in _with_official_names(gw, port, _layers(gw, port)) if not keyword or keyword_hit(r.get("name"), [keyword])]
+            for r in _with_official_names(gw, port, _layers(gw, port))
+            if not keyword or keyword_hit(r.get("name"), [keyword])]
     return {"layers": rows, "count": len(rows), "hidden": sum(1 for r in rows if r["hidden"]),
             "note": "Hidden/locked is the layer state of the window in front; other windows can differ. "
                     "Saved layer combinations are managed in Archicad."}
@@ -133,7 +134,8 @@ def preview_table_worksheet_impl(gw, port, name, reference_id, rows, col_widths_
         hit = next((r for r in _layers(gw, port) if r.get("index") == layer_index), None)
         if hit is None:
             raise ac.ArchicadDataError(f"No layer with index {layer_index}; see list_layers.")
-        layer = {"index": layer_index, "name": _with_official_names(gw, port, [hit])[0].get("name"), "hidden_in_this_window": hit.get("isHidden")}
+        layer = {"index": layer_index, "name": _with_official_names(gw, port, [hit])[0].get("name"),
+                 "hidden_in_this_window": hit.get("isHidden")}
     existing = [d for d in gw.tapir(port, "GetDatabases", {}).get("databases") or []
                 if d.get("name") == name or d.get("referenceId") == reference_id]
     return {"worksheet": {"name": name, "reference_id": reference_id}, "rows": len(rows),
