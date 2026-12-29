@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/smoke-detector-check-archicad.md
     title: "Archwiz Bridge domain/smoke-detector-check-archicad.md"
 name: smoke-detector-check
-description: Smoke detector review data per Archicad zone of one story - detectors inside each zone, count required by a user-supplied coverage area, detectors too close to the zone boundary or air outlets - always pending, never a verdict. Read-only. Use for 偵煙探測器, 偵煙設置, 探測器檢討, smoke detector check.
+description: Counts Archicad detectors per zone against a user-given coverage; pending, no verdict. Read-only. 觸發條件：偵煙探測器、偵煙設置、探測器檢討、smoke detector check。
 ---
 
 # Smoke detector review (Archicad)

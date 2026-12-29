@@ -7,7 +7,7 @@ sources:
     resource: references/walking-distance-archicad.md
     title: "Archwiz Bridge references/walking-distance-archicad.md"
 name: walking-egress-review
-description: Estimates, for one Archicad story, the worst walking distance from each zone through doors to the nearest exit (stair zones, doors into them, exterior doors, keyword exit doors) on a grid, with the farthest point and the excess over a user-given limit - always pending, never a verdict. Read-only. Use for 步行距離, 避難步行距離, 逃生距離, walking egress.
+description: Estimates walking distance from each Archicad zone to exits; pending data, no verdict. Read-only. 觸發條件：步行距離、避難步行距離、逃生距離、walking egress。
 ---
 
 # Walking distance review (Archicad)

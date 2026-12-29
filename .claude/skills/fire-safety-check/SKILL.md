@@ -10,7 +10,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/exterior-openings-review-archicad.md
     title: "Archwiz Bridge domain/exterior-openings-review-archicad.md"
 name: fire-safety-check
-description: Supports fire-safety reviews in Archicad by colour-coding elements by their fire-rating property and listing exterior openings per zone; distance from exterior openings to site boundaries (Articles 45/110) is not supported. Read-only and transient. Use for 防火時效, fire rating, 防火區劃 visual review, 外牆開口.
+description: Highlights Archicad fire ratings, lists exterior openings; no boundary distance or verdict. Read-only. 觸發條件：防火時效、外牆開口、防火區劃 visual review、fire rating。
 ---
 
 # Fire-safety review support (Archicad)

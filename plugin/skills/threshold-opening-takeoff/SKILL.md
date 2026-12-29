@@ -7,7 +7,7 @@ sources:
     resource: references/opening-count-by-zone.md
     title: "Archwiz Bridge references/opening-count-by-zone.md"
 name: threshold-opening-takeoff
-description: Counts Archicad doors (or windows/skylights) by the zones on their two sides, applying zone and library-part exclusion keywords, grouped by library part, Element ID, width or a property; for stainless-steel and machine-room threshold takeoffs. Read-only. Use when the user asks for threshold counts, door counts per room, or opening statistics. 門檻, 門窗統計, 房間門數, threshold takeoff, door count.
+description: Counts Archicad doors or windows by the zones on both sides, not areas or threshold lengths. Read-only. 觸發條件：門檻、門窗統計、房間門數、threshold takeoff、door count、opening statistics。
 ---
 
 # Threshold / opening takeoff (Archicad)

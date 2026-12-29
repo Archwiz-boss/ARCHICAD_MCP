@@ -7,7 +7,7 @@ sources:
     resource: references/wall-thickness-dimension-archicad.md
     title: "Archwiz Bridge references/wall-thickness-dimension-archicad.md"
 name: auto-dimension
-description: Adds associative wall-thickness dimensions in batch to the straight walls of one Archicad story (or chosen walls), one per wall at a ratio along its reference line, optionally from a Dimension favorite, with a computed preview, a one-wall trial, confirmation and read-back. Use for 自動標註, 牆厚標註, 批次標尺寸, auto dimension, wall thickness dimension.
+description: Adds only wall-thickness dimensions to straight Archicad walls. Writes after preview and confirmation. 觸發條件：自動標註、牆厚標註、批次標尺寸、auto dimension、wall thickness dimension。
 ---
 
 # Auto dimension - wall thickness (Archicad)

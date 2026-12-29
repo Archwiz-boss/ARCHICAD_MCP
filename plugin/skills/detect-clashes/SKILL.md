@@ -7,7 +7,7 @@ sources:
     resource: references/clash-detection-archicad.md
     title: "Archwiz Bridge references/clash-detection-archicad.md"
 name: detect-clashes
-description: Checks collisions between two groups of Archicad elements chosen by type (e.g. beams and columns against walls and slabs), optionally on one story, and reports GUID pairs ordered by severity with counts by type pair. Read-only; never estimates penetration depth. Use when the user asks about clashes, collisions, interference, or pipes/ducts through beams or walls. 碰撞, 干涉, 穿梁, 穿牆, clash, collision.
+description: Checks collisions between two Archicad element groups; no penetration depth. Read-only. 觸發條件：碰撞、干涉、穿梁、穿牆、clash、collision、interference。
 ---
 
 # Detect clashes (Archicad)

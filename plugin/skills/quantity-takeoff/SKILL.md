@@ -7,7 +7,7 @@ sources:
     resource: references/zone-takeoff-archicad.md
     title: "Archwiz Bridge references/zone-takeoff-archicad.md"
 name: quantity-takeoff
-description: Builds auditable zone-based quantities for one Archicad story - baseboard length, wall-finish area, room table area/perimeter, volume - from zone polygons, zone heights, bounding walls and boundary openings, each with its formula and source. Read-only. Use for 數量計算, 踢腳, 內牆粉刷, 空間表, room perimeter, finish takeoff.
+description: Computes Archicad zone-based baseboard, wall finish, room table and volume quantities. Read-only. 觸發條件：數量計算、踢腳、內牆粉刷、空間表、room perimeter、finish takeoff。
 ---
 
 # Zone-based quantity takeoff (Archicad)

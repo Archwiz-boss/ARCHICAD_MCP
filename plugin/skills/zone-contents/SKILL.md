@@ -7,7 +7,7 @@ sources:
     resource: references/zone-contents-archicad.md
     title: "Archwiz Bridge references/zone-contents-archicad.md"
 name: zone-contents
-description: Lists what each Archicad zone of one story contains or is bounded by, counted by element type (furniture, lamps, doors, walls), with distinct totals. Read-only, works on Archicad 25 too. Use for 房間內容, 房間家具, 每個房間有幾個, 燈具數量, zone contents, furniture per room.
+description: Counts elements by type in or bounding each zone. Read-only, also on Archicad 25. 觸發條件：房間內容、房間家具、每個房間有幾個、燈具數量、zone contents、furniture per room。
 ---
 
 # Zone contents (Archicad)

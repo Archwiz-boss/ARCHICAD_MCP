@@ -7,7 +7,7 @@ sources:
     resource: references/grid-setout-archicad.md
     title: "Archwiz Bridge references/grid-setout-archicad.md"
 name: cad-floor-grid-align
-description: Reads Archicad grid elements and creates an orthogonal grid from bay spacings and an origin, with a preview of every line and label, confirmation and read-back. DWG content cannot be read, so spacings come from the user. Use for 軸線, 建立軸網, 柱線, grid from CAD, setting out.
+description: Creates Archicad grids from user-given bay spacings; cannot read DWG. Writes after preview and confirmation. 觸發條件：軸線、建立軸網、柱線、grid from CAD、setting out。
 ---
 
 # Grid set-out (Archicad)

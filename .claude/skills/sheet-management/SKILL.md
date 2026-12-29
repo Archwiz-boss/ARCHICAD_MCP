@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/layout-book-archicad.md
     title: "Archwiz Bridge domain/layout-book-archicad.md"
 name: sheet-management
-description: Inventories the Archicad Layout Book - subsets, layouts with their shown IDs (sheet numbers), masters - and flags duplicate and missing sheet numbers; lists views from the View Map or Project Map for placement. Read-only. Use for 圖紙, 圖號, 圖冊, layout book, sheet list, sheet number check, 找視圖.
+description: Lists Archicad layouts and views and flags duplicate or missing sheet numbers. Read-only. 觸發條件：圖紙、圖號、圖冊、找視圖、layout book、sheet list、sheet number check。
 ---
 
 # Sheet management (Archicad)

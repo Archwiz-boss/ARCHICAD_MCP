@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/excel-workbook-update-archicad.md
     title: "Archwiz Bridge domain/excel-workbook-update-archicad.md"
 name: excel-workbook-update
-description: Writes Archicad takeoff results into the user's existing estimate workbook - contract inspection, row matching, dry-run, formula protection, timestamped backup, change marking and read-back of subtotals. The workbook side follows the upstream method; quantities come from this repo's takeoff tools. Use for 更新既有 Excel, 回寫估算表, update existing workbook.
+description: Writes Archicad takeoff results into an existing Excel file; backup, dry-run and confirmation first. 觸發條件：更新既有 Excel、回寫估算表、update existing workbook。
 ---
 
 # Update an existing Excel workbook from Archicad quantities
