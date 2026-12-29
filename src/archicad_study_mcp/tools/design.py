@@ -15,6 +15,7 @@ from archicad_study_mcp.tools.write_previews import (
 )
 from archicad_study_mcp.tools.edits import _results, plan_token
 from archicad_study_mcp.tools.undo import NOT_ATOMIC, undo_note, undo_steps
+from archicad_study_mcp.versions import TapirVersionError, require_facade_tapir
 
 MAX_PANELS = 2000
 PANEL_BATCH = 100
@@ -219,6 +220,18 @@ def apply_curtain_panel_pattern_impl(gw, port, cw_guid, pattern, plan_token_: st
 
 # ---------------------------------------------------------------- facade panels (morph boxes on a wall face)
 
+def _require_tapir(gw, port) -> None:
+    """Refuse before anything else is read, so no preview is issued that could not be applied."""
+    try:
+        version = gw.tapir(port, "GetAddOnVersion", {}).get("version")
+    except Exception:  # an unknown version counts as too old
+        version = None
+    try:
+        require_facade_tapir(version)
+    except TapirVersionError as error:
+        raise ac.ArchicadDataError(str(error)) from error
+
+
 def _wall_centre_offset(gw, port, wall_guid: str, d: dict) -> tuple[float | None, str | None]:
     """Signed distance from the reference line to the middle of the wall body, positive on the left of start → end.
     The reference line can be on either face or inside the wall; the centre of the wall's 3D box shows which."""
@@ -302,6 +315,7 @@ def build_facade_plan(gw, port, wall_guid: str, panel_width_m: float, panel_heig
 def preview_facade_panels_impl(gw, port, wall_guid, panel_width_m, panel_height_m, gap_m=0.0, depths_m=None,
                                side="right", face_offset_m=None, bottom_m=0.0, top_m=None,
                                favorite_name: str | None = None, layer_index: int | None = None) -> dict:
+    _require_tapir(gw, port)
     project = project_identity(gw, port)
     p = build_facade_plan(gw, port, wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m,
                           bottom_m, top_m, favorite_name, layer_index)
@@ -315,6 +329,7 @@ def preview_facade_panels_impl(gw, port, wall_guid, panel_width_m, panel_height_
 def apply_facade_panels_impl(gw, port, wall_guid, panel_width_m, panel_height_m, plan_token_: str, gap_m=0.0,
                              depths_m=None, side="right", face_offset_m=None, bottom_m=0.0, top_m=None,
                              favorite_name: str | None = None, layer_index: int | None = None) -> dict:
+    _require_tapir(gw, port)
     with apply_preview(gw, port, plan_token_) as run:
         p = build_facade_plan(gw, port, wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m,
                               bottom_m, top_m, favorite_name, layer_index)
@@ -372,8 +387,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                               layer_index: int | None = None) -> dict:
         """Preview a grid of box panels (morphs) on one side of a straight wall: panel size, gap, a repeating list of
         depths for relief, offset from the reference line, optionally from a Morph favorite or on a layer (index from
-        list_layers; needed when the Morph tool default points to a layer the project does not have). Nothing changes;
-        returns a plan_token."""
+        list_layers; needed when the Morph tool default points to a layer the project does not have). Needs Tapir 3.2.0
+        or later and refuses otherwise. Nothing changes; returns a plan_token."""
         return preview_facade_panels_impl(gateway_provider(), port, wall_guid, panel_width_m, panel_height_m, gap_m,
                                           depths_m, side, face_offset_m, bottom_m, top_m, favorite_name,
                                           layer_index)
@@ -383,7 +398,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                             face_offset_m: float | None = None, bottom_m: float = 0.0, top_m: float | None = None,
                             favorite_name: str | None = None, layer_index: int | None = None) -> dict:
         """Create the facade panels previewed by preview_facade_panels, with the same arguments including favorite_name
-        and layer_index. Call only after the user confirmed that preview. Switches Archicad to the wall's story. Checks the new morphs exist."""
+        and layer_index. Call only after the user confirmed that preview. Switches Archicad to the wall's story.
+        Checks the new morphs exist. Needs Tapir 3.2.0 or later and refuses otherwise."""
         return apply_facade_panels_impl(gateway_provider(), port, wall_guid, panel_width_m, panel_height_m,
                                         plan_token, gap_m, depths_m, side, face_offset_m, bottom_m, top_m,
                                         favorite_name, layer_index)

@@ -19,6 +19,9 @@ SUPPORTED_ARCHICAD_VERSIONS: tuple[int, ...] = (25, 26, 27, 28, 29)
 # lack commands; the server reports that instead of failing silently.
 MIN_TAPIR_VERSION = "3.0.0"
 
+# Facade panels alone need a newer Tapir, because CreateMorphs changed the direction in which it turns a Morph.
+FACADE_MIN_TAPIR_VERSION = "3.2.0"
+
 # Each Archicad version is verified on real hardware separately. "offline"
 # means only unit tests have run; it is NOT a claim that the version works.
 # "partial-windows" means some tools passed on a live Archicad and others did not or changed since: see LIVE_TOOLS.
@@ -134,6 +137,26 @@ def _parse(v: str) -> tuple[int, ...]:
         digits = "".join(ch for ch in p if ch.isdigit())
         parts.append(int(digits) if digits else 0)
     return tuple(parts)
+
+
+class TapirVersionError(RuntimeError):
+    """The running Tapir is too old for a tool, or its version could not be read."""
+
+
+def require_facade_tapir(tapir_version: str | None) -> None:
+    """Raise unless the Tapir version is known and new enough for facade panels."""
+    known = isinstance(tapir_version, str) and any(_parse(tapir_version))
+    if known:
+        have, need = _parse(tapir_version), _parse(FACADE_MIN_TAPIR_VERSION)
+        if have + (0,) * (len(need) - len(have)) >= need:
+            return
+    found = f"The connected Tapir is {tapir_version}." if known else "The version of the connected Tapir could not be read."
+    raise TapirVersionError(
+        f"Facade panels need Tapir {FACADE_MIN_TAPIR_VERSION} or later. {found} Nothing was created. Reason: according to "
+        "the release notes and source code of Tapir, earlier versions turn a new Morph the opposite way, so on walls in "
+        f"some directions the panels would end up in the wrong place. {FACADE_MIN_TAPIR_VERSION} was checked on a live "
+        "Archicad 28; earlier versions were judged from the source code and not tested live. Ask the user to update Tapir. "
+        "The other tools are not affected.")
 
 
 def tapir_meets_minimum(tapir_version: str | None) -> bool | None:
