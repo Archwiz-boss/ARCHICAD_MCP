@@ -108,8 +108,8 @@ def apply_layer_visibility_impl(gw, port, plan_token_: str, hide_keywords=None, 
                     "those with hidden true, show_keywords for the others. A keyword also matches other layers whose "
                     "names contain it, so check that preview." +
                     (" The name of a layer in previous_state contains the name of another layer, or the other way round. If "
-                     "the two go back to different states, use two runs, first the shorter name, then the longer one: in one "
-                     "run a layer that matches both hide and show is refused." if nested else "")}
+                     "these layers go back to different states, set one name per run, from the shortest to the longest: in "
+                     "one run a layer that matches both hide and show is refused." if nested else "")}
 
 
 # ---------------------------------------------------------------- table worksheet

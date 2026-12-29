@@ -541,7 +541,7 @@ def test_note_does_not_ask_to_undo_when_no_dimension_was_created(gw, walls, monk
     answer(gw, monkeypatch, COMMAND, _refuse_all)
     out = apply(gw, p)
     assert not out["created"] and not out["success"]
-    assert "Nothing was written, so there is nothing to undo." in out["note"]
+    assert "Archicad refused every item." in out["note"] and "Nothing was written" not in out["note"]
     assert ONE_UNDO not in out["note"] and "times" not in out["note"]
 
 

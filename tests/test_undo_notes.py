@@ -250,18 +250,19 @@ def test_sections_note_wording_fits_the_number_of_batches(monkeypatch):
 
 def test_sections_note_without_a_section_does_not_mention_add_ons(monkeypatch):
     out, _ = run(sections(3), "CreateSections", monkeypatch, {1})
-    assert out["note"] == NOTHING
+    assert out["note"].startswith(ALL_REFUSED) and "add-on" not in out["note"]
 
 
 # ---- nothing written, or not known -----------------------------------------
 
 NOTHING = "Nothing was written, so there is nothing to undo. Do not press Undo (Ctrl+Z): it would take back earlier work."
+ALL_REFUSED = "Writes are not atomic. Archicad refused every item. That normally leaves no undo step, but a refused item can"
 
 
 @BY_NAME
 def test_write_that_failed_completely_does_not_ask_to_undo(build, command, size, monkeypatch):
     out, batches = run(build(size + 1), command, monkeypatch, {1, 2})
-    assert batches == 2 and not out["success"] and out["note"].startswith(NOTHING)
+    assert batches == 2 and not out["success"] and out["note"].startswith(ALL_REFUSED)
     assert ONE_UNDO not in out["note"] and "times" not in out["note"]
 
 
@@ -314,7 +315,7 @@ def test_names_that_contain_each_other_need_two_runs_to_go_back(layered):
     layered.layers[0]["isHidden"] = True
     before = [r["isHidden"] for r in layered.layers]
     notes = [show_layers(layered, hide=["Plants 2"])[1]["note"], show_layers(layered, show=["Plants"])[1]["note"]]
-    assert all("use two runs, first the shorter name" in n for n in notes)
+    assert all("one name per run, from the shortest to the longest" in n for n in notes)
     show_layers(layered, hide=["Notes"])
     assert "Plants" in layers.preview_layer_visibility_impl(layered, 1, ["Plants"], ["Plants 2"])["conflicts"][0]
     show_layers(layered, hide=["Plants"])
@@ -323,7 +324,7 @@ def test_names_that_contain_each_other_need_two_runs_to_go_back(layered):
 
 
 def test_unrelated_names_need_no_second_run(layered):
-    assert "two runs" not in show_layers(layered, ["Plants"], ["Notes"])[1]["note"]
+    assert "one name per run" not in show_layers(layered, ["Plants"], ["Notes"])[1]["note"]
 
 
 def test_official_names_are_matched_by_guid_not_by_order(layered, monkeypatch):
@@ -377,7 +378,7 @@ def test_partly_refused_grids_keep_the_note(monkeypatch):
 
 def test_refused_grids_do_not_ask_to_undo(monkeypatch):
     out = grid_lines(monkeypatch, refuse)
-    assert not out["success"] and not out["created"] and out["note"].startswith(NOTHING) and ONE_UNDO not in out["note"]
+    assert not out["success"] and not out["created"] and out["note"].startswith(ALL_REFUSED) and ONE_UNDO not in out["note"]
 
 
 def test_grids_without_a_clear_answer_are_not_called_nothing_written(monkeypatch):
@@ -434,7 +435,7 @@ def test_unchanged_curtain_wall_does_not_ask_to_undo(monkeypatch):
 
 def test_refused_curtain_wall_does_not_ask_to_undo(monkeypatch):
     out = curtain(monkeypatch, answer=REFUSED)
-    assert not out["success"] and out["write_failed"] and out["note"] == NOTHING
+    assert not out["success"] and out["write_failed"] and out["note"].startswith(ALL_REFUSED)
 
 
 @pytest.mark.parametrize("answer, moved", [({}, False), ({}, True), (REFUSED, True)])
@@ -448,3 +449,69 @@ def test_refused_curtain_wall_whose_panels_changed_is_not_called_nothing_written
     out = curtain(monkeypatch, answer=REFUSED, changed=True)
     assert out["write_failed"] and not out["read_back_mismatch"]
     assert NOTHING not in out["note"] and "The result of 1 item(s) is unknown" in out["note"]
+
+
+@pytest.mark.parametrize("answer", [{}, REFUSED])
+def test_moved_grid_without_a_confirmed_write_says_what_to_do_next(answer, monkeypatch):
+    note = curtain(monkeypatch, answer=answer, moved=True)["note"]
+    assert note.endswith("If the step shown there is this change of the curtain wall, press Undo once.")
+    assert "press Undo once" not in curtain(monkeypatch, answer=answer)["note"]
+
+
+# ---- an error does not prove that the model is unchanged -------------------
+
+def grids(n):
+    return model(), structure, "create_grids", {"x_spacings_m": [6] * (n - 3), "y_spacings_m": [8]}
+
+
+ALL_TOOLS = [(build, command) for build, command, _ in TOOLS] + [(grids, "CreateGridElements")]
+BY_TOOL = pytest.mark.parametrize("build, command", ALL_TOOLS, ids=[t[0].__name__ for t in ALL_TOOLS])
+
+
+@BY_TOOL
+def test_errors_after_the_model_changed_do_not_say_nothing_was_written(build, command, monkeypatch):
+    case = build(3)
+    before = repr((case[0].elements, case[0].writes))
+    out, batches = run(case, command, monkeypatch, {1})  # the fake model writes as usual, only the answers are errors
+    assert batches == 1 and repr((case[0].elements, case[0].writes)) != before and out["write_failed"]
+    assert "Nothing was written" not in out["note"] and "Do not press Undo" not in out["note"]
+    assert "check the model" in out["note"] and "Edit > Undo" in out["note"]
+
+
+def left_behind(reply):
+    """What Tapir says when a new element failed and could not be deleted again."""
+    error = {"code": -1, "message": "Failed to set it up; it was left in the project with elementId X."}
+    return {"elements": [{"error": error}] + refuse(reply)["elements"][1:]}
+
+
+CREATE = [t for t in ALL_TOOLS if t[1].startswith("Create")]
+
+
+@pytest.mark.parametrize("build, command", CREATE, ids=[t[0].__name__ for t in CREATE])
+def test_element_left_in_the_project_counts_as_unknown(build, command, monkeypatch):
+    out, _ = run(build(3), command, monkeypatch, {1}, left_behind)
+    assert len(out["write_failed"]) == out["attempted"] and "left in the project" in str(out["write_failed"][0])
+    assert "The result of 1 item(s) is unknown, so there may be an undo step" in out["note"]
+    assert "than that" not in out["note"] and "Nothing was written" not in out["note"]
+
+
+@BY_TOOL
+def test_unknown_result_without_a_confirmed_write_names_no_number(build, command, monkeypatch):
+    note = run(build(3), command, monkeypatch, {1}, say_nothing)[0]["note"]
+    assert "there may be an undo step" in note and "than that" not in note
+
+
+# ---- three layer names that contain each other -----------------------------
+
+def test_three_names_go_back_one_name_per_run(layered):
+    names = ["Walls", "Walls North", "Walls North Upper"]
+    for row, name, hidden in zip(layered.layers, names, (True, False, True)):
+        row.update(name=name, isHidden=hidden)
+    before = [r["isHidden"] for r in layered.layers]
+    note = show_layers(layered, show=["Walls"])[1]["note"]
+    assert "set one name per run, from the shortest to the longest" in note and "two runs" not in note
+    show_layers(layered, hide=names[:1])
+    assert layers.preview_layer_visibility_impl(layered, 1, names[2:], names[1:2])["conflicts"]  # two runs do not do
+    show_layers(layered, show=names[1:2])
+    show_layers(layered, hide=names[2:])
+    assert [r["isHidden"] for r in layered.layers] == before

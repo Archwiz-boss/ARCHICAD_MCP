@@ -219,7 +219,9 @@ def apply_curtain_panel_pattern_impl(gw, port, cw_guid, pattern, plan_token_: st
             "read_back_mismatch": mismatched, "grid_changed": any(moved),
             "success": not failed and not mismatched and not any(moved),
             "note": (("The panel grid moved; undo in Archicad (Ctrl+Z). " if wrote else "The panel grid moved. ")
-                     if any(moved) else "") + undo_note([wrote], 1, "panels")}
+                     if any(moved) else "") + undo_note([wrote], 1, "panels") +
+                    (" If the step shown there is this change of the curtain wall, press Undo once."
+                     if any(moved) and not wrote else "")}
 
 
 # ---------------------------------------------------------------- facade panels (morph boxes on a wall face)

@@ -12,12 +12,21 @@ NOT_ATOMIC = "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is 
 
 NOTHING_WRITTEN = ("Nothing was written, so there is nothing to undo. Do not press Undo (Ctrl+Z): it would take back earlier "
                    "work.")
+# An error does not prove that the model is unchanged: judging from its source code, Tapir can report one after a part of
+# the change was made, e.g. the new content of a text.
+ALL_REFUSED = ("Writes are not atomic. Archicad refused every item. That normally leaves no undo step, but a refused item can "
+               "still have changed: check the model, and look at the name of the step in Edit > Undo before pressing Undo "
+               "(Ctrl+Z).")
+LEFT_BEHIND = "left in the project"  # Tapir's words for a new element that failed and could not be deleted again
 
 
 def outcome(answer: Any, done: Any) -> bool | None:
-    """What the answer to one item says: True written, False refused, None neither a success nor an error."""
+    """What the answer to one item says: True written, False refused, None not known: neither a success nor an error, or an
+    error that says that the new element is still there."""
     if done:
         return True
+    if LEFT_BEHIND in (ac.error_text(answer) or "").lower():
+        return None
     if isinstance(answer, dict) and ("error" in answer or answer.get("success") is False):
         return False
     return None
@@ -30,6 +39,8 @@ def undo_steps(wrote: Iterable[bool | None], batch_size: int) -> int:
 
 def undo_note(wrote: Iterable[bool | None], batch_size: int, what: str) -> str:
     wrote = list(wrote)
+    if not wrote:  # nothing was sent
+        return NOTHING_WRITTEN
     steps = undo_steps(wrote, batch_size)
     # in a batch with something written an unknown item adds no step; without, the batch itself may be a step
     unknown = sum(part.count(None) for part in ac.chunks(wrote, batch_size) if not any(part))
@@ -40,9 +51,11 @@ def undo_note(wrote: Iterable[bool | None], batch_size: int, what: str) -> str:
     elif steps:
         note = NOT_ATOMIC
     elif unknown:
-        note = f"Writes are not atomic. None of the {what} is confirmed as written."
+        return (f"Writes are not atomic. None of the {what} is confirmed as written. The result of {unknown} item(s) is "
+                "unknown, so there may be an undo step: check the model, and look at the name of the step in Edit > Undo "
+                "before pressing Undo (Ctrl+Z).")
     else:
-        return NOTHING_WRITTEN
+        return ALL_REFUSED
     if unknown:
         note += (f" The result of {unknown} item(s) is unknown, so there may be more undo steps than that: check the model, "
                  "and look at the name of the step in Edit > Undo before each Undo.")
