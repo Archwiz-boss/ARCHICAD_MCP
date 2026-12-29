@@ -612,10 +612,11 @@ def apply_wall_thickness_dimensions_impl(gw, port, story, plan_token_: str, wall
                      f"was not checked: {named}{f'; {more} more in value_not_checked' if more > 0 else ''}. Tell the user "
                      "which walls these are and why, give the values read back, and ask the user to check them by hand in "
                      "Archicad. Undo takes the write back if it is not wanted.")
-        if differ or unchecked:
-            note += " Applying again would add a second dimension to every wall."
         verification = ("mismatch" if differ or mismatched else
                         "checked" if matched == len(p["plan"]) else "unverified")
+        if created and verification != "checked":
+            note += (" Applying to all of these walls again would add a second dimension to the walls that already have one: "
+                     "preview again only the walls without a dimension.")
         return with_preview_result({"status": status, "story": p["story"], "attempted": len(p["plan"]),
                 "created": [{"wall": r["wall"], "dimension_guid": gid, "expected_value_m": r["expected_value_m"],
                              "read_value_m": value} for (r, gid), (value, _) in zip(created, values)],

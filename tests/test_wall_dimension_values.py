@@ -336,6 +336,68 @@ def test_refused_dimension_is_never_all_checked(gw, monkeypatch):
     assert out["verification"] == "unverified" and out["status"] == "1 of 2 dimensions created; all values match"
 
 
+AGAIN = "would add a second dimension to the walls that already have one"
+
+
+def _refuse_first(reply):
+    return {"elements": [{"error": {"code": -1, "message": "refused"}}] + reply["elements"][1:]}
+
+
+def _refuse_all(reply):
+    return {"elements": [{"error": {"code": -1, "message": "refused"}}] * len(reply["elements"])}
+
+
+def _lose_first(reply):
+    if set(reply["detailsOfElements"][0]) <= {"type", "floorIndex"}:  # the read-back, not the read of the walls
+        reply["detailsOfElements"][0] = {"error": {"code": -1, "message": "gone"}}
+    return reply
+
+
+@pytest.mark.parametrize("command, change, warned", [
+    (COMMAND, _refuse_first, True), ("GetDetailsOfElements", _lose_first, True),
+    ("GetDimensionData", lambda reply: {}, True), (COMMAND, _refuse_all, False), (COMMAND, lambda reply: reply, False),
+], ids=["one-refused", "one-lost", "not-checked", "none-created", "all-match"])
+def test_warns_about_applying_again_when_dimensions_were_created(gw, command, change, warned, monkeypatch):
+    p = preview(gw)
+    answer(gw, monkeypatch, command, change)
+    out = apply(gw, p)
+    assert (AGAIN in out["note"]) == warned
+    assert ("only the walls without a dimension" in out["note"]) == warned
+
+
+def test_values_stay_with_their_walls_when_one_dimension_is_missing(gw, monkeypatch):
+    add_wall(gw, PROFILE, "C", 4, begThickness=0.33)
+    p = preview(gw)
+    answer(gw, monkeypatch, "GetDetailsOfElements", _lose_first)
+    out = apply(gw, p)
+    assert [(r["wall"], r["read_value_m"]) for r in out["created"]] == [("A", None), ("B", 0.1), ("C", 0.33)]
+    assert [r["wall"] for r in out["read_back_mismatch"]] == ["A"]
+    assert out["values_matched"] == 2 and out["value_mismatch"] == [] and out["value_not_checked"] == []
+
+
+def test_same_guid_in_other_letter_case_is_not_checked(gw, monkeypatch):
+    gw._n = 0xABCDEF  # GUIDs with letters
+    add_wall(gw, PROFILE, "C", 4)
+    p = preview(gw)
+    tapir = gw.tapir
+
+    def dispatch(port, name, params=None):
+        if name in ("GetDetailsOfElements", "GetDimensionData"):  # Archicad takes a GUID in either letter case
+            params = params | {"elements": [{"elementId": {"guid": e["elementId"]["guid"].lower()}}
+                                            for e in params["elements"]]}
+        reply = tapir(port, name, params)
+        if name == COMMAND:
+            last = reply["elements"][2]["elementId"]["guid"]
+            assert last != last.upper()
+            reply["elements"][0] = {"elementId": {"guid": last.upper()}}
+        return reply
+
+    monkeypatch.setattr(gw, "tapir", dispatch)
+    out = apply(gw, p)
+    assert [r["wall"] for r in out["value_not_checked"]] == ["A", "C"] and out["values_matched"] == 1
+    assert all("same GUID" in r["reason"] for r in out["value_not_checked"])
+
+
 def test_long_lists_give_the_total_and_what_was_left_out(gw):
     for i in range(100, 160):
         add_wall(gw, g(i), f"M{i}", i)
