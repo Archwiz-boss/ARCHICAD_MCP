@@ -26,6 +26,7 @@ BASIC = ["Name", "CertNo", "Category", "SubCategory", "Applicant", "ValidUntil"]
 FULL = BASIC + ["TVOC", "Formaldehyde", "CNSSpec", "TestItems", "QualifiedItems"]
 NUMERIC = {"TVOC", "Formaldehyde"}
 SHOWN_CHANGES = 10
+NUMBER_TYPES, OTHER_TYPES = {"Integer", "Real"}, {"String", "Boolean", "Guid"}  # propertyValueType of Tapir
 SLOTS = {f"Mat{i}": (BASIC if i == 3 else FULL) for i in range(1, 7)}
 SUMMARY_FIELDS = ["Name", "CertNo", "Category", "ValidUntil"]
 
@@ -80,13 +81,17 @@ def check_green_material_schema_impl(gw: ArchicadGateway, port: int) -> dict:
                     "for the classifications of the elements that will carry green material data."}
 
 
-def _props_or_fail(gw, port, names: list[str]) -> dict[str, str]:
+def _definitions_or_fail(gw, port, names: list[str]) -> dict[str, dict]:
     have = _custom_props(gw, port)
     missing = [n for n in names if n not in have]
     if missing:
         raise ac.ArchicadDataError(f"Green material properties missing: {missing[:8]}{'...' if len(missing) > 8 else ''}."
                                    " Run check_green_material_schema.")
-    return {n: have[n]["propertyId"]["guid"] for n in names}
+    return {n: have[n] for n in names}
+
+
+def _props_or_fail(gw, port, names: list[str]) -> dict[str, str]:
+    return {n: d["propertyId"]["guid"] for n, d in _definitions_or_fail(gw, port, names).items()}
 
 
 NO_NUMBER = r"\((?:no|unreadable) number\) .*"
@@ -215,7 +220,8 @@ def build_gm_plan(gw, port, element_guids, certified=None, recycled_ratio=None, 
     names_needed = set()
     _, fields = _items(element_guids, defaultdict(str), certified, recycled_ratio, acoustic_nrc, slots)
     names_needed.update(f["property"] for f in fields)
-    pid = _props_or_fail(gw, port, sorted(names_needed))
+    definitions = _definitions_or_fail(gw, port, sorted(names_needed))
+    pid = {n: d["propertyId"]["guid"] for n, d in definitions.items()}
     items, fields = _items(element_guids, pid, certified, recycled_ratio, acoustic_nrc, slots)
     editable = set()
     for t in {x for x in ac.element_types(gw, port, element_guids) if x}:
@@ -225,20 +231,31 @@ def build_gm_plan(gw, port, element_guids, certified=None, recycled_ratio=None, 
     token = plan_token("gm", sorted(element_guids), fields, today.isoformat(), sorted(items))
     return {"elements": len(element_guids) - len(skipped), "skipped_not_editable": skipped, "fields": fields,
             "expired_licences": expired, "unparsed_validity": unparsed, "items": items, "plan_token": token,
+            "value_types": {n: d.get("propertyValueType") for n, d in definitions.items()},
             "as_of": today.isoformat()}
 
 
 def _old_values(gw, port, plan) -> dict[tuple[str, str], dict]:
     """The value each field to write holds now, by element and property name. Archicad rounds the displayed number, so
-    number fields carry the exact value too. A field that cannot be read is {"error": ...}, never a missing value."""
+    fields of a number property carry the exact value too, whatever is going to be written. A field that cannot be read,
+    or whose property type is unknown, is {"error": ...}, never a missing value."""
     guids = list(dict.fromkeys(i[0] for i in plan["items"]))
     if not guids:
         return {}
     names = dict(zip(dict.fromkeys(i[1] for i in plan["items"]), (f["property"] for f in plan["fields"])))
+    types = plan["value_types"]
     try:
         rows = ac.property_values(gw, port, guids, list(names), availability=True)
         old = {(g, name): cell for g, row in zip(guids, rows) for name, cell in zip(names.values(), row)}
-        numbers = {p: f["property"] for p, f in zip(names, plan["fields"]) if type(f["value"]) is float}
+        for (g, name), cell in old.items():
+            if "error" in cell:
+                continue
+            if cell.get("value") is None and not cell.get("undefined"):
+                old[g, name] = {"error": "Archicad gave neither a value nor an error"}
+            elif types.get(name) not in NUMBER_TYPES | OTHER_TYPES:
+                old[g, name] = {"error": f"the type of the property is unknown: {types.get(name)!r}"}
+        numbers = {p: f["property"] for p, f in zip(names, plan["fields"])
+                   if types.get(f["property"]) in NUMBER_TYPES or type(f["value"]) is float}
         for part in ac.chunks(guids) if numbers else ():
             for g, row in zip(part, _typed_values(gw, port, part, list(numbers))):
                 for name, typed in zip(numbers.values(), row):
@@ -299,6 +316,7 @@ def preview_green_material_write_impl(gw, port, element_guids, certified=None, r
     unread = _unreadable(old)
     token = None if unread else issue_preview(gw, port, project, (p["plan_token"], old))
     items = p.pop("items")
+    del p["value_types"]
     if unread:
         absent = sum(u["reason"] == "not_available" for u in unread)
         return p | {"plan_token": None, "writes": len(items), "dry_run_failures": fails[:50], "preview_only": True,

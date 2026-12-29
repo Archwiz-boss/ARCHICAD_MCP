@@ -176,6 +176,80 @@ def test_second_preview_is_refused_after_the_first_changed_the_values(model):
     assert 'GreenMaterial_Certified: was "False" at preview, is now "True"' in refused(model, second)
 
 
+def empty_reply(m, monkeypatch, reply):
+    """Archicad answers for the name on the second wall with neither a value nor an error."""
+    read = m._t_GetPropertyValuesOfElements
+
+    def hollow(p):
+        out = read(p)
+        column = [x["propertyId"]["guid"] for x in p["properties"]].index(NAME)
+        for item, row in zip(p["elements"], out["propertyValuesForElements"]):
+            if item["elementId"]["guid"] == g(2):
+                row["propertyValues"][column] = dict(reply)
+        return out
+
+    monkeypatch.setattr(m, "_t_GetPropertyValuesOfElements", hollow)
+
+
+EMPTY_REPLIES = pytest.mark.parametrize("reply", [{}, {"propertyValue": {}}, {"propertyValue": {"value": None}},
+                                                  {"propertyValue": None, "isAvailable": True}],
+                                        ids=["empty", "empty-value", "null", "no-value"])
+
+
+@EMPTY_REPLIES
+def test_reply_without_value_or_error_gives_no_token(model, reply, monkeypatch):
+    empty_reply(model, monkeypatch, reply)
+    p = preview(model, (1, 2))
+    assert p["plan_token"] is None and p["unreadable_total"] == 1
+    assert p["unreadable_fields"][0]["guid"] == g(2) and p["unreadable_fields"][0]["reason"] == "read_failed"
+    with pytest.raises(ArchicadDataError, match=USED):
+        apply(model, p["plan_token"], (1, 2))
+    assert not model.writes
+
+
+@EMPTY_REPLIES
+@pytest.mark.parametrize("old", ["Old board", None], ids=["had-a-value", "was-undefined"])
+def test_reply_without_value_or_error_is_refused_at_apply(model, reply, old, monkeypatch):
+    model.elements[g(2)]["props"][NAME] = old
+    token = preview(model, (1, 2))["plan_token"]
+    empty_reply(model, monkeypatch, reply)
+    assert f"element {g(2)}, GreenMaterial_Mat1_Name: read failed (" in refused(model, token, (1, 2))
+
+
+def definition(m, guid):
+    return next(d for d in m.properties if d["propertyId"]["guid"] == guid)
+
+
+@pytest.mark.parametrize("kind, old, new", [("Real", "0.301", "0.304"), ("Integer", "1201", "1204")])
+def test_text_written_to_a_number_property_is_compared_exactly(model, kind, old, new, monkeypatch):
+    definition(model, NAME)["propertyValueType"] = kind
+    read = model._t_GetPropertyValuesOfElements
+
+    def rounded(p):
+        out = read(p)
+        for row in out["propertyValuesForElements"]:
+            row["propertyValues"][0]["propertyValue"]["value"] = "0.30" if kind == "Real" else "1200"
+        return out
+
+    args = {"slots": {"Mat1": {"Name": "5"}}, "as_of": "2026-12-21"}
+    model.elements[g(1)]["props"][NAME] = old
+    monkeypatch.setattr(model, "_t_GetPropertyValuesOfElements", rounded)
+    token = preview(model, **args)["plan_token"]
+    model.elements[g(1)]["props"][NAME] = new
+    text = refused(model, token, **args)
+    assert f"(exactly {old}) at preview" in text and f"(exactly {new})" in text
+
+
+@pytest.mark.parametrize("kind", [None, "", "Undefined", "Something new"])
+def test_unknown_property_type_counts_as_unreadable(model, kind):
+    token = preview(model)["plan_token"]
+    definition(model, NAME)["propertyValueType"] = kind
+    p = preview(model)
+    assert p["plan_token"] is None
+    assert [(u["property"], u["reason"]) for u in p["unreadable_fields"]] == [("GreenMaterial_Mat1_Name", "read_failed")]
+    assert f"element {g(1)}, GreenMaterial_Mat1_Name: read failed (" in refused(model, token)
+
+
 @pytest.mark.parametrize("old", ["Old board", None, "", UNDEFINED_TEXT])
 def test_unchanged_values_are_written_once(model, old):
     model.elements[g(1)]["props"][NAME] = old
