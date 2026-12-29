@@ -583,6 +583,29 @@ def test_a_home_story_link_keeps_a_written_story_bound_to_the_current_one(name, 
         assert free(commands)["success"]
 
 
+@pytest.mark.parametrize("name, extra, literal", [
+    ("CreateWalls", {"linkToSettings": {"newCreationMode": True}, "zCoordinate": REFERENCE},
+     {"linkToSettings": {"newCreationMode": True}}),
+    ("CreateWalls", {"linkToSettings": REFERENCE}, {"linkToSettings": {}}),
+    ("CreateBeams", {"linkToSettings": {"homeStoryDifference": REFERENCE}}, {"linkToSettings": {"homeStoryDifference": 0}}),
+    ("CreateZones", {"favoriteName": "F", "id": REFERENCE}, {"favoriteName": "F"}),
+])
+def test_a_reference_beside_a_relative_link_is_refused(name, extra, literal):
+    """Such an item used to bind the whole story list; what a reference brings in cannot be judged before the write."""
+    key = CREATE[name][0]
+    text = not_previewed([cmd(name, on(name, 1)), cmd(name, on(name, 2, **extra))], "home story link")
+    assert f"Command 1 ({name}), {key}[0]" in text and "resultOf" in text and "Command 0" not in text
+    assert preview(model(), [cmd(name, on(name, 2, **literal))])["plan_token"]  # the same item without the reference
+
+
+def test_a_reference_beside_an_absolute_link_is_not_refused():
+    made_id = {"resultOf": {"commandIndex": 0, "path": "elements[0].elementId.guid"}}
+    commands = [cmd("CreateWalls", on("CreateWalls", 1)),
+                cmd("CreateWalls", on("CreateWalls", 2, id=made_id, linkToSettings={"newCreationMode": False}))]
+    result = preview(model(), commands)
+    assert result["plan_token"] and not result["new_elements"]["bound_to_current_story"]
+
+
 def test_a_link_still_needs_a_written_story():
     not_previewed([cmd("CreateZones", item("CreateZones", linkToSettings={"newCreationMode": False}))], "no story")
     not_previewed([cmd("CreateZones", item("CreateZones", favoriteName="F"))], "no story")

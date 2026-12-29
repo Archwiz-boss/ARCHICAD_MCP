@@ -248,7 +248,8 @@ def _written_story(name, item) -> int | None:
 
 def _refuse_unwritten_stories(commands: list[dict]) -> None:
     """Refuse the batch, before anything is sent, when a new element does not name its story. Where Archicad would
-    put it then (current story, elevation, tool defaults) is not predicted."""
+    put it then (current story, elevation, tool defaults) is not predicted. An item with a home story link relative
+    to the current story must also be written out in full: a value taken from resultOf could decide its story."""
     found = []
     for i, c in enumerate(commands):
         name = c["command"]
@@ -275,6 +276,10 @@ def _refuse_unwritten_stories(commands: list[dict]) -> None:
             elif _written_story(name, item) is None:
                 found.append(f"{where}: {field} is {_short(item[field])}. It must be the story index as a whole number "
                              "written in the batch itself, not a reference or a text.")
+            elif _relative_link(name, item) and _has_key(item, "resultOf"):
+                found.append(f"{where}: the item sets a home story link that counts from the current story and takes "
+                             "a value from a resultOf reference, so what decides its story cannot be read. With such "
+                             "a link, write every value of the item in the batch itself.")
     if found:
         more = f" And {len(found) - 10} more." if len(found) > 10 else ""
         raise ac.ArchicadDataError(
