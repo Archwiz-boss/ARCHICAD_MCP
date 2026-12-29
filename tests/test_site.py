@@ -19,12 +19,74 @@ def pages():
     return gen_site.render()
 
 
-def test_site_pages_match_sources(pages):
+def test_generated_site_is_complete_and_written_as_rendered(pages, tmp_path):
+    assert gen_site.problems(pages) == []
+    assert set(gen_site.expected_pages()) == {name for name in pages if not name.startswith(gen_site.COMMITTED)}
+
+    (tmp_path / "d").mkdir()
+    (tmp_path / "d" / "no-source-any-more.html").write_text("old", encoding="utf-8")
+    assert gen_site.write(pages, tmp_path) == ["d/no-source-any-more.html"]
+    written = {p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*") if p.is_file()}
+    assert written == set(pages)
     for name, content in pages.items():
+        assert (tmp_path / name).read_text(encoding="utf-8") == content, name
+    assert gen_site.orphans(pages, tmp_path) == []
+
+
+def test_committed_readme_images_match_sources(pages):
+    committed = [name for name in pages if name.startswith(gen_site.COMMITTED)]
+    assert committed
+    for name in committed:
         path = ROOT / "docs" / name
         assert path.exists(), f"{name} missing; run python scripts/gen_site.py"
-        assert path.read_text(encoding="utf-8") == content, f"{name} is stale; run python scripts/gen_site.py"
-    assert gen_site.orphans(pages) == [], "generated pages without a source; run python scripts/gen_site.py"
+        assert path.read_text(encoding="utf-8") == pages[name], f"{name} is stale; run python scripts/gen_site.py"
+
+
+def test_site_pages_are_not_committed(pages):
+    import shutil
+    import subprocess
+
+    if shutil.which("git") is None or not (ROOT / ".git").exists():
+        pytest.skip("needs a git checkout")
+    site_files = [f"docs/{name}" for name in pages if not name.startswith(gen_site.COMMITTED)]
+    tracked = subprocess.run(["git", "ls-files", "--", *site_files], cwd=ROOT, capture_output=True, text=True, check=True)
+    assert tracked.stdout.split() == [], "generated site pages are committed; git rm --cached them"
+    ignored = subprocess.run(["git", "check-ignore", "--no-index", "--", *site_files], cwd=ROOT, capture_output=True, text=True)
+    assert set(ignored.stdout.split()) == set(site_files), "a generated site page is missing from .gitignore"
+    kept = subprocess.run(["git", "check-ignore", "--no-index", "--", "docs/install.md", "docs/img/platform/hero.webp",
+                           "docs/img/readme/btn-install.svg", "docs/img/icon/archwiz-bridge-512.png"],
+                          cwd=ROOT, capture_output=True, text=True)
+    assert kept.stdout.split() == [], "a hand-written file or an image is ignored by git"
+
+
+def test_check_reports_what_is_wrong(pages, tmp_path):
+    broken = dict(pages)
+    del broken["install.html"]
+    broken["tools.html"] = pages["tools.html"].replace("</html>", "")
+    broken["domain.html"] = pages["domain.html"].replace("</body>", '<a href="index.html#no-such-section">x</a></body>')
+    broken["platform.html"] = pages["platform.html"].replace("img/platform/hero.webp", "img/platform/gone.webp")
+    broken["img/readme/btn-install.svg"] = "<svg/>"
+    found = "\n".join(gen_site.problems(broken))
+    assert "missing page install.html" in found
+    assert "links to missing install.html" in found
+    assert "tools.html is empty or cut off" in found
+    assert "domain.html: no section no-such-section in index.html" in found
+    assert "platform.html shows missing image img/platform/gone.webp" in found
+    assert "img/readme/btn-install.svg is stale" in found
+    assert f"{len(pages) - 1 - len([n for n in pages if n.startswith(gen_site.COMMITTED)])} site files rendered" in found
+
+
+def test_ci_checks_the_site_on_pull_requests_and_only_main_deploys():
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "pull_request:" in ci and "scripts/gen_site.py --check" in ci
+    assert "deploy-pages" not in ci and "upload-pages-artifact" not in ci
+    workflow = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+    assert "pull_request" not in workflow and "branches: [main]" in workflow
+    assert workflow.index("scripts/gen_site.py\n") < workflow.index("upload-pages-artifact"), \
+        "the pages workflow must generate the site before it uploads it"
+    copied = workflow[workflow.index("mkdir _site"):workflow.index("upload-pages-artifact")]
+    for part in ("docs/*.html", "docs/site.css", "docs/.nojekyll", "docs/d", "docs/s", "docs/p", "docs/en", "docs/img"):
+        assert part in copied, f"the pages workflow does not upload {part}"
 
 
 def test_every_tool_and_concept_has_a_card_and_a_page(pages):

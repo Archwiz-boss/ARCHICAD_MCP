@@ -8,6 +8,15 @@ build/
 *.egg-info/
 # Local-only denylist for scripts/check_public_safety.py. Never commit it.
 .private-terms.txt
+# Knowledge site pages. scripts/gen_site.py writes them; the pages workflow builds them when it deploys.
+# Hand-written docs/*.md and everything in docs/img/ stay committed.
+/docs/*.html
+/docs/d/
+/docs/s/
+/docs/p/
+/docs/en/
+/docs/site.css
+/docs/.nojekyll
 # Personal vault, if any
 vault/
 # Signing keys and credentials. Never commit them.

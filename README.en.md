@@ -223,7 +223,7 @@ Start building code reviews at the [Taiwan building code lookup guide](domain/bu
 
 The [knowledge site](https://mcp.archwiz.net/en/) (with an English home page and a switch to Traditional Chinese) is built from this repository. `scripts/gen_site.py` generates the pages under `docs/` from domain guides, skills, principles, `docs/*.md` guides, registered server tools, the version matrix, and the changelog. Each source document has its own page, styled after architectural drawings to match archwiz.net.
 
-- After editing site source content, run `python scripts/gen_site.py` to regenerate the pages. CI checks for outdated pages and pages without a source.
+- After editing site source content, run `python scripts/gen_site.py` to preview the pages locally. The pages are not committed; the publishing workflow regenerates them when changes reach main. CI checks that the site builds completely and that links and images resolve.
 - A separate product: [Archwiz Platform introduction](https://mcp.archwiz.net/platform.html) (Traditional Chinese).
 - When changes are pushed to `main`, `.github/workflows/pages.yml` rebuilds and publishes the site at [mcp.archwiz.net](https://mcp.archwiz.net/).
 

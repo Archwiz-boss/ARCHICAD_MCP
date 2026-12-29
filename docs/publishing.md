@@ -44,7 +44,7 @@ claude plugin validate . --profile directory --strict
 | 4 | 已完成 | 擁有者 | 把以上變更合併到 `main`。 |
 | 5 | 待做 | 擁有者 | 在 repo 設定開啟 Private vulnerability reporting，`SECURITY.md` 的回報連結才有用。 |
 | 6 | 已完成 | 擁有者或維護者 | 在真正的 AI 用戶端安裝第 2 步留下的 `.mcpb`，確認能啟動並列出 75 支工具。要在建立 Release 之前做，發現問題還能重做。 |
-| 7 | 已完成 | 擁有者 | 在合併後的 `main` 建立標籤（名稱見下方）與 GitHub Release，上傳第 2 步留下的 `.mcpb`。上傳後不要替換檔案，要改就出新版本。實際日期若和 `CHANGELOG.md` 不同，先改 `CHANGELOG.md` 並重新產生知識站。 |
+| 7 | 已完成 | 擁有者 | 在合併後的 `main` 建立標籤（名稱見下方）與 GitHub Release，上傳第 2 步留下的 `.mcpb`。上傳後不要替換檔案，要改就出新版本。實際日期若和 `CHANGELOG.md` 不同，先改 `CHANGELOG.md`；合併到 `main` 後知識站會自動重新產生並部署。 |
 | 8 | 已完成 | 維護者 | 從 Release 下載剛上傳的檔案，核對網址打得開、雜湊和 `server.json` 相同。 |
 | 9 | 已完成 | 擁有者 | 依官方文件用 DNS 方式完成 `archwiz.net` 的網域驗證與登入。TXT 紀錄放在網域本身，不是子網域，之後要保留。金鑰由擁有者保管，不進 repo。 |
 | 10 | 已完成 | 擁有者 | 用官方的 `mcp-publisher` 送出 `server.json`。它的 `validate` 指令也會把內容傳到登記處，準備好要送件再執行。 |
@@ -98,7 +98,18 @@ claude plugin validate . --profile directory --strict
 
 ## 版本號的位置
 
-`pyproject.toml`、`src/archicad_study_mcp/__init__.py`、`mcpb/manifest.json`、`server.json` 要一致（測試會檢查），改完執行 `uv lock`。README 中英的狀態段落另外更新，最後重新產生知識站。
+`pyproject.toml`、`src/archicad_study_mcp/__init__.py`、`mcpb/manifest.json`、`server.json` 要一致（測試會檢查），改完執行 `uv lock`。README 中英的狀態段落另外更新，最後執行 `python scripts/gen_site.py`，把更新後的 README 徽章（`docs/img/readme/*.svg`）一起提交。
+
+## 知識站
+
+知識站（mcp.archwiz.net）的網頁由 `scripts/gen_site.py` 產生，不提交進 repo。
+
+- 不提交的檔案：`docs/*.html`、`docs/d/`、`docs/s/`、`docs/p/`、`docs/en/`、`docs/site.css`、`docs/.nojekyll`。這些都列在 `.gitignore`，不要手改，也不要 `git add`。
+- 照常提交的檔案：手寫的 `docs/*.md`、`docs/img/` 底下的圖片。其中 `docs/img/readme/*.svg`（README 的按鈕與徽章）也是產生的，但 GitHub 上的 README 要顯示它們，所以留在 repo；版本號、工具數或實機結果變動時重新產生並提交。
+- 部署：合併到 `main` 後，`pages` 流程先產生網頁，再連同 `docs/img/` 上傳到 GitHub Pages。PR 上只檢查，不部署。
+- 檢查：`uv run --with pyyaml --with markdown==3.7 python scripts/gen_site.py --check` 不寫檔，確認網站能完整產生、每份來源都有頁面、站內連結、圖片與段落連結都找得到、README 圖片是最新的。CI 在每份 PR 上執行。
+- 本機預覽：執行 `uv run --with pyyaml --with markdown==3.7 python scripts/gen_site.py`，再用瀏覽器開啟 `docs/index.html`。產生的檔案留在本機，git 不會列出。
+- 合併後確認：GitHub 的 Actions 頁面上 `pages` 流程成功，網站首頁與任選幾頁打得開。
 
 ## repo 不改名
 
