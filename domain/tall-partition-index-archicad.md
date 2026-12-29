@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "高牆索引（Archicad）"
 status: draft
-generated: { by: claude-code/claude-fable-5-2, at: "2026-12-29T00:00:00Z" }
+generated: { by: codex, at: "2026-12-29T15:25:29Z" }
 sources:
   - id: bim-tall-partition
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/tall-partition-index-workflow.md
@@ -52,7 +52,7 @@ Revit 版以藍色房間與紅色牆線標示。Archicad 用 `highlight_elements
 | 交付成果：受高牆影響的房間以藍色標示、高於 6 m 的 TYPE 輕隔間牆以紅色標示；所有標示只落在複製後的交付視圖上，原始索引圖保持乾淨 | `unsupported` | 本專案不建立索引圖面，只輸出清單，並可暫時高亮，見上方「標示」。 |
 | 適用範圍：牆類型條件是類型名稱包含 `TYPE` | `discover` | Archicad 沒有牆類型。用哪個屬性與關鍵字先和使用者確認；`find_tall_walls` 預設比對 Element ID，可改為指定的屬性。 |
 | 適用範圍：高度門檻是高於 `6000` mm | `approximate` | 預設門檻 6 m。工具留下高度 ≥ 門檻的牆，含剛好等於門檻的牆；上游寫「高於」。 |
-| 適用範圍：排除房間名稱 `管道間`、`樓梯間`、`電梯間` | `direct` | 以 `exclude_zone_keywords` 傳入，比對牆的邊界 Zone 的名稱與號碼；牆只要貼著一個符合的 Zone 就排除。工具沒有預設排除字詞。 |
+| 適用範圍：排除房間名稱 `管道間`、`樓梯間`、`電梯間` | `approximate` | 以 `exclude_zone_keywords` 傳入，比對相鄰 Zone 的名稱與號碼。只要一側命中，工具就排除整道牆，另一側房間也可能失去這道牆。工具沒有預設排除字詞。 |
 | 適用範圍：排除牆類型名稱 `Type-F 岩棉庫板`、`Type-F 岩棉庫板(柱封版)` | `unsupported` | 工具的牆關鍵字只有「納入」，沒有牆的排除關鍵字。要排除的牆只能在結果裡人工剔除。 |
 | 1. 分析房間與牆（上游工具 `analyze_tall_partition_rooms`）：房間只要含有符合條件的高牆就列入；同一面高牆被兩個房間共同持有時，兩邊房間都列入；不可因牆位於兩房之間就漏掉其中一間 | `direct` | 每道牆列出所有相鄰的 Zone，受影響的 Zone 清單包含兩側。 |
 | 1. 判定原則：房間高度可用自房間底部向上打射線到樓板底的方式判斷 | `unsupported` | 工具不量房間高度，只讀牆本身的高度。 |
