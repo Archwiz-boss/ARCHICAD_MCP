@@ -14,9 +14,8 @@ from uuid import uuid4
 from archicad_study_mcp.connection import MultiConnGateway
 
 from .report import FAILED, MISMATCH, json_text, write_report
-from .runner import run
+from .runner import ALL_CASES, run
 from .safety import windows_archicad_pids
-from .scenarios import SCENARIOS
 
 ROOT = Path(__file__).resolve().parent.parent
 REPORTS = ROOT / "live_tests" / "reports"
@@ -33,8 +32,9 @@ def repo_commit() -> str | None:
 
 
 def confirm(case, preview):
-    print(f"\n{case.tool}　目標 {case.target[1]}")
+    print(f"\n{case.tool}　{case.target}")
     print(json_text(preview))
+    print(f"復原方式：{case.cleanup}")
     try:
         answer = input("確認目前為可丟棄的測試副本，且核准這份預覽，請輸入 APPLY：")
     except EOFError:
@@ -42,17 +42,24 @@ def confirm(case, preview):
     return answer.strip() == "APPLY"
 
 
+def pause(message):
+    try:
+        return input(f"{message}（輸入 s 跳過）：").strip().lower() != "s"
+    except EOFError:
+        return False
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Archicad 28 實機測試（Windows）")
-    names = sorted({name for case in SCENARIOS for name in case.tools})
+    names = sorted({name for case in ALL_CASES for name in case.tools})
     parser.add_argument("--tool", choices=names, action="append", help="只選此工具，可重複指定")
     parser.add_argument("--write", action="store_true", help="啟用需要逐份核准預覽的寫入案例")
     parser.add_argument("--list", action="store_true", help="離線列出案例與前置條件")
     args = parser.parse_args(argv)
     if args.list:
-        for case in SCENARIOS:
+        for case in ALL_CASES:
             if not args.tool or set(args.tool).intersection(case.tools):
-                print(f"{' / '.join(case.tools)}　{case.preconditions}")
+                print(f"{case.id}　{' / '.join(case.tools)}　{case.preconditions}")
         return 0
 
     # The transport can log raw project identities and exceptions. Report the structured results instead.
@@ -60,7 +67,7 @@ def main(argv=None) -> int:
     now = datetime.now(timezone.utc)
     stem = f"{now:%Y%m%dT%H%M%SZ}-{uuid4().hex[:8]}"
     report = run(MultiConnGateway, windows_archicad_pids, date=now.isoformat(), commit=repo_commit(),
-                 selected=args.tool or (), write=args.write, confirm=confirm)
+                 selected=args.tool or (), write=args.write, confirm=confirm, pause=pause)
     try:
         write_report(REPORTS, stem, report)
     except OSError:

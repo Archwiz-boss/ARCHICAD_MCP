@@ -6,7 +6,11 @@ import csv
 import re
 import subprocess
 import sys
+from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import PureWindowsPath
+
+from .report import compare
 
 PROJECT_MARKER = "MCP測試"
 READ_TAPIR = frozenset({
@@ -14,13 +18,34 @@ READ_TAPIR = frozenset({
     "GetRelationsOfElements", "GetModelSummary", "GetAttributesByType", "GetBuildingMaterials",
     "GetUnusedAttributes", "GetMEPPreferenceTables", "GetNavigatorItemTree", "GetGridElements",
     "GetIFCTypeOfElements", "GetAllProperties", "GetPropertyValuesOfElements", "GetTypedPropertyValuesOfElements",
+    "GetAddOnVersion", "GetLayers", "GetDatabases", "GetDatabaseIdFromNavigatorItemId",
+    "GetSubelementsOfHierarchicalElements", "Get3DBoundingBoxes", "GetComposites", "GetDimensionData",
 })
 READ_OFFICIAL = frozenset({
     "API.GetPropertyIds", "API.GetPropertyValuesOfElements", "API.GetTypesOfElements",
     "API.GetAttributeFolderStructure", "API.GetAllClassificationSystems", "API.GetAllClassificationsInSystem",
-    "API.GetElementsRelatedToZones", "API.GetProfileAttributePreview",
+    "API.GetElementsRelatedToZones", "API.GetProfileAttributePreview", "API.GetLayerAttributes",
+    "API.GetTypesOfElements",
 })
-WRITES = frozenset({"ModifyZones", "ModifyTexts"})
+# Commands that need an approval. ChangeWindow changes no model data, but the runner leaves every window to the
+# operator except where an approved apply switches the story or brings the floor plan back.
+WRITES = frozenset({
+    "ModifyZones", "ModifyTexts", "ModifyBeams", "ModifyLayers", "ModifyCurtainWalls", "SetPropertyValuesOfElements",
+    "ExecuteCommands", "CreateWorksheets", "CreateLineElements", "CreateTexts", "CreateColumns", "CreateBeams",
+    "CreateGridElements", "CreateMorphs", "CreateDrawings", "CreateSections", "CreateWallThicknessDimensions",
+    "ChangeWindow",
+})
+
+
+@dataclass(frozen=True)
+class Approval:
+    """One request an approved preview may send. parameters is the exact request, or a function of the answers of the
+    earlier requests of the same apply, for an identifier Archicad only gives then."""
+
+    command: str
+    parameters: object
+    optional: bool = False
+    any_window: bool = False  # the request follows one that leaves another window in front
 
 
 class StopRun(Exception):
@@ -50,8 +75,12 @@ class GuardedGateway:
         self._pid = None
         self.instance = None
         self._identity = None
-        self._approved_write = None
-        self.write_dispatched = False
+        self._queue: list[Approval] = []
+        self._answers: list = []
+        self.write_dispatched = False  # a request that changes model data went out
+        self.dry_run_dispatched = False  # a trial run, which Archicad rolls back, went out
+        self.blocked = 0  # requests that were not approved
+        self.calls = 0  # every command asked of Archicad through this gateway
 
     def _one_process(self) -> int:
         pids = self._process_ids()
@@ -100,34 +129,65 @@ class GuardedGateway:
             raise StopRun("Archicad 執行個體已變更，已停止。")
         self._identity = identity
 
-    def apply(self, operation, command: str, parameters: dict):
-        """Permit exactly one request matching the checked and confirmed preview."""
+    @contextmanager
+    def approved(self, approvals):
+        """Permit the listed requests, each once and in this order, and nothing else."""
         self.check_anchor()
         self.require_floor_plan()
-        self._approved_write = (command, parameters)
+        self._queue, self._answers = list(approvals), []
         try:
-            return operation()
+            yield
         finally:
-            self._approved_write = None
+            self._queue = []
+
+    @property
+    def pending(self) -> list[str]:
+        """Approved requests that have not been sent."""
+        return [a.command for a in self._queue if not a.optional]
 
     def require_floor_plan(self) -> None:
         if self.tapir(self.port, "GetCurrentWindowType", {})["currentWindowType"] != "FloorPlan":
             raise StopRun("請先在 Archicad 開啟測試模型的平面圖，再執行腳本。")
 
+    def _take(self, command, parameters) -> Approval:
+        while self._queue:
+            approval = self._queue.pop(0)
+            if approval.command == command:
+                expected = approval.parameters
+                if callable(expected):
+                    expected = expected(self._answers)
+                if compare(expected, parameters, 0.000001):
+                    return approval
+            if not approval.optional:
+                break
+        self._queue = []
+        self.blocked += 1
+        raise StopRun("Tapir 指令未經本次核准，已停止。")
+
     def tapir(self, port: int, command: str, parameters: dict | None = None) -> dict:
         if self._identity is None or port != self.port:
             raise StopRun("指令的連線與已確認的專案不同。")
         if command in READ_TAPIR:
+            self.calls += 1
             return self._gateway.tapir(port, command, parameters)
-        if command in WRITES and self._approved_write == (command, parameters):
-            self._approved_write = None
-            self.check_anchor()
+        if command not in WRITES:
+            self.blocked += 1
+            raise StopRun("Tapir 指令未經本次核准，已停止。")
+        approval = self._take(command, parameters)
+        self.check_anchor()
+        if not approval.any_window:
             self.require_floor_plan()
+        if (parameters or {}).get("dryRun"):
+            self.dry_run_dispatched = True
+        elif command != "ChangeWindow":
             self.write_dispatched = True
-            return self._gateway.tapir(port, command, parameters)
-        raise StopRun("Tapir 指令未經本次核准，已停止。")
+        self.calls += 1
+        answer = self._gateway.tapir(port, command, parameters)
+        self._answers.append(answer)
+        return answer
 
     def official(self, port: int, command: str, parameters: dict | None = None) -> dict:
         if self._identity is None or port != self.port or command not in READ_OFFICIAL:
             raise StopRun("官方 API 指令未經本次核准，已停止。")
+        self.calls += 1
         return self._gateway.official(port, command, parameters)

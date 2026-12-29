@@ -93,7 +93,14 @@ def markdown(report: dict) -> str:
         for label, key in (("輸入", "input"), ("預期", "expected"), ("讀回", "observed")):
             lines += ["", f"**{label}**", "", "```json", json_text(row[key]), "```"]
         lines.append("")
-    lines += ["## 沒測", "", *skipped, "", "## 待補工具", ""]
+    written = [row for row in report["scenarios"] if row.get("wrote")]
+    lines += ["## 復原與殘留", ""]
+    if written:
+        lines += ["依下列順序（和寫入相反）復原，或不存檔、由操作者重新開啟乾淨副本。", ""]
+        lines += [f"{n}. `{row['id']}` — {row['cleanup']}" for n, row in enumerate(reversed(written), 1)]
+    else:
+        lines.append("本次沒有送出寫入。")
+    lines += ["", "## 沒測", "", *skipped, "", "## 待補工具", ""]
     lines.extend(f"- `{tool}` — {reason}" for tool, reason in report["deferred_tools"].items())
     return "\n".join(lines) + "\n"
 

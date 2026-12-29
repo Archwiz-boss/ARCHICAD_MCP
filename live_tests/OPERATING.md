@@ -1,42 +1,179 @@
 # Archicad 28 實機測試
 
-腳本還沒在實機跑過。本目錄的離線驗證使用 `tests/fake_archicad.py`。
+腳本還沒在實機跑過。本目錄只做過離線測試（`tests/fake_archicad.py` 的假 gateway）。本文的數值是依測試模型手算的預期值，不是實機讀回值。
 
 ## 執行方式
 
-從 repo 根目錄執行。先用 `--list` 離線查案例與前置條件。每個 `--tool` 選一支工具，可以重複指定。
+從 repo 根目錄執行。`--list` 不連 Archicad，列出每個案例的代號、工具與前置條件。`--tool` 後面接工具名稱，可以重複指定；選到預覽或套用名稱，會選到所有用到它的案例。
 
 ```powershell
 uv run python -m live_tests --list
 uv run python -m live_tests
-uv run python -m live_tests --tool find_tall_walls --tool get_grids
+uv run python -m live_tests --write
 uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_edits
 ```
 
-在 Windows 只開一個 Archicad 28 執行個體，裝好 Tapir 3.0.0 以上，開啟已儲存的單人 `.pln` 測試專案並停在平面圖。檔名須含 `MCP測試`。請先另存一份可丟棄的測試副本再跑寫入案例，測試期間保持專案與畫面狀態，不要編輯副本。
+不加 `--write` 只跑唯讀案例，包含三個只預覽、不套用的長清單案例。
 
-腳本檢查 Windows 行程數量、連線數量、版本、檔名與前景視窗類型。唯讀是預設。使用 `--write` 後才跑寫入案例，選到預覽或套用名稱都會選取同一組案例。腳本先核對目標、原值和預覽，再請操作者逐份輸入 `APPLY` 核准。套用只交連接埠與預覽回傳的一次性 `plan_token`，不重填參數；腳本限制 Tapir 只能派送與核准內容一致的一筆修改，所以工具依預覽存下的內容送出別的東西時會被擋下。腳本會獨立讀回，並用同一張 `plan_token` 再套用一次，確認被拒絕且沒有送出第二筆修改。寫入有疑義時就停止剩下的案例。
+## 安全閘門
 
-寫入留在當前未存檔的副本。要重跑，可在 Archicad 手動復原本次核准的變更，或由操作者重新開啟乾淨副本。腳本只讀取視窗類型，所有視窗操作、存檔、啟動與關閉均由操作者處理。
+- 只開一個 Archicad 28 執行個體，裝好 Tapir；單人、已儲存的 `.pln`，檔名含 `MCP測試`。案例開始前要停在平面圖。
+- 唯讀是預設。寫入要加 `--write`，每份預覽另外輸入 `APPLY`。
+- 每份核准列出可以送出的要求與完整內容。順序、指令或任一個值不同，要求不會送出，整輪停止。
+- 有一類要求在 `APPLY` 之前就會到 Archicad：`preview_zone_numbering`、`preview_finish_code_remap`、`preview_green_material_write`、`preview_command_batch` 的試跑（`dryRun`）。批次的試跑是 Archicad 實際執行後退回。腳本只放行內容完全符合預期的試跑，並在預覽後讀回；模型有變就停止。
+- 套用只交連接埠與 `plan_token`。
+- 腳本不存檔、不開啟或關閉 Archicad、不刪除元件。只有核准過的套用會切換樓層平面圖（建立類工具本身的行為）。
+- 送出寫入後只要結果不是「相符」，其餘案例全部停止。
+
+請先另存一份可丟棄的測試副本再跑寫入案例，測試期間不要編輯它。
+
+## 一次完整執行要做的事
+
+1. 依「建立測試模型」做好副本，停在 `MCP-LIVE-01` 平面圖。
+2. 先跑一次唯讀（不加 `--write`），修正模型到唯讀案例都相符。
+3. 跑 `--write`。唯讀案例與三個拒絕案例先跑，不需要輸入。
+4. 依序看 17 份預覽，每份輸入 `APPLY`（輸入別的字就略過該案例）。
+5. 批次案例之前，腳本會請你把畫面切到 `MCP-LIVE-02` 平面圖再按 Enter（輸入 `s` 跳過）。
+6. Archicad 跳出對話框時，由你處理。腳本停在「請先開啟平面圖」時，切回平面圖，用 `--tool` 重跑還沒跑的案例。
+7. 看完「畫面核對」各項後復原：最簡單是不存檔關閉，重新開啟乾淨副本。
+
+寫入順序：Zone 高度、文字、Zone 編號、裝修代碼、批次、梁貼板、綠建材、圖層、表格、視圖上圖、帷幕面板、牆剖面、牆厚標註、柱、梁、軸線、立面板。
+
+## 復原與殘留
+
+要在同一個副本裡復原時，依和寫入相反的順序做。每次執行的 Markdown 記錄會照實際送出的寫入列出步驟。
+
+| 案例 | 復原方式 | 留下的東西 |
+| --- | --- | --- |
+| `apply_facade_panels` | 復原一次 | 無 |
+| `apply_create_grids`、`apply_create_beams`、`apply_create_columns` | 各復原一次 | 無；畫面停在 `MCP-LIVE-04` |
+| `apply_wall_thickness_dimensions` | 復原一次 | 無 |
+| `apply_wall_sections` | 復原一次；其他附加元件可能多加步驟，先看「編輯」選單的步驟名稱 | 視環境而定，檢查專案對應表有沒有 `MCP-LIVE-S01` |
+| `apply_curtain_panel_pattern` | 復原一次 | 無 |
+| `apply_place_views` | 復原一次 | 無；畫面可能停在圖紙 |
+| `apply_table_worksheet` | 復原兩次（線、文字） | 空的工作圖 `MCP-LIVE-TABLE`，手動刪除 |
+| `apply_layer_visibility` | 不在復原清單；到圖層設定把 `MCP-LIVE-HIDE` 改回顯示 | 不改回就維持隱藏 |
+| `apply_green_material_write`、`apply_beam_slab_alignment`、`apply_command_batch`、`apply_finish_code_remap`、`apply_zone_numbering`、`apply_text_edits`、`apply_zone_heights` | 各復原一次 | 無 |
+
+寫入後的副本不能直接重跑：建立類案例會發現同名元件或原值不符而略過，軸線等計數也會改變。重跑前用乾淨副本。
 
 ## 建立測試模型
 
-`scenarios.py` 是案例資料，逐項列出輸入、預期的來源、驗收欄位與絕對容許差。用虛構資料準備模型，可先挑具備前置條件的工具跑。沒有對應模型的工具可先不選。案例以測試模型的固定值，以及直接從官方 JSON API 或 Tapir 取得的資料核對。準備模型時可依下表分工，精確的名稱、數值與條件見 `--list` 及案例資料。
+建一次，存成檔名含 `MCP測試` 的乾淨原始檔，每次測試複製一份來用。單位公尺，座標是專案原點。全部用虛構資料，不放熱連結，不放下表以外的牆、Zone、柱、梁、軸線、Morph、標註。名稱與 Element ID 要完全一致。
 
-| 模型內容 | 涵蓋工具 |
+### 樓層
+
+| index | 名稱 | 標高 |
+| --- | --- | --- |
+| 0 | `MCP-LIVE-01` | 0 |
+| 1 | `MCP-LIVE-02` | 3 |
+| 2 | `MCP-LIVE-03` | 6 |
+| 3 | `MCP-LIVE-04` | 9 |
+
+不要有地下層或其他樓層。
+
+### `MCP-LIVE-01`
+
+| 元件 | 位置與尺寸 | 設定 |
+| --- | --- | --- |
+| Zone 101 | 矩形 (0,0)–(6,4) | 名稱 `MCP-LIVE-ZONE`、ID `MCP-LIVE-ZONE-ID`、固定高度 3、頂部不連結樓層 |
+| 牆 `MCP-LIVE-W1` | (0,0)→(6,0)，長 6、高 7 | 直牆，是 Zone 101 的邊界牆（牆體在 Zone 外） |
+| 牆 `MCP-LIVE-W2` | (0,-3)→(6,-3)，高 3 | 直牆，在 Zone 外 |
+| 純文字 | 任意空白處，例如 (8,0) | ID `MCP-LIVE-TEXT-ID`、內容 `MCP-LIVE-TEXT-OLD` |
+| 物件 `MCP-LIVE-DETECTOR` 兩個 | 原點 (0.3,2) 與 (7,2) | ID `D1`、`D2` |
+| 物件 `MCP-LIVE-OUTLET` | 原點 (1.3,2) | ID `O1` |
+| 物件 `MCP-LIVE-PARKING` | 任意空白處 | 尺寸 5.5 × 2.4 |
+| Morph | 任意空白處 | IFC 類別 IfcBeam |
+| 軸線一條 | (0,10)→(6,10)，不延伸 | 整個模型只有這一條 |
+
+物件的名稱是庫件名稱（另存成自訂庫件）。
+
+### `MCP-LIVE-02`
+
+| 元件 | 位置與尺寸 | 設定 |
+| --- | --- | --- |
+| Zone ZA | (0,6)–(4,9) | 名稱與 ID `MCP-LIVE-ZA`、號碼 901、固定高度 3、頂部不連結、`Finish` = `F01` |
+| Zone ZB | (5,6)–(9,9) | 名稱與 ID `MCP-LIVE-ZB`、號碼 902、固定高度 3、頂部不連結、`Finish` = `F02` |
+| Zone ZC | (0,0)–(4,3) | 名稱與 ID `MCP-LIVE-ZC`、號碼 903、固定高度 3、頂部不連結、`Finish` = `F01` |
+| 梁 `MCP-LIVE-BEAM` | (21,12)→(27,12)，寬 0.3、高 0.6 | 水平直梁、錨點上緣置中、相對樓層高度 2.5（梁頂標高 5.5） |
+
+這一層只有這三個 Zone。沒有內容為 `MCP-LIVE-BATCH-NEW` 的文字。
+
+### `MCP-LIVE-03`
+
+| 元件 | 位置與尺寸 | 設定 |
+| --- | --- | --- |
+| Zone 301 | (0,0)–(10,4) | 名稱 `MCP-LIVE-WALK`（不要含樓梯字樣） |
+| 牆 `MCP-LIVE-WW` | 參考線 (-0.2,0)→(-0.2,4)，厚 0.2、高 3 | 牆體在參考線與 Zone 之間（內面是 x = 0） |
+| 門 `MCP-LIVE-EXIT` | 在 WW 上，中心距牆起點 1.5，寬 1.0、高 2.1 | — |
+| 樓板 `MCP-LIVE-SLAB` | (20,10)–(28,14)，厚 0.2 | 頂面對齊本層標高 6（板底 5.8） |
+
+這一層的 Zone、牆、門各只有一個。
+
+### `MCP-LIVE-04`
+
+牆都是單一建材、直立直牆、厚 0.2、高 3、底部偏移 0，參考線座標如下。
+
+| 元件 | 位置與尺寸 | 設定 |
+| --- | --- | --- |
+| 牆 `MCP-LIVE-SW` | (0,20)→(6,20) | 牆上一扇門：中心距起點 3.0、寬 0.9、高 2.1 |
+| 牆 `MCP-LIVE-DIM` | (0,24)→(6,24) | 沒有牆厚標註；`GreenMaterial_Certified` = 否 |
+| 牆 `MCP-LIVE-FW` | (0,28)→(4,28) | — |
+| 帷幕牆 `MCP-LIVE-CW` | (0,32)→(4,32)，單段直線、高 2 | 分格 1 × 1、圖樣從起點開始；面板類別 1、2 都存在（名稱不要是純數字），8 片都是類別 1，沒有合併或刪除 |
+
+這一層沒有柱、梁、軸線、Morph。沒有名稱以 `MCP-LIVE-S` 開頭的剖面。
+
+### 屬性、自訂屬性與導覽器
+
+| 項目 | 內容 |
 | --- | --- |
-| index 0 的 `MCP-LIVE-01` 樓層、一個 6 × 4 m 的矩形 Zone、兩道直牆、兩個探測器物件、一個出風口物件 | `get_model_summary`、`check_zone_area_definitions`、`find_tall_walls`、`get_zone_contents`、`check_detectors_by_zone`、`get_library_part_usage` |
-| 一個車位物件、一個 IFC 類別為 IfcBeam 的 Morph、一條 6 m 軸線 | `check_parking_spaces`、`find_ifc_structural_candidates`、`get_grids` |
-| 專用材料、未使用圖層、圖層資料夾、分類系統、管線 MEP 表與複雜斷面 | `list_building_materials`、`get_unused_attributes`、`get_attribute_folders`、`get_classification_tree`、`get_mep_preference_tables`、`get_profile_preview` |
-| 一個圖紙子集與編號圖紙、一個視圖資料夾與樓層平面視圖 | `get_layout_book`、`list_views` |
-| Zone 101 的 Element ID 設為 `MCP-LIVE-ZONE-ID`，固定高度 3 m。純文字的 Element ID 設為 `MCP-LIVE-TEXT-ID`，內容為 `MCP-LIVE-TEXT-OLD` | `preview_zone_heights` → `apply_zone_heights`、`preview_text_edits` → `apply_text_edits` |
+| 建材 `MCP-LIVE-MATERIAL` | ID `LIVE-MAT`、交接優先序 321 |
+| 圖層 | `MCP-LIVE-UNUSED`（完全沒人參照）；`MCP-LIVE-HIDE`（顯示、上面沒有元件） |
+| 圖層資料夾 | 根目錄下 `MCP-LIVE-FOLDER`，裡面直接放圖層 `MCP-LIVE-LAYER` 和空的子資料夾 `MCP-LIVE-EMPTY` |
+| 分類系統 `MCP-LIVE-CLASS` | 項目 A（名稱 `Parent`）下有 B（名稱 `Child`） |
+| MEP | Piping 表 `MCP-LIVE-PIPE`，恰有 25 mm、50 mm 兩筆有效直徑 |
+| 複雜斷面 | `MCP-LIVE-PROFILE` |
+| 屬性群組 `MCP-LIVE` | 面積型 `Area A`、`Area B`（用於 Zone，預設 1.0；只有 Zone 101 改成 24.0、23.5）；文字型 `Finish`（用於 Zone） |
+| 是／否屬性 `GreenMaterial_Certified` | 用於牆 |
+| 圖紙 | 子集 `MCP-LIVE-SHEETS` 內一張空白圖紙 `MCP-LIVE-LAYOUT`，手動編號 `LIVE-01` |
+| 視圖地圖 | 根目錄資料夾 `MCP-LIVE-VIEWS` 內，存 `MCP-LIVE-01` 的平面視圖 `MCP-LIVE-PLAN`，ID `LIVE` |
 
-要核對面積差異，在屬性管理員加 `MCP-LIVE` 群組，為 Zone 定義兩個面積型屬性 `Area A` 與 `Area B`。填入 24.0 與 23.5 m²。探測器位置以同一張平面圖的專案原點為基準。用 Zone 邊界設定讓第一道牆成為邊界，第二道牆在外側。放在其他地方的軸線、Zone、牆或同名物件會影響案例中的計數。切換工作環境、模板、語言或 Tapir 版本後，若出現差異，先核對測試模型的實際設定與 API 回覆。
+沒有名稱 `MCP-LIVE-TABLE` 或 ID `LIVE-T1` 的視圖或工作圖。
 
-## 記錄與待補範圍
+### 為什麼不用腳本產生模型
 
-每次執行會在 Git 忽略的 `live_tests/reports/` 寫出同名的 JSON 與 Markdown，列出四種判定、案例輸入、預期、讀回與沒測的原因。未宣告的模型文字會隱去，專案名稱、本機路徑、原始錯誤訊息與 `plan_token` 不寫入記錄。結束碼 `0` 表示沒有比對差異或執行失敗，仍可有「沒測」。`1` 表示至少一個案例不符，`2` 表示執行失敗或安全閘門停止。
+這次沒有連 Archicad，樓層、Zone、門窗、帷幕牆、自訂屬性、導覽器項目的建立參數與建出來的結果都無法核對；建在沒顯示的樓層還可能跳出對話框。沒有實機前，寫一支產生器等於多一批沒驗證的寫入。所以模型由人建一次、重複使用。
 
-報告中的待補工具清單來自工具註冊表，會標記本批尚缺固定案例的唯讀工具、需要另外核對畫面的工具，以及需要專用副本與讀回方案的其他寫入工具。本批也還缺內建 Zone 面積扣除規則、完整未使用庫件及屬性清查、多種 MEP 表和斷面外觀核對。版本宣告 `get_version_support` 由既有離線測試涵蓋。`docs/version-support.md` 的更新由維護者評估實機記錄後另行處理。
+## 畫面核對（腳本不判定）
 
-既有 `tests/test_live_ac28.py` 仍是離線回歸測試，後續可另案改名。CI 只執行 `tests/` 內使用假 gateway 的測試。此目錄由維護者手動執行，wheel、`.mcpb` 與 `plugin/` 的建置範圍均不包含它。
+寫入後、復原前，用眼睛看：
+
+1. 帷幕牆 8 片面板的外觀是否都換成類別 2，框沒有移位。
+2. 剖面設定：`MCP-LIVE-S01` 深度 1.2、垂直範圍 8.5 到 12.5，平面上的剖面線在牆的南側。
+3. 工作圖 `MCP-LIVE-TABLE`：格線閉合、三個文字在格子內。
+4. 圖紙 `MCP-LIVE-LAYOUT`：圖面左下角離原點 (20 mm, 20 mm)。
+5. 立面板在 `MCP-LIVE-FW` 的南側，離參考線 0.2。
+
+## 沒有自動化的項目
+
+| 項目 | 原因 | 人工步驟 |
+| --- | --- | --- |
+| 預覽後換專案再套用 | 腳本不開關專案；安全閘門會先停（離線測試涵蓋） | 用 MCP 用戶端預覽 → 開另一個測試副本 → 套用，應拒絕 |
+| server 重啟後舊憑證 | 腳本在單一行程內呼叫工具 | 預覽 → 重啟 MCP server → 套用，應拒絕 |
+| 建立類工具套用第二次預覽 | 第二份預覽在寫入後套用可能合法地再建一份 | 預覽兩次 → 套用第一份 → 套用第二份，看它是否拒絕或警告重複 |
+| 批次的刪除核准與 `resultOf` | 刪除需要另一份可消耗的元件 | 副本中預覽一筆刪除，確認沒給 `allow_delete` 時拒絕 |
+| 綠建材過期標章 `allow_expired` | 需要另備整組屬性與日期 | 填一個過期日期，確認預設拒絕 |
+| 超過單批上限的多批寫入與多步復原 | 產生大量元件，復原步數需要目視 | 在另一副本建超過 200 個元件後照回報的步數復原 |
+| 手動編輯過框的、多段或弧形帷幕牆 | 狀態無法用固定尺寸描述 | 各建一道，確認預覽回報無法保留時不寫入 |
+| 鎖定、熱連結、Teamwork 保留造成的略過 | 需要額外專案設定；Teamwork 被安全閘門排除 | 鎖定一個目標圖層，確認預覽列在 skipped |
+| 立面板在 Tapir 3.2.0 以下的拒絕 | 要換附加元件版本 | 在舊版 Tapir 環境呼叫預覽 |
+| 步行距離：兩層牆、通道、樓梯 Zone、走不到 | 各需另一層樓的模型 | 另建模型後比對手算路徑 |
+| 內建 Zone 面積扣除規則、完整未使用庫件與屬性清查、多種 MEP 表、斷面外觀 | 依環境而定，沒有固定預期值 | 目視或依專案設定核對 |
+
+## 記錄
+
+每次執行會在 Git 忽略的 `live_tests/reports/` 寫出同名的 JSON 與 Markdown：四種判定、案例輸入、預期、讀回、沒測原因、復原步驟、待補工具。未宣告的模型文字會隱去；專案名稱、本機路徑、元件 GUID、原始錯誤訊息與 `plan_token` 不寫入。結束碼 `0` 表示沒有比對差異或執行失敗（仍可有「沒測」），`1` 表示至少一個案例不符，`2` 表示執行失敗或安全閘門停止。
+
+跑完後，工具狀態與 `docs/version-support.md` 由維護者看過記錄再更新，腳本不改。
+
+既有 `tests/test_live_ac28.py` 仍是離線回歸測試。此目錄由維護者手動執行，wheel、`.mcpb` 與 `plugin/` 的建置範圍不包含它。
