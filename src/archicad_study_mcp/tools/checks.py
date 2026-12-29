@@ -19,6 +19,9 @@ from archicad_study_mcp.tools.review import STATUS
 from archicad_study_mcp.tools.stories import resolve_story
 from archicad_study_mcp.tools.takeoff import _on_story, _relations
 from archicad_study_mcp.tools.undo import outcome, undo_note
+from archicad_study_mcp.tools.write_previews import (
+    SINGLE_USE_NOTE, apply_preview, issue_preview, project_identity, with_preview_result,
+)
 
 DETECTOR_KEYWORDS = ["偵煙", "探測器", "smoke detector", "detector"]
 OUTLET_KEYWORDS = ["出風口", "風口", "diffuser", "air outlet", "supply air"]
@@ -231,34 +234,46 @@ def build_remap_plan(gw, port, code_properties: list[str], mapping: dict[str, st
 
 
 def preview_finish_code_remap_impl(gw, port, code_properties, mapping, story=None) -> dict:
-    p = build_remap_plan(gw, port, code_properties, mapping, story)
+    project = project_identity(gw, port)
+    inputs = (code_properties, mapping, story)
+    p = build_remap_plan(gw, port, *inputs)
     dry = ac.set_property_values(gw, port, [(r["guid"], r["property_guid"], r["new"]) for r in p["plan"]], True) \
         if p["plan"] else []
-    p["dry_run_failures"] = [{"zone": r["zone"], "error": ac.error_text(x)} for r, x in zip(p["plan"], dry)
-                             if not x.get("success")]
-    return p | {"preview_only": True, "note": "Tapir dryRun; nothing changed. Materials boards and schedules that "
-                                              "list codes are not updated by this tool."}
+    failures = [{"zone": r["zone"], "error": ac.error_text(x)} for r, x in zip(p["plan"], dry)
+                if not x.get("success")]
+    token = issue_preview(gw, port, project, "finish_code_remap", inputs, p)
+    return p | {"plan_token": token, "dry_run_failures": failures, "preview_only": True,
+                "note": "Tapir dryRun; nothing changed. Materials boards and schedules that list codes are not "
+                        "updated by this tool." + SINGLE_USE_NOTE}
 
 
-def apply_finish_code_remap_impl(gw, port, code_properties, mapping, plan_token_: str, story=None) -> dict:
-    p = build_remap_plan(gw, port, code_properties, mapping, story)
-    if p["plan_token"] != plan_token_:
-        raise ac.ArchicadDataError("The model changed since the preview (plan_token differs). Preview again.")
-    res = ac.set_property_values(gw, port, [(r["guid"], r["property_guid"], r["new"]) for r in p["plan"]], False) \
-        if p["plan"] else []
-    failed = [{"zone": r["zone"], "error": ac.error_text(x)} for r, x in zip(p["plan"], res) if not x.get("success")]
-    ids = list(dict.fromkeys(r["guid"] for r in p["plan"]))
-    props = list(dict.fromkeys(r["property_guid"] for r in p["plan"]))
-    back = dict(zip(ids, ac.property_values(gw, port, ids, props, False))) if ids else {}
-    mismatched = []
-    for r in p["plan"]:
-        cell = back[r["guid"]][props.index(r["property_guid"])]
-        if cell.get("value") != r["new"]:
-            mismatched.append({"zone": r["zone"], "expected": r["new"], "read_back": cell.get("value")}
-                              | ({"error": cell["error"]} if "error" in cell else {}))
-    return {"attempted": len(p["plan"]), "write_failed": failed, "read_back_mismatch": mismatched,
+def apply_finish_code_remap_impl(gw, port, plan_token_: str) -> dict:
+    with apply_preview(gw, port, plan_token_, "finish_code_remap") as run:
+        p = build_remap_plan(gw, port, *run.inputs)
+        run.consume(p, writes=len(p["plan"]))
+        res = []
+        for part in ac.chunks(p["plan"]):
+            run.sending(len(part))
+            rows = ac.set_property_values(gw, port, [(r["guid"], r["property_guid"], r["new"])
+                                                     for r in part], False)
+            for r, row in zip(part, rows):
+                run.answered(f"{r['guid']}/{r['property_guid']}" if row.get("success") else None)
+            res.extend(rows)
+        failed = [{"zone": r["zone"], "error": ac.error_text(x)} for r, x in zip(p["plan"], res)
+                  if not x.get("success")]
+        ids = list(dict.fromkeys(r["guid"] for r in p["plan"]))
+        props = list(dict.fromkeys(r["property_guid"] for r in p["plan"]))
+        back = dict(zip(ids, ac.property_values(gw, port, ids, props, False))) if ids else {}
+        mismatched = []
+        for r in p["plan"]:
+            cell = back[r["guid"]][props.index(r["property_guid"])]
+            if cell.get("value") != r["new"]:
+                mismatched.append({"zone": r["zone"], "expected": r["new"], "read_back": cell.get("value")}
+                                  | ({"error": cell["error"]} if "error" in cell else {}))
+        return with_preview_result({
+            "attempted": len(p["plan"]), "write_failed": failed, "read_back_mismatch": mismatched,
             "skipped": p["skipped"], "unreadable": p["unreadable"], "success": not failed and not mismatched,
-            "note": undo_note((outcome(x, x.get("success")) for x in res), ac.BATCH, "codes")}
+            "note": undo_note((outcome(x, x.get("success")) for x in res), ac.BATCH, "codes")})
 
 
 # ---------------------------------------------------------------- model QA summary
@@ -305,11 +320,10 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         nothing changes. Returns a plan_token."""
         return preview_finish_code_remap_impl(gateway_provider(), port, code_properties, mapping, story)
 
-    def apply_finish_code_remap(port: int, code_properties: list[str], mapping: dict[str, str], plan_token: str,
-                                story: str | None = None) -> dict:
-        """Apply the finish code remap previewed by preview_finish_code_remap. Call only after the user confirmed
-        that preview. Checks every result and reads the values back."""
-        return apply_finish_code_remap_impl(gateway_provider(), port, code_properties, mapping, plan_token, story)
+    def apply_finish_code_remap(port: int, plan_token: str) -> dict:
+        """Apply the preview from preview_finish_code_remap using its single-use plan_token and the same port.
+        Call only after the user confirmed that preview. Checks every result and reads the values back."""
+        return apply_finish_code_remap_impl(gateway_provider(), port, plan_token)
 
     def get_model_summary(port: int) -> dict:
         """Open-source Archwiz Bridge tool: element counts by type, story and layer for the current database, as the overview step of a model QA

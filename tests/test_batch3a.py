@@ -72,12 +72,12 @@ def test_finish_remap(model):
     p = checks.preview_finish_code_remap_impl(*args)
     assert {(r["zone"], r["new"]) for r in p["plan"]} == {("101 辦公室", "W02, W03"), ("102 會議室", "F02")}
     assert not p["dry_run_failures"] and not model.writes
-    out = checks.apply_finish_code_remap_impl(*args, p["plan_token"])
+    out = checks.apply_finish_code_remap_impl(*args[:2], p["plan_token"])
     assert out["success"] and model.elements[g(2)]["props"][FLOOR] == "F02"
     model.silently_drop_writes = True
     args2 = (model, 1, ["粉刷/地坪"], {"F01": "F09"})
     p = checks.preview_finish_code_remap_impl(*args2)
-    out = checks.apply_finish_code_remap_impl(*args2, p["plan_token"])
+    out = checks.apply_finish_code_remap_impl(*args2[:2], p["plan_token"])
     assert not out["success"] and out["read_back_mismatch"]
 
 
