@@ -82,7 +82,7 @@
 <li>不改 Zone 底部偏移或所在樓層。</li>
 <li>不推算天花板高度；要淨高請另外量測。</li>
 <li>寫入不是原子性的，失敗時請使用者在 Archicad 復原。</li>
-<li><strong>復原</strong>：每 100 個 Zone 送出一批，每一批是一個復原步驟。超過一批時，<code>note</code> 會寫要按幾次復原；只按一次只會退回最後一批（Archicad 28、Tapir 3.2.0 已實測，次數相符）。整批都沒有寫入的不算。</li>
+<li><strong>復原</strong>：每 100 個 Zone 送出一批，每一批是一個復原步驟。超過一批時，<code>note</code> 會寫要按幾次復原；只按一次只會退回最後一批（Archicad 28、Tapir 3.2.0 已實測，次數相符）。整批都沒有寫入的不算；全部都沒有寫入時，<code>note</code> 會說不需要復原；有整批結果不明時，會說步驟可能更多（這三點只有離線測試）。</li>
 </ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/zone-height-batch-archicad.md">domain/zone-height-batch-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/batch-room-height.html">batch-room-height</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/room-height-limit.md">BIM_MCP_study 房間高度上限（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad（GetDetailsOfElements、ModifyZones）</a></td></tr><tr><th>標籤</th><td><span class="tag plain">zone</span> <span class="tag plain">height</span> <span class="tag plain">房間高度</span> <span class="tag plain">批次</span> <span class="tag plain">write</span> <span class="tag plain">read-back</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">

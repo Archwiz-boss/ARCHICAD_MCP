@@ -84,7 +84,7 @@
 </tbody>
 </table></div>
 <p>最低 Tapir 版本：3.0.0。Tapir 官方為 Archicad 25–29 的 Windows 與 macOS 都提供 Add-On。</p>
-<p><strong>立面板（<code>preview_facade_panels</code>、<code>apply_facade_panels</code>）需要 Tapir 3.2.0 以上。</strong> 連到較舊的 Tapir，或讀不到 Tapir 版本時，預覽與套用都會拒絕，不建立任何東西，也不發 <code>plan_token</code>；訊息會寫出目前連到的版本。其他工具的最低版本仍是 3.0.0。</p>
+<p><strong>立面板（<code>preview_facade_panels</code>、<code>apply_facade_panels</code>）需要 Tapir 3.2.0 以上。</strong> 連到較舊的 Tapir，或讀不到 Tapir 版本時，預覽與套用都會拒絕，不建立任何東西，也不發 <code>plan_token</code>；訊息會寫出目前連到的版本。版本只接受兩段到四段純數字，帶後綴（例如 3.2.0-beta）或其他格式一律視為讀不到。其他工具的最低版本仍是 3.0.0。</p>
 <ul>
 <li>原因：依 Tapir 3.2.0 的發布說明與原始碼，先前版本建立 Morph 時旋轉方向相反，部分方向的牆會把板子放錯位置。</li>
 <li>3.2.0：已在 Archicad 28（Windows）實測，30 度牆與沿 Y 牆的兩側位置都正確。</li>
@@ -691,7 +691,7 @@
 </tr>
 </tbody>
 </table></div>
-<p>裝修代碼更名用元件 ID 欄位存放代碼來測。其中一批全部沒有寫入時不計入次數，只有離線測試。牆剖面超過一批時提醒其他附加元件的那一句，是實測之後才加的。</p>
+<p>裝修代碼更名用元件 ID 欄位存放代碼來測。以下只有離線測試，是實測之後才加或沒有遇到的情況：其中一批全部沒有寫入時不計入次數；全部都沒有寫入時說明不需要復原；整批結果不明時說明步驟可能更多；牆剖面提醒其他附加元件的那一句（只有一批時也會提醒）。</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -702,7 +702,7 @@
 <tbody>
 <tr>
 <td>圖層顯示</td>
-<td>寫入前後，Archicad 的復原清單相同，按復原不會改回。照回傳的 <code>previous_state</code> 用同一組工具改回，全部圖層狀態和原來相同</td>
+<td>寫入前後，Archicad 的復原清單相同，按復原不會改回。實測只改了 1 個圖層；照回傳的 <code>previous_state</code> 用同一組工具改回，全部圖層狀態和原來相同。名稱互相包含時分兩次改回，只有離線測試</td>
 </tr>
 <tr>
 <td>表格工作圖</td>

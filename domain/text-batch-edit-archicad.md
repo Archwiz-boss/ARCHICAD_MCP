@@ -51,7 +51,7 @@ Revit TextNote → Archicad Text 元件（Tapir `TextDetails`：text、rawText�
 
 每筆：GUID、舊文字、新文字、舊位置、新位置；skipped 與原因；寫入後 attempted、write_failed、read_back_mismatch、success。
 
-**復原**：每 100 個文字送出一批，每一批是一個復原步驟。超過一批時，`note` 會寫要按幾次復原；只按一次只會退回最後一批（Archicad 28、Tapir 3.2.0 已實測，次數相符）。整批都沒有寫入的不算。
+**復原**：每 100 個文字送出一批，每一批是一個復原步驟。超過一批時，`note` 會寫要按幾次復原；只按一次只會退回最後一批（Archicad 28、Tapir 3.2.0 已實測，次數相符）。整批都沒有寫入的不算；全部都沒有寫入時，`note` 會說不需要復原；有整批結果不明時，會說步驟可能更多（這三點只有離線測試）。
 
 ## 不做
 
