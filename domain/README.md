@@ -38,7 +38,7 @@ metadata:                                # BIM_MCP_study
 
 規則：
 
-- 新增或刪除條目時同步更新 `index.md`，並在 `log.md` 記一筆。
+- 新增、刪除或改名條目時同步更新 `index.md`，並在 `log.md` 記一筆。只修改內容不用記（看 git 紀錄）；舊紀錄不刪。`.claude/skills/` 與 `principles/` 的 `log.md` 相同。
 - `metadata.verification` 升級（離開 `offline`）時，同時寫 `verified`，並把 `status` 改為 `stable`。
 - 改了內容就更新 `generated.at`；之前的 `verified` 會自動失效（OKF §5.3），需要重新確認。
 - 檢查：`python3 scripts/validate_okf.py`。
