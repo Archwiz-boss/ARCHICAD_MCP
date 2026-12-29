@@ -92,6 +92,9 @@ def preview_layer_visibility_impl(gw, port, hide_keywords=None, show_keywords=No
 def apply_layer_visibility_impl(gw, port, plan_token_: str) -> dict:
     with apply_preview(gw, port, plan_token_, "layer_visibility") as run:
         p = build_layer_plan(gw, port, *run.inputs)
+        if p != run.previewed():
+            raise ac.ArchicadDataError("The layers or the window in front changed since the preview. Nothing was "
+                                       "changed and the plan_token is used up. Preview again.")
         if p["conflicts"]:
             raise ac.ArchicadDataError(f"Layers match both hide and show: {p['conflicts']}.")
         run.consume(p, writes=len(p["plan"]))

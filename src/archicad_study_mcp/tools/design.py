@@ -199,6 +199,9 @@ def preview_curtain_panel_pattern_impl(gw, port, cw_guid, pattern, tol_m=0.05) -
 def apply_curtain_panel_pattern_impl(gw, port, plan_token_: str) -> dict:
     with apply_preview(gw, port, plan_token_, "curtain_panel_pattern") as run:
         p = build_panel_pattern_plan(gw, port, *run.inputs)
+        if p != run.previewed():
+            raise ac.ArchicadDataError("The curtain wall changed since the preview. Nothing was changed and the "
+                                       "plan_token is used up. Preview again.")
         if p["blocked"]:
             raise ac.ArchicadDataError(p["blocked"] + " Nothing was changed.")
         name = p["curtain_wall"]

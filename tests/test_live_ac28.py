@@ -74,7 +74,7 @@ def test_columns_need_a_section_and_get_the_size_asked_for(room):
     with pytest.raises(ArchicadDataError, match="not found"):
         dxf.preview_create_columns_impl(room, 1, "2F", COLS, 3.0, building_material="木")
     p = dxf.preview_create_columns_impl(room, 1, "2F", COLS, 3.0, building_material="鋼筋混凝土")
-    out = dxf.apply_create_columns_impl(room, 1, "2F", COLS, 3.0, p["plan_token"], building_material="鋼筋混凝土")
+    out = dxf.apply_create_columns_impl(room, 1, p["plan_token"])
     assert out["success"] and out["read_back_mismatch"] == []
     assert room.shown_story == 1  # the target story is shown before anything is created
 
@@ -82,7 +82,7 @@ def test_columns_need_a_section_and_get_the_size_asked_for(room):
 def test_wrong_column_size_is_not_success(room):
     room.profile_tool_default = True
     p = dxf.preview_create_columns_impl(room, 1, "1F", COLS, 3.0, favorite_name="輪廓柱")
-    out = dxf.apply_create_columns_impl(room, 1, "1F", COLS, 3.0, p["plan_token"], favorite_name="輪廓柱")
+    out = dxf.apply_create_columns_impl(room, 1, p["plan_token"])
     assert not out["success"] and out["created"] == 2 and out["mismatch_count"] == 2
     diff = out["read_back_mismatch"][0]["differences"]
     assert diff["width_m"] == {"asked": 0.4, "read_back": 0.207} and diff["depth_m"]["read_back"] == 2.98
@@ -93,10 +93,9 @@ def test_wrong_beam_size_is_not_success(room):
     room.profile_tool_default = True
     beams = [{"start": {"x": 0, "y": 0}, "end": {"x": 6, "y": 0}}]
     p = dxf.preview_create_beams_impl(room, 1, "1F", beams, 3.0, 0.4, 0.7)
-    assert not dxf.apply_create_beams_impl(room, 1, "1F", beams, 3.0, 0.4, 0.7, p["plan_token"])["success"]
+    assert not dxf.apply_create_beams_impl(room, 1, p["plan_token"])["success"]
     p = dxf.preview_create_beams_impl(room, 1, "1F", beams, 3.0, 0.4, 0.7, building_material="鋼筋混凝土")
-    assert dxf.apply_create_beams_impl(room, 1, "1F", beams, 3.0, 0.4, 0.7, p["plan_token"],
-                                       building_material="鋼筋混凝土")["success"]
+    assert dxf.apply_create_beams_impl(room, 1, p["plan_token"])["success"]
 
 
 # ---- 2. a section in front lists only part of the model
@@ -124,25 +123,24 @@ def test_text_edits_without_a_story_follow_the_window(room):
 
 
 def test_empty_plan_is_not_a_success(room):
+    from mcp.server.mcpserver import MCPServer
+
     from archicad_study_mcp.tools.base import add_tools
 
     for e in (D_IN, D_OUT, WIN1, WIN2):
         del room.elements[e]
     p = sheets.preview_wall_sections_impl(room, 1, "1F")
     with pytest.raises(ArchicadDataError, match="plan is empty"):
-        sheets.apply_wall_sections_impl(room, 1, "1F", p["plan_token"])
-
-    class Server:
-        def add_tool(self, fn, **kw):
-            self.fn = fn
+        sheets.apply_wall_sections_impl(room, 1, p["plan_token"])
 
     def apply_zone_heights() -> dict:
         """x"""
         return {"attempted": 0, "success": True}
 
-    srv = Server()
+    srv = MCPServer(name="test")  # a real server: add_tools also closes the arguments of a write tool on it
     add_tools(srv, [(apply_zone_heights, "x")])
-    assert srv.fn()["success"] is False and srv.fn()["nothing_to_write"]
+    fn = srv._tool_manager.get_tool("apply_zone_heights").fn
+    assert fn()["success"] is False and fn()["nothing_to_write"]
 
 
 # ---- 3. hidden layers empty the zone relations
@@ -219,7 +217,7 @@ def test_overlap_uses_the_bounds_on_the_layout(room):
     args = (room, 1, "A-1 平面圖", ["1 1F", "2 2F"])
     room.shown_story = 1
     p = sheets.preview_place_views_impl(*args, cell_width_m=0.3)
-    out = sheets.apply_place_views_impl(*args, p["plan_token"], cell_width_m=0.3)
+    out = sheets.apply_place_views_impl(*args[:2], p["plan_token"])
     assert out["overlaps"] == [["2 2F", f"already on the layout: {g(600)}"]]  # not with each other
     assert out["drawings_already_on_layout"] == 1 and out["size_unreadable"] == []
     assert out["window_in_front"] == room.window == "FloorPlan" and room.shown_story == 1
@@ -258,7 +256,7 @@ def test_facade_panels_start_at_the_wall_face(room):
 def test_sections_are_limited_in_height(room):
     p = sheets.preview_wall_sections_impl(room, 1, "1F", wall_guids=[N])
     assert (p["plan"][0]["bottom_m"], p["plan"][0]["top_m"]) == (-0.5, 3.5)
-    sheets.apply_wall_sections_impl(room, 1, "1F", p["plan_token"], wall_guids=[N])
+    sheets.apply_wall_sections_impl(room, 1, p["plan_token"])
     sent = room.writes[-1]["CreateSections"]["sectionsData"][0]
     assert sent["details"] == {"verticalRange": "Limited", "relativeToStory": False, "verticalRangeMin": -0.5,
                                "verticalRangeMax": 3.5}
@@ -307,12 +305,12 @@ def test_table_on_a_hidden_layer_is_not_success(room):
     room.layers = [{"attributeId": {"guid": g(900)}, "index": 7, "name": "圖說", "isHidden": False}]
     args = (room, 1, "表", "T-1", [["a", "b"]], [1.0, 1.0], 0.5)
     p = layers.preview_table_worksheet_impl(*args)
-    out = layers.apply_table_worksheet_impl(*args, p["plan_token"])
+    out = layers.apply_table_worksheet_impl(*args[:2], p["plan_token"])
     assert not out["success"] and out["on_hidden_layer"] == {"Text": 2} and "cannot be seen" in out["warnings"][0]
     args = (room, 1, "表2", "T-2", [["a", "b"]], [1.0, 1.0], 0.5)
     p = layers.preview_table_worksheet_impl(*args, layer_index=7)
     assert p["layer"]["name"] == "圖說"
-    out = layers.apply_table_worksheet_impl(*args, p["plan_token"], layer_index=7)
+    out = layers.apply_table_worksheet_impl(*args[:2], p["plan_token"])
     assert out["success"] and out["on_hidden_layer"] == {} and out["warnings"] == []
     with pytest.raises(ArchicadDataError, match="No layer with index 99"):
         layers.preview_table_worksheet_impl(*args, layer_index=99)
@@ -325,7 +323,7 @@ def test_layer_visibility_is_bound_to_the_window(room):
     assert p["window"] == "FloorPlan"
     room.window = "Worksheet"
     with pytest.raises(ArchicadDataError, match="window in front changed"):
-        layers.apply_layer_visibility_impl(room, 1, p["plan_token"], ["植栽"])
+        layers.apply_layer_visibility_impl(room, 1, p["plan_token"])
 
 
 # ---- third run: shop fronts modelled as windows, and what a passage may open
