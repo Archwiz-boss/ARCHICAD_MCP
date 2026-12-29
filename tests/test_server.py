@@ -52,3 +52,24 @@ def test_unregistered_policy_fails(monkeypatch):
     monkeypatch.delitem(TOOL_POLICY, "get_version_support")
     with pytest.raises(RuntimeError, match="TOOL_POLICY"):
         build_server(lambda: FakeGateway([]))
+
+
+def _write_tools():
+    return sorted(name for name, access in TOOL_POLICY.items() if access == "write")
+
+
+def test_only_write_tools_refuse_undeclared_arguments():
+    server = build_server(lambda: FakeGateway([]))
+    closed = {t.name for t in asyncio.run(server.list_tools()) if t.input_schema.get("additionalProperties") is False}
+    assert closed == set(_write_tools())
+
+
+@pytest.mark.parametrize("tool", _write_tools())
+def test_write_tool_names_the_undeclared_argument_before_reaching_archicad(tool):
+    """MCP drops an argument a tool does not declare. A write tool has to refuse it: the gateway here fails on any use."""
+    server = build_server(lambda: FakeGateway([]))
+    with pytest.raises(Exception) as caught:
+        asyncio.run(server.call_tool(tool, {"port": 1, "plan_token": "x", "story": "1F"}))
+    text = str(caught.value)
+    assert f"{tool} does not take story" in text and "preview again" in text
+    assert "not used" not in text

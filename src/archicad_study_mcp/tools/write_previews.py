@@ -107,6 +107,7 @@ class PreviewApplication:
         self.used = False
         self._total = self._batch = self._unanswered = self._refused = 0
         self._confirmed: list[str] = []
+        self._unknown: list[tuple[int, int]] = []
 
     def previewed(self):
         """Return a copy of the original plan for a tool with specific change diagnostics."""
@@ -127,6 +128,8 @@ class PreviewApplication:
     def sending(self, items: int) -> None:
         """Call just before a batch goes out: until it is answered, its result is unknown."""
         self._check_project()
+        if self._unanswered:
+            self._unknown.append((self._batch, self._unanswered))
         self._batch += 1
         self._unanswered = items
 
@@ -147,13 +150,14 @@ class PreviewApplication:
         text += "."
         if self._refused:
             text += f" Answered with an error or without confirmation: {self._refused}."
-        if self._unanswered:
-            text += (f" Result unknown: batch {self._batch}, {self._unanswered} item(s), which may or may not "
+        unknown = self._unknown + ([(self._batch, self._unanswered)] if self._unanswered else [])
+        for batch, count in unknown:
+            text += (f" Result unknown: batch {batch}, {count} item(s), which may or may not "
                      "have been written.")
-        not_sent = self._total - done - self._refused - self._unanswered
+        not_sent = self._total - done - self._refused - sum(count for _, count in unknown)
         if not_sent:
             text += f" Not sent: {not_sent}."
-        elif not self._unanswered:
+        elif not unknown:
             text += " Every item was answered; the read-back is incomplete."
         return text
 
