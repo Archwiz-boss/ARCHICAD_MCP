@@ -102,33 +102,40 @@ def build_beam_alignment_plan(gw, port, story, max_gap_m: float = 1.0, beam_guid
 
 
 def preview_beam_slab_alignment_impl(gw, port, story, max_gap_m=1.0, beam_guids=None) -> dict:
-    p = build_beam_alignment_plan(gw, port, story, max_gap_m, beam_guids)
-    return p | {"preview_only": True,
+    project = project_identity(gw, port)
+    inputs = (story, max_gap_m, beam_guids)
+    p = build_beam_alignment_plan(gw, port, *inputs)
+    token = issue_preview(gw, port, project, "beam_slab_alignment", inputs, p)
+    return p | {"plan_token": token, "preview_only": True,
                 "note": ("Computed from a read of the model; nothing changed (ModifyBeams has no dryRun). The slab is "
-                         "found under the beam midpoint. Check one calibration beam in Archicad before the batch.")}
+                         "found under the beam midpoint. Check one calibration beam in Archicad before the batch.")
+                + SINGLE_USE_NOTE}
 
 
-def apply_beam_slab_alignment_impl(gw, port, story, plan_token_: str, max_gap_m=1.0, beam_guids=None) -> dict:
-    p = build_beam_alignment_plan(gw, port, story, max_gap_m, beam_guids)
-    if p["plan_token"] != plan_token_:
-        raise ac.ArchicadDataError("The model changed since the preview (plan_token differs). Preview again.")
-    failed, wrote = [], []
-    for part in ac.chunks(p["plan"], BEAM_BATCH):
-        res = gw.tapir(port, "ModifyBeams", {"beamsWithDetails": [
-            {"elementId": {"guid": r["guid"]}, "level": r["new_level_m"]} for r in part]})
-        for r, x in zip(part, _results(res, len(part), "ModifyBeams")):
-            wrote.append(outcome(x, x.get("success")))
-            if not x.get("success"):
-                failed.append({"beam": r["beam"], "error": ac.error_text(x)})
-    ids = [r["guid"] for r in p["plan"]]
-    mismatched = []
-    for r, row in zip(p["plan"], ac.details_of(gw, port, ids, ["details"])):
-        got = (row.get("details") or {}).get("level")
-        if not isinstance(got, (int, float)) or abs(got - r["new_level_m"]) > 1e-4:
-            mismatched.append({"beam": r["beam"], "expected": r["new_level_m"], "read_back": got})
-    return {"story": p["story"], "attempted": len(ids), "write_failed": failed, "read_back_mismatch": mismatched,
+def apply_beam_slab_alignment_impl(gw, port, plan_token_: str) -> dict:
+    with apply_preview(gw, port, plan_token_, "beam_slab_alignment") as run:
+        p = build_beam_alignment_plan(gw, port, *run.inputs)
+        run.consume(p, writes=len(p["plan"]))
+        failed, wrote = [], []
+        for part in ac.chunks(p["plan"], BEAM_BATCH):
+            run.sending(len(part))
+            res = gw.tapir(port, "ModifyBeams", {"beamsWithDetails": [
+                {"elementId": {"guid": r["guid"]}, "level": r["new_level_m"]} for r in part]})
+            for r, x in zip(part, _results(res, len(part), "ModifyBeams")):
+                run.answered(r["guid"] if x.get("success") else None)
+                wrote.append(outcome(x, x.get("success")))
+                if not x.get("success"):
+                    failed.append({"beam": r["beam"], "error": ac.error_text(x)})
+        ids = [r["guid"] for r in p["plan"]]
+        mismatched = []
+        for r, row in zip(p["plan"], ac.details_of(gw, port, ids, ["details"])):
+            got = (row.get("details") or {}).get("level")
+            if not isinstance(got, (int, float)) or abs(got - r["new_level_m"]) > 1e-4:
+                mismatched.append({"beam": r["beam"], "expected": r["new_level_m"], "read_back": got})
+        return with_preview_result({
+            "story": p["story"], "attempted": len(ids), "write_failed": failed, "read_back_mismatch": mismatched,
             "skipped": p["skipped"], "success": not failed and not mismatched,
-            "note": undo_note(wrote, BEAM_BATCH, "beams")}
+            "note": undo_note(wrote, BEAM_BATCH, "beams")})
 
 
 # ---------------------------------------------------------------- IFC structural review
@@ -205,27 +212,33 @@ def build_grid_plan(x_spacings_m: list[float], y_spacings_m: list[float], origin
             "y_positions_m": ys, "plan_token": token}
 
 
+def _grid_preview_plan(gw, port, x_spacings_m, y_spacings_m, origin_x_m, origin_y_m, extension_m,
+                       x_labels, y_labels, story, label_parameter):
+    """The grid lines and the index of the story they go to, which is what the model decides here."""
+    index = int(resolve_story(gw, port, story)["index"]) if story is not None else None
+    return build_grid_plan(x_spacings_m, y_spacings_m, origin_x_m, origin_y_m, extension_m, x_labels,
+                           y_labels, index, label_parameter)
+
+
 def preview_create_grids_impl(gw, port, x_spacings_m, y_spacings_m, origin_x_m=0.0, origin_y_m=0.0,
                               extension_m=2.0, x_labels=None, y_labels=None, story=None,
                               label_parameter=None) -> dict:
     project = project_identity(gw, port)
-    idx = int(resolve_story(gw, port, story)["index"]) if story is not None else None
-    p = build_grid_plan(x_spacings_m, y_spacings_m, origin_x_m, origin_y_m, extension_m, x_labels, y_labels, idx,
-                        label_parameter)
+    inputs = (x_spacings_m, y_spacings_m, origin_x_m, origin_y_m, extension_m, x_labels, y_labels, story,
+              label_parameter)
+    p = _grid_preview_plan(gw, port, *inputs)
     existing = get_grids_impl(gw, port)["count"]
-    token = issue_preview(gw, port, project, p["plan_token"])
+    token = issue_preview(gw, port, project, "create_grids", inputs, p)
     return p | {"plan_token": token, "existing_grid_elements": existing, "preview_only": True,
                 "note": ("Nothing changed. Vertical lines run along Y (labelled by x_labels), horizontal ones along X. "
                          "Labels are written only if label_parameter names the marker's GDL text parameter; otherwise "
                          "set them in Archicad.") + SINGLE_USE_NOTE}
 
 
-def apply_create_grids_impl(gw, port, x_spacings_m, y_spacings_m, plan_token_: str, origin_x_m=0.0, origin_y_m=0.0,
-                            extension_m=2.0, x_labels=None, y_labels=None, story=None, label_parameter=None) -> dict:
-    with apply_preview(gw, port, plan_token_) as run:
-        idx = int(resolve_story(gw, port, story)["index"]) if story is not None else None
-        p = build_grid_plan(x_spacings_m, y_spacings_m, origin_x_m, origin_y_m, extension_m, x_labels, y_labels, idx,
-                            label_parameter)
+def apply_create_grids_impl(gw, port, plan_token_: str) -> dict:
+    with apply_preview(gw, port, plan_token_, "create_grids") as run:
+        p = _grid_preview_plan(gw, port, *run.inputs)
+        idx, label_parameter = p["story_index"], p["label_parameter"]
         data = []
         for r in p["plan"]:
             it = {"begCoordinate": r["start"], "endCoordinate": r["end"]}
@@ -234,7 +247,7 @@ def apply_create_grids_impl(gw, port, x_spacings_m, y_spacings_m, plan_token_: s
             if label_parameter:
                 it["parameters"] = [{"name": label_parameter, "value": r["label"]}]
             data.append(it)
-        run.consume(p["plan_token"], writes=len(data))
+        run.consume(p, writes=len(data))
         if idx is not None:
             ac.show_story(gw, port, idx)
         run.sending(len(data))
@@ -254,10 +267,11 @@ def apply_create_grids_impl(gw, port, x_spacings_m, y_spacings_m, plan_token_: s
             if not got or abs(got["start"].get("x", 1e9) - r["start"]["x"]) > 1e-4 or \
                     abs(got["start"].get("y", 1e9) - r["start"]["y"]) > 1e-4:
                 mismatched.append({"label": r["label"], "guid": gid, "read_back": got and got["start"]})
-        return with_preview_result({"attempted": len(data), "created": [{"label": r["label"], "guid": gid} for r, gid in created],
-                "write_failed": failed, "read_back_mismatch": mismatched,
-                "success": not failed and not mismatched,
-                "note": undo_note(wrote, max(len(data), 1), "grid lines")})
+        return with_preview_result({
+            "attempted": len(data), "created": [{"label": r["label"], "guid": gid} for r, gid in created],
+            "write_failed": failed, "read_back_mismatch": mismatched,
+            "success": not failed and not mismatched,
+            "note": undo_note(wrote, max(len(data), 1), "grid lines")})
 
 
 # ---------------------------------------------------------------- registration
@@ -270,11 +284,11 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         plan_token."""
         return preview_beam_slab_alignment_impl(gateway_provider(), port, story, max_gap_m, beam_guids)
 
-    def apply_beam_slab_alignment(port: int, story: str, plan_token: str, max_gap_m: float = 1.0,
-                                  beam_guids: list[str] | None = None) -> dict:
-        """Apply the beam levels previewed by preview_beam_slab_alignment. Call only after the user confirmed that
-        preview (ideally after a one-beam trial). Checks every result and reads the levels back."""
-        return apply_beam_slab_alignment_impl(gateway_provider(), port, story, plan_token, max_gap_m, beam_guids)
+    def apply_beam_slab_alignment(port: int, plan_token: str) -> dict:
+        """Apply the preview from preview_beam_slab_alignment using its single-use plan_token and the same port.
+        Call only after the user confirmed that preview (ideally after a one-beam trial). Checks every result and
+        reads the levels back."""
+        return apply_beam_slab_alignment_impl(gateway_provider(), port, plan_token)
 
     def find_ifc_structural_candidates(port: int, ifc_types: list[str] | None = None,
                                        element_types: list[str] | None = None) -> dict:
@@ -295,14 +309,10 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         return preview_create_grids_impl(gateway_provider(), port, x_spacings_m, y_spacings_m, origin_x_m,
                                          origin_y_m, extension_m, x_labels, y_labels, story, label_parameter)
 
-    def apply_create_grids(port: int, x_spacings_m: list[float], y_spacings_m: list[float], plan_token: str,
-                           origin_x_m: float = 0.0, origin_y_m: float = 0.0, extension_m: float = 2.0,
-                           x_labels: list[str] | None = None, y_labels: list[str] | None = None,
-                           story: str | None = None, label_parameter: str | None = None) -> dict:
-        """Create the grid previewed by preview_create_grids. Call only after the user confirmed that preview. Reads
-        the grid elements back."""
-        return apply_create_grids_impl(gateway_provider(), port, x_spacings_m, y_spacings_m, plan_token, origin_x_m,
-                                       origin_y_m, extension_m, x_labels, y_labels, story, label_parameter)
+    def apply_create_grids(port: int, plan_token: str) -> dict:
+        """Apply the preview from preview_create_grids using its single-use plan_token and the same port.
+        Call only after the user confirmed that preview. Reads the grid elements back."""
+        return apply_create_grids_impl(gateway_provider(), port, plan_token)
 
     return add_tools(server, [
         (preview_beam_slab_alignment, "Preview Beam Slab Alignment"),

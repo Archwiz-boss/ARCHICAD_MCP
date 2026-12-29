@@ -183,45 +183,57 @@ def build_panel_pattern_plan(gw, port, cw_guid, pattern: list[list[str]], tol_m=
 
 
 def preview_curtain_panel_pattern_impl(gw, port, cw_guid, pattern, tol_m=0.05) -> dict:
-    p = {k: v for k, v in build_panel_pattern_plan(gw, port, cw_guid, pattern, tol_m).items() if k[0] != "_"}
-    return p | {"preview_only": True,
-                "note": "Nothing changed. The pattern repeats over rows (from the top) and columns (from the reference "
-                        "line start). Classes are written into the curtain wall's own pattern: Archicad rebuilds its "
-                        "frames and panels, so hand-made changes to single frames or panels can be lost. Method 'whole "
-                        "wall' also makes the pattern unit as large as the wall. If blocked is set, apply is refused."}
+    project = project_identity(gw, port)
+    inputs = (cw_guid, pattern, tol_m)
+    p = build_panel_pattern_plan(gw, port, *inputs)
+    token = issue_preview(gw, port, project, "curtain_panel_pattern", inputs, p)
+    return {k: v for k, v in p.items() if not k.startswith("_")} | {
+        "plan_token": token, "preview_only": True,
+        "note": "Nothing changed. The pattern repeats over rows (from the top) and columns (from the reference "
+                "line start). Classes are written into the curtain wall's own pattern: Archicad rebuilds its "
+                "frames and panels, so hand-made changes to single frames or panels can be lost. Method 'whole "
+                "wall' also makes the pattern unit as large as the wall. If blocked is set, apply is refused."
+                + SINGLE_USE_NOTE}
 
 
-def apply_curtain_panel_pattern_impl(gw, port, cw_guid, pattern, plan_token_: str, tol_m=0.05) -> dict:
-    p = build_panel_pattern_plan(gw, port, cw_guid, pattern, tol_m)
-    if p["plan_token"] != plan_token_:
-        raise ac.ArchicadDataError("The curtain wall changed since the preview (plan_token differs). Preview again.")
-    if p["blocked"]:
-        raise ac.ArchicadDataError(p["blocked"] + " Nothing was changed.")
-    name = p["curtain_wall"]
-    if not p["plan"]:
-        return {"curtain_wall": name, "attempted": 0, "success": True, "note": undo_note([], 1, "panels")}
-    res = _results(gw.tapir(port, "ModifyCurtainWalls", {"curtainWallsWithDetails": [
-        {"elementId": {"guid": cw_guid}} | p["_fields"]]}), 1, "ModifyCurtainWalls")[0]
-    failed = [] if res.get("success") else [ac.error_text(res) or "ModifyCurtainWalls failed"]
-    # Archicad rebuilds the panels, so read them back by position, not by GUID.
-    before, now = p["_cw"], read_curtain_wall(gw, port, cw_guid, tol_m)
-    names = {k["index"]: k["name"] for k in now["classes"]}
-    moved = [(now["rows"], now["cols"]) != (before["rows"], before["cols"])]
-    if not moved[0]:
-        moved += [abs(a - b) > tol_m for k in ("columns_at", "rows_at") for a, b in zip(before[k], now[k])]
-    got = {(c["row"], c["col"]): c["class_index"] for c in now["cells"]}
-    mismatched = [{"row": r, "col": c, "expected": names.get(cls), "read_back": names.get(got.get((r, c)))}
-                  for (r, c), cls in p["_wanted"].items() if got.get((r, c)) != cls]
-    wrote = outcome(res, res.get("success"))
-    if not wrote and (any(moved) or got != {(c["row"], c["col"]): c["class_index"] for c in before["cells"]}):
-        wrote = None  # the wall did change, so a refusal does not prove that nothing was written
-    return {"curtain_wall": name, "attempted": len(p["plan"]), "method": p["method"], "write_failed": failed,
+def apply_curtain_panel_pattern_impl(gw, port, plan_token_: str) -> dict:
+    with apply_preview(gw, port, plan_token_, "curtain_panel_pattern") as run:
+        p = build_panel_pattern_plan(gw, port, *run.inputs)
+        if p != run.previewed():
+            raise ac.ArchicadDataError("The curtain wall changed since the preview. Nothing was changed and the "
+                                       "plan_token is used up. Preview again.")
+        if p["blocked"]:
+            raise ac.ArchicadDataError(p["blocked"] + " Nothing was changed.")
+        name = p["curtain_wall"]
+        run.consume(p, writes=int(bool(p["plan"])))
+        if not p["plan"]:
+            return {"curtain_wall": name, "attempted": 0, "success": True, "note": undo_note([], 1, "panels")}
+        cw_guid, _, tol_m = run.inputs
+        run.sending(1)
+        res = _results(gw.tapir(port, "ModifyCurtainWalls", {"curtainWallsWithDetails": [
+            {"elementId": {"guid": cw_guid}} | p["_fields"]]}), 1, "ModifyCurtainWalls")[0]
+        run.answered(cw_guid if res.get("success") else None)
+        failed = [] if res.get("success") else [ac.error_text(res) or "ModifyCurtainWalls failed"]
+        # Archicad rebuilds the panels, so read them back by position, not by GUID.
+        before, now = p["_cw"], read_curtain_wall(gw, port, cw_guid, tol_m)
+        names = {k["index"]: k["name"] for k in now["classes"]}
+        moved = [(now["rows"], now["cols"]) != (before["rows"], before["cols"])]
+        if not moved[0]:
+            moved += [abs(a - b) > tol_m for k in ("columns_at", "rows_at") for a, b in zip(before[k], now[k])]
+        got = {(c["row"], c["col"]): c["class_index"] for c in now["cells"]}
+        mismatched = [{"row": r, "col": c, "expected": names.get(cls), "read_back": names.get(got.get((r, c)))}
+                      for (r, c), cls in p["_wanted"].items() if got.get((r, c)) != cls]
+        wrote = outcome(res, res.get("success"))
+        if not wrote and (any(moved) or got != {(c["row"], c["col"]): c["class_index"] for c in before["cells"]}):
+            wrote = None  # the wall did change, so a refusal does not prove that nothing was written
+        return with_preview_result({
+            "curtain_wall": name, "attempted": len(p["plan"]), "method": p["method"], "write_failed": failed,
             "read_back_mismatch": mismatched, "grid_changed": any(moved),
             "success": not failed and not mismatched and not any(moved),
             "note": (("The panel grid moved; undo in Archicad (Ctrl+Z). " if wrote else "The panel grid moved. ")
                      if any(moved) else "") + undo_note([wrote], 1, "panels") +
                     (" If the step shown there is this change of the curtain wall, press Undo once."
-                     if any(moved) and not wrote else "")}
+                     if any(moved) and not wrote else "")})
 
 
 # ---------------------------------------------------------------- facade panels (morph boxes on a wall face)
@@ -323,23 +335,21 @@ def preview_facade_panels_impl(gw, port, wall_guid, panel_width_m, panel_height_
                                favorite_name: str | None = None, layer_index: int | None = None) -> dict:
     _require_tapir(gw, port)
     project = project_identity(gw, port)
-    p = build_facade_plan(gw, port, wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m,
-                          bottom_m, top_m, favorite_name, layer_index)
-    shown = p["plan"][:60]
-    token = issue_preview(gw, port, project, p["plan_token"])
-    return p | {"plan_token": token, "plan": shown, "panel_count": len(p["plan"]), "preview_only": True,
+    inputs = (wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m, bottom_m, top_m,
+              favorite_name, layer_index)
+    p = build_facade_plan(gw, port, *inputs)
+    token = issue_preview(gw, port, project, "facade_panels", inputs, p)
+    return p | {"plan_token": token, "plan": p["plan"][:60], "panel_count": len(p["plan"]), "preview_only": True,
                 "note": ("Nothing changed. Panels are box morphs centred along the wall, offset from the reference "
                          "line by face_offset_m on the chosen side (default: the wall face on that side plus 0.02 m); depths repeat in order. Openings are not cut.") + SINGLE_USE_NOTE}
 
 
-def apply_facade_panels_impl(gw, port, wall_guid, panel_width_m, panel_height_m, plan_token_: str, gap_m=0.0,
-                             depths_m=None, side="right", face_offset_m=None, bottom_m=0.0, top_m=None,
-                             favorite_name: str | None = None, layer_index: int | None = None) -> dict:
+def apply_facade_panels_impl(gw, port, plan_token_: str) -> dict:
     _require_tapir(gw, port)
-    with apply_preview(gw, port, plan_token_) as run:
-        p = build_facade_plan(gw, port, wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m,
-                              bottom_m, top_m, favorite_name, layer_index)
-        run.consume(p["plan_token"], writes=len(p["plan"]))
+    with apply_preview(gw, port, plan_token_, "facade_panels") as run:
+        p = build_facade_plan(gw, port, *run.inputs)
+        favorite_name, layer_index = p["favorite_name"], p["layer_index"]
+        run.consume(p, writes=len(p["plan"]))
         ac.show_story(gw, port, p["story_index"])
         created, failed, wrote = [], [], []
         for part in ac.chunks(p["plan"], PANEL_BATCH):
@@ -379,12 +389,11 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         e.g. [["Glass", "Glass", "Solid"]]. Nothing changes; returns a plan_token."""
         return preview_curtain_panel_pattern_impl(gateway_provider(), port, cw_guid, pattern, tol_m)
 
-    def apply_curtain_panel_pattern(port: int, cw_guid: str, pattern: list[list[str]], plan_token: str,
-                                    tol_m: float = 0.05) -> dict:
-        """Apply the panel pattern previewed by preview_curtain_panel_pattern. Call only after the user confirmed that
-        preview. Archicad rebuilds the wall's panels; the grid and the classes are
-        read back."""
-        return apply_curtain_panel_pattern_impl(gateway_provider(), port, cw_guid, pattern, plan_token, tol_m)
+    def apply_curtain_panel_pattern(port: int, plan_token: str) -> dict:
+        """Apply the preview from preview_curtain_panel_pattern using its single-use plan_token and the same port.
+        Call only after the user confirmed that preview. Archicad rebuilds the wall's panels; the grid and the
+        classes are read back."""
+        return apply_curtain_panel_pattern_impl(gateway_provider(), port, plan_token)
 
     def preview_facade_panels(port: int, wall_guid: str, panel_width_m: float, panel_height_m: float,
                               gap_m: float = 0.0, depths_m: list[float] | None = None, side: str = "right",
@@ -399,16 +408,11 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                                           depths_m, side, face_offset_m, bottom_m, top_m, favorite_name,
                                           layer_index)
 
-    def apply_facade_panels(port: int, wall_guid: str, panel_width_m: float, panel_height_m: float, plan_token: str,
-                            gap_m: float = 0.0, depths_m: list[float] | None = None, side: str = "right",
-                            face_offset_m: float | None = None, bottom_m: float = 0.0, top_m: float | None = None,
-                            favorite_name: str | None = None, layer_index: int | None = None) -> dict:
-        """Create the facade panels previewed by preview_facade_panels, with the same arguments including favorite_name
-        and layer_index. Call only after the user confirmed that preview. Switches Archicad to the wall's story.
-        Checks the new morphs exist. Needs Tapir 3.2.0 or later and refuses otherwise."""
-        return apply_facade_panels_impl(gateway_provider(), port, wall_guid, panel_width_m, panel_height_m,
-                                        plan_token, gap_m, depths_m, side, face_offset_m, bottom_m, top_m,
-                                        favorite_name, layer_index)
+    def apply_facade_panels(port: int, plan_token: str) -> dict:
+        """Apply the preview from preview_facade_panels using its single-use plan_token and the same port.
+        Call only after the user confirmed that preview. Switches Archicad to the wall's story. Checks the new
+        morphs exist. Needs Tapir 3.2.0 or later and refuses otherwise."""
+        return apply_facade_panels_impl(gateway_provider(), port, plan_token)
 
     return add_tools(server, [
         (get_curtain_wall_panels, "Get Curtain Wall Panels"),
