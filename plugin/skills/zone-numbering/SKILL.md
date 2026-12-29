@@ -7,7 +7,7 @@ sources:
     resource: references/zone-numbering.md
     title: "Archwiz Bridge references/zone-numbering.md"
 name: zone-numbering
-description: Renumbers the Zones of one Archicad story top-to-bottom then left-to-right from a start number, with a Tapir dry-run preview, user confirmation, editable-only writes and read-back verification. Use when the user asks to renumber rooms or zones, e.g. "renumber 1F from 101" or "B1F 從 B134 開始". 房間編號, 區域編號, 重新排序, renumber zones, room numbering.
+description: Renumbers one story's Zones top-down, left to right. Writes after preview and confirmation. 觸發條件：房間編號、區域編號、重新排序、B1F 從 B134 開始、renumber zones、room numbering、renumber 1F from 101。
 ---
 
 # Zone numbering (Archicad)

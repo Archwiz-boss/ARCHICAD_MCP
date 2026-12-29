@@ -7,7 +7,7 @@ sources:
     resource: references/text-batch-edit-archicad.md
     title: "Archwiz Bridge references/text-batch-edit-archicad.md"
 name: text-note-batch
-description: Finds Archicad Text elements whose content contains a string (optionally on one story) and replaces that string and/or moves them by a metre offset, with a computed preview, user confirmation, editable-only writes and read-back of text and position. Texts with autotext are moved but never rewritten. Use for 批次文字, 批次移動文字, 取代附註, batch text, move text notes.
+description: Replaces or moves model Text elements only, not Labels. Writes after preview and confirmation. 觸發條件：批次文字、批次移動文字、取代附註、batch text、move text notes。
 ---
 
 # Batch text edit (Archicad)
