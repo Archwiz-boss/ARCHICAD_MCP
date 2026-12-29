@@ -38,6 +38,19 @@ def test_plugin_manifest_uses_the_project_name_and_version():
     assert "archicad" not in manifest["displayName"].lower()
 
 
+def test_plugin_manifest_declares_local_archicad_and_locked_package_hosts():
+    manifest = json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
+    lock = tomllib.loads((PLUGIN / "uv.lock").read_text(encoding="utf-8"))
+    package_hosts = set()
+    for package in lock["package"]:
+        if registry := package["source"].get("registry"):
+            package_hosts.add(urlsplit(registry).hostname)
+        for artifact in [*package.get("wheels", []), package.get("sdist", {})]:
+            if url := artifact.get("url"):
+                package_hosts.add(urlsplit(url).hostname)
+    assert set(manifest["network"]["hosts"]) == {"127.0.0.1"} | package_hosts
+
+
 def test_every_skill_folder_matches_its_frontmatter_name():
     skills = sorted((PLUGIN / "skills").iterdir())
     assert len(skills) == len(list((ROOT / ".claude/skills").glob("*/SKILL.md")))

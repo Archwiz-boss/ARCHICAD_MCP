@@ -119,6 +119,7 @@ def configuration_files() -> dict[Path, bytes]:
         "documentationUrl": listing["documentation"],
         "supportUrl": listing["support"],
         "privacyPolicyUrl": listing["privacy_policies"][0],
+        "network": {"hosts": ["127.0.0.1", "pypi.org", "files.pythonhosted.org"]},
     }
     mcp = {
         "mcpServers": {

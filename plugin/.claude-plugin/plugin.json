@@ -19,5 +19,12 @@
   "icon": "./icon.png",
   "documentationUrl": "https://mcp.archwiz.net/install.html",
   "supportUrl": "https://github.com/Archwiz-boss/ARCHICAD_MCP/issues",
-  "privacyPolicyUrl": "https://mcp.archwiz.net/privacy.html"
+  "privacyPolicyUrl": "https://mcp.archwiz.net/privacy.html",
+  "network": {
+    "hosts": [
+      "127.0.0.1",
+      "pypi.org",
+      "files.pythonhosted.org"
+    ]
+  }
 }
