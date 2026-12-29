@@ -169,9 +169,13 @@ def add_write_fixtures(ac):
     ac.add_element(g(30), "Zone", 2, {"name": "MCP-LIVE-WALK", "numberStr": "301", "height": 3.0,
                                       "polygonOutline": box(0, 0, 10, 4)}, props={g(110): "1.0", g(111): "1.0"})
     ac.add_element(g(31), "Wall", 2, straight((-0.2, 0), (-0.2, 4)), eid="MCP-LIVE-WW")
-    ac.add_element(g(32), "Door", 2, {"libPart": {"name": "Door"}, "ownerElementId": {"guid": g(31)}, "width": 1.0,
-                                      "height": 2.1, "centerOffset": 1.5}, eid="MCP-LIVE-EXIT")
-    ac.relations[g(32)] = {"openingRelations": {"toRoom": {"guid": g(30)}}}
+    ac.add_element(g(33), "Wall", 2, straight((10.2, 0), (10.2, 4)), eid="MCP-LIVE-WE")
+    # The west door's name is inside the east door's: only the east one can be picked out by its whole name.
+    for n, wall, libpart, offset, eid in [(32, 31, "Door 28", 1.5, "MCP-LIVE-EXIT"),
+                                          (34, 33, "Double Door 28", 3.0, "MCP-LIVE-EXT")]:
+        ac.add_element(g(n), "Door", 2, {"libPart": {"name": libpart}, "ownerElementId": {"guid": g(wall)},
+                                         "width": 1.0, "height": 2.1, "centerOffset": offset}, eid=eid)
+        ac.relations[g(n)] = {"openingRelations": {"toRoom": {"guid": g(30)}}}
 
     ac.add_element(g(40), "Beam", 1, {"begCoordinate": pt(21, 12), "endCoordinate": pt(27, 12), "level": 2.5,
                                       "zCoordinate": 5.5, "anchorPoint": "TopCenter", "isSlanted": False,
@@ -390,3 +394,46 @@ def test_comparison_preserves_types_shape_and_absolute_tolerance():
 def test_list_mode_never_contacts_archicad(capsys):
     assert main(["--list", "--tool", "get_grids"]) == 0
     assert capsys.readouterr().out.startswith("get_grids")
+
+
+WALK_CASES = [case for case in SCENARIOS if case.tool == "check_walking_distance"]
+
+
+def test_walking_cases_cover_designation_and_refusals(model):
+    report = run_fake(model, selected=["check_walking_distance"])
+    rows = {case.id: scenario(report, case.id) for case in WALK_CASES}
+    assert set(rows) == {"check_walking_distance"} | {f"check_walking_distance:{name}" for name in (
+        "exit_by_guid", "exit_by_keyword", "two_exits", "no_designated_exit", "door_on_other_story", "door_not_found")}
+    assert all(row["status"] == MATCH for row in rows.values()), rows
+    saved = json.dumps(report, ensure_ascii=False)
+    assert "Door 28" not in saved and g(34) not in saved and g(61) not in saved
+
+
+def test_walking_cases_show_a_door_treated_differently(model):
+    """A second Zone beyond the east wall gives the east door two sides, so it is no longer an undesignated exterior
+    door: the cases that expect it blocked or listed as a candidate must not match."""
+    model.relations[g(34)] = {"openingRelations": {"fromRoom": {"guid": g(30)}, "toRoom": {"guid": g(30)}}}
+    report = run_fake(model, selected=["check_walking_distance"])
+    for name in ("check_walking_distance", "check_walking_distance:no_designated_exit"):
+        assert scenario(report, name)["status"] == MISMATCH
+
+
+@pytest.mark.parametrize("libpart", ["Door 28", "Door", ""])
+def test_keyword_cases_need_a_name_that_picks_one_door(model, libpart):
+    model.elements[g(34)]["details"]["libPart"]["name"] = libpart
+    report = run_fake(model, selected=["check_walking_distance"])
+    for name in ("exit_by_keyword", "two_exits"):
+        row = scenario(report, f"check_walking_distance:{name}")
+        assert row["status"] == SKIPPED and "圖庫元件名稱" in row["reason"]
+    assert scenario(report, "check_walking_distance:exit_by_guid")["status"] == MATCH
+
+
+@pytest.mark.parametrize("change", [
+    lambda model: model.elements.pop(g(34)),
+    lambda model: model.elements[g(34)]["details"].update(centerOffset=1.5),
+    lambda model: model.elements[g(33)].update(id="Other"),
+])
+def test_walking_cases_need_the_described_model(model, change):
+    change(model)
+    report = run_fake(model, selected=["check_walking_distance"])
+    assert all(scenario(report, case.id)["status"] == SKIPPED for case in WALK_CASES)

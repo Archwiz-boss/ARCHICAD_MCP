@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import copy
+import re
 from collections import Counter
 
 from mcp.server.mcpserver.exceptions import ToolError
@@ -18,7 +19,7 @@ from archicad_study_mcp.tools.registry import TOOL_POLICY
 from .reader import MissingFixture, Reader
 from .report import FAILED, MATCH, MISMATCH, SKIPPED, compare, project, public_value, vocabulary
 from .safety import GuardedGateway, StopRun
-from .scenarios import SCENARIOS, Scenario
+from .scenarios import EXIT_DOOR, EXT_DOOR, EXT_GUID, EXT_LIBPART, SCENARIOS, SW_DOOR_GUID, Scenario
 from .writes import BY_TOOL, REJECTIONS, WRITE_CASES, PreviewRejection, Rejection, WriteCase
 
 TOOLS = {name: getattr(module, f"{name}_impl") for module in MODULES for name in TOOL_POLICY
@@ -35,7 +36,8 @@ PARTIAL_OR_OFFLINE = {
     "get_mep_preference_tables": "已涵蓋一張管線表；風管、電纜架與無效列另建案例。",
     "get_profile_preview": "已核對官方 API 圖檔一致性；編輯器內的斷面外觀需人工核對。",
     "check_zone_area_definitions": "已涵蓋已知自訂面積值；內建面積的扣除規則與單位切換待補。",
-    "check_walking_distance": "已涵蓋單一 Zone 與指定出口門；樓梯 Zone、通道、兩層牆與走不到的情況見人工步驟。",
+    "check_walking_distance": "已涵蓋單一 Zone、用 ID／GUID／圖庫元件名稱指定出口門、未指定的單側外門、沒有出口與指定錯誤；"
+                              "樓梯 Zone、通道、兩層牆與走不到的情況見人工步驟。",
     "apply_command_batch": "已涵蓋一筆修改加一個新元件、一道牆的絕對高程，以及不存在的樓層；刪除核准與 resultOf 見人工步驟。",
     "apply_green_material_write": "已涵蓋一個是／否欄位；過期標章的 allow_expired 見人工步驟。",
 }
@@ -114,22 +116,90 @@ def zone_reference(gw, case):
 
 
 def check_walking_fixture(gw, case):
-    """The expected distance holds for this geometry only."""
+    """The expected distances hold for this geometry only. Returns the doors of the story by Element ID."""
     read = Reader(gw)
     index = read.story(case.inputs["story"])[0]
     on_story = {kind: [(g, r) for g, r in read.elements(kind) if r["floorIndex"] == index]
                 for kind in ("Zone", "Wall", "Door")}
-    if [len(on_story[kind]) for kind in ("Zone", "Wall", "Door")] != [1, 1, 1]:
-        raise MissingFixture("MCP-LIVE-03 應恰有一個 Zone、一道牆、一扇門。")
-    zone, wall, door = (on_story[kind][0] for kind in ("Zone", "Wall", "Door"))
-    outline = {(round(p["x"], 6), round(p["y"], 6)) for p in zone[1]["details"]["polygonOutline"]}
-    w, d = wall[1]["details"], door[1]["details"]
-    got = [w["begCoordinate"]["x"], w["begCoordinate"]["y"], w["endCoordinate"]["x"], w["endCoordinate"]["y"],
-           w["begThickness"], d["width"], d["centerOffset"]]
-    if (outline != {(0, 0), (10, 0), (10, 4), (0, 4)} or door[1]["id"] != "MCP-LIVE-EXIT"
-            or d["ownerElementId"]["guid"].lower() != wall[0].lower()
-            or any(abs(a - b) > 0.000001 for a, b in zip(got, [-0.2, 0, -0.2, 4, 0.2, 1.0, 1.5], strict=True))):
+    if [len(on_story[kind]) for kind in ("Zone", "Wall", "Door")] != [1, 2, 2]:
+        raise MissingFixture("MCP-LIVE-03 應恰有一個 Zone、兩道牆、兩扇門。")
+    walls = {row.get("id"): (guid, row["details"]) for guid, row in on_story["Wall"]}
+    doors = {row.get("id"): (guid, row["details"]) for guid, row in on_story["Door"]}
+    if set(walls) != {"MCP-LIVE-WW", "MCP-LIVE-WE"} or set(doors) != {EXIT_DOOR, EXT_DOOR}:
+        raise MissingFixture("MCP-LIVE-03 的牆或門 Element ID 與測試模型不同。")
+    outline = {(round(p["x"], 6), round(p["y"], 6)) for p in on_story["Zone"][0][1]["details"]["polygonOutline"]}
+    matches = outline == {(0, 0), (10, 0), (10, 4), (0, 4)}
+    for wall, door, x, offset in (("MCP-LIVE-WW", EXIT_DOOR, -0.2, 1.5), ("MCP-LIVE-WE", EXT_DOOR, 10.2, 3.0)):
+        (wall_guid, w), d = walls[wall], doors[door][1]
+        got = [w["begCoordinate"]["x"], w["begCoordinate"]["y"], w["endCoordinate"]["x"], w["endCoordinate"]["y"],
+               w["begThickness"], d["width"], d["centerOffset"]]
+        matches = (matches and d["ownerElementId"]["guid"].lower() == wall_guid.lower()
+                   and all(abs(a - b) <= 0.000001 for a, b in zip(got, [x, 0, x, 4, 0.2, 1.0, offset], strict=True)))
+    if not matches:
         raise MissingFixture("Zone、牆或門的尺寸與測試模型不同。")
+    return doors
+
+
+def library_part_keyword(doors) -> str:
+    """The name of the east door's library part, usable as a keyword only when it cannot also hit the west door."""
+    names = {door: (d.get("libPart") or {}).get("name") or "" for door, (_, d) in doors.items()}
+    compact = {door: re.sub(r"[\W_]+", "", name).casefold() for door, name in names.items()}
+    if not compact[EXT_DOOR] or compact[EXT_DOOR] in compact[EXIT_DOOR]:
+        raise MissingFixture("MCP-LIVE-EXT 的圖庫元件名稱讀不到，或包含在 MCP-LIVE-EXIT 的名稱裡。")
+    return names[EXT_DOOR]
+
+
+def walking_inputs(gw, case, doors):
+    """The case's inputs with the values only the model knows, and the library part name when the case uses it."""
+    inputs, keyword = copy.deepcopy(case.inputs), None
+    if EXT_LIBPART in inputs.get("exit_door_keywords", []):
+        keyword = library_part_keyword(doors)
+        inputs["exit_door_keywords"] = [keyword]
+    refs = inputs.get("exit_doors", [])
+    if EXT_GUID in refs:
+        refs[refs.index(EXT_GUID)] = doors[EXT_DOOR][0]
+    if SW_DOOR_GUID in refs:
+        read = Reader(gw)
+        wall = read.one("Wall", "MCP-LIVE-SW")[0].lower()
+        hosted = [guid for guid, row in read.elements("Door")
+                  if (row["details"].get("ownerElementId") or {}).get("guid", "").lower() == wall]
+        if len(hosted) != 1:
+            raise MissingFixture("MCP-LIVE-SW 上需要恰好一扇門。")
+        refs[refs.index(SW_DOOR_GUID)] = hosted[0]
+    return inputs, keyword
+
+
+def walking_view(result, keyword):
+    """Put door lists in Element ID order, state what is absent, and keep the library part name out of the record."""
+    view = copy.deepcopy(result)
+    by_id = lambda row: row.get("id") or ""
+    view["exits"] = sorted(view["exits"], key=by_id)
+    view["undesignated_exterior_doors"] = sorted(view["undesignated_exterior_doors"], key=by_id)
+    view["doors"] = sorted((row | {"blocked": row.get("blocked_as_undesignated_exterior", False)}
+                            for row in view["doors"]), key=by_id)
+    for row in view["zones"]:
+        row.setdefault("over_limit_by_m", None)
+    if keyword is not None:
+        named = {f"exit_door_keywords:{keyword}": f"exit_door_keywords:{EXT_LIBPART}"}
+        for row in view["exits"]:
+            if isinstance(row.get("basis"), list):
+                row["basis"] = [named.get(item, item) for item in row["basis"]]
+    return view
+
+
+def walking_refusal(gw, case, inputs):
+    """The refusal a case expects: its fixed wording, and the candidate doors when the case lists them."""
+    try:
+        call_tool(case.tool, gw, inputs)
+    except ArchicadDataError as exc:
+        text, phrase = str(exc), case.expected["message"]
+        answer = {"refused": True, "message": phrase if phrase in text else text}
+        if "candidates" in case.expected:
+            found = re.findall(r"id=(.+?) guid=\S+ at \((-?[\d.]+), (-?[\d.]+)\) zones=\['(.*?)'\]", text)
+            answer["candidates"] = sorted(({"id": door, "x": float(x), "y": float(y), "zones": zones.split("', '")}
+                                           for door, x, y, zones in found), key=lambda row: row["id"])
+        return answer
+    return {"refused": False}
 
 
 def select_fixture_rows(result, rules):
@@ -163,12 +233,17 @@ def read_scenario(gw, case, row):
     else:
         if case.adapter == "zone_contents":
             expected = zone_reference(gw, case)
-        elif case.adapter == "walking":
-            check_walking_fixture(gw, case)
         inputs = case.inputs
         if case.adapter == "wall_guid":
             inputs = inputs | {"wall_guid": Reader(gw).one("Wall", inputs["wall_guid"])[0]}
-        result = call_tool(case.tool, gw, inputs)
+        if case.adapter in ("walking", "walking_refused"):
+            inputs, keyword = walking_inputs(gw, case, check_walking_fixture(gw, case))
+        if case.adapter == "walking_refused":
+            result = walking_refusal(gw, case, inputs)
+        else:
+            result = call_tool(case.tool, gw, inputs)
+            if case.adapter == "walking":
+                result = walking_view(result, keyword)
     row["observed"] = project(expected, select_fixture_rows(result, case.rows))
     return MATCH if compare(expected, row["observed"], case.tolerance) else MISMATCH
 
