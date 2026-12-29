@@ -10,7 +10,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/docs/version-support.md
     title: "Archwiz Bridge 版本支援"
 name: archicad-connect
-description: Finds running Archicad instances, checks versions and picks the port; use first in any task. 觸發條件：連線、開著的專案、Archicad 版本、Tapir 版本、port。
+description: Finds running Archicad instances, checks versions and picks the port; use first in any task. Read-only. 觸發條件：連線、開著的專案、Archicad 版本、Tapir 版本、port。
 ---
 
 # Archicad connect
