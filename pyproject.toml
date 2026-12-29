@@ -9,6 +9,7 @@ description = "Archwiz Bridge: MCP tools, skills and domain SOPs for architectur
 readme = "README.md"
 requires-python = ">=3.12, <3.15"
 license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 authors = [{ name = "Archwiz" }]
 keywords = ["mcp", "archicad", "tapir", "bim", "architecture"]
 dependencies = [
@@ -36,7 +37,7 @@ packages = ["src/archicad_study_mcp"]
 
 # Without this list the source archive would hold the whole repository, including the site and its screenshots.
 [tool.hatch.build.targets.sdist]
-only-include = ["src/archicad_study_mcp", "README.md", "LICENSE"]
+only-include = ["src/archicad_study_mcp", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

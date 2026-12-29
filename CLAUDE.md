@@ -54,7 +54,7 @@ If a skill and a domain file disagree on method, the domain file wins.
 
 ## Upstream relationships
 
-- `tapir-archicad-mcp` / `multiconn_archicad` (MIT): dependencies. Fix upstream bugs by PR to them, not by vendoring.
+- `multiconn_archicad` (MIT): dependency. `tapir-archicad-mcp` (MIT): not a dependency, a separate MCP server the documents mention. Fix upstream bugs by PR to them, not by vendoring.
 - `BIM_MCP_study`: domain files written here can be contributed back; see `docs/contributing-upstream.md`. Keep domain files free of repo-specific paths so they port cleanly.
 
 ## Checks before finishing a change

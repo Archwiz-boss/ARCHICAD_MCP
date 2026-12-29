@@ -240,9 +240,10 @@ See [CLAUDE.md](CLAUDE.md) for project rules for AI contributors, the [skill map
 
 ## Acknowledgments
 
-- [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) provided the working methods and the three-layer architecture. Each domain guide lists the corresponding upstream files in its `sources` field.
+- [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) provided the working methods and the three-layer architecture. Of the 55 domain guides, 52 list the corresponding upstream files in their `sources` field; the other 3 were added by this project.
 - The [Tapir Archicad Add-On](https://github.com/ENZYME-APD/tapir-archicad-automation) and [multiconn_archicad](https://github.com/SzamosiMate/multiconn_archicad) are MIT-licensed dependencies for connecting to Archicad. Their source code lives upstream.
 - The [HJPLUS Taiwan Architect Knowledge Base](https://github.com/h30190/HJPLUS_Taiwan_Architect_KB) provides further reading on Taiwanese architecture practice under CC BY-SA 4.0.
+- [Third-party notices](THIRD_PARTY_NOTICES.md): what comes from upstream and the license each project states.
 
 ## Privacy and security
 

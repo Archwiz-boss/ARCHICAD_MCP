@@ -23,6 +23,7 @@ FILES = {
     "uv.lock": "uv.lock",
     "README.md": "README.md",
     "LICENSE": "LICENSE",
+    "THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
 }
 
 

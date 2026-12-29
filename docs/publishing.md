@@ -32,7 +32,7 @@
 | 10 | 已完成 | 擁有者 | 用官方的 `mcp-publisher` 送出 `server.json`。它的 `validate` 指令也會把內容傳到登記處，準備好要送件再執行。 |
 | 11 | 已完成 | 維護者 | 到登記處查 `net.archwiz/bridge`，核對名稱、版本、網址與雜湊。 |
 
-第 2 步之後，只要 `.mcpb` 裡的檔案（`src/`、`pyproject.toml`、`uv.lock`、`README.md`、`LICENSE`、`mcpb/`）有任何改動，就要從第 2 步重做，因為雜湊會變。
+第 2 步之後，只要 `.mcpb` 裡的檔案（`src/`、`pyproject.toml`、`uv.lock`、`README.md`、`LICENSE`、`THIRD_PARTY_NOTICES.md`、`mcpb/`）有任何改動，就要從第 2 步重做，因為雜湊會變。
 
 ## 標籤名稱
 
