@@ -77,9 +77,9 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 | 元件 | 位置與尺寸 | 設定 |
 | --- | --- | --- |
 | Zone 101 | 矩形 (0,0)–(6,4) | 名稱 `MCP-LIVE-ZONE`、ID `MCP-LIVE-ZONE-ID`、固定高度 3、頂部不連結樓層 |
-| 牆 `MCP-LIVE-W1` | (0,0)→(6,0)，長 6、高 7 | 直牆，是 Zone 101 的邊界牆（牆體在 Zone 外） |
-| 牆 `MCP-LIVE-W2` | (0,-3)→(6,-3)，高 3 | 直牆，在 Zone 外 |
-| 純文字 | 任意空白處，例如 (8,0) | ID `MCP-LIVE-TEXT-ID`、內容 `MCP-LIVE-TEXT-OLD` |
+| 牆 `MCP-LIVE-W1` | (0,0)→(6,0)，長 6、高 7 | 直牆，是 Zone 101 的邊界牆；參考線在 Zone 側的面上，牆體在 Zone 外（y = -0.2～0） |
+| 牆 `MCP-LIVE-W2` | (0,-3)→(6,-3)，高 3 | 直牆，參考線置中，在 Zone 外 |
+| 純文字 | 任意空白處，例如 (8,0) | 內容 `MCP-LIVE-TEXT-OLD` |
 | 物件 `MCP-LIVE-DETECTOR` 兩個 | 原點 (0.3,2) 與 (7,2) | ID `D1`、`D2` |
 | 物件 `MCP-LIVE-OUTLET` | 原點 (1.3,2) | ID `O1` |
 | 物件 `MCP-LIVE-PARKING` | 任意空白處 | 尺寸 5.5 × 2.4 |
@@ -87,6 +87,8 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 | 軸線一條 | (0,10)→(6,10)，不延伸 | 整個模型只有這一條 |
 
 物件的名稱是庫件名稱（另存成自訂庫件）。
+
+Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01` 上要恰有一個內容完全等於 `MCP-LIVE-TEXT-OLD` 的文字，且不在熱連結內。找到 0 個或 2 個以上，文字案例記「沒測」。
 
 ### `MCP-LIVE-02`
 
@@ -112,14 +114,14 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 
 ### `MCP-LIVE-04`
 
-牆都是單一建材、直立直牆、厚 0.2、高 3、底部偏移 0，參考線座標如下。
+牆都是單一建材、直立直牆、厚 0.2、高 3、底部偏移 0、參考線置中，參考線座標如下。
 
 | 元件 | 位置與尺寸 | 設定 |
 | --- | --- | --- |
 | 牆 `MCP-LIVE-SW` | (0,20)→(6,20) | 牆上一扇門：中心距起點 3.0、寬 0.9、高 2.1 |
 | 牆 `MCP-LIVE-DIM` | (0,24)→(6,24) | 沒有牆厚標註；`GreenMaterial_Certified` = 否 |
 | 牆 `MCP-LIVE-FW` | (0,28)→(4,28) | — |
-| 帷幕牆 `MCP-LIVE-CW` | (0,32)→(4,32)，單段直線、高 2 | 分格 1 × 1、圖樣從起點開始；面板類別 1、2 都存在（名稱不要是純數字），8 片都是類別 1，沒有合併或刪除 |
+| 帷幕牆 `MCP-LIVE-CW` | (0,32)→(4,32)，單段直線、高 2 | 直立（90°）、參考線偏移 0.25（面板在參考線南側，y = 31.75）；分格 1 × 1、圖樣從起點開始；面板類別 1、2 都存在（名稱不要是純數字），8 片都是類別 1，沒有合併或刪除 |
 
 這一層沒有柱、梁、軸線、Morph。沒有名稱以 `MCP-LIVE-S` 開頭的剖面。
 
@@ -134,15 +136,21 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 | MEP | Piping 表 `MCP-LIVE-PIPE`，恰有 25 mm、50 mm 兩筆有效直徑 |
 | 複雜斷面 | `MCP-LIVE-PROFILE` |
 | 屬性群組 `MCP-LIVE` | 面積型 `Area A`、`Area B`（用於 Zone，預設 1.0；只有 Zone 101 改成 24.0、23.5）；文字型 `Finish`（用於 Zone） |
-| 是／否屬性 `GreenMaterial_Certified` | 用於牆 |
+| 屬性群組 `GreenMaterial` | 是／否屬性 `GreenMaterial_Certified`（用於牆） |
 | 圖紙 | 子集 `MCP-LIVE-SHEETS` 內一張空白圖紙 `MCP-LIVE-LAYOUT`，手動編號 `LIVE-01` |
 | 視圖地圖 | 根目錄資料夾 `MCP-LIVE-VIEWS` 內，存 `MCP-LIVE-01` 的平面視圖 `MCP-LIVE-PLAN`，ID `LIVE` |
 
+四個自訂屬性（`Area A`、`Area B`、`Finish`、`GreenMaterial_Certified`）要對元件使用的分類開放，沒開放的話元件上填不了值。現有模型開放給「Archicad 類別」分類系統的所有項目。
+
 沒有名稱 `MCP-LIVE-TABLE` 或 ID `LIVE-T1` 的視圖或工作圖。
 
-### 為什麼不用腳本產生模型
+### 模型的建置現況
 
-這次沒有連 Archicad，樓層、Zone、門窗、帷幕牆、自訂屬性、導覽器項目的建立參數與建出來的結果都無法核對；建在沒顯示的樓層還可能跳出對話框。沒有實機前，寫一支產生器等於多一批沒驗證的寫入。所以模型由人建一次、重複使用。
+模型已用 Tapir 3.2.0 與官方 API 建好一份，重複使用；建置腳本與模型檔不在 repo。要重建時注意三點：
+
+1. `CreateWalls` 寫了樓層後，`zCoordinate` 是相對該樓層的偏移，不是絕對標高。填樓層標高會讓牆浮高；已浮高的牆用 `ModifyWalls` 把 `bottomOffset` 設 0。
+2. `CreateCurtainWalls` 的 `angle` 單位是度。
+3. Archicad 28 的 Piping 直管表每個公稱尺寸一列：用 `SetMEPPreferenceTableRows` 設值，再刪掉預設列。
 
 ## 畫面核對（腳本不判定）
 
