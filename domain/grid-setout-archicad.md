@@ -15,7 +15,7 @@ description: "讀取 Archicad 軸線工具放置的軸線，並依跨距（公�
 metadata:
   version: "1.0"
   created: "2026-12-21"
-  updated: "2026-12-28"
+  updated: "2026-12-29"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [beam-slab-alignment-archicad.md]
@@ -55,3 +55,7 @@ Revit 版從 CAD 圖層讀軸線再建立。Archicad 的 JSON API 與 Tapir 讀�
 若逾時、寫入或讀回中斷，錯誤訊息會列出已確認寫入的數量與識別碼（最多 50 個，並註明省略幾個）、結果不明的是哪一批與幾個，以及還沒送出的數量。結果不明的不能當成成功或失敗。先檢查模型，再重新預覽並請使用者確認。
 
 **綁定的設定**：樓層、每條軸線的起訖點（跨距、原點、延伸長度都算入）、編號、`label_parameter`。
+
+## 已知限制：不擋重複的軸線
+
+預覽之後、套用之前，如果別人在模型裡加了同樣的東西（同位置已多了軸線），工具仍會照預覽套用，不會拒絕，結果會多出重複或重疊的軸線。套用後請檢查模型；不要的可以在 Archicad 用復原退回。

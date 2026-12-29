@@ -1,6 +1,8 @@
 # Directory Update Log
 
 ## 2026-12-29
+* **Update**: GM_inject handles refusals when a field to write changed since the preview or cannot be read (offline tests).
+* **Update**: cad-floor-grid-align, dwg-column-import, dwg-beam-import, viewport-arrangement and auto-dimension say that duplicates added after the preview are not refused.
 * **Update**: guarded-batch-write follows the live retest on Archicad 28 with Tapir 3.2.0: story elevations, host walls and other commands of the same batch are checked live, and a batch should change the story of a wall before it adds a door to it.
 * **Update**: guarded-batch-write says that the actual story of new elements is not checked, and warns about walls with both a favorite and a written story.
 * **Update**: guarded-batch-write names all commands that decide the story of new elements when other commands of the same batch, before or after, change them or their host wall (offline tests).

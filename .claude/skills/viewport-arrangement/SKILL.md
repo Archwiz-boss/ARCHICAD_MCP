@@ -32,3 +32,7 @@ Method: `domain/drawing-placement-archicad.md`.
 ## Single-use preview (離線測試)
 
 Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project, plan and every setting that affects the result, and is consumed before dispatch. Give all settings at preview; a different setting at apply is refused before writing. If a write times out, fails partway or cannot be verified, relay what the error says: confirmed count and identifiers, the batch whose result is unknown, and what was not sent. Never call the unknown batch written or failed. Inspect the model first, then preview again and get a new confirmation.
+
+## Known limit: duplicates are not refused
+
+If someone added drawings to the layout after the preview, even the same view at the same position, apply still places what was previewed. `overlaps` compares with all drawings that were on the layout just before the write, but only reports after the write, does not say that two drawings show the same view, and cannot judge drawings in `size_unreadable`. Ask the user to check the layout afterwards, and mention that Archicad's undo takes the write back.

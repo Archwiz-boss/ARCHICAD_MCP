@@ -85,6 +85,8 @@
 `preview_green_material_write`、`apply_green_material_write`、`preview_place_views`、`apply_place_views`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_create_grids`、`apply_create_grids`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels` 先前通過實機測試，之後改了行為：預覽只能套用一次、憑證綁定所有會影響結果的設定、寫入中斷時回報已確認與結果不明的數量。這些改動只有離線測試。先前實機測試留下的限制：
 
 - `apply_create_columns`、`apply_create_beams`：只確認了指定建築材料的做法。用喜好設定建柱時，Tapir 回報找不到該名稱，試了 3 個都一樣，原因未查，所以喜好設定這條路還不能算可用。也沒有遇到讀回尺寸不符的情況。
+- `preview_green_material_write`、`apply_green_material_write`：要寫入的欄位在預覽後改變或讀不到時整批拒絕；預覽時就讀不到，則不發憑證。這項只有離線測試。
+- `apply_create_grids`、`apply_create_columns`、`apply_create_beams`、`apply_place_views`、`apply_wall_thickness_dimensions`：預覽後模型已多了同樣的元件或圖面時不會拒絕，會產生重複。
 
 ### 第八輪的範圍
 

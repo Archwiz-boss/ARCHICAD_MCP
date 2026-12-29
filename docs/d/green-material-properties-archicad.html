@@ -86,7 +86,16 @@
 <h2 id="只可套用一次的預覽離線測試">只可套用一次的預覽（離線測試）</h2>
 <p>在已儲存且可辨識位置的專案預覽，請使用者確認後再套用。每份 <code>plan_token</code> 綁定伺服器行程、連接埠、專案、預覽方案與所有會影響結果的設定，開始派送前即消耗。設定要在預覽時就給；套用時和預覽不同，會在寫入前拒絕。</p>
 <p>若逾時、寫入或讀回中斷，錯誤訊息會列出已確認寫入的數量與識別碼（最多 50 個，並註明省略幾個）、結果不明的是哪一批與幾個，以及還沒送出的數量。結果不明的不能當成成功或失敗。先檢查模型，再重新預覽並請使用者確認。</p>
-<p><strong>綁定的設定</strong>：元件、欄位與值、判定效期的日期（<code>as_of</code>）、可編輯而實際會寫入的項目。過期標章的核准（<code>allow_expired</code>）不是設定，仍須使用者明確核准。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/green-material-properties-archicad.md">domain/green-material-properties-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/GM_query.html">GM_query</a> <a href="../s/GM_inject.html">GM_inject</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/GM_parameter-schema.md">BIM_MCP_study 綠建材參數與標註規範 v5（Revit 版）</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/GM_catalog.md">BIM_MCP_study 綠建材目錄（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">綠建材</span> <span class="tag plain">green material</span> <span class="tag plain">GBM</span> <span class="tag plain">TABC</span> <span class="tag plain">property</span> <span class="tag plain">效期</span></td></tr></table></div></aside></section>
+<p><strong>綁定的設定</strong>：元件、欄位與值、判定效期的日期（<code>as_of</code>）、可編輯而實際會寫入的項目，以及每個要寫入的欄位在預覽時的值。過期標章的核准（<code>allow_expired</code>）不是設定，仍須使用者明確核准。</p>
+<h2 id="不蓋掉預覽後的變更離線測試">不蓋掉預覽後的變更（離線測試）</h2>
+<ul>
+<li>套用前會重讀要寫入的欄位。只要有一個和預覽時不同，整批拒絕，一筆都不寫，那份預覽也作廢；即使現在的值剛好等於要寫入的值也一樣。</li>
+<li>拒絕訊息列出元件、欄位、預覽時的值與現在的值；項目多時列前 10 筆與總數。</li>
+<li>未定義、空字串與使用者輸入的 <code>&lt;Undefined&gt;</code> 文字是三種不同的值，互相改變也算變更。數字欄位另外比對未經顯示捨入的數值。</li>
+<li>讀不到的欄位不當成沒變。預覽時讀不到就不發 <code>plan_token</code>，並列出元件與欄位；套用前讀不到就拒絕。兩者都分開說明「讀取失敗」與「屬性不適用於該元件」。</li>
+<li>同一組欄位若有兩份預覽，套用第一份改變了值之後，第二份會被拒絕，要重新預覽。</li>
+<li>重讀之後到寫入完成之間仍有很短的空檔，這段時間內的變更不會被發現；大量寫入分批送出時，空檔會長一些。</li>
+</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/green-material-properties-archicad.md">domain/green-material-properties-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/GM_query.html">GM_query</a> <a href="../s/GM_inject.html">GM_inject</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/GM_parameter-schema.md">BIM_MCP_study 綠建材參數與標註規範 v5（Revit 版）</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/GM_catalog.md">BIM_MCP_study 綠建材目錄（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">綠建材</span> <span class="tag plain">green material</span> <span class="tag plain">GBM</span> <span class="tag plain">TABC</span> <span class="tag plain">property</span> <span class="tag plain">效期</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">
 <div class="foot-inner">
