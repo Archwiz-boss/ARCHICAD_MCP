@@ -4,7 +4,7 @@ from functools import partial
 
 import pytest
 
-from archicad_study_mcp.tools import checks, design, dxf, edits, greenmaterial, sheets, structure, zones
+from archicad_study_mcp.tools import checks, design, dxf, edits, greenmaterial, layers, sheets, structure, zones
 from fake_archicad import FakeArchicad, g
 
 ONE_UNDO = "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."
@@ -171,3 +171,48 @@ def test_batch_that_wrote_nothing_is_not_counted(build, command, size, refused, 
     """Counting it would make the user undo work from before the write."""
     out, batches = run(build(size + 1), command, monkeypatch, {refused})
     assert batches == 2 and not out["success"] and ONE_UNDO in out["note"] and "times" not in out["note"]
+
+
+# ---- layer visibility ------------------------------------------------------
+
+BUILT_IN = "\x14"
+
+
+@pytest.fixture
+def layered():
+    gw = model()
+    names = {"Plants": False, "Furniture": False, "Notes": True, BUILT_IN: False}
+    gw.layers = [{"attributeId": {"guid": g(500 + i)}, "index": i + 1, "name": n, "isHidden": hidden, "isLocked": False}
+                 for i, (n, hidden) in enumerate(names.items())]
+    gw.attributes["Layer"] = [{k: r[k] for k in ("attributeId", "index", "name")} for r in gw.layers]
+    gw.official_layer_names = {g(503): "Archicad Layer"}
+    return gw
+
+
+def show_layers(gw, hide=None, show=None):
+    p = layers.preview_layer_visibility_impl(gw, 1, hide, show)
+    return p, layers.apply_layer_visibility_impl(gw, 1, p["plan_token"], hide, show)
+
+
+def test_layer_visibility_says_undo_does_not_work_and_how_to_go_back(layered):
+    before = {r["name"]: r["isHidden"] for r in layered.layers}
+    p, out = show_layers(layered, ["Plants"], ["Notes"])
+    assert "Undo in Archicad (Ctrl+Z) if" not in out["note"] and "not in Archicad's undo list" in out["note"]
+    assert "undo" in p["note"]
+    assert out["previous_state"] == [{"layer": "Plants", "hidden": False}, {"layer": "Notes", "hidden": True}]
+    hide = [r["layer"] for r in out["previous_state"] if r["hidden"]]
+    show = [r["layer"] for r in out["previous_state"] if not r["hidden"]]
+    assert show_layers(layered, hide, show)[1]["success"]
+    assert {r["name"]: r["isHidden"] for r in layered.layers} == before
+
+
+# ---- table worksheet -------------------------------------------------------
+
+@pytest.mark.parametrize("cell, times", [("a", "2 times"), ("", "1 time")], ids=["lines-and-texts", "lines-only"])
+def test_table_note_says_what_undo_leaves(cell, times):
+    gw = model()
+    args = (gw, 1, "Areas", "T-01", [[cell]], [0.1], 0.01)
+    p = layers.preview_table_worksheet_impl(*args)
+    note = layers.apply_table_worksheet_impl(*args, p["plan_token"])["note"]
+    assert f"Press Undo (Ctrl+Z) {times} in Archicad" in note and ONE_UNDO not in note
+    assert "empty worksheet 'Areas' stays" in note and "delete it by hand" in note

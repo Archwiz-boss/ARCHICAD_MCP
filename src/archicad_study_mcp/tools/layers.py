@@ -11,8 +11,6 @@ from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.edits import _results, plan_token
 from archicad_study_mcp.tools.openings import keyword_hit
 
-NOT_ATOMIC = "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."
-
 
 def _layers(gw, port) -> list[dict]:
     heads = gw.tapir(port, "GetAttributesByType", {"attributeType": "Layer"}).get("attributes") or []
@@ -56,7 +54,8 @@ def preview_layer_visibility_impl(gw, port, hide_keywords=None, show_keywords=No
     return p | {"preview_only": True,
                 "note": "Nothing changed. This changes the layer state of the window in front (see window); a worksheet "
                         "or layout keeps its own state. Bring the right window forward first, and "
-                        "record the current combination first if it must be restored."}
+                        "record the current combination first if it must be restored. Archicad's undo (Ctrl+Z) does not "
+                        "take this change back; apply lists the state before the change in previous_state."}
 
 
 def apply_layer_visibility_impl(gw, port, plan_token_: str, hide_keywords=None, show_keywords=None) -> dict:
@@ -75,7 +74,13 @@ def apply_layer_visibility_impl(gw, port, plan_token_: str, hide_keywords=None, 
     now = {r["attributeId"]["guid"]: bool(r.get("isHidden")) for r in _layers(gw, port)}
     mismatched = [r["name"] for r in p["plan"] if now.get(r["guid"]) != r["hide"]]
     return {"window": p["window"], "attempted": len(p["plan"]), "write_failed": failed, "read_back_mismatch": mismatched,
-            "success": not failed and not mismatched, "note": NOT_ATOMIC}
+            "success": not failed and not mismatched,
+            "previous_state": [{"layer": r["name"], "hidden": not r["hide"]} for r in p["plan"]],
+            "note": "Writes are not atomic. Layer visibility is not in Archicad's undo list: Ctrl+Z does not take it back "
+                    "and can undo earlier work instead. To go back, bring the same window to the front and set the layers "
+                    "in previous_state again with preview_layer_visibility and apply_layer_visibility: hide_keywords for "
+                    "those with hidden true, show_keywords for the others. A keyword also matches other layers whose "
+                    "names contain it, so check that preview."}
 
 
 # ---------------------------------------------------------------- table worksheet
@@ -124,7 +129,20 @@ def preview_table_worksheet_impl(gw, port, name, reference_id, rows, col_widths_
             "preview_only": True,
             "note": "Nothing changed. A new worksheet gets the table as lines and texts, top-left at the origin, sizes "
                     "in model metres. Merged cells are not supported. Without layer_index the lines and texts go to the "
-                    "default layers of the Line and Text tools, which may be hidden in a worksheet."}
+                    "default layers of the Line and Text tools, which may be hidden in a worksheet. Archicad's undo "
+                    "takes back the lines and texts of an apply but leaves the empty worksheet."}
+
+
+def _table_undo_note(name: str, lines: bool, texts: bool) -> str:
+    """Lines and texts are one undo step each. Creating the worksheet is none, so undo leaves it."""
+    steps = lines + texts
+    if not steps:
+        return ("Writes are not atomic. No line or text was created, so there is nothing to undo. The empty worksheet "
+                f"{name!r} is in the project: delete it by hand in Archicad if it is not wanted.")
+    what = "the lines and the texts" if steps == 2 else "the lines" if lines else "the texts"
+    return (f"Writes are not atomic. Press Undo (Ctrl+Z) {steps} time{'s' if steps > 1 else ''} in Archicad if the result is "
+            f"not wanted: it takes back {what}. The empty worksheet {name!r} stays, because undo does not remove it: delete "
+            "it by hand in Archicad.")
 
 
 def apply_table_worksheet_impl(gw, port, name, reference_id, rows, col_widths_m, row_height_m, plan_token_: str,
@@ -158,12 +176,13 @@ def apply_table_worksheet_impl(gw, port, name, reference_id, rows, col_widths_m,
         if n:
             hidden[etype] = n
     warnings = [f"{n} {t} elements were created on a layer that is hidden in the worksheet, so they cannot be seen. Show "
-                "the layer there, or undo and use layer_index." for t, n in hidden.items()]
+                "the layer there, or take the table back as note says and use layer_index." for t, n in hidden.items()]
     return {"worksheet_database": db, "navigator_guid": (made.get("navigatorItemId") or {}).get("guid"),
             "lines_created": len(out_l) - len(bad_l), "texts_created": len(out_t) - len(bad_t),
             "errors": (bad_l + bad_t)[:20], "success": ok and not hidden, "on_hidden_layer": hidden,
             "warnings": warnings,
-            "note": NOT_ATOMIC + " Place the worksheet on a layout with preview_place_views (map=project)."}
+            "note": _table_undo_note(name, len(out_l) > len(bad_l), len(out_t) > len(bad_t)) +
+                    " Place the worksheet on a layout with preview_place_views (map=project)."}
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
