@@ -33,7 +33,8 @@ def prop(value):
         {"elementId": {"guid": ZONE}, "propertyId": {"guid": PROP}, "propertyValue": {"value": value}}]}}
 
 
-MORPH = {"command": "CreateMorphs", "parameters": {"morphsData": [{"x": 1}]}}
+# A new element must name its story; the fake creates on story 0.
+MORPH = {"command": "CreateMorphs", "parameters": {"morphsData": [{"x": 1, "floorIndex": 0}]}}
 DELETE = {"command": "DeleteElements", "parameters": {"elements": [{"elementId": {"guid": ZONE}}]}}
 
 
