@@ -58,15 +58,18 @@ def test_place_views_preview_apply(model):
     assert p["grid"]["rows"] == 2 and not model.writes
     assert p["plan"][0]["position_m"] == {"x": 0.02, "y": 0.22}
     assert p["plan"][2]["position_m"] == {"x": 0.02, "y": 0.02}
-    out = sheets.apply_place_views_impl(*args, p["plan_token"], columns=2)
+    out = sheets.apply_place_views_impl(*args[:2], p["plan_token"])
     assert out["success"] and len(out["created"]) == 3 and out["overlaps"] == []
     data = model.writes[0]["CreateDrawings"]["drawingsData"]
     assert {d["layoutDatabaseId"]["guid"] for d in data} == {g(500)}
     p2 = sheets.preview_place_views_impl(*args, columns=2, cell_width_m=0.1)
-    out2 = sheets.apply_place_views_impl(*args, p2["plan_token"], columns=2, cell_width_m=0.1)
+    out2 = sheets.apply_place_views_impl(*args[:2], p2["plan_token"])
     assert out2["overlaps"]  # fake boxes are 0.25 wide
+    # Apply takes the token only, so other settings cannot be sent with it; a used token is refused.
+    placed = len(model.writes)
     with pytest.raises(ArchicadDataError, match="plan_token"):
-        sheets.apply_place_views_impl(*args, p["plan_token"], columns=3)
+        sheets.apply_place_views_impl(*args[:2], p["plan_token"])
+    assert len(model.writes) == placed
 
 
 def test_wall_sections_parallel(model):
@@ -78,9 +81,9 @@ def test_wall_sections_parallel(model):
     assert math.isclose(s1["depth_m"], 1.2)
     assert p["name_conflicts"] == ["WS-02"]
     with pytest.raises(ArchicadDataError, match="already exist"):
-        sheets.apply_wall_sections_impl(model, 1, "1F", p["plan_token"])
+        sheets.apply_wall_sections_impl(model, 1, p["plan_token"])
     p = sheets.preview_wall_sections_impl(model, 1, "1F", name_prefix="S-")
-    out = sheets.apply_wall_sections_impl(model, 1, "1F", p["plan_token"], name_prefix="S-")
+    out = sheets.apply_wall_sections_impl(model, 1, p["plan_token"])
     assert out["success"] and [c["name"] for c in out["created"]] == ["S-01", "S-02"]
 
 
@@ -96,7 +99,7 @@ def test_wall_sections_perpendicular_and_keywords(model):
 def test_wall_sections_detects_silent_failure(model):
     model.silently_drop_writes = True
     p = sheets.preview_wall_sections_impl(model, 1, "1F", name_prefix="S-")
-    out = sheets.apply_wall_sections_impl(model, 1, "1F", p["plan_token"], name_prefix="S-")
+    out = sheets.apply_wall_sections_impl(model, 1, p["plan_token"])
     assert not out["success"] and out["read_back_missing"] == ["S-01", "S-02"]
 
 
@@ -106,7 +109,7 @@ def test_wall_thickness_dimensions(model):
     assert p["plan"][0]["reference_point"] == {"x": 5.0, "y": 0.0}
     assert p["plan"][0]["direction"] == {"x": -0.0, "y": 1.0}
     p = sheets.preview_wall_thickness_dimensions_impl(model, 1, "1F", favorite_name="牆厚")
-    out = sheets.apply_wall_thickness_dimensions_impl(model, 1, "1F", p["plan_token"], favorite_name="牆厚")
+    out = sheets.apply_wall_thickness_dimensions_impl(model, 1, p["plan_token"])
     assert out["success"] and len(out["created"]) == 3
     assert model.writes[-1]["CreateWallThicknessDimensions"]["dimensionsData"][0]["favoriteName"] == "牆厚"
     with pytest.raises(ArchicadDataError):

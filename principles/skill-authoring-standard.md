@@ -73,7 +73,7 @@ description: "Archwiz Bridge 的 skill 寫法：以上游規範為底，列出 d
 
 1. 先預覽（`preview_*` 或 dry-run），把預覽結果給使用者看。
 2. 使用者確認後才套用。每一個會套用的步驟（包含只做一個元素的試做、校正），步驟內要在套用之前寫明 `After confirmation`（或 `After the user confirms`、「確認後」）。
-3. 套用時用和預覽相同的參數，加上預覽給的 `plan_token`。
+3. 套用只交 `port` 與預覽給的 `plan_token`，寫入的就是預覽給使用者看過的內容；設定都在預覽時給，套用時再附上會被拒絕。例外只有需要使用者明確同意的旗標（`allow_expired`、`allow_delete`），同意後才在套用時帶。要改設定就重新預覽、重新確認。
 
 第 1、2 點有自動檢查。`[write-gate]`
 
@@ -97,7 +97,7 @@ skill 不必寫驗收段落。實機測試放 `live_tests/`，結果記在 `docs
 |---|---|---|
 | 格式含一句「說明何時使用」 | 可由觸發條件承擔，不強制另寫一句 | 要讓中文觸發詞落在前 120 字元，前面放不下第二句；和 Archicad 無關 |
 | 必須有 `## Reference` 段落 | 標題下的 `Method:` 行即可，`## Reference` 也接受 | 同樣是連到 domain。放在步驟前面，AI 在呼叫第一個 Archicad 工具之前就看到要先讀哪一份 |
-| 工具名稱放在 `## 工具` 表格 | 工具名稱寫在步驟裡，表格選用 | Archicad 的寫入工具是 `preview_*`／`apply_*` 成對，順序、相同參數和 `plan_token` 本身就是步驟；另列表格等於多一份要同步的清單 |
+| 工具名稱放在 `## 工具` 表格 | 工具名稱寫在步驟裡，表格選用 | Archicad 的寫入工具是 `preview_*`／`apply_*` 成對，順序和 `plan_token` 本身就是步驟；另列表格等於多一份要同步的清單 |
 | 範例 description 以中文敘述功能 | 功能句用英文，觸發詞中英並列 | 本 repo 的 skill 以英文撰寫、保留台灣在地用語；這是專案慣例，和 Archicad 無關 |
 | 沒有要求寫出軟體名稱 | description 寫出 `Archicad` | 上游的 Revit skill 有許多同名或同主題，兩邊一起安裝時要分得出來 |
 | 沒有要求寫明唯讀或寫入 | 寫明 | Archicad 的批次寫入常常不是一個復原步驟能退回，選 skill 時就要知道會不會改模型 |

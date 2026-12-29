@@ -1,6 +1,8 @@
 """Project-bound, process-local previews for writes that require confirmation."""
 
 from contextlib import contextmanager
+from copy import deepcopy
+from dataclasses import dataclass
 from threading import Lock
 from uuid import uuid4
 
@@ -8,7 +10,7 @@ from archicad_study_mcp.archicad.common import ArchicadDataError
 
 MAX_PENDING_PREVIEWS = 256
 STALE_PREVIEW = (
-    "The plan_token is used, unknown, or no longer matches the project, port, commands or model. "
+    "The plan_token is used, unknown (including after a server restart), or no longer matches the tool, project, port, or model. "
     f"An older preview may have been evicted at the limit of {MAX_PENDING_PREVIEWS} pending previews. "
     "Check the model for previous changes, then preview again and ask for confirmation."
 )
@@ -16,7 +18,7 @@ CHECK_MODEL = (
     "The preview has been used. Check the model for changes before running a new preview and asking "
     "for confirmation again."
 )
-SINGLE_USE_NOTE = " The plan_token can be used for one apply only, with the same settings as this preview."
+SINGLE_USE_NOTE = " After the user confirms, apply with the same port and this single-use plan_token."
 SHOWN_IDENTIFIERS = 50
 
 
@@ -24,38 +26,45 @@ class PreviewInputError(ArchicadDataError):
     """A request needs corrected input or explicit confirmation before it can proceed."""
 
 
+@dataclass(frozen=True, eq=False)
+class StoredPreview:
+    tool: str
+    port: int
+    project: tuple
+    inputs: tuple
+    plan: object
+
+
 class PreviewTokens:
     """Keep a bounded set of pending previews and atomically claim one for dispatch."""
 
     def __init__(self):
-        self._pending: dict[str, tuple] = {}
+        self._pending: dict[str, StoredPreview] = {}
         self._lock = Lock()
 
-    def issue(self, fingerprint: tuple) -> str:
+    def issue(self, preview: StoredPreview) -> str:
+        snapshot = deepcopy(preview)
         token = uuid4().hex
         with self._lock:
             if len(self._pending) >= MAX_PENDING_PREVIEWS:
                 del self._pending[next(iter(self._pending))]
-            self._pending[token] = fingerprint
+            self._pending[token] = snapshot
         return token
 
-    def require(self, token: str) -> None:
+    def require(self, token: str) -> StoredPreview:
         with self._lock:
-            if token not in self._pending:
+            preview = self._pending.get(token)
+            if preview is None:
                 raise ArchicadDataError(STALE_PREVIEW)
-
-    def pending(self, token: str) -> tuple | None:
-        with self._lock:
-            return self._pending.get(token)
+            return preview
 
     def discard(self, token: str) -> None:
         with self._lock:
             self._pending.pop(token, None)
 
-    def consume(self, token: str, fingerprint: tuple, *, confirmation_error: str | None = None) -> None:
+    def consume(self, token: str, preview: StoredPreview, *, confirmation_error: str | None = None) -> None:
         with self._lock:
-            if self._pending.get(token) != fingerprint:
-                self._pending.pop(token, None)
+            if self._pending.get(token) is not preview:
                 raise ArchicadDataError(STALE_PREVIEW)
             if confirmation_error is not None:
                 raise PreviewInputError(confirmation_error)
@@ -78,40 +87,49 @@ def project_identity(gw, port) -> tuple:
 _dedicated_previews = PreviewTokens()
 
 
-def _fingerprint(gw, port, project, plan_fingerprint) -> tuple:
+def issue_preview(gw, port, project, tool, inputs, plan, *, store=None) -> str:
     if project_identity(gw, port) != project:
         raise ArchicadDataError(STALE_PREVIEW)
-    return port, project, plan_fingerprint
-
-
-def issue_preview(gw, port, project, plan_fingerprint) -> str:
-    return _dedicated_previews.issue(_fingerprint(gw, port, project, plan_fingerprint))
+    store = _dedicated_previews if store is None else store
+    return store.issue(StoredPreview(tool, port, project, inputs, plan))
 
 
 class PreviewApplication:
     """One apply: claims the preview, then tracks which writes Archicad answered, so a failure can say so."""
 
-    def __init__(self, gw, port, token):
-        self._gw, self._port, self._token = gw, port, token
-        self._project = project_identity(gw, port)
+    def __init__(self, gw, port, token, tool, store, preview):
+        self._gw, self._port, self._token, self._store = gw, port, token, store
+        self._preview = preview
+        if (tool, port) != (preview.tool, preview.port):
+            raise ArchicadDataError(STALE_PREVIEW)
+        self._check_project()
+        self.inputs = deepcopy(preview.inputs)
         self.used = False
         self._total = self._batch = self._unanswered = self._refused = 0
         self._confirmed: list[str] = []
+        self._unknown: list[tuple[int, int]] = []
 
     def previewed(self):
-        """What the preview was issued for, so a refusal can name what changed. None if it is used, unknown or belongs
-        to another port or project. Only consume() decides whether the write may go out."""
-        port, project, plan_fingerprint = _dedicated_previews.pending(self._token) or (None, None, None)
-        return plan_fingerprint if (port, project) == (self._port, self._project) else None
+        """Return a copy of the original plan for a tool with specific change diagnostics."""
+        return deepcopy(self._preview.plan)
 
-    def consume(self, plan_fingerprint, *, writes: int, confirmation_error=None) -> None:
+    def _check_project(self):
+        if project_identity(self._gw, self._port) != self._preview.project:
+            raise ArchicadDataError(STALE_PREVIEW)
+
+    def consume(self, plan, *, writes: int, confirmation_error=None) -> None:
         """Claim the preview for a number of writes. Nothing may be dispatched before this returns."""
-        fingerprint = _fingerprint(self._gw, self._port, self._project, plan_fingerprint)
-        _dedicated_previews.consume(self._token, fingerprint, confirmation_error=confirmation_error)
+        if self._preview.plan != plan:
+            raise ArchicadDataError(STALE_PREVIEW)
+        self._check_project()
+        self._store.consume(self._token, self._preview, confirmation_error=confirmation_error)
         self._total, self.used = writes, True
 
     def sending(self, items: int) -> None:
         """Call just before a batch goes out: until it is answered, its result is unknown."""
+        self._check_project()
+        if self._unanswered:
+            self._unknown.append((self._batch, self._unanswered))
         self._batch += 1
         self._unanswered = items
 
@@ -132,31 +150,35 @@ class PreviewApplication:
         text += "."
         if self._refused:
             text += f" Answered with an error or without confirmation: {self._refused}."
-        if self._unanswered:
-            text += (f" Result unknown: batch {self._batch}, {self._unanswered} item(s), which may or may not "
+        unknown = self._unknown + ([(self._batch, self._unanswered)] if self._unanswered else [])
+        for batch, count in unknown:
+            text += (f" Result unknown: batch {batch}, {count} item(s), which may or may not "
                      "have been written.")
-        not_sent = self._total - done - self._refused - self._unanswered
+        not_sent = self._total - done - self._refused - sum(count for _, count in unknown)
         if not_sent:
             text += f" Not sent: {not_sent}."
-        elif not self._unanswered:
+        elif not unknown:
             text += " Every item was answered; the read-back is incomplete."
         return text
 
 
 @contextmanager
-def apply_preview(gw, port, token):
+def apply_preview(gw, port, token, tool, *, store=None):
     """Rebuild the plan inside the scope and claim it just before the first side effect."""
-    _dedicated_previews.require(token)
+    store = _dedicated_previews if store is None else store
+    preview = store.require(token)
     run = None
     try:
-        run = PreviewApplication(gw, port, token)
+        run = PreviewApplication(gw, port, token, tool, store, preview)
         yield run
     except Exception as error:
         if run is not None and run.used:
             raise ArchicadDataError(f"The write or read-back did not complete. {run.report()} {CHECK_MODEL} "
                                     f"{type(error).__name__}: {error}") from error
         if isinstance(error, ArchicadDataError) and not isinstance(error, PreviewInputError):
-            _dedicated_previews.discard(token)
+            store.discard(token)
+            if "preview again" not in str(error).lower():
+                raise ArchicadDataError(f"{error} Preview again and ask for confirmation.") from error
         raise
 
 

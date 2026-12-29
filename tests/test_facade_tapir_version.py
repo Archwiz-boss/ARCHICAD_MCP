@@ -31,7 +31,7 @@ def preview(gw):
 
 
 def apply(gw, token):
-    return design.apply_facade_panels_impl(gw, 1, g(1), **ARGS, plan_token_=token)
+    return design.apply_facade_panels_impl(gw, 1, token)
 
 
 def check_message(error, version):

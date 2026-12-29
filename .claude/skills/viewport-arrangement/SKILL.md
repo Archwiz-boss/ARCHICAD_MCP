@@ -21,7 +21,7 @@ Method: `domain/drawing-placement-archicad.md`.
 3. `preview_place_views(port, layout, views, columns, cell_width_m, cell_height_m, origin_x_m, origin_y_m, view_map, scale)`; `scale` only if the user asked for one.
 4. Show the grid: each view with its cell and lower-left position, and the `scale` if set. Remind that a view already on the layout gets a second drawing.
 5. Ask for explicit confirmation; the write is not atomic.
-6. After confirmation only: `apply_place_views(...)` with the same arguments plus `plan_token`.
+6. After confirmation only: `apply_place_views(port, plan_token)`.
 7. Report `created`, `write_failed`, `read_back_mismatch` and `overlaps`. When `note` gives a number of times to press Undo, relay it: every 50 drawings are one undo step, so one Undo takes back only the last batch. Also relay any warning in `note` about refused batches or unknown results. If overlaps exist, propose a larger cell and re-run on a fresh layout or after undo. If `window_in_front` is a layout, ask the user to bring the floor plan forward. Overlaps include drawings that were already on the layout. If `size_unreadable` lists drawings, say their overlaps could not be checked.
 
 ## Never
@@ -29,9 +29,9 @@ Method: `domain/drawing-placement-archicad.md`.
 - Apply without a preview the user saw in this conversation.
 - Claim the layout is tidy when overlaps were not checked.
 
-## Single-use preview (live-tested on Archicad 28; the report of an interrupted write has offline tests only)
+## Single-use preview (live-tested on Archicad 28 before apply took the token alone; that change and the report of an interrupted write have offline tests only)
 
-Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project, plan and every setting that affects the result, and is consumed before dispatch. Give all settings at preview; a different setting at apply is refused before writing. If a write times out, fails partway or cannot be verified, relay what the error says: confirmed count and identifiers, the batch whose result is unknown, and what was not sent. Never call the unknown batch written or failed. Inspect the model first, then preview again and get a new confirmation.
+Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project, plan and every setting that affects the result, and is consumed before dispatch. Give all settings at preview. Apply takes only `port` and `plan_token` and refuses any other argument; to change a setting, preview again and get a new confirmation. If a write times out, fails partway or cannot be verified, relay what the error says: confirmed count and identifiers, the batch whose result is unknown, and what was not sent. Never call the unknown batch written or failed. Inspect the model first, then preview again and get a new confirmation.
 
 ## Known limit: duplicates are not refused
 

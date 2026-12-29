@@ -17,6 +17,9 @@ from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.openings import keyword_hit
 from archicad_study_mcp.tools.stories import resolve_story
 from archicad_study_mcp.tools.undo import outcome, undo_note
+from archicad_study_mcp.tools.write_previews import (
+    SINGLE_USE_NOTE, apply_preview, issue_preview, project_identity, with_preview_result,
+)
 
 WRITE_BATCH = 100
 TOL = 1e-6
@@ -90,34 +93,40 @@ def build_zone_height_plan(gw: ArchicadGateway, port: int, story: str | int, rul
 
 
 def preview_zone_heights_impl(gw, port, story, rules, default_height_m=None) -> dict:
-    p = build_zone_height_plan(gw, port, story, rules, default_height_m)
-    return p | {"preview_only": True,
+    project = project_identity(gw, port)
+    inputs = (story, rules, default_height_m)
+    p = build_zone_height_plan(gw, port, *inputs)
+    token = issue_preview(gw, port, project, "zone_heights", inputs, p)
+    return p | {"plan_token": token, "preview_only": True,
                 "note": ("Computed from a read of the model (ModifyZones has no dryRun); nothing changed. Show the "
-                         "plan to the user and call apply_zone_heights with plan_token only after confirmation.")}
+                         "plan to the user and ask them to confirm it.") + SINGLE_USE_NOTE}
 
 
-def apply_zone_heights_impl(gw, port, story, rules, plan_token_: str, default_height_m=None) -> dict:
-    p = build_zone_height_plan(gw, port, story, rules, default_height_m)
-    if p["plan_token"] != plan_token_:
-        raise ac.ArchicadDataError("The model changed since the preview (plan_token differs). Preview again.")
-    failed, wrote = [], []
-    for part in ac.chunks(p["plan"], WRITE_BATCH):
-        res = gw.tapir(port, "ModifyZones", {"zonesWithDetails": [
-            {"elementId": {"guid": r["guid"]}, "height": r["new_height_m"]} for r in part]})
-        for r, x in zip(part, _results(res, len(part), "ModifyZones")):
-            wrote.append(outcome(x, x.get("success")))
-            if not x.get("success"):
-                failed.append({"guid": r["guid"], "zone": r["zone"], "error": ac.error_text(x)})
-    ids = [r["guid"] for r in p["plan"]]
-    mismatched = []
-    for r, row in zip(p["plan"], ac.details_of(gw, port, ids, ["details"])):
-        got = (row.get("details") or {}).get("height") if "error" not in row else None
-        if not isinstance(got, (int, float)) or abs(got - r["new_height_m"]) > TOL:
-            mismatched.append({"guid": r["guid"], "zone": r["zone"], "expected": r["new_height_m"], "read_back": got})
-    return {"story": p["story"], "attempted": len(ids), "write_failed": failed,
+def apply_zone_heights_impl(gw, port, plan_token_: str) -> dict:
+    with apply_preview(gw, port, plan_token_, "zone_heights") as run:
+        p = build_zone_height_plan(gw, port, *run.inputs)
+        run.consume(p, writes=len(p["plan"]))
+        failed, wrote = [], []
+        for part in ac.chunks(p["plan"], WRITE_BATCH):
+            run.sending(len(part))
+            res = gw.tapir(port, "ModifyZones", {"zonesWithDetails": [
+                {"elementId": {"guid": r["guid"]}, "height": r["new_height_m"]} for r in part]})
+            for r, x in zip(part, _results(res, len(part), "ModifyZones")):
+                run.answered(r["guid"] if x.get("success") else None)
+                wrote.append(outcome(x, x.get("success")))
+                if not x.get("success"):
+                    failed.append({"guid": r["guid"], "zone": r["zone"], "error": ac.error_text(x)})
+        ids = [r["guid"] for r in p["plan"]]
+        mismatched = []
+        for r, row in zip(p["plan"], ac.details_of(gw, port, ids, ["details"])):
+            got = (row.get("details") or {}).get("height") if "error" not in row else None
+            if not isinstance(got, (int, float)) or abs(got - r["new_height_m"]) > TOL:
+                mismatched.append({"guid": r["guid"], "zone": r["zone"], "expected": r["new_height_m"], "read_back": got})
+        return with_preview_result({
+            "story": p["story"], "attempted": len(ids), "write_failed": failed,
             "read_back_ok": len(ids) - len(mismatched), "read_back_mismatch": mismatched,
             "skipped": p["skipped"], "success": not failed and not mismatched,
-            "note": undo_note(wrote, WRITE_BATCH, "zones")}
+            "note": undo_note(wrote, WRITE_BATCH, "zones")})
 
 
 # ---------------------------------------------------------------- texts
@@ -178,49 +187,55 @@ def build_text_plan(gw: ArchicadGateway, port: int, search: str, replace: str | 
 
 def preview_text_edits_impl(gw, port, search, replace=None, move_dx_m=0.0, move_dy_m=0.0, story=None,
                             case_sensitive=False) -> dict:
-    p = build_text_plan(gw, port, search, replace, move_dx_m, move_dy_m, story, case_sensitive)
-    return p | {"preview_only": True,
+    project = project_identity(gw, port)
+    inputs = (search, replace, move_dx_m, move_dy_m, story, case_sensitive)
+    p = build_text_plan(gw, port, *inputs)
+    token = issue_preview(gw, port, project, "text_edits", inputs, p)
+    return p | {"plan_token": token, "preview_only": True,
                 "note": ("Computed from a read of the model (ModifyTexts has no dryRun); nothing changed. Covers texts "
-                         "of the window in front (see window). Confirm with the user before applying.")}
+                         "of the window in front (see window). Confirm with the user before applying.")
+                + SINGLE_USE_NOTE}
 
 
-def apply_text_edits_impl(gw, port, search, plan_token_: str, replace=None, move_dx_m=0.0, move_dy_m=0.0,
-                          story=None, case_sensitive=False) -> dict:
-    p = build_text_plan(gw, port, search, replace, move_dx_m, move_dy_m, story, case_sensitive)
-    if p["plan_token"] != plan_token_:
-        raise ac.ArchicadDataError("The model changed since the preview (plan_token differs). Preview again.")
-    failed, wrote = [], []
-    for part in ac.chunks(p["plan"], WRITE_BATCH):
-        items = []
-        for r in part:
-            it = {"elementId": {"guid": r["guid"]}}
-            if "new_text" in r:
-                it["text"] = r["new_text"]
+def apply_text_edits_impl(gw, port, plan_token_: str) -> dict:
+    with apply_preview(gw, port, plan_token_, "text_edits") as run:
+        p = build_text_plan(gw, port, *run.inputs)
+        run.consume(p, writes=len(p["plan"]))
+        failed, wrote = [], []
+        for part in ac.chunks(p["plan"], WRITE_BATCH):
+            items = []
+            for r in part:
+                it = {"elementId": {"guid": r["guid"]}}
+                if "new_text" in r:
+                    it["text"] = r["new_text"]
+                if "new_position" in r:
+                    it["position"] = r["new_position"]
+                items.append(it)
+            run.sending(len(part))
+            res = gw.tapir(port, "ModifyTexts", {"textsWithDetails": items})
+            for r, x in zip(part, _results(res, len(part), "ModifyTexts")):
+                run.answered(r["guid"] if x.get("success") else None)
+                wrote.append(outcome(x, x.get("success")))
+                if not x.get("success"):
+                    failed.append({"guid": r["guid"], "error": ac.error_text(x)})
+        ids = [r["guid"] for r in p["plan"]]
+        mismatched = []
+        for r, row in zip(p["plan"], ac.details_of(gw, port, ids, ["details"])):
+            d = (row.get("details") or {}) if "error" not in row else {}
+            bad = []
+            if "new_text" in r and d.get("text") != r["new_text"]:
+                bad.append("text")
             if "new_position" in r:
-                it["position"] = r["new_position"]
-            items.append(it)
-        res = gw.tapir(port, "ModifyTexts", {"textsWithDetails": items})
-        for r, x in zip(part, _results(res, len(part), "ModifyTexts")):
-            wrote.append(outcome(x, x.get("success")))
-            if not x.get("success"):
-                failed.append({"guid": r["guid"], "error": ac.error_text(x)})
-    ids = [r["guid"] for r in p["plan"]]
-    mismatched = []
-    for r, row in zip(p["plan"], ac.details_of(gw, port, ids, ["details"])):
-        d = (row.get("details") or {}) if "error" not in row else {}
-        bad = []
-        if "new_text" in r and d.get("text") != r["new_text"]:
-            bad.append("text")
-        if "new_position" in r:
-            pos = d.get("position") or {}
-            if not all(isinstance(pos.get(k), (int, float)) and abs(pos[k] - r["new_position"][k]) <= TOL for k in "xy"):
-                bad.append("position")
-        if bad:
-            mismatched.append({"guid": r["guid"], "fields": bad, "read_back": {"text": d.get("text"),
-                                                                              "position": d.get("position")}})
-    return {"attempted": len(ids), "write_failed": failed, "read_back_ok": len(ids) - len(mismatched),
+                pos = d.get("position") or {}
+                if not all(isinstance(pos.get(k), (int, float)) and abs(pos[k] - r["new_position"][k]) <= TOL for k in "xy"):
+                    bad.append("position")
+            if bad:
+                mismatched.append({"guid": r["guid"], "fields": bad, "read_back": {"text": d.get("text"),
+                                                                                  "position": d.get("position")}})
+        return with_preview_result({
+            "attempted": len(ids), "write_failed": failed, "read_back_ok": len(ids) - len(mismatched),
             "read_back_mismatch": mismatched, "skipped": p["skipped"], "success": not failed and not mismatched,
-            "note": undo_note(wrote, WRITE_BATCH, "texts")}
+            "note": undo_note(wrote, WRITE_BATCH, "texts")})
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
@@ -230,11 +245,11 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         Nothing changes. Lists skipped (hotlinked, not editable) zones and returns a plan_token."""
         return preview_zone_heights_impl(gateway_provider(), port, story, rules, default_height_m)
 
-    def apply_zone_heights(port: int, story: str, rules: list[dict], plan_token: str,
-                           default_height_m: float | None = None) -> dict:
-        """Write the zone heights previewed by preview_zone_heights. Call only after the user confirmed that
-        preview. Refuses if the model changed; checks every per-element result and reads the heights back."""
-        return apply_zone_heights_impl(gateway_provider(), port, story, rules, plan_token, default_height_m)
+    def apply_zone_heights(port: int, plan_token: str) -> dict:
+        """Apply the preview from preview_zone_heights using its single-use plan_token and the same port.
+        Call only after the user confirmed that preview. Refuses if the model changed; checks every per-element
+        result and reads the heights back."""
+        return apply_zone_heights_impl(gateway_provider(), port, plan_token)
 
     def preview_text_edits(port: int, search: str, replace: str | None = None, move_dx_m: float = 0.0,
                            move_dy_m: float = 0.0, story: str | None = None, case_sensitive: bool = False) -> dict:
@@ -243,13 +258,11 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         return preview_text_edits_impl(gateway_provider(), port, search, replace, move_dx_m, move_dy_m, story,
                                        case_sensitive)
 
-    def apply_text_edits(port: int, search: str, plan_token: str, replace: str | None = None,
-                         move_dx_m: float = 0.0, move_dy_m: float = 0.0, story: str | None = None,
-                         case_sensitive: bool = False) -> dict:
-        """Apply the text edits previewed by preview_text_edits. Call only after the user confirmed that preview.
-        Refuses if the model changed; checks every per-element result and reads text and position back."""
-        return apply_text_edits_impl(gateway_provider(), port, search, plan_token, replace, move_dx_m, move_dy_m,
-                                     story, case_sensitive)
+    def apply_text_edits(port: int, plan_token: str) -> dict:
+        """Apply the preview from preview_text_edits using its single-use plan_token and the same port.
+        Call only after the user confirmed that preview. Refuses if the model changed; checks every per-element
+        result and reads text and position back."""
+        return apply_text_edits_impl(gateway_provider(), port, plan_token)
 
     return add_tools(server, [
         (preview_zone_heights, "Preview Zone Heights"),

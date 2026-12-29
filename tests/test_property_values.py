@@ -193,7 +193,7 @@ def test_remap_lists_zones_it_could_not_read(model):
     p = checks.preview_finish_code_remap_impl(model, 1, [TEXT], {"F03": "F02"})
     assert [r["guid"] for r in p["plan"]] == [g(140)]
     assert [(r["guid"], "not available" in r["error"]) for r in p["unreadable"]] == [(g(141), True)]
-    out = checks.apply_finish_code_remap_impl(model, 1, [TEXT], {"F03": "F02"}, p["plan_token"])
+    out = checks.apply_finish_code_remap_impl(model, 1, p["plan_token"])
     assert out["success"] and len(out["unreadable"]) == 1
 
 
@@ -554,7 +554,7 @@ def test_only_read_tools_ask_for_availability(model):
         {"elementId": {"guid": A}, "propertyId": {"guid": TEXT}, "propertyValue": {"value": "x"}}]}}
     batch.preview_command_batch_impl(model, 1, [cmd])
     p = checks.preview_finish_code_remap_impl(model, 1, [TEXT], {"F03": "F02"})
-    checks.apply_finish_code_remap_impl(model, 1, [TEXT], {"F03": "F02"}, p["plan_token"])
+    checks.apply_finish_code_remap_impl(model, 1, p["plan_token"])
     assert model.value_requests and not any("includeAvailability" in r for r in model.value_requests)
 
 

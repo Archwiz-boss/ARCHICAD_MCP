@@ -6,7 +6,7 @@ from threading import Event
 import pytest
 
 from archicad_study_mcp.archicad.common import ArchicadDataError
-from archicad_study_mcp.tools import batch
+from archicad_study_mcp.tools import batch, write_previews
 from fake_archicad import g
 from test_batch_write import MORPH, PROP, ZONE, model, prop, undefine
 
@@ -18,23 +18,23 @@ def preview(gw, commands):
 def test_a_creation_preview_is_single_use():
     gw = model()
     token = preview(gw, [MORPH])["plan_token"]
-    assert batch.apply_command_batch_impl(gw, 1, [MORPH], token)["success"]
+    assert batch.apply_command_batch_impl(gw, 1, token)["success"]
     with pytest.raises(ArchicadDataError, match="plan_token"):
-        batch.apply_command_batch_impl(gw, 1, [MORPH], token)
+        batch.apply_command_batch_impl(gw, 1, token)
     assert len(gw.batches) == 2
 
 
 def test_evicted_preview_explains_why_to_preview_again(monkeypatch):
-    monkeypatch.setattr(batch, "_previews", {})
+    monkeypatch.setattr(batch, "_previews", write_previews.PreviewTokens())
     gw = model()
     commands = [MORPH]
     oldest = preview(gw, commands)["plan_token"]
     for _ in range(256):
         latest = preview(gw, commands)["plan_token"]
     with pytest.raises(ArchicadDataError, match="older preview.*evicted.*preview again"):
-        batch.apply_command_batch_impl(gw, 1, commands, oldest)
+        batch.apply_command_batch_impl(gw, 1, oldest)
     assert all(entry.get("dryRun") for entry in gw.batches)
-    assert batch.apply_command_batch_impl(gw, 1, commands, latest)["success"]
+    assert batch.apply_command_batch_impl(gw, 1, latest)["success"]
 
 
 def test_parallel_apply_consumes_token_before_dispatch(monkeypatch):
@@ -51,11 +51,11 @@ def test_parallel_apply_consumes_token_before_dispatch(monkeypatch):
 
     monkeypatch.setattr(gw, "_t_ExecuteCommands", apply_blocked)
     with ThreadPoolExecutor(max_workers=1) as pool:
-        first = pool.submit(batch.apply_command_batch_impl, gw, 1, [MORPH], token)
+        first = pool.submit(batch.apply_command_batch_impl, gw, 1, token)
         try:
             assert dispatched.wait(5)
             with pytest.raises(ArchicadDataError, match="plan_token"):
-                batch.apply_command_batch_impl(gw, 1, [MORPH], token)
+                batch.apply_command_batch_impl(gw, 1, token)
         finally:
             finish.set()
         assert first.result()["success"]
@@ -72,11 +72,11 @@ def test_timeout_after_dispatch_consumes_preview(monkeypatch):
         raise TimeoutError("No reply")
 
     monkeypatch.setattr(gw, "_t_ExecuteCommands", apply_then_timeout)
-    result = batch.apply_command_batch_impl(gw, 1, [MORPH], token)
+    result = batch.apply_command_batch_impl(gw, 1, token)
     assert not result["success"] and result["written"] is None
     assert "check the model" in result["note"].lower()
     with pytest.raises(ArchicadDataError, match="plan_token"):
-        batch.apply_command_batch_impl(gw, 1, [MORPH], token)
+        batch.apply_command_batch_impl(gw, 1, token)
     assert len(gw.batches) == 2
 
 
@@ -92,7 +92,7 @@ def test_preview_cannot_cross_boundary(boundary):
     elif boundary == "restart":
         reload(batch)
     with pytest.raises(ArchicadDataError, match="plan_token"):
-        batch.apply_command_batch_impl(gw, port, [MORPH], token)
+        batch.apply_command_batch_impl(gw, port, token)
     assert len(gw.batches) == 1
 
 
@@ -104,10 +104,10 @@ def test_undefined_status_change_invalidates_preview(old, changed):
     token = preview(gw, commands)["plan_token"]
     gw.elements[ZONE]["props"][PROP] = changed
     with pytest.raises(ArchicadDataError, match="plan_token"):
-        batch.apply_command_batch_impl(gw, 1, commands, token)
+        batch.apply_command_batch_impl(gw, 1, token)
     gw.elements[ZONE]["props"][PROP] = old
     with pytest.raises(ArchicadDataError, match="plan_token"):
-        batch.apply_command_batch_impl(gw, 1, commands, token)
+        batch.apply_command_batch_impl(gw, 1, token)
     assert len(gw.batches) == 1
 
 
@@ -133,7 +133,7 @@ def test_literal_undefined_write_requires_literal_read_back():
     commands = [prop("<Undefined>")]
     token = preview(gw, commands)["plan_token"]
     gw.silently_drop_writes = True
-    result = batch.apply_command_batch_impl(gw, 1, commands, token)
+    result = batch.apply_command_batch_impl(gw, 1, token)
     assert not result["success"] and result["property_mismatch"]
 
 
@@ -145,7 +145,7 @@ def test_numeric_looking_spelling_depends_on_property_type(kind, success):
     commands = [prop("001")]
     token = preview(gw, commands)["plan_token"]
     gw.silently_drop_writes = True
-    result = batch.apply_command_batch_impl(gw, 1, commands, token)
+    result = batch.apply_command_batch_impl(gw, 1, token)
     assert result["success"] is success
 
 
@@ -155,7 +155,7 @@ def test_angle_property_is_written_in_degrees_and_typed_read_back_is_in_radians(
     gw.elements[ZONE]["props"][PROP] = "45"
     commands = [prop("90")]
     token = preview(gw, commands)["plan_token"]
-    assert batch.apply_command_batch_impl(gw, 1, commands, token)["success"]
+    assert batch.apply_command_batch_impl(gw, 1, token)["success"]
 
 
 @pytest.mark.parametrize("sent, display, kind, typed, success", [
@@ -195,7 +195,7 @@ def test_numeric_variants_against_si_and_typed_read_back(monkeypatch, sent, disp
         return answer
 
     monkeypatch.setattr(gw, "_t_ExecuteCommands", apply_then_read_back)
-    result = batch.apply_command_batch_impl(gw, 1, commands, token)
+    result = batch.apply_command_batch_impl(gw, 1, token)
     assert result["success"] is success
 
 
@@ -206,7 +206,7 @@ def test_numeric_list_uses_typed_items():
     commands = [prop("001;2")]
     token = preview(gw, commands)["plan_token"]
     gw.silently_drop_writes = True
-    assert batch.apply_command_batch_impl(gw, 1, commands, token)["success"]
+    assert batch.apply_command_batch_impl(gw, 1, token)["success"]
 
 
 def test_different_large_real_values_are_not_equal():
@@ -216,7 +216,7 @@ def test_different_large_real_values_are_not_equal():
     commands = [prop("1000000001")]
     token = preview(gw, commands)["plan_token"]
     gw.silently_drop_writes = True
-    assert not batch.apply_command_batch_impl(gw, 1, commands, token)["success"]
+    assert not batch.apply_command_batch_impl(gw, 1, token)["success"]
 
 
 def reset_to_default():
@@ -231,7 +231,7 @@ def test_default_has_its_own_preview_status_and_can_be_verified():
     p = preview(gw, commands)
     assert p["property_changes"][0]["new_status"] == "Default"
     assert preview(gw, [undefine()])["property_changes"][0]["new_status"] == "UserUndefined"
-    assert batch.apply_command_batch_impl(gw, 1, commands, p["plan_token"])["success"]
+    assert batch.apply_command_batch_impl(gw, 1, p["plan_token"])["success"]
 
 
 def test_matching_default_value_requires_is_default():
@@ -240,7 +240,7 @@ def test_matching_default_value_requires_is_default():
     commands = [reset_to_default()]
     token = preview(gw, commands)["plan_token"]
     gw.silently_drop_writes = True
-    assert not batch.apply_command_batch_impl(gw, 1, commands, token)["success"]
+    assert not batch.apply_command_batch_impl(gw, 1, token)["success"]
 
 
 def test_matching_value_does_not_confirm_an_override_of_a_default():
@@ -251,7 +251,7 @@ def test_matching_value_does_not_confirm_an_override_of_a_default():
     commands = [prop("true")]
     token = preview(gw, commands)["plan_token"]
     gw.silently_drop_writes = True
-    result = batch.apply_command_batch_impl(gw, 1, commands, token)
+    result = batch.apply_command_batch_impl(gw, 1, token)
     assert not result["success"] and result["verification"] == "mismatch"
     assert "still uses its default" in result["property_mismatch"][0]["reason"]
 
@@ -269,7 +269,7 @@ def test_missing_default_flag_is_unverified(monkeypatch):
         return answer
 
     monkeypatch.setattr(gw, "_t_GetTypedPropertyValuesOfElements", partial_response)
-    result = batch.apply_command_batch_impl(gw, 1, commands, token)
+    result = batch.apply_command_batch_impl(gw, 1, token)
     assert not result["success"] and result["verification"] == "unverified"
     assert "isDefault" in result["property_mismatch"][0]["reason"]
 
@@ -287,7 +287,7 @@ def test_raw_cell_error_is_kept_even_when_typed_read_says_undefined(monkeypatch)
         return read(parameters)
 
     monkeypatch.setattr(gw, "_t_GetPropertyValuesOfElements", partial_response)
-    result = batch.apply_command_batch_impl(gw, 1, commands, token)
+    result = batch.apply_command_batch_impl(gw, 1, token)
     assert not result["success"] and result["verification"] == "unverified"
     assert "Cell unavailable" in result["property_mismatch"][0]["reason"]
 
@@ -299,7 +299,7 @@ def test_undefined_default_does_not_confirm_an_explicit_undefined_write():
     commands = [undefine()]
     token = preview(gw, commands)["plan_token"]
     gw.silently_drop_writes = True
-    result = batch.apply_command_batch_impl(gw, 1, commands, token)
+    result = batch.apply_command_batch_impl(gw, 1, token)
     assert not result["success"] and result["verification"] == "mismatch"
     assert result["property_mismatch"][0]["expected_status"] == "userUndefined"
 
@@ -319,7 +319,7 @@ def test_read_back_failure_retains_the_batch_response(monkeypatch, failed_read):
         return response
 
     monkeypatch.setattr(gw, "_t_ExecuteCommands", apply_then_fail)
-    result = batch.apply_command_batch_impl(gw, 1, commands, token)
+    result = batch.apply_command_batch_impl(gw, 1, token)
     assert not result["success"] and result["written"] is True
     assert result["verification"] == "unverified" and result["batch_response"] == response
     assert "Ctrl+Z" in result["note"]
@@ -331,7 +331,7 @@ def test_creation_followed_by_deletion_is_not_missing():
     gw = model()
     commands = [MORPH, delete]
     token = preview(gw, commands)["plan_token"]
-    result = batch.apply_command_batch_impl(gw, 1, commands, token, allow_delete=True)
+    result = batch.apply_command_batch_impl(gw, 1, token, allow_delete=True)
     assert result["success"] and result["created_but_missing"] == []
     assert len(gw.elements) == 3
 
@@ -413,4 +413,4 @@ def test_preview_distinguishes_status_of_a_property_on_a_new_element(status):
     change, = result["property_changes"]
     assert "guid" not in change and change["trial_guid"] not in gw.elements
     assert change["old"] is None and change["new_status"] == status
-    assert batch.apply_command_batch_impl(gw, 1, commands, result["plan_token"])["success"]
+    assert batch.apply_command_batch_impl(gw, 1, result["plan_token"])["success"]
