@@ -234,3 +234,9 @@ def test_table_note_says_what_undo_leaves(cell, times):
     note = layers.apply_table_worksheet_impl(*args, p["plan_token"])["note"]
     assert f"Press Undo (Ctrl+Z) {times} in Archicad" in note and ONE_UNDO not in note
     assert "empty worksheet 'Areas' stays" in note and "delete it by hand" in note
+
+
+@pytest.mark.parametrize("n, said", [(3, False), (51, True)])
+def test_sections_note_leaves_out_the_steps_of_other_add_ons(n, said, monkeypatch):
+    out, _ = run(sections(n), "CreateSections", monkeypatch)
+    assert ("Another installed add-on can add undo steps of its own" in out["note"]) is said

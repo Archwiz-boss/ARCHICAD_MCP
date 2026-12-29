@@ -352,11 +352,14 @@ def apply_wall_sections_impl(gw, port, story, plan_token_: str, mode="parallel",
             (created.append((s, gid)) if gid else failed.append({"name": s["name"], "error": ac.error_text(x)}))
     names = {i["name"] for i in _flatten(_tree(gw, port, "project")) if i["type"] == "SectionItem"}
     missing = [s["name"] for s, _ in created if s["name"] not in names]
+    steps = undo_steps(wrote, WRITE_BATCH)
     return {"story": p["story"], "attempted": len(p["plan"]),
             "created": [{"name": s["name"], "wall": s["wall"], "guid": gid} for s, gid in created],
             "write_failed": failed, "read_back_missing": missing, "skipped": p["skipped"],
             "success": not failed and not missing,
-            "note": undo_note(undo_steps(wrote, WRITE_BATCH), "sections")}
+            "note": undo_note(steps, "sections") + (
+                " Another installed add-on can add undo steps of its own after new sections; the count leaves those out, "
+                "so look at the name of the step in Edit > Undo." if steps > 1 else "")}
 
 
 # ---------------------------------------------------------------- wall thickness dimensions
