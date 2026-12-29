@@ -22,7 +22,7 @@ Method: `domain/green-material-properties-archicad.md`.
 4. `preview_green_material_write(port, element_guids, certified, recycled_ratio, acoustic_nrc, slots)`.
 5. If `plan_token` is null, show `unreadable_fields` and stop: `not_available` means the property does not exist for that element, `read_failed` means Archicad did not give the value. Otherwise show fields and values, `skipped_not_editable`, `dry_run_failures`, and every expired licence.
 6. Expired licences: stop and ask. Only on the user's explicit approval pass `allow_expired=true`.
-7. After confirmation: `apply_green_material_write(port, plan_token)`; add `allow_expired=true` only with the approval from step 6.
+7. After confirmation: `apply_green_material_write(port, plan_token)`; add `allow_expired=true` only with the approval from step 6. Apply takes only `port` and `plan_token` (plus `allow_expired=true` when approved); to change a setting, preview again and get a new confirmation. If apply is refused, interrupted, or its result cannot be verified, read `domain/write-preview-archicad.md` section 單次預覽與套用規則 and section 寫入中斷與結果不明.
 8. If apply refuses because fields changed or could not be read, nothing was written: relay the elements, fields and both values, then preview again and get a new confirmation.
 9. Report `success`, failures, mismatches and `written_with_expired_licence`. When `note` gives a number of times to press Undo, relay it: every 500 values are one undo step, so one Undo takes back only the last batch. Also relay any warning in `note` about refused batches or unknown results.
 
@@ -32,8 +32,6 @@ Method: `domain/green-material-properties-archicad.md`.
 - Write an expired licence without explicit approval in this conversation.
 - Invent certificate data; every value comes from the user or their data source.
 
-## Single-use preview (live-tested on Archicad 28 before apply took the token alone; that change and the report of an interrupted write have offline tests only)
+## Change check before write
 
-Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project, plan and every setting that affects the result, and is consumed before dispatch. Give all settings at preview. Apply takes only `port` and `plan_token` and refuses any other argument; to change a setting, preview again and get a new confirmation. If a write times out, fails partway or cannot be verified, relay what the error says: confirmed count and identifiers, the batch whose result is unknown, and what was not sent. Never call the unknown batch written or failed. Inspect the model first, then preview again and get a new confirmation.
-
-Live-tested on Archicad 28, except for failed reads: apply reads the fields to write again and refuses the whole batch when one of them differs from the preview. A change made in the short time between that read and the end of the write is not noticed.
+Live-tested on Archicad 28, except for failed reads: apply reads the fields to write again and refuses the whole batch when one of them differs from the preview (read `domain/green-material-properties-archicad.md` section 不蓋掉預覽後的變更 when a change or failed read is reported). A change made in the short time between that read and the end of the write is not noticed.
