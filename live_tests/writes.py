@@ -1,0 +1,725 @@
+"""Write cases: fixed fixture values, hand-computed expectations and the exact requests an approval allows.
+
+Every expected number follows from the fixture dimensions in OPERATING.md and the formula in `oracle`. Nothing here is
+taken from the output of the tool under test. `state` reads the model directly, before and after the write."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Callable
+
+from .reader import MissingFixture, Reader
+from .safety import Approval
+from .scenarios import STORY, STORY_2, STORY_4, ZONE
+
+UNDO_ONE = "在 Archicad 按一次復原（Ctrl+Z）。"
+
+
+@dataclass
+class Plan:
+    """What one case resolved in the open project."""
+
+    inputs: dict
+    state: Callable[[], dict]
+    writes: list[Approval]
+    targets: Callable[[dict], bool]
+    dry_runs: list[Approval] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class WriteCase:
+    tool: str
+    target: str
+    preconditions: str
+    inputs: dict
+    oracle: str
+    cleanup: str
+    expected: dict  # preview, before, after
+    prepare: Callable[[Reader], Plan]
+    tolerance: float = 0.000001
+    stale: bool = False  # a second preview taken before the write must be refused after it
+    story: str = ""  # the story that has to be shown before the preview
+    min_tapir: tuple = ()
+
+    @property
+    def id(self) -> str:
+        return self.tool
+
+    @property
+    def preview(self) -> str:
+        return "preview_" + self.tool.removeprefix("apply_")
+
+    @property
+    def tools(self) -> list[str]:
+        return [self.preview, self.tool]
+
+
+def require(condition, message):
+    if not condition:
+        raise MissingFixture(message)
+
+
+def guids(preview, *path, key="guid") -> list:
+    rows = preview
+    for part in path:
+        rows = rows.get(part) or []
+    return [row.get(key) for row in rows]
+
+
+def xy(x, y) -> dict:
+    return {"x": x, "y": y}
+
+
+def element(guid) -> dict:
+    return {"elementId": {"guid": guid}}
+
+
+def switch_story(index) -> Approval:
+    return Approval("ChangeWindow", {"windowType": "FloorPlan", "storyIndex": index})
+
+
+def straight_wall(read: Reader, element_id: str, story: str, start, end) -> str:
+    """A basic straight wall 0.2 m thick and 3 m high exactly where the fixture puts it."""
+    guid, row = read.one("Wall", element_id)
+    d, index = row["details"], read.story(story)[0]
+    got = (d["begCoordinate"]["x"], d["begCoordinate"]["y"], d["endCoordinate"]["x"], d["endCoordinate"]["y"],
+           d["begThickness"], d["height"], d.get("bottomOffset") or 0.0)
+    want = (*start, *end, 0.2, 3.0, 0.0)
+    require(row["floorIndex"] == index and d.get("geometryType", "Straight") == "Straight"
+            and all(abs(a - b) <= 0.000001 for a, b in zip(got, want, strict=True)),
+            f"{element_id} 的樓層、起訖點、厚度、高度或底部偏移和測試模型不同。")
+    return guid
+
+
+# -- zone heights and texts ------------------------------------------------
+
+def prepare_zone_heights(read: Reader) -> Plan:
+    guid, row = read.one("Zone", "MCP-LIVE-ZONE-ID")
+    require(row["floorIndex"] == read.story(STORY)[0] and not row["details"].get("relativeTopStory"),
+            "Zone 101 的樓層或頂部連結不符合測試模型。")
+    return Plan(
+        {"story": STORY, "rules": [{"keywords": [ZONE], "height_m": 3.25}]},
+        lambda: {"height_m": read.detail(guid)["details"]["height"]},
+        [Approval("ModifyZones", {"zonesWithDetails": [element(guid) | {"height": 3.25}]})],
+        lambda p: guids(p, "plan") == [guid])
+
+
+def prepare_text_edits(read: Reader) -> Plan:
+    index = read.story(STORY)[0]
+    guid, row = read.one("Text", "MCP-LIVE-TEXT-ID")
+    require(row["floorIndex"] == index, "測試文字不在 MCP-LIVE-01。")
+    return Plan(
+        {"story": STORY, "search": "MCP-LIVE-TEXT-OLD", "replace": "MCP-LIVE-TEXT-NEW", "case_sensitive": True},
+        lambda: {"text": read.detail(guid)["details"]["text"]},
+        [Approval("ModifyTexts", {"textsWithDetails": [element(guid) | {"text": "MCP-LIVE-TEXT-NEW"}]})],
+        lambda p: guids(p, "plan") == [guid])
+
+
+# -- zone numbers and finish codes -----------------------------------------
+
+STORY_2_ZONES = ("MCP-LIVE-ZA", "MCP-LIVE-ZB", "MCP-LIVE-ZC")
+
+
+def story_2_zones(read: Reader) -> dict[str, str]:
+    index = read.story(STORY_2)[0]
+    listed = [(guid, row) for guid, row in read.elements("Zone") if row["floorIndex"] == index]
+    by_id = {row.get("id"): guid for guid, row in listed}
+    require(len(listed) == 3 and set(by_id) == set(STORY_2_ZONES), "MCP-LIVE-02 應只有 ZA、ZB、ZC 三個 Zone。")
+    return {name: by_id[name] for name in STORY_2_ZONES}
+
+
+def property_write(rows, prop, dry_run) -> Approval:
+    return Approval("SetPropertyValuesOfElements", {"elementPropertyValues": [
+        element(guid) | {"propertyId": {"guid": prop}, "propertyValue": {"value": value}} for guid, value in rows],
+        "dryRun": dry_run})
+
+
+def prepare_zone_numbering(read: Reader) -> Plan:
+    zones = story_2_zones(read)
+    prop = read.builtin_property("Zone_ZoneNumber")
+    rows = list(zip(zones.values(), ["201", "202", "203"], strict=True))
+    return Plan(
+        {"story": STORY_2, "start_number": "201"},
+        lambda: {name: read.detail(guid)["details"]["numberStr"] for name, guid in zones.items()},
+        [property_write(rows, prop, False)],
+        lambda p: guids(p, "plan") == list(zones.values()),
+        [property_write(rows, prop, True)])
+
+
+def prepare_finish_code_remap(read: Reader) -> Plan:
+    zones = story_2_zones(read)
+    prop = read.custom_property("Finish", "MCP-LIVE")
+    changed = {zones["MCP-LIVE-ZA"], zones["MCP-LIVE-ZC"]}
+    # The plan follows the order in which Archicad lists the zones.
+    rows = [(guid, "F09") for guid, _ in read.elements("Zone", ["floorIndex"]) if guid in changed]
+    return Plan(
+        {"code_properties": ["MCP-LIVE/Finish"], "mapping": {"F01": "F09"}, "story": STORY_2},
+        lambda: dict(zip(zones, read.property_texts(list(zones.values()), prop))),
+        [property_write(rows, prop, False)],
+        lambda p: guids(p, "plan") == [guid for guid, _ in rows],
+        [property_write(rows, prop, True)])
+
+
+# -- command batch ---------------------------------------------------------
+
+BATCH_TEXT = "MCP-LIVE-BATCH-NEW"
+BATCH_NAME = "MCP-LIVE batch"
+
+
+def prepare_command_batch(read: Reader) -> Plan:
+    zone = story_2_zones(read)["MCP-LIVE-ZB"]
+    index, level = read.story(STORY_2)
+    require(index == 1 and abs(level - 3.0) <= 0.000001, "MCP-LIVE-02 應為 index 1、標高 3 m。")
+    commands = [
+        {"command": "ModifyZones", "parameters": {"zonesWithDetails": [element(zone) | {"height": 3.4}]}},
+        {"command": "CreateTexts", "parameters": {"textsData": [
+            {"coordinate": {"x": 12.0, "y": 0.0, "z": 3.0}, "text": BATCH_TEXT, "floorIndex": 1}]}},
+    ]
+    body = {"commands": commands, "undoName": BATCH_NAME}
+
+    def state():
+        return {"height_m": read.detail(zone)["details"]["height"],
+                "new_texts": [{"floorIndex": row["floorIndex"]} for _, row in read.elements("Text")
+                              if row["details"].get("text") == BATCH_TEXT]}
+
+    return Plan({"commands": commands, "undo_name": BATCH_NAME}, state,
+                [Approval("ExecuteCommands", body)],
+                lambda p: guids(p, "elements") == [zone],
+                [Approval("ExecuteCommands", body | {"dryRun": True})])
+
+
+# -- beam to slab ----------------------------------------------------------
+
+def prepare_beam_slab(read: Reader) -> Plan:
+    index = read.story(STORY_2)[0]
+    beam, row = read.one("Beam", "MCP-LIVE-BEAM")
+    slab, slab_row = read.one("Slab", "MCP-LIVE-SLAB")
+    d = row["details"]
+    require(row["floorIndex"] == index and d.get("anchorPoint", "TopCenter").startswith("Top")
+            and slab_row["floorIndex"] == read.story("MCP-LIVE-03")[0], "梁或樓板的樓層、梁的錨點不符合測試模型。")
+
+    def state():
+        beam_box, slab_box = read.boxes([beam, slab])
+        return {"level_m": read.detail(beam)["details"]["level"], "beam_top_m": beam_box["zMax"],
+                "slab_bottom_m": slab_box["zMin"]}
+
+    return Plan({"story": STORY_2, "max_gap_m": 1.0, "beam_guids": [beam]}, state,
+                [Approval("ModifyBeams", {"beamsWithDetails": [element(beam) | {"level": 2.8}]})],
+                lambda p: guids(p, "plan") == [beam])
+
+
+# -- green material --------------------------------------------------------
+
+def prepare_green_material(read: Reader) -> Plan:
+    wall = straight_wall(read, "MCP-LIVE-DIM", STORY_4, (0, 24), (6, 24))
+    prop = read.custom_property("GreenMaterial_Certified")
+    rows = [(wall, "true")]
+    return Plan(
+        {"element_guids": [wall], "certified": True},
+        lambda: {"certified": read.property_texts([wall], prop)[0].lower()},
+        [property_write(rows, prop, False)],
+        lambda p: p.get("skipped_not_editable") == [],
+        [property_write(rows, prop, True)])
+
+
+# -- layer visibility ------------------------------------------------------
+
+def prepare_layer_visibility(read: Reader) -> Plan:
+    guid = read.layer("MCP-LIVE-HIDE")[0]
+    return Plan(
+        {"hide_keywords": ["MCP-LIVE-HIDE"]},
+        lambda: {"hidden": read.layer("MCP-LIVE-HIDE")[1]},
+        [Approval("ModifyLayers", {"layers": [{"attributeId": {"guid": guid}, "isHidden": True}]})],
+        lambda p: guids(p, "plan") == [guid])
+
+
+# -- table worksheet -------------------------------------------------------
+
+TABLE = {"name": "MCP-LIVE-TABLE", "reference_id": "LIVE-T1", "rows": [["A", "B"], ["1", ""]],
+         "col_widths_m": [1.0, 1.0], "row_height_m": 0.5}
+
+
+def prepare_table(read: Reader) -> Plan:
+    def sheets():
+        return [d for d in read.databases()
+                if d.get("name") == TABLE["name"] or d.get("referenceId") == TABLE["reference_id"]]
+
+    def state():
+        found = sheets()
+        lines, texts = 0, []
+        for sheet in found:
+            db = sheet["databaseId"]["guid"]
+            lines += len(read.elements("Line", ["type"], db))
+            texts += [row["details"]["text"] for _, row in read.elements("Text", ["details"], db)]
+        return {"worksheets": len(found), "lines": lines, "texts": sorted(texts)}
+
+    # Lines at y = 0, -0.5, -1 and x = 0, 1, 2. Text: x = cell left + 0.1, y = cell bottom + 0.1.
+    lines = [((0.0, -0.5 * r), (2.0, -0.5 * r)) for r in range(3)] + [((x, 0.0), (x, -1.0)) for x in (0.0, 1.0, 2.0)]
+    texts = [("A", 0.1, -0.4), ("B", 1.1, -0.4), ("1", 0.1, -0.9)]
+
+    def in_new_sheet(key, items):
+        return lambda answers: {"databaseId": {"guid": answers[0]["databases"][0]["databaseId"]["guid"]}, key: items}
+
+    return Plan(
+        dict(TABLE), state,
+        [Approval("CreateWorksheets", {"worksheetsData": [{"name": TABLE["name"],
+                                                           "referenceId": TABLE["reference_id"]}]}),
+         Approval("CreateLineElements", in_new_sheet("linesData", [
+             {"begCoordinate": xy(*a), "endCoordinate": xy(*b)} for a, b in lines]), any_window=True),
+         Approval("CreateTexts", in_new_sheet("textsData", [
+             {"coordinate": {"x": x, "y": y, "z": 0.0}, "text": text, "height": 2.5} for text, x, y in texts]),
+             any_window=True)],
+        lambda p: True)
+
+
+# -- place views -----------------------------------------------------------
+
+def prepare_place_views(read: Reader) -> Plan:
+    layout = read.nav_item("LayoutBook", "LayoutItem", "MCP-LIVE-LAYOUT")
+    view = read.nav_item("PublicViewMap", "StoryItem", "MCP-LIVE-PLAN")
+    database = read.database_of(layout)
+
+    def state():
+        return {"drawings": [{"x_min": row["details"]["bounds"]["xMin"], "y_min": row["details"]["bounds"]["yMin"]}
+                             for _, row in read.elements("Drawing", ["details"], database)]}
+
+    return Plan(
+        {"layout": "LIVE-01 MCP-LIVE-LAYOUT", "views": ["LIVE MCP-LIVE-PLAN"], "columns": 1, "origin_x_m": 0.02,
+         "origin_y_m": 0.02, "cell_width_m": 0.3, "cell_height_m": 0.2},
+        state,
+        [Approval("CreateDrawings", {"drawingsData": [{"navigatorItemId": {"guid": view},
+                                                       "layoutDatabaseId": {"guid": database},
+                                                       "position": xy(0.02, 0.02)}]}),
+         # Only if Archicad left the layout in front: the tool goes back to the floor plan it came from.
+         Approval("ChangeWindow", {"windowType": "FloorPlan", "storyIndex": read.shown_story()},
+                  optional=True, any_window=True)],
+        lambda p: guids(p, "plan", key="navigator_guid") == [view] and p["layout"]["database_guid"] == database)
+
+
+# -- curtain wall ----------------------------------------------------------
+
+def curtain_panels(read: Reader, wall: str) -> list[tuple[str, dict]]:
+    """Visible panels by position: rows from the top, then along the reference line (which runs along +x)."""
+    result = read.tapir("GetSubelementsOfHierarchicalElements", {"elements": [element(wall)]})
+    panels = [p["elementId"]["guid"] for p in result["subelements"][0].get("cWallPanels") or []]
+    rows = [(guid, row["details"]) for guid, row in zip(panels, read.details(panels, ["details"]), strict=True)
+            if not row["details"].get("isHidden")]
+    return sorted(rows, key=lambda r: (-round(r[1]["centroid"]["z"], 1), round(r[1]["centroid"]["x"], 1)))
+
+
+def prepare_curtain_wall(read: Reader) -> Plan:
+    wall, row = read.one("CurtainWall", "MCP-LIVE-CW")
+    d = row["details"]
+    sizes = [(d.get(key) or {}).get("sizes") for key in ("primaryPattern", "secondaryPattern")]
+    require(row["floorIndex"] == read.story(STORY_4)[0]
+            and sizes == [[1.0], [1.0]] and len(d.get("referenceLine") or []) == 2
+            and {1, 2} <= {c.get("classIndex") for c in d.get("panelClasses") or []},
+            "帷幕牆需為單段直線、分格單元 1 × 1 m、含面板類別 1 與 2。")
+    return Plan(
+        {"cw_guid": wall, "pattern": [["2"]]},
+        lambda: {"classes": [panel["classIndex"] for _, panel in curtain_panels(read, wall)]},
+        [Approval("ModifyCurtainWalls", {"curtainWallsWithDetails": [
+            element(wall) | {"cells": [{"columnIndex": 0, "rowIndex": 0, "panelClassIndex": 2}]}]})],
+        lambda p: guids(p, "plan") == [guid for guid, _ in curtain_panels(read, wall)])
+
+
+# -- sections and dimensions ------------------------------------------------
+
+def prepare_wall_sections(read: Reader) -> Plan:
+    wall = straight_wall(read, "MCP-LIVE-SW", STORY_4, (0, 20), (6, 20))
+    index, level = read.story(STORY_4)
+    require(abs(level - 9.0) <= 0.000001, "MCP-LIVE-04 標高應為 9 m。")
+    require(any((row["details"].get("ownerElementId") or {}).get("guid") == wall
+                for _, row in read.elements("Door")), "MCP-LIVE-SW 上需要一扇門。")
+
+    def state():
+        return {"sections": sorted(i["name"] for i in read.navigator("ProjectMap")
+                                   if i.get("type") == "SectionItem" and i["name"].startswith("MCP-LIVE-S"))}
+
+    return Plan(
+        {"story": STORY_4, "wall_guids": [wall], "name_prefix": "MCP-LIVE-S", "start_number": 1, "mode": "parallel",
+         "offset_m": 0.5, "margin_m": 0.3, "height_margin_m": 0.5},
+        state,
+        [switch_story(index), Approval("CreateSections", {"sectionsData": [{
+            "startCoordinate": xy(-0.3, 19.3), "endCoordinate": xy(6.3, 19.3), "depth": 1.2, "name": "MCP-LIVE-S01",
+            "floorIndex": index, "details": {"verticalRange": "Limited", "relativeToStory": False,
+                                             "verticalRangeMin": 8.5, "verticalRangeMax": 12.5}}]})],
+        lambda p: guids(p, "plan", key="wall_guid") == [wall])
+
+
+def prepare_wall_dimensions(read: Reader) -> Plan:
+    wall = straight_wall(read, "MCP-LIVE-DIM", STORY_4, (0, 24), (6, 24))
+    index = read.story(STORY_4)[0]
+
+    def state():
+        ids = [guid for guid, _ in read.elements("Dimension", ["type"])]
+        rows = read.tapir("GetDimensionData", {"elements": [element(g) for g in ids]})["dimensionsData"] if ids else []
+        return {"values": [row["witnessPoints"][1]["dimensionValue"] for row in rows
+                           if [p.get("baseElementId", {}).get("guid") for p in row.get("witnessPoints") or []]
+                           == [wall, wall]]}
+
+    return Plan(
+        {"story": STORY_4, "wall_guids": [wall], "position_ratio": 0.5}, state,
+        [switch_story(index), Approval("CreateWallThicknessDimensions", {"dimensionsData": [
+            {"wallId": {"guid": wall}, "referencePoint": xy(3.0, 24.0), "direction": xy(0.0, 1.0)}]})],
+        lambda p: guids(p, "plan", key="wall_guid") == [wall])
+
+
+# -- creation --------------------------------------------------------------
+
+MATERIAL = "MCP-LIVE-MATERIAL"
+
+
+def creation_story(read: Reader) -> int:
+    index, level = read.story(STORY_4)
+    require(index == 3 and abs(level - 9.0) <= 0.000001, "MCP-LIVE-04 應為 index 3、標高 9 m。")
+    return index
+
+
+def prepare_columns(read: Reader) -> Plan:
+    index = creation_story(read)
+    material = read.attribute("BuildingMaterial", MATERIAL)["guid"]
+
+    def state():
+        return {"columns": [{"floorIndex": row["floorIndex"], "x": d["origin"]["x"], "y": d["origin"]["y"],
+                             "width_m": d["segments"][0]["width"], "depth_m": d["segments"][0]["depth"],
+                             "height_m": d["height"], "section": d["segments"][0]["structureType"],
+                             "round": d["segments"][0]["circleBased"]}
+                            for _, row in read.named("Column", "MCP-LIVE-C1") for d in [row["details"]]]}
+
+    return Plan(
+        {"story": STORY_4, "columns": [{"x": 10.0, "y": 0.0, "width": 0.4, "depth": 0.5, "label": "MCP-LIVE-C1"}],
+         "height_m": 3.0, "building_material": MATERIAL},
+        state,
+        [switch_story(index), Approval("CreateColumns", {"columnsData": [{
+            "coordinates": {"x": 10.0, "y": 0.0, "z": 9.0}, "floorIndex": index, "height": 3.0, "width": 0.4,
+            "depth": 0.5, "axisRotationAngle": 0.0, "circleBased": False, "id": "MCP-LIVE-C1",
+            "buildingMaterialId": {"guid": material}}]})],
+        lambda p: p["building_material"]["guid"] == material)
+
+
+def prepare_beams(read: Reader) -> Plan:
+    index = creation_story(read)
+    material = read.attribute("BuildingMaterial", MATERIAL)["guid"]
+
+    def state():
+        out = []
+        for _, row in read.named("Beam", "MCP-LIVE-NB1"):
+            d = row["details"]
+            geometry = (d.get("segments") or [{}])[0].get("geometry") or {}
+            out.append({"floorIndex": row["floorIndex"], "start": xy(d["begCoordinate"]["x"], d["begCoordinate"]["y"]),
+                        "end": xy(d["endCoordinate"]["x"], d["endCoordinate"]["y"]),
+                        "width_m": geometry.get("width", d.get("width")),
+                        "height_m": geometry.get("height", d.get("height")), "reference_line_m": d["zCoordinate"]})
+        return {"beams": out}
+
+    return Plan(
+        {"story": STORY_4, "beams": [{"start": xy(10.0, 4.0), "end": xy(16.0, 4.0), "id": "MCP-LIVE-NB1"}],
+         "level_m": 3.0, "width_m": 0.3, "height_m": 0.6, "building_material": MATERIAL},
+        state,
+        [switch_story(index), Approval("CreateBeams", {"beamsData": [{
+            "begCoordinate": xy(10.0, 4.0), "endCoordinate": xy(16.0, 4.0), "floorIndex": index, "zCoordinate": 12.0,
+            "width": 0.3, "height": 0.6, "id": "MCP-LIVE-NB1", "buildingMaterialId": {"guid": material}}]})],
+        lambda p: p["building_material"]["guid"] == material)
+
+
+GRID_LINES = [((20.0, -1.0), (20.0, 5.0)), ((25.0, -1.0), (25.0, 5.0)),
+              ((19.0, 0.0), (26.0, 0.0)), ((19.0, 4.0), (26.0, 4.0))]
+
+
+def prepare_grids(read: Reader) -> Plan:
+    index = creation_story(read)
+
+    def state():
+        rows = read.tapir("GetGridElements", {"includeParameters": False}).get("gridElements") or []
+        lines = [{"x": r["pos"]["x"], "y": r["pos"]["y"], "angle_deg": round(r["angle"] * 180 / 3.141592653589793, 4)
+                  % 360, "length_m": r["length"]} for r in rows if r.get("floorIndex") == index]
+        return {"grids": sorted(lines, key=lambda g: (round(g["angle_deg"]), round(g["x"], 3), round(g["y"], 3)))}
+
+    return Plan(
+        {"x_spacings_m": [5.0], "y_spacings_m": [4.0], "origin_x_m": 20.0, "origin_y_m": 0.0, "extension_m": 1.0,
+         "story": STORY_4},
+        state,
+        [switch_story(index), Approval("CreateGridElements", {"gridElements": [
+            {"begCoordinate": xy(*a), "endCoordinate": xy(*b), "floorIndex": index} for a, b in GRID_LINES]})],
+        lambda p: True)
+
+
+# Three panels across at 0, 1.5 and 3 m and two up at 9 and 10.5 m, 0.2 m in front of the reference line at y = 28.
+PANELS = [(x, z) for z in (9.0, 10.5) for x in (0.0, 1.5, 3.0)]
+
+
+def prepare_facade(read: Reader) -> Plan:
+    wall = straight_wall(read, "MCP-LIVE-FW", STORY_4, (0, 28), (4, 28))
+    index = creation_story(read)
+
+    def state():
+        ids = [guid for guid, row in read.elements("Morph", ["floorIndex"]) if row["floorIndex"] == index]
+        boxes = [{"x_min": b["xMin"], "x_max": b["xMax"], "y_min": b["yMin"], "y_max": b["yMax"],
+                  "z_min": b["zMin"], "z_max": b["zMax"]} for b in read.boxes(ids)]
+        return {"panels": sorted(boxes, key=lambda b: (round(b["z_min"], 3), round(b["x_min"], 3)))}
+
+    axes = {"xAxis": {"x": 1.0, "y": 0.0, "z": 0.0}, "yAxis": {"x": 0.0, "y": -1.0, "z": 0.0},
+            "zAxis": {"x": 0, "y": 0, "z": 1}}
+    return Plan(
+        {"wall_guid": wall, "panel_width_m": 1.0, "panel_height_m": 1.0, "gap_m": 0.5, "side": "right",
+         "face_offset_m": 0.2},
+        state,
+        [switch_story(index), Approval("CreateMorphs", {"morphsData": [
+            {"basePoint": {"x": x, "y": 27.8, "z": z}, "size": {"x": 1.0, "y": 0.05, "z": 1.0}} | axes
+            for x, z in PANELS]})],
+        lambda p: True)
+
+
+# -- catalogue ---------------------------------------------------------------
+
+def story_row(index, name):
+    return {"index": index, "name": name}
+
+
+WRITE_CASES = (
+    WriteCase(
+        "apply_zone_heights", "Zone 101 高度 3 → 3.25 m",
+        "Zone 101 在 MCP-LIVE-01，固定高度 3 m、無樓層連結、可編輯。",
+        {"story": STORY, "rules": [{"keywords": [ZONE], "height_m": 3.25}]},
+        "預覽與原值依模型設定；套用後直接用 Tapir GetDetailsOfElements 讀回高度。", UNDO_ONE,
+        {"preview": {"story": story_row(0, STORY), "plan": [{"old_height_m": 3.0, "new_height_m": 3.25}],
+                     "skipped": [], "unchanged": 0},
+         "before": {"height_m": 3.0}, "after": {"height_m": 3.25}},
+        prepare_zone_heights, stale=True),
+    WriteCase(
+        "apply_text_edits", "文字 MCP-LIVE-TEXT-OLD → NEW",
+        "MCP-LIVE-01 有一個可編輯的純文字 MCP-LIVE-TEXT-OLD，Element ID 為 MCP-LIVE-TEXT-ID。",
+        {"story": STORY, "search": "MCP-LIVE-TEXT-OLD", "replace": "MCP-LIVE-TEXT-NEW", "case_sensitive": True},
+        "依人工設定的文字預先寫下替換結果；套用後直接用 Tapir GetDetailsOfElements 讀回。", UNDO_ONE,
+        {"preview": {"plan": [{"old_text": "MCP-LIVE-TEXT-OLD", "new_text": "MCP-LIVE-TEXT-NEW"}], "skipped": []},
+         "before": {"text": "MCP-LIVE-TEXT-OLD"}, "after": {"text": "MCP-LIVE-TEXT-NEW"}},
+        prepare_text_edits, stale=True),
+    WriteCase(
+        "apply_zone_numbering", "MCP-LIVE-02 的 ZA、ZB、ZC 改號為 201–203",
+        "MCP-LIVE-02 只有三個可編輯 Zone：ZA (0,6)–(4,9) 號碼 901、ZB (5,6)–(9,9) 號碼 902、"
+        "ZC (0,0)–(4,3) 號碼 903。其他 Zone 沒有用 201–203。",
+        {"story": STORY_2, "start_number": "201"},
+        "形心 Y：ZA、ZB 為 7.5，ZC 為 1.5，差 6 m 大於容差 3 m，分兩列；由上而下、由左而右為 ZA、ZB、ZC。"
+        "讀回用 GetDetailsOfElements 的 numberStr。", UNDO_ONE,
+        {"preview": {"count": 3, "will_change": 3, "unchanged": 0, "range": ["201", "203"],
+                     "plan": [{"old_number": "901", "new_number": "201"}, {"old_number": "902", "new_number": "202"},
+                              {"old_number": "903", "new_number": "203"}],
+                     "skipped": [], "conflicts": [], "dry_run_failures": []},
+         "before": {"MCP-LIVE-ZA": "901", "MCP-LIVE-ZB": "902", "MCP-LIVE-ZC": "903"},
+         "after": {"MCP-LIVE-ZA": "201", "MCP-LIVE-ZB": "202", "MCP-LIVE-ZC": "203"}},
+        prepare_zone_numbering, stale=True),
+    WriteCase(
+        "apply_finish_code_remap", "MCP-LIVE-02 的裝修代碼 F01 → F09",
+        "自訂文字屬性 MCP-LIVE/Finish 可用於 Zone：ZA 為 F01、ZB 為 F02、ZC 為 F01。",
+        {"code_properties": ["MCP-LIVE/Finish"], "mapping": {"F01": "F09"}, "story": STORY_2},
+        "只有完整代碼等於 F01 的 ZA、ZC 要改，ZB 保持 F02。", UNDO_ONE,
+        {"preview": {"plan": [{"old": "F01", "new": "F09"}, {"old": "F01", "new": "F09"}], "skipped": [],
+                     "unreadable": [], "dry_run_failures": []},
+         "before": {"MCP-LIVE-ZA": "F01", "MCP-LIVE-ZB": "F02", "MCP-LIVE-ZC": "F01"},
+         "after": {"MCP-LIVE-ZA": "F09", "MCP-LIVE-ZB": "F02", "MCP-LIVE-ZC": "F09"}},
+        prepare_finish_code_remap, stale=True),
+    WriteCase(
+        "apply_command_batch", "批次：ZB 高度 3 → 3.4 m，並在 MCP-LIVE-02 建一個文字",
+        "ZB 固定高度 3 m、無樓層連結；MCP-LIVE-02 為 index 1、標高 3 m，且是畫面上顯示的樓層；"
+        "模型沒有內容為 MCP-LIVE-BATCH-NEW 的文字。",
+        {"commands": "ModifyZones（ZB 高度 3.4）＋ CreateTexts（(12, 0, 3)、floorIndex 1）", "undo_name": BATCH_NAME},
+        "新元件明寫 floorIndex 1，預覽的樓層應為 index 1、basis 為 written。套用後讀回高度，並找出新文字的樓層。",
+        "在 Archicad 按一次復原（步驟名稱 MCP-LIVE batch）。",
+        {"preview": {"success": True, "commands": ["ModifyZones", "CreateTexts"], "property_changes_total": 0,
+                     "deletes": [], "new_elements": {
+                         "current_story": story_row(1, STORY_2), "bound_to_current_story": False,
+                         "stories": [{"commandIndex": 1, "command": "CreateTexts", "count": 1,
+                                      "story": story_row(1, STORY_2), "basis": "written"}]}},
+         "before": {"height_m": 3.0, "new_texts": []},
+         "after": {"height_m": 3.4, "new_texts": [{"floorIndex": 1}]}},
+        prepare_command_batch, stale=True, story=STORY_2),
+    WriteCase(
+        "apply_beam_slab_alignment", "梁 MCP-LIVE-BEAM 升到樓板 MCP-LIVE-SLAB 底",
+        "MCP-LIVE-02 的水平梁 MCP-LIVE-BEAM (21,12)–(27,12)，高 0.6 m、錨點上緣、相對樓層高度 2.5 m；"
+        "MCP-LIVE-03 的樓板 MCP-LIVE-SLAB (20,10)–(28,14)，厚 0.2 m、頂面對齊該樓層標高 6 m。",
+        {"story": STORY_2, "max_gap_m": 1.0, "beam_guids": ["MCP-LIVE-BEAM"]},
+        "梁頂 = 3 + 2.5 = 5.5；板底 = 6 − 0.2 = 5.8；新的相對高度 = 5.8 − 3 = 2.8，位移 0.3 m。"
+        "前後都用 Get3DBoundingBoxes 核對梁頂與板底。", UNDO_ONE,
+        {"preview": {"plan": [{"old_level_m": 2.5, "new_level_m": 2.8, "shift_m": 0.3, "beam_top_m": 5.5,
+                               "slab_bottom_m": 5.8}], "skipped": [], "unchanged": 0, "unreadable": 0},
+         "before": {"level_m": 2.5, "beam_top_m": 5.5, "slab_bottom_m": 5.8},
+         "after": {"level_m": 2.8, "beam_top_m": 5.8, "slab_bottom_m": 5.8}},
+        prepare_beam_slab, tolerance=0.001, stale=True),
+    WriteCase(
+        "apply_green_material_write", "牆 MCP-LIVE-DIM 的 GreenMaterial_Certified 設為是",
+        "自訂是／否屬性 GreenMaterial_Certified 可用於牆，MCP-LIVE-DIM 的值為否。",
+        {"element_guids": ["MCP-LIVE-DIM"], "certified": True},
+        "一個元件、一個欄位，共寫 1 個值；讀回文字不分大小寫為 true。", UNDO_ONE,
+        {"preview": {"elements": 1, "skipped_not_editable": [], "expired_licences": [], "writes": 1,
+                     "dry_run_failures": [], "fields": [{"property": "GreenMaterial_Certified", "value": True}]},
+         "before": {"certified": "false"}, "after": {"certified": "true"}},
+        prepare_green_material, stale=True),
+    WriteCase(
+        "apply_layer_visibility", "隱藏圖層 MCP-LIVE-HIDE",
+        "圖層 MCP-LIVE-HIDE 目前顯示、上面沒有元件，其他圖層名稱不含這個字串。",
+        {"hide_keywords": ["MCP-LIVE-HIDE"]},
+        "只有一個圖層名稱符合關鍵字；讀回用 GetLayers 的 isHidden。",
+        "圖層顯示不在復原清單，不要按 Ctrl+Z。在圖層設定把 MCP-LIVE-HIDE 改回顯示。",
+        {"preview": {"window": "FloorPlan", "plan": [{"name": "MCP-LIVE-HIDE", "hide": True}], "conflicts": []},
+         "before": {"hidden": False}, "after": {"hidden": True}},
+        prepare_layer_visibility, stale=True),
+    WriteCase(
+        "apply_table_worksheet", "新工作圖 MCP-LIVE-TABLE（2 × 2 表格）",
+        "沒有名稱 MCP-LIVE-TABLE 或 ID LIVE-T1 的視圖；線與文字工具的預設圖層在新工作圖中看得到。",
+        dict(TABLE),
+        "水平線 3 條、垂直線 3 條共 6 條；非空格 3 個；總寬 1 + 1 = 2 m，總高 0.5 × 2 = 1 m。"
+        "讀回用 GetDatabases 找工作圖，再讀其中的線與文字。",
+        "按兩次復原退掉線與文字。空的工作圖 MCP-LIVE-TABLE 會留下，要手動刪除。",
+        {"preview": {"rows": 2, "lines": 6, "texts": 3, "size_m": [2.0, 1.0], "name_conflicts": [], "layer": None},
+         "before": {"worksheets": 0, "lines": 0, "texts": []},
+         "after": {"worksheets": 1, "lines": 6, "texts": ["1", "A", "B"]}},
+        prepare_table, stale=True),
+    WriteCase(
+        "apply_place_views", "視圖 MCP-LIVE-PLAN 放到圖紙 MCP-LIVE-LAYOUT",
+        "圖紙 MCP-LIVE-LAYOUT 是空的（沒有任何圖面）；視圖 MCP-LIVE-PLAN 存在。",
+        {"layout": "LIVE-01 MCP-LIVE-LAYOUT", "views": ["LIVE MCP-LIVE-PLAN"], "columns": 1, "origin_x_m": 0.02,
+         "origin_y_m": 0.02, "cell_width_m": 0.3, "cell_height_m": 0.2},
+        "1 欄 1 列，左下角就是指定原點 (0.02, 0.02)。讀回用該圖紙資料庫內 Drawing 的 bounds。",
+        "按一次復原。復原後 Archicad 可能停在圖紙視窗，請切回平面圖。",
+        {"preview": {"plan": [{"view": "LIVE MCP-LIVE-PLAN", "cell": [0, 0], "position_m": xy(0.02, 0.02)}],
+                     "scale": None, "grid": {"columns": 1, "rows": 1, "cell_m": [0.3, 0.2]}},
+         "before": {"drawings": []}, "after": {"drawings": [{"x_min": 0.02, "y_min": 0.02}]}},
+        prepare_place_views, tolerance=0.0001),
+    WriteCase(
+        "apply_curtain_panel_pattern", "帷幕牆 MCP-LIVE-CW 的 8 片面板改為類別 2",
+        "MCP-LIVE-04 有單段直線帷幕牆 MCP-LIVE-CW (0,32)–(4,32)，高 2 m、分格 1 × 1 m、圖樣從起點開始；"
+        "面板類別 1、2 都存在（名稱不要是純數字），8 片目前全是類別 1，沒有合併、刪除或斜框。",
+        {"cw_guid": "MCP-LIVE-CW", "pattern": [["2"]]},
+        "4 欄 × 2 列 = 8 片，全部由 1 改 2；分格單元是 1 × 1，只改單元內的一格。讀回逐片的 classIndex。", UNDO_ONE,
+        {"preview": {"rows": 2, "cols": 4, "plan": [{"row": r, "col": c, "new_class_index": 2}
+                                                    for r in range(2) for c in range(4)],
+                     "unchanged": 0, "method": "pattern unit", "blocked": None},
+         "before": {"classes": [1] * 8}, "after": {"classes": [2] * 8}},
+        prepare_curtain_wall, stale=True),
+    WriteCase(
+        "apply_wall_sections", "牆 MCP-LIVE-SW 建剖面 MCP-LIVE-S01",
+        "MCP-LIVE-04（標高 9 m）有直牆 MCP-LIVE-SW (0,20)–(6,20)，厚 0.2、高 3 m，牆上有一扇門；"
+        "沒有名稱以 MCP-LIVE-S 開頭的剖面。",
+        {"story": STORY_4, "wall_guids": ["MCP-LIVE-SW"], "name_prefix": "MCP-LIVE-S", "start_number": 1,
+         "mode": "parallel", "offset_m": 0.5, "margin_m": 0.3, "height_margin_m": 0.5},
+        "退距 0.5 + 0.2 = 0.7，線從 (-0.3, 19.3) 到 (6.3, 19.3)；深度 0.7 + 0.2 + 0.3 = 1.2；"
+        "範圍 9 − 0.5 = 8.5 到 9 + 3 + 0.5 = 12.5。讀回只核對專案對應表的名稱。",
+        "按一次復原；其他附加元件可能多加復原步驟，按之前看「編輯」選單的步驟名稱。",
+        {"preview": {"mode": "parallel", "plan": [{"name": "MCP-LIVE-S01", "start": xy(-0.3, 19.3),
+                                                   "end": xy(6.3, 19.3), "depth_m": 1.2, "bottom_m": 8.5,
+                                                   "top_m": 12.5}],
+                     "skipped": [], "name_conflicts": [], "unreadable": 0},
+         "before": {"sections": []}, "after": {"sections": ["MCP-LIVE-S01"]}},
+        prepare_wall_sections, stale=True),
+    WriteCase(
+        "apply_wall_thickness_dimensions", "牆 MCP-LIVE-DIM 標一道牆厚",
+        "MCP-LIVE-04 有單一材料直立直牆 MCP-LIVE-DIM (0,24)–(6,24)，厚 0.2、高 3 m，牆上還沒有牆厚標註。",
+        {"story": STORY_4, "wall_guids": ["MCP-LIVE-DIM"], "position_ratio": 0.5},
+        "標註點在參考線中點 (3, 24)，方向垂直牆 (0, 1)；單一材料牆的值等於牆厚 0.2。讀回用 GetDimensionData。",
+        UNDO_ONE,
+        {"preview": {"plan": [{"reference_point": xy(3.0, 24.0), "direction": xy(0.0, 1.0), "thickness_m": 0.2,
+                               "expected_value_m": 0.2, "expected_basis": "wall_thickness"}],
+                     "summary": {"walls": 1, "composite_walls": 0, "expected_value_unknown": 0},
+                     "skipped": [], "unreadable": 0},
+         "before": {"values": []}, "after": {"values": [0.2]}},
+        prepare_wall_dimensions, tolerance=0.00001),
+    WriteCase(
+        "apply_create_columns", "MCP-LIVE-04 建一支柱 MCP-LIVE-C1",
+        "MCP-LIVE-04 為 index 3、標高 9 m；建材 MCP-LIVE-MATERIAL 存在；沒有 Element ID 為 MCP-LIVE-C1 的柱。",
+        {"story": STORY_4, "columns": [{"x": 10.0, "y": 0.0, "width": 0.4, "depth": 0.5, "label": "MCP-LIVE-C1"}],
+         "height_m": 3.0, "building_material": MATERIAL},
+        "柱立在樓層標高 9 m、位置 (10, 0)、斷面 0.4 × 0.5、高 3 m、矩形。讀回用 GetDetailsOfElements。", UNDO_ONE,
+        {"preview": {"story": {"index": 3, "name": STORY_4, "level_m": 9.0}, "count": 1, "height_m": 3.0,
+                     "building_material": {"name": MATERIAL},
+                     "plan_total": 1, "plan_listed": 1, "plan_omitted": 0,
+                     "sizes": [{"shape": "rectangular", "width_m": 0.4, "depth_m": 0.5, "height_m": 3.0, "count": 1}],
+                     "plan": [{"x": 10.0, "y": 0.0, "width": 0.4, "depth": 0.5, "angle": 0.0, "round": False,
+                               "id": "MCP-LIVE-C1"}]},
+         "before": {"columns": []},
+         "after": {"columns": [{"floorIndex": 3, "x": 10.0, "y": 0.0, "width_m": 0.4, "depth_m": 0.5,
+                                "height_m": 3.0, "section": "Basic", "round": False}]}},
+        prepare_columns, tolerance=0.0001),
+    WriteCase(
+        "apply_create_beams", "MCP-LIVE-04 建一支梁 MCP-LIVE-NB1",
+        "MCP-LIVE-04 為 index 3、標高 9 m；建材 MCP-LIVE-MATERIAL 存在；沒有 Element ID 為 MCP-LIVE-NB1 的梁。",
+        {"story": STORY_4, "beams": [{"start": xy(10.0, 4.0), "end": xy(16.0, 4.0), "id": "MCP-LIVE-NB1"}],
+         "level_m": 3.0, "width_m": 0.3, "height_m": 0.6, "building_material": MATERIAL},
+        "參考線高程 = 9 + 3 = 12 m，軸線 (10, 4)–(16, 4)，斷面 0.3 × 0.6。讀回用 GetDetailsOfElements。", UNDO_ONE,
+        {"preview": {"count": 1, "reference_line_m": 12.0, "building_material": {"name": MATERIAL},
+                     "plan_total": 1, "plan_listed": 1, "plan_omitted": 0,
+                     "sizes": [{"width_m": 0.3, "height_m": 0.6, "count": 1}],
+                     "plan": [{"start": xy(10.0, 4.0), "end": xy(16.0, 4.0), "width": 0.3, "height": 0.6,
+                               "id": "MCP-LIVE-NB1"}]},
+         "before": {"beams": []},
+         "after": {"beams": [{"floorIndex": 3, "start": xy(10.0, 4.0), "end": xy(16.0, 4.0), "width_m": 0.3,
+                              "height_m": 0.6, "reference_line_m": 12.0}]}},
+        prepare_beams, tolerance=0.0001),
+    WriteCase(
+        "apply_create_grids", "MCP-LIVE-04 建 4 條軸線",
+        "MCP-LIVE-04 為 index 3 且沒有軸線；整個模型只有測試模型那 1 條軸線。",
+        {"x_spacings_m": [5.0], "y_spacings_m": [4.0], "origin_x_m": 20.0, "origin_y_m": 0.0, "extension_m": 1.0,
+         "story": STORY_4},
+        "X 位置 20、25，Y 位置 0、4，兩端各延伸 1 m：水平線長 7 m、垂直線長 6 m。讀回用 GetGridElements。",
+        UNDO_ONE,
+        {"preview": {"story_index": 3, "existing_grid_elements": 1, "x_positions_m": [20.0, 25.0],
+                     "y_positions_m": [0.0, 4.0],
+                     "plan": [{"label": label, "start": xy(*a), "end": xy(*b)}
+                              for label, (a, b) in zip(["1", "2", "A", "B"], GRID_LINES)]},
+         "before": {"grids": []},
+         "after": {"grids": [{"x": 19.0, "y": 0.0, "angle_deg": 0.0, "length_m": 7.0},
+                             {"x": 19.0, "y": 4.0, "angle_deg": 0.0, "length_m": 7.0},
+                             {"x": 20.0, "y": -1.0, "angle_deg": 90.0, "length_m": 6.0},
+                             {"x": 25.0, "y": -1.0, "angle_deg": 90.0, "length_m": 6.0}]}},
+        prepare_grids, tolerance=0.0001),
+    WriteCase(
+        "apply_facade_panels", "牆 MCP-LIVE-FW 右側建 6 片立面板",
+        "Tapir 3.2.0 以上。MCP-LIVE-04 有直牆 MCP-LIVE-FW (0,28)–(4,28)，厚 0.2、高 3 m；該樓層沒有 Morph。",
+        {"wall_guid": "MCP-LIVE-FW", "panel_width_m": 1.0, "panel_height_m": 1.0, "gap_m": 0.5, "side": "right",
+         "face_offset_m": 0.2},
+        "欄數 floor((4 + 0.5) / 1.5) = 3，列數 floor((3 + 0.5) / 1.5) = 2；左右餘量 0。右側即 −Y，"
+        "板在 y 27.75–27.8、x 起點 0、1.5、3、z 起點 9、10.5。讀回用 Get3DBoundingBoxes。", UNDO_ONE,
+        {"preview": {"grid": {"rows": 2, "cols": 3}, "side": "right", "face_offset_m": 0.2, "story_index": 3,
+                     "warning": None, "panel_count": 6, "plan_total": 6, "plan_listed": 6, "plan_omitted": 0,
+                     "sizes": [{"width_m": 1.0, "height_m": 1.0, "depth_m": 0.05, "count": 6}],
+                     "plan": [{"row": r, "col": c, "depth_m": 0.05,
+                               "base": {"x": 1.5 * c, "y": 27.8, "z": 9.0 + 1.5 * r},
+                               "size": {"x": 1.0, "y": 0.05, "z": 1.0}} for r in range(2) for c in range(3)]},
+         "before": {"panels": []},
+         "after": {"panels": [{"x_min": x, "x_max": x + 1.0, "y_min": 27.75, "y_max": 27.8, "z_min": z,
+                               "z_max": z + 1.0} for x, z in PANELS]}},
+        prepare_facade, tolerance=0.001, min_tapir=(3, 2, 0)),
+)
+
+BY_TOOL = {case.tool: case for case in WRITE_CASES}
+
+
+@dataclass(frozen=True)
+class Rejection:
+    """An apply that has to be refused without writing."""
+
+    id: str
+    preview_of: str  # the write case whose preview gives the token
+    apply: str
+    oracle: str
+    extra_settings: bool = False
+    expect: str = "no longer matches"
+
+    @property
+    def tools(self) -> list[str]:
+        return [BY_TOOL[self.preview_of].preview, self.apply]
+
+    @property
+    def preconditions(self) -> str:
+        return BY_TOOL[self.preview_of].preconditions + "（在寫入案例之前執行）"
+
+
+REJECTIONS = (
+    Rejection("reject_extra_settings", "apply_zone_heights", "apply_zone_heights",
+              "經 MCP server 呼叫套用時多給 story 與 rules：應在詢問 Archicad 之前就拒絕。",
+              extra_settings=True, expect="does not take"),
+    Rejection("reject_other_tool_token", "apply_text_edits", "apply_zone_heights",
+              "把文字修改預覽的憑證交給 Zone 高度套用：應拒絕，文字與高度都不變。"),
+    Rejection("reject_batch_token", "apply_zone_heights", "apply_command_batch",
+              "把 Zone 高度預覽的憑證交給批次套用：應拒絕，高度不變。"),
+)
