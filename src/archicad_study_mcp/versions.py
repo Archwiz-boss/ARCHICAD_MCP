@@ -6,6 +6,7 @@ claims to support. Docs (docs/version-support.md) and tests read it from here.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Literal
 
@@ -144,13 +145,18 @@ class TapirVersionError(RuntimeError):
 
 
 def require_facade_tapir(tapir_version: str | None) -> None:
-    """Raise unless the Tapir version is known and new enough for facade panels."""
-    known = isinstance(tapir_version, str) and any(_parse(tapir_version))
+    """Raise unless the Tapir version is known and new enough for facade panels.
+
+    Only two to four plain numbers count as a version. A pre-release such as 3.2.0-beta may lack the correction, so
+    anything else is treated as unreadable. This is stricter than _parse, which the other checks use."""
+    known = isinstance(tapir_version, str) and re.fullmatch(r"[0-9]{1,9}(\.[0-9]{1,9}){1,3}", tapir_version)
     if known:
-        have, need = _parse(tapir_version), _parse(FACADE_MIN_TAPIR_VERSION)
+        have, need = (tuple(map(int, v.split("."))) for v in (tapir_version, FACADE_MIN_TAPIR_VERSION))
         if have + (0,) * (len(need) - len(have)) >= need:
             return
-    found = f"The connected Tapir is {tapir_version}." if known else "The version of the connected Tapir could not be read."
+    found = (f"The connected Tapir is {tapir_version}." if known else
+             "The version of the connected Tapir could not be read" +
+             (f" as plain numbers: it says {tapir_version!r}." if tapir_version else "."))
     raise TapirVersionError(
         f"Facade panels need Tapir {FACADE_MIN_TAPIR_VERSION} or later. {found} Nothing was created. Reason: according to "
         "the release notes and source code of Tapir, earlier versions turn a new Morph the opposite way, so on walls in "
