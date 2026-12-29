@@ -14,7 +14,7 @@ from archicad_study_mcp.tools.write_previews import (
     SINGLE_USE_NOTE, PreviewInputError, apply_preview, issue_preview, project_identity, with_preview_result,
 )
 from archicad_study_mcp.tools.edits import _results, plan_token
-from archicad_study_mcp.tools.undo import NOT_ATOMIC, outcome, undo_note
+from archicad_study_mcp.tools.undo import outcome, undo_note
 from archicad_study_mcp.versions import TapirVersionError, require_facade_tapir
 
 MAX_PANELS = 2000
@@ -199,7 +199,7 @@ def apply_curtain_panel_pattern_impl(gw, port, cw_guid, pattern, plan_token_: st
         raise ac.ArchicadDataError(p["blocked"] + " Nothing was changed.")
     name = p["curtain_wall"]
     if not p["plan"]:
-        return {"curtain_wall": name, "attempted": 0, "success": True, "note": NOT_ATOMIC}
+        return {"curtain_wall": name, "attempted": 0, "success": True, "note": undo_note([], 1, "panels")}
     res = _results(gw.tapir(port, "ModifyCurtainWalls", {"curtainWallsWithDetails": [
         {"elementId": {"guid": cw_guid}} | p["_fields"]]}), 1, "ModifyCurtainWalls")[0]
     failed = [] if res.get("success") else [ac.error_text(res) or "ModifyCurtainWalls failed"]
@@ -212,10 +212,14 @@ def apply_curtain_panel_pattern_impl(gw, port, cw_guid, pattern, plan_token_: st
     got = {(c["row"], c["col"]): c["class_index"] for c in now["cells"]}
     mismatched = [{"row": r, "col": c, "expected": names.get(cls), "read_back": names.get(got.get((r, c)))}
                   for (r, c), cls in p["_wanted"].items() if got.get((r, c)) != cls]
+    wrote = outcome(res, res.get("success"))
+    if not wrote and (any(moved) or got != {(c["row"], c["col"]): c["class_index"] for c in before["cells"]}):
+        wrote = None  # the wall did change, so a refusal does not prove that nothing was written
     return {"curtain_wall": name, "attempted": len(p["plan"]), "method": p["method"], "write_failed": failed,
             "read_back_mismatch": mismatched, "grid_changed": any(moved),
             "success": not failed and not mismatched and not any(moved),
-            "note": ("The panel grid moved; undo in Archicad (Ctrl+Z). " if any(moved) else "") + NOT_ATOMIC}
+            "note": (("The panel grid moved; undo in Archicad (Ctrl+Z). " if wrote else "The panel grid moved. ")
+                     if any(moved) else "") + undo_note([wrote], 1, "panels")}
 
 
 # ---------------------------------------------------------------- facade panels (morph boxes on a wall face)

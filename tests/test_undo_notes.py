@@ -356,3 +356,95 @@ def test_layer_without_an_attribute_id_keeps_its_row(layered, monkeypatch, ref):
     monkeypatch.setattr(layers, "_layers", lambda gw, port: rows)
     assert [r["name"] for r in layers.list_layers_impl(layered, 1)["layers"]] == [
         "Plants", "Furniture", "Notes", "Archicad Layer", BUILT_IN, "Extra"]
+
+
+# ---- grids and curtain walls: one command per write ------------------------
+
+def grid_lines(monkeypatch, answer=None):
+    case = (model(), structure, "create_grids", {"x_spacings_m": [6], "y_spacings_m": [8]})
+    return run(case, "CreateGridElements", monkeypatch, {1} if answer else (), answer)[0]
+
+
+def test_grids_that_were_written_keep_the_note(monkeypatch):
+    out = grid_lines(monkeypatch)
+    assert out["success"] and out["note"].startswith(ONE_UNDO) and "unknown" not in out["note"]
+
+
+def test_partly_refused_grids_keep_the_note(monkeypatch):
+    out = grid_lines(monkeypatch, lambda reply: {"elements": refuse(reply)["elements"][:1] + reply["elements"][1:]})
+    assert len(out["created"]) == 3 and out["note"].startswith(ONE_UNDO) and "unknown" not in out["note"]
+
+
+def test_refused_grids_do_not_ask_to_undo(monkeypatch):
+    out = grid_lines(monkeypatch, refuse)
+    assert not out["success"] and not out["created"] and out["note"].startswith(NOTHING) and ONE_UNDO not in out["note"]
+
+
+def test_grids_without_a_clear_answer_are_not_called_nothing_written(monkeypatch):
+    note = grid_lines(monkeypatch, say_nothing)["note"]
+    assert NOTHING not in note and "The result of 4 item(s) is unknown" in note
+
+
+def curtain(monkeypatch, wanted="Solid", answer=None, moved=False, changed=False):
+    """A curtain wall of one glass panel; answer replaces what Archicad says about the write."""
+    gw = model()
+    gw.panel_class_names = {1: "Glass", 2: "Solid"}
+    pattern = {"logic": "FixedSizes", "origin": "StartWithPattern"}
+    gw.add_element(g(2), "CurtainWallPanel", 0, {"centroid": {"x": 0.5, "y": 0, "z": 0.5}, "className": "Glass",
+                                                 "classIndex": 1, "isHidden": False, "segmentIndex": 0, "at": (0, 0)})
+    gw.add_element(g(1), "CurtainWall", 0, {
+        "referenceLine": [{"x": 0, "y": 0}, {"x": 1, "y": 0}], "primaryPattern": pattern | {"sizes": [1.0]},
+        "secondaryPattern": pattern | {"sizes": [1.0]},
+        "cells": [{"columnIndex": 0, "rowIndex": 0, "panelClassIndex": 1}],
+        "panelClasses": [{"classIndex": 1, "className": "Glass"}, {"classIndex": 2, "className": "Solid"}]})
+    gw.elements[g(1)]["panels"] = [g(2)]
+    tapir = gw.tapir
+
+    def dispatch(port, name, params=None):
+        if name != "ModifyCurtainWalls":
+            return tapir(port, name, params)
+        reply = tapir(port, name, params) if answer is None or changed else {}
+        reply = reply if answer is None else {"executionResults": [answer]}
+        if moved:
+            gw.elements[g(2)]["details"]["centroid"] = {"x": 0.9, "y": 0, "z": 0.5}
+        return reply
+
+    monkeypatch.setattr(gw, "tapir", dispatch)
+    p = design.preview_curtain_panel_pattern_impl(gw, 1, g(1), [[wanted]])
+    return design.apply_curtain_panel_pattern_impl(gw, 1, g(1), [[wanted]], p["plan_token"])
+
+
+REFUSED = {"success": False, "error": {"code": -1, "message": "refused"}}
+
+
+def test_changed_curtain_wall_keeps_the_note(monkeypatch):
+    out = curtain(monkeypatch)
+    assert out["success"] and out["note"] == ONE_UNDO
+
+
+def test_curtain_wall_whose_grid_moved_keeps_the_note(monkeypatch):
+    out = curtain(monkeypatch, moved=True)
+    assert out["grid_changed"] and out["note"] == "The panel grid moved; undo in Archicad (Ctrl+Z). " + ONE_UNDO
+
+
+def test_unchanged_curtain_wall_does_not_ask_to_undo(monkeypatch):
+    out = curtain(monkeypatch, "Glass")
+    assert out == {"curtain_wall": g(1), "attempted": 0, "success": True, "note": NOTHING}
+
+
+def test_refused_curtain_wall_does_not_ask_to_undo(monkeypatch):
+    out = curtain(monkeypatch, answer=REFUSED)
+    assert not out["success"] and out["write_failed"] and out["note"] == NOTHING
+
+
+@pytest.mark.parametrize("answer, moved", [({}, False), ({}, True), (REFUSED, True)])
+def test_curtain_wall_with_an_unclear_result_is_not_called_nothing_written(answer, moved, monkeypatch):
+    out = curtain(monkeypatch, answer=answer, moved=moved)
+    assert not out["success"] and NOTHING not in out["note"] and "undo in Archicad" not in out["note"]
+    assert "The result of 1 item(s) is unknown" in out["note"] and ("grid moved" in out["note"]) is moved
+
+
+def test_refused_curtain_wall_whose_panels_changed_is_not_called_nothing_written(monkeypatch):
+    out = curtain(monkeypatch, answer=REFUSED, changed=True)
+    assert out["write_failed"] and not out["read_back_mismatch"]
+    assert NOTHING not in out["note"] and "The result of 1 item(s) is unknown" in out["note"]
