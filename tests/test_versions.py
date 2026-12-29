@@ -56,8 +56,9 @@ def test_readmes_give_the_live_counts():
     zh = (root / "README.md").read_text(encoding="utf-8")
     en = (root / "README.en.md").read_text(encoding="utf-8")
     assert f"有 {n['passed']} 支通過，{n['ran']} 支可以執行但數值未核對，{n['retest']} 支待重測" in zh
+    retest_verb = "needs" if n["retest"] == 1 else "need"
     assert f"{n['passed']} of {sum(n.values())} tools passed live testing, {n['ran']} ran with output values still to be " \
-           f"checked, and {n['retest']} need retesting" in en
+           f"checked, and {n['retest']} {retest_verb} retesting" in en
 
 
 def test_tapir_minimum():
