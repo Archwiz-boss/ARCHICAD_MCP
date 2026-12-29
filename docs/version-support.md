@@ -40,14 +40,15 @@
 - 批次寫入的 2 支另外在四個提交上分段測試：d978fa8、b2ef7e2、66fe975、5fe3dfe，全部符合預期，當時改為通過。之後又改了樓層標高、宿主牆與 Zone 樓層的判斷，先改回待重測，再由第十輪重測。範圍見[批次寫入的範圍](#批次寫入的範圍)。
 - 第十輪（2026-12-29）用 **Tapir 3.2.0** 重測 commit 1825795 的 `preview_command_batch`、`apply_command_batch`，指定的 10 項全部通過，改回通過。範圍見[第十輪的範圍](#第十輪的範圍)。
 - 第十一輪（2026-12-29）用 **Tapir 3.2.0** 重測建柱、建梁、軸線、立面板、牆厚標註、放置視圖、綠建材寫入共 14 支（commit 9b5e6f4，綠建材另在 6852e2b 重跑）。12 支改回通過，牆厚標註 2 支因複合牆的標註值不對，維持待重測。範圍見[第十一輪的範圍](#第十一輪的範圍)。
+- 第十二輪（2026-12-29）用 **Tapir 3.2.0** 重測牆厚標註的 2 支：全部項目在 commit ebb726b 測，只有一項和預期不同：超過 50 道時要復原好幾次，訊息沒有寫。訊息在 f0473f1 修正並重跑，次數相符。2 支改回通過。範圍見[第十二輪的範圍](#第十二輪的範圍)。
 
-第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 只測過第十輪的 2 支與第十一輪的 14 支，其他工具沒有用 3.2.0 重測。
+第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 只測過第十輪的 2 支與第十一輪的 14 支（其中牆厚標註 2 支在第十二輪重測），其他工具沒有用 3.2.0 重測。
 
-### 通過（54 支）
+### 通過（56 支）
 
 讀取結果與已知答案一致，或寫入後讀回正確：
 
-`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`preview_zone_heights`、`apply_zone_heights`、`preview_zone_numbering`、`apply_zone_numbering`、`preview_finish_code_remap`、`apply_finish_code_remap`、`preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`check_wall_orientation`、`get_green_material_info`、`preview_wall_sections`、`apply_wall_sections`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_text_edits`、`apply_text_edits`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_table_worksheet`、`apply_table_worksheet`、`count_openings_by_zone`、`check_walking_distance`、`get_stories`、`list_properties`、`get_element_table`、`check_duplicate_marks`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`、`get_exterior_openings_by_zone`、`preview_command_batch`、`apply_command_batch`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_create_grids`、`apply_create_grids`、`preview_facade_panels`、`apply_facade_panels`、`preview_place_views`、`apply_place_views`、`preview_green_material_write`、`apply_green_material_write`
+`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`preview_zone_heights`、`apply_zone_heights`、`preview_zone_numbering`、`apply_zone_numbering`、`preview_finish_code_remap`、`apply_finish_code_remap`、`preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`check_wall_orientation`、`get_green_material_info`、`preview_wall_sections`、`apply_wall_sections`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_text_edits`、`apply_text_edits`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_table_worksheet`、`apply_table_worksheet`、`count_openings_by_zone`、`check_walking_distance`、`get_stories`、`list_properties`、`get_element_table`、`check_duplicate_marks`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`、`get_exterior_openings_by_zone`、`preview_command_batch`、`apply_command_batch`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_create_grids`、`apply_create_grids`、`preview_facade_panels`、`apply_facade_panels`、`preview_place_views`、`apply_place_views`、`preview_green_material_write`、`apply_green_material_write`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions`
 
 有些情境沒有測到：
 
@@ -63,6 +64,7 @@
 下列工具仍標為通過，但有些行為是在實機測試之後才改的，或實機沒有遇到，**這些部分只有離線測試**：
 
 - 建柱、建梁、軸線、立面板、放置視圖、綠建材寫入：寫入中斷時的數量回報，以及綠建材欄位讀取失敗時的拒絕。
+- 牆厚標註：讀回的數字和預期不同、讀回指令失敗、標註讀不到或顯示自訂文字、複合結構讀不到或各層相加不等於牆厚、多批中有一批全部沒有建立，以及寫入中斷時的回報。Tapir 3.0.0 沒有實機比對。
 - `count_openings_by_zone`：天窗的各 Zone 數量，以及沒有 ID 或圖庫元件名稱的門窗分組。
 - `get_green_material_info`：整列讀取失敗的元件改計入「資料不明」；部分欄位讀不到時的合併。
 - `highlight_elements_by_value`：輸入的文字剛好等於圖例「其他」那一列時，分開顯示。
@@ -82,13 +84,9 @@
 - `check_detectors_by_zone` 只測到「數量不足」，沒有測到距離檢查。
 - `check_parking_spaces`、`find_tall_walls` 這一輪改了讀不到屬性時的處理。`find_tall_walls` 新舊版在實機比較過，有填值的結果相同，但數值沒有逐一核對；第八輪的模型沒有車位；之後另放 6 個車位補測，分組、數量與寬長不足都和手算相同，熱連結與讀不到尺寸的車位沒有測到，所以維持未核對。
 
-### 待重測（2 支）
+### 待重測（0 支）
 
-`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions` 在第十一輪實測，單次使用、改設定後拒絕、移動牆或改牆厚後拒絕、換專案拒絕與復原都符合預期，但**複合牆的標註值不對**，所以維持待重測：
-
-- 複合牆的標註量到的是核心厚度，不是總厚，參考線在六種位置（外側、中心、內側、核心外側、核心中心、核心內側）都一樣。總厚 0.287 m、核心 0.100 m 的牆都標成 0.100；總厚 0.300 m、核心 0.250 m 的牆標成 0.250。兩個量測點落在核心的外側面與內側面。
-- 單一材料牆的三種位置（外側、中心、內側）標註值都等於牆厚。
-- 工具預覽寫的是總厚，套用後只核對標註有建立，不核對標註值，所以仍回報成功。直接呼叫 Tapir 3.2.0 的同一個指令，結果相同。**套用後請人工核對標註值。**
+目前沒有。
 
 ### 第八輪的範圍
 
@@ -206,6 +204,46 @@
 分批：柱 201 支、梁 201 支、立面板 144 片、綠建材 504 筆，各分兩批，全部寫入。
 
 沒有測到：真的刪除視圖（只用改名模擬）、寫入中斷時的數量回報、讀取失敗的拒絕（這兩項只有離線測試）、Teamwork、熱連結，以及其他 Archicad 版本。
+
+### 第十二輪的範圍
+
+2026-12-29，Archicad 28 build 3001（Windows）、Tapir 3.2.0。小型測試模型，每一項先寫下預期再執行。
+
+| 項目 | 結果 |
+|---|---|
+| 單一材料牆 2 道、單層核心複合牆 4 道 | 預期值與讀回值逐道相符，單一材料牆是牆厚，複合牆是核心厚度，不是總厚。`verification` 是 `checked`，`success` 是 true |
+| 什麼都沒改就套用 | 沒有誤擋，包含各層厚度有尾數的複合結構 |
+| 預覽後改核心厚度（總厚不變、總厚跟著變）、改構造層的類別、換另一個複合結構、改成單一材料（總厚不變） | 都在寫入前拒絕，模型沒有改變 |
+| 多層核心、沒有核心、複雜斷面、斜牆 | 預覽標不明並附原因；套用後 `success` 是 false，列為已建立但未核對，附讀回值。實際標到的數字見下表 |
+| 3 道相符、2 道未核對混在一批 | 數量正確，兩類都列對 |
+| 同一份預覽再套用、預覽後移動牆或改牆厚、換到另一個專案 | 都拒絕，模型沒有改變 |
+| 首層全部 197 道牆 | 分批寫入與讀回，129 道相符、68 道未核對；清單列 50 道，總數與省略數正確，數字沒有對錯牆 |
+| 尺寸喜好設定 5 個 | 都是 `checked`。用帶自訂文字的標註建立的喜好設定，文字沒有套到新標註，新標註仍顯示量測值，所以也是 `checked` |
+| 不存在的喜好設定名稱 | 預覽沒有擋下；套用時每道牆都回報錯誤，沒有建立標註，`success` 是 false |
+| 復原 | 50 道以內按一次回到原狀。**超過 50 道時，每 50 道是一個復原步驟**：51 道要按 2 次，101 道與 142 道要按 3 次，和訊息寫的次數相同。整批都沒有建立時，不會留下復原步驟 |
+
+預期值不明的牆，實際標到的數字（單位 m，構造由外往內）：
+
+| 牆 | 構造 | 總厚 | 標到 | 等於 |
+|---|---|---|---|---|
+| 相鄰兩層核心 | 飾面 0.015、核心 0.12、核心 0.08、飾面 0.025 | 0.24 | 0.2 | 兩層核心相加 |
+| 相鄰三層核心 | 飾面 0.01、核心 0.05、核心 0.06、核心 0.07、飾面 0.02 | 0.21 | 0.18 | 三層核心相加 |
+| 核心不相鄰（一） | 核心 0.09、其他 0.05、核心 0.07、飾面 0.02 | 0.23 | 0.21 | 兩層核心加中間那一層 |
+| 核心不相鄰（二） | 飾面 0.011、核心 0.06、其他 0.04、核心 0.03、其他 0.02 | 0.161 | 0.13 | 兩層核心加中間那一層 |
+| 沒有核心 | 飾面 0.013、其他 0.15、飾面 0.027 | 0.19 | 0.19 | 總厚 |
+| 複雜斷面（一） | 斷面定義寬 0.287，核心寬 0.1 | 0.300 | 0.113 | 斷面定義的核心寬再加 0.013，和總厚比定義多出的量相同 |
+| 複雜斷面（二） | 斷面定義寬 0.23，核心寬 0.19 | 0.300 | 0.26 | 斷面定義的核心寬再加 0.07，和總厚比定義多出的量相同 |
+| 斜牆，單一材料，80 度 | 單一材料 0.2 | 0.2 | 0.203 | 牆厚除以 sin 80° |
+| 斜牆，複合，80 度 | 核心 0.1，只有一層 | 0.287 | 0.102 | 核心厚度除以 sin 80° |
+| 雙斜牆，80 度與 100 度 | 單一材料 0.2 | 0.2 | 0.588 | 不等於牆厚；和這道牆在牆底以上 1.1 m 處的水平寬度相同（計算值） |
+
+每種只測上列的牆，參考線都在外側，工具仍把這些牆標為預期值不明。
+
+量測點的位置：Tapir 把牆厚標註的兩點固定接在牆上編號 11 與 21。直接用 Tapir 逐一試編號 1 到 40，直立的複合牆上，11 與 21 落在最外側與最內側核心的兩面，10 與 20 落在牆的兩個外側面，25 落在參考線上。同一道複合牆接 10 與 20 量到總厚，接 11 與 21 量到核心厚度。單一材料牆的 10 與 11、20 與 21 位置相同。
+
+沒有測到：讀回的數字不同、讀回指令失敗、手動標註的比對、改變尺寸工具預設的複合牆標註方式、Tapir 3.0.0、其他 Archicad 版本、Teamwork 與熱連結。
+
+第十一輪另外測過參考線的六種位置，複合牆的標註值都是核心厚度；單一材料牆的三種位置都等於牆厚。
 
 ### 批次寫入的範圍
 

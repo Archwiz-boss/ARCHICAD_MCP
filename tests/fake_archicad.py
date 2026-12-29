@@ -40,6 +40,8 @@ class FakeArchicad:
         self.value_requests: list[dict] = []  # GetPropertyValuesOfElements parameters, without the elements
         self.failing: set[str] = set()  # commands that fail as a whole
         self.project_location = "Fixtures/Test.pln"
+        self.composites: dict[str, list[tuple[str, float]]] = {}  # composite guid -> (skin type, thickness), outside in
+        self.dimension_values: dict[str, float] = {}  # wall guid -> value its dimensions show instead of the real one
         self._n = 10_000
 
     # -- builders --
@@ -119,6 +121,8 @@ class FakeArchicad:
                 row["hotlinkId"] = {"guid": e["hotlink"]}
             if "details" in p["fields"]:
                 d = copy.deepcopy(e["details"])
+                if e["type"] == "Wall":  # Tapir gives these for every wall
+                    d = {"structureType": "Basic", "profileType": "Normal"} | d
                 if e["type"] == "Zone" and "num" in e["props"]:
                     d["numberStr"] = e["props"]["num"]
                 if "linkToSettings" in d:  # as Tapir: relative to the story that is current now
@@ -504,6 +508,39 @@ class FakeArchicad:
         self.writes.append({"CreateWallThicknessDimensions": p})
         return {"elements": [self._created("Dimension", d) if self.elements.get(d["wallId"]["guid"]) else
                              {"error": {"code": -1, "message": "no wall"}} for d in p["dimensionsData"]]}
+
+    def _t_GetComposites(self, p):
+        out = []
+        for a in p["attributeIds"]:
+            guid = a["attributeId"]["guid"]
+            if guid not in self.composites:
+                out.append({"error": {"code": -2130312312, "message": "Failed to retrieve attribute."}})
+                continue
+            out.append({"attributeId": {"guid": guid}, "index": 1, "name": "Composite", "skins": [
+                {"type": kind, "framePen": 1, "thickness": t, "buildingMaterialId": {"attributeId": {"guid": g(9500 + i)}}}
+                for i, (kind, t) in enumerate(self.composites[guid])]})
+        return {"composites": out}
+
+    def _t_GetDimensionData(self, p):
+        """As Archicad 28 with Tapir 3.2.0: two witness points, the value on the second; composites show the core."""
+        out = []
+        for item in p["elements"]:
+            guid = item["elementId"]["guid"]
+            made = self.elements.get(guid)
+            if made is None:
+                out.append({"error": {"code": -2130313115, "message": "Failed to get element"}})
+                continue
+            wall = made["details"]["wallId"]["guid"]
+            d = self.elements[wall]["details"]
+            value = d["begThickness"]
+            if d.get("structureType") == "Composite":
+                value = sum(t for kind, t in self.composites[d["compositeId"]["guid"]] if kind == "Core")
+            value = self.dimension_values.get(wall, value)
+            out.append({"elementId": {"guid": guid}, "appearance": "Linear", "witnessPoints": [
+                {"dimensionValue": v, "content": "MeasuredValue", "customText": f"{v:.3f}", "line": True, "inIndex": i,
+                 "baseElementId": {"guid": wall}} for v, i in ((0, 11), (value, 21))],
+                "layeredElementDimensions": {"total": True, "core": False, "referenceLine": False}})
+        return {"dimensionsData": out}
 
     def _t_GetModelSummary(self, p):
         from collections import Counter
