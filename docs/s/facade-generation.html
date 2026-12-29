@@ -37,7 +37,7 @@
 </section><section class="doc-wrap"><div class="doc"><p>Method: <a href="../d/facade-panels-archicad.html"><code>domain/facade-panels-archicad.md</code></a>.</p>
 <h2 id="steps">Steps</h2>
 <ol>
-<li><code>archicad-connect</code> → <code>port</code>; get the wall GUID.</li>
+<li><code>archicad-connect</code> → <code>port</code>; get the wall GUID. These tools need Tapir 3.2.0 or later and refuse older or unreadable versions: according to the release notes and source code of Tapir, earlier versions turn a new Morph the opposite way, so panels land in the wrong place on walls in some directions (3.2.0 is tested live, 3.0.0 and 3.1.0 are not). If refused, relay the reason and the connected version, and ask the user to update Tapir.</li>
 <li>If the user brings a photo, agree panel width, height, gap and depth rhythm from it; state the result as numbers.</li>
 <li><code>preview_facade_panels(port, wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m, bottom_m, top_m, favorite_name, layer_index)</code>; <code>favorite_name</code> and <code>layer_index</code> if any.</li>
 <li>Show grid size, favorite, layer index, panel count, first panels and which side they face; confirm the side with the user. Relay <code>warning</code> if set.</li>

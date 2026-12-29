@@ -12,6 +12,13 @@
 
 最低 Tapir 版本：3.0.0。Tapir 官方為 Archicad 25–29 的 Windows 與 macOS 都提供 Add-On。
 
+**立面板（`preview_facade_panels`、`apply_facade_panels`）需要 Tapir 3.2.0 以上。** 連到較舊的 Tapir，或讀不到 Tapir 版本時，預覽與套用都會拒絕，不建立任何東西，也不發 `plan_token`；訊息會寫出目前連到的版本。其他工具的最低版本仍是 3.0.0。
+
+- 原因：依 Tapir 3.2.0 的發布說明與原始碼，先前版本建立 Morph 時旋轉方向相反，部分方向的牆會把板子放錯位置。
+- 3.2.0：已在 Archicad 28（Windows）實測，30 度牆與沿 Y 牆的兩側位置都正確。
+- 3.0.0、3.1.0：依原始碼判斷，沒有實機測試。
+- 拒絕本身只有離線測試；在 3.2.0 放行已實測。
+
 ## 需要較新版本的工具
 
 依 multiconn_archicad 0.11.2 的指令說明與 Graphisoft `archicad` 套件的各版指令清單整理，正本是 `versions.py` 的 `TOOL_MIN_ARCHICAD`。在較舊的 Archicad 上呼叫這些工具，會直接告知需要哪一版，不會送出指令。`list_archicad_instances` 也會列出目前版本不能用的工具。

@@ -167,7 +167,7 @@ The [installation guide](docs/install.md) ([web version](https://mcp.archwiz.net
 | `get_curtain_wall_panels` | read | Read curtain wall panel classes and panel grids | `curtain-wall` |
 | `preview_curtain_panel_pattern` | read | Preview panel class assignments based on a repeating pattern | `curtain-wall` |
 | `apply_curtain_panel_pattern` | **write** | Apply and read back confirmed panel class changes in the curtain wall pattern | `curtain-wall` |
-| `preview_facade_panels` | read | Preview an array of facade panels on a wall | `facade-generation` |
+| `preview_facade_panels` | read | Preview an array of facade panels on a wall (needs Tapir 3.2.0 or later) | `facade-generation` |
 | `apply_facade_panels` | **write** | Create the confirmed facade panels | `facade-generation` |
 | `check_walking_distance` | read | Estimate the walking distance from each Zone to an exit using the shortest path on a grid (pending verification) | `walking-egress-review` |
 | `list_layers` | read | List layers and their hidden, locked, and wireframe states | `view-category-visibility` |

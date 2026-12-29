@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-29
+* **Update**: facade-generation needs Tapir 3.2.0 or later and says why; the refusal of older versions has offline tests only.
 * **Update**: the batch write skills relay how many times to press Undo when a write went out in several batches; view-category-visibility says that undo does not take layer visibility back and how to go back; excel-to-legend says that the empty worksheet stays (tested on Archicad 28 with Tapir 3.2.0).
 * **Update**: detect-clashes says that crossing walls joined by Archicad are not listed.
 * **Update**: auto-dimension follows the live retest on Archicad 28 with Tapir 3.2.0 and relays how many times to press Undo when more than 50 walls were written.
