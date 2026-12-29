@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "門窗依區域統計（門檻開口）"
 status: draft
-generated: { by: claude-code/claude-fable-5-2, at: "2026-12-29T00:00:00Z" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-29T16:30:00Z" }
 sources:
   - id: bim-threshold
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/threshold-opening-takeoff.md
@@ -13,9 +13,9 @@ sources:
 name: opening-count-by-zone
 description: "依門窗兩側的 Zone 統計門、窗、天窗數量：套用區域與圖庫元件的排除規則後分組計數，供不鏽鋼門檻、機房門檻等算量使用。使用者要門檻數量、門窗統計、房間門數時讀這份。"
 metadata:
-  version: "1.4"
+  version: "1.5"
   created: "2026-12-21"
-  updated: "2026-12-29"
+  updated: "2026-12-30"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [archicad-terminology-map.md, element-query.md]
@@ -60,7 +60,7 @@ metadata:
 | 圖庫元件名稱（預設） | 看各種門的數量 |
 | Element ID | 一樘一列 |
 | 寬度（mm） | 門檻長度的前置資料 |
-| 使用者指定的屬性 | 專案自訂的門編號。未填歸「(empty)」，讀不到或不適用歸「(unreadable)」並附警告，警告分別寫出兩者的數量 |
+| 使用者指定的屬性 | 專案自訂的門編號。未填歸「(empty)」，讀不到或不適用歸「(unreadable)」並附警告，兩者不可合計；警告分別寫出兩者的數量 |
 
 ## 寬度與門檻長度
 

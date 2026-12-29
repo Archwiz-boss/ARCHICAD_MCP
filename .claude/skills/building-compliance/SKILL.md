@@ -23,12 +23,12 @@ Methods: `domain/exterior-openings-review-archicad.md`; zone area limits in `dom
 2. `get_exterior_openings_by_zone(port, story, exclude_zone_keywords, required_ratio)`.
 3. Table per zone: area, exterior openings, opening area, ratio, `below_required`. Mark `uncertain` openings.
 4. Say clearly: nominal opening area, not glazing; status pending; a professional must verify.
-5. If `same_zone_both_sides.count` is not 0, list those openings (GUID, ID, width, height, area, zone) and ask the user to check them. The list shows at most 300 (`count` has them all) and does not say what was counted: `skipped_as_interior` only tells whether the exterior filter left the opening out. An opening that stayed counts once in `opening_area_m2`, only when its width and height are known. Do not guess the reason or what it means for the code.
-6. Relay the tool's top-level `warnings` and each zone's `warnings`. If `other_story_openings.count` is a number other than 0, those openings are not counted: list them with their `reason` and ask the user which belong here. `reaches_zone_height` compares heights only, not the plan position. If `height_unknown` is not 0, say that so many openings of other stories could not be judged. If `wall_story_unknown` is not 0, say that so many doors and windows of this story have no zone and their wall could not be read, so it is unknown whether they are missing from the result. If `count` is null or `not_checked` is there, say that openings of other stories were not checked and give the reason; never write 0 or none.
+5. If `same_zone_both_sides.count` is not 0, read `domain/exterior-openings-review-archicad.md` section 兩側是同一個 Zone 的開口 before reporting them, then list those openings and ask the user to check them. Do not guess the reason or what it means for the code.
+6. Relay the tool's top-level `warnings` and each zone's `warnings`. If `other_story_openings` has a `count` other than 0 (null included), a `not_checked`, or a non-zero `height_unknown` or `wall_story_unknown`, read `domain/exterior-openings-review-archicad.md` section 別層開口 before reporting; ask the user which listed openings belong here.
 
 ## Preliminary floor area (容積、樓地板面積)
 
-1. `get_zone_takeoff(port, story)` per story; sum `polygon_area_m2` (or the agreed area property). If `overlapping_zones` is not empty, name the pairs and settle them with the user before summing.
+1. `get_zone_takeoff(port, story)` per story; sum `polygon_area_m2` (or the agreed area property). If `overlapping_zones` is not empty, name the pairs and settle them with the user before summing (read `domain/zone-takeoff-archicad.md` section Zone 不可重疊).
 2. Present only as a preliminary massing check. Never as permit area, FAR result or compliance.
 
 ## Parking
