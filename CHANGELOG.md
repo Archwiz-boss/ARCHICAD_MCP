@@ -96,6 +96,7 @@
 - Renamed: the project is now called Archwiz Bridge, for use with Archicad. The package and the command are `archwiz-bridge`. The old command `archicad-study-mcp`, `python -m archicad_study_mcp.server` and any key you chose in your client settings keep working, so existing settings need no change. The repository address, tool names and tool behaviour are unchanged. Only if you name the package in the source yourself (`archicad-study-mcp[dxf] @ git+...`) do you have to use the new package name.
 - Docs: new client settings use the key `archwiz-bridge`. The `.mcp.json` of this repository keeps `archicad-study`, so tool allowlists stay valid.
 - Docs: `uvx` from GitHub needs Git too, and the `uvx` example now installs `ezdxf`, which the three `read_dxf_*` tools need.
+- Changed: the server now reports the name `archwiz-bridge` and the title "Archwiz Bridge". VS Code derives its internal tool ids from that name, so it asks once more about each tool you had set to "always allow". Connections, settings files, tool names and an approval given to the whole server are not affected.
 
 ## 0.19.1 — 2026-12-23
 

@@ -19,6 +19,13 @@ def test_new_command_and_old_alias_start_the_same_server():
         assert getattr(importlib.import_module(module), function) is main
 
 
+def test_server_reports_the_product_name():
+    from archicad_study_mcp.server import build_server
+
+    server = build_server(lambda: None)
+    assert (server.name, server.title) == ("archwiz-bridge", "Archwiz Bridge")
+
+
 def test_repo_mcp_config_keeps_the_key_and_command_of_existing_users():
     servers = json.loads((ROOT / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]
     assert servers == {"archicad-study": {"command": "uv", "args": ["run", "archicad-study-mcp"]}}

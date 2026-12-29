@@ -178,6 +178,7 @@ claude mcp add archwiz-bridge -- uvx --with ezdxf --from git+https://github.com/
 
 - 舊指令 `archicad-study-mcp` 保留為別名，和 `archwiz-bridge` 啟動同一個 server；`python -m archicad_study_mcp.server` 也照舊。
 - 設定裡的代號（`archicad-study`）由你自己決定，可以一直用。多數 client 的工具允許清單跟著這個代號走，改代號後要重新允許工具。
+- VS Code 使用者：server 回報的名稱改了，先前按過「永遠允許」的個別工具會重新詢問一次。連線、設定檔、工具名稱，以及對整台 server 的允許都不受影響。
 - 想換成新代號時，直接改原本那一段，不要新舊兩段並存，否則會同時啟動兩份。
 - clone 的使用者照常 `git pull` 與 `uv sync`。repo 內建的 `.mcp.json` 沿用原本的代號與指令，直接開啟本 repo 的人不受影響。
 - 例外：如果你自己用套件名稱指定來源（例如 `archicad-study-mcp[dxf] @ git+…`），要把套件名稱換成 `archwiz-bridge`，因為一個套件只能有一個名稱。
