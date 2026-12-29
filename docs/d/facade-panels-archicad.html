@@ -46,12 +46,18 @@
 <li>深度序列依「列 × 欄數 + 欄」的順序循環。</li>
 </ul>
 <h2 id="關卡">關卡</h2>
-<p><code>CreateMorphs</code> 沒有 dryRun；預覽附 plan_token。寫入後確認每個新元件存在且為造型。可指定造型最愛設定統一材料與圖層。變形體工具的預設圖層不存在時建立會失敗，這時指定 <code>layer_index</code>。</p>
+<p><code>CreateMorphs</code> 沒有 dryRun；預覽附 plan_token。寫入後確認每個新元件存在且為造型。可指定造型最愛設定統一材料與圖層。變形體工具的預設圖層不存在時建立會失敗，這時指定 <code>layer_index</code>。兩者都在預覽時給。</p>
 <h2 id="不做">不做</h2>
 <ul>
 <li>不在牆上開洞、不避開窗戶；有窗的牆面請先縮小範圍（bottom／top）或分段處理。</li>
 <li>弧牆、熱連結內的牆不處理。</li>
-</ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/facade-panels-archicad.md">domain/facade-panels-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/facade-generation.html">facade-generation</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/facade-generation.md">BIM_MCP_study 立面生成（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">立面</span> <span class="tag plain">facade</span> <span class="tag plain">morph</span> <span class="tag plain">板件</span> <span class="tag plain">格柵</span></td></tr></table></div></aside></section>
+</ul>
+<h2 id="只可套用一次的預覽archicad-28-已實測">只可套用一次的預覽（Archicad 28 已實測）</h2>
+<p>在已儲存且可辨識位置的專案預覽，請使用者確認後再套用。每份 <code>plan_token</code> 綁定伺服器行程、連接埠、專案、預覽方案與所有會影響結果的設定，開始派送前即消耗。設定要在預覽時就給；套用時和預覽不同，會在寫入前拒絕。</p>
+<p>若逾時、寫入或讀回中斷，錯誤訊息會列出已確認寫入的數量與識別碼（最多 50 個，並註明省略幾個）、結果不明的是哪一批與幾個，以及還沒送出的數量（中斷時的回報只有離線測試）。結果不明的不能當成成功或失敗。先檢查模型，再重新預覽並請使用者確認。</p>
+<p><strong>綁定的設定</strong>：牆與其樓層、每片板的位置與尺寸（板寬、板高、間隙、深度、側別、離牆距離、上下範圍都算入）、方向、造型喜好設定（<code>favorite_name</code>）、圖層（<code>layer_index</code>）。</p>
+<h2 id="已知限制不擋重複的板件">已知限制：不擋重複的板件</h2>
+<p>預覽之後、套用之前，如果別人在模型裡加了同樣的東西（同一道牆已多了板件），工具仍會照預覽套用，不會拒絕，結果會多出重複或重疊的板件。同一道牆預覽兩次、各套用一次也一樣。套用後請檢查模型；不要的可以在 Archicad 用復原退回。</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/facade-panels-archicad.md">domain/facade-panels-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/facade-generation.html">facade-generation</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/facade-generation.md">BIM_MCP_study 立面生成（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">立面</span> <span class="tag plain">facade</span> <span class="tag plain">morph</span> <span class="tag plain">板件</span> <span class="tag plain">格柵</span></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">
 <div class="foot-inner">

@@ -1,12 +1,16 @@
 # Directory Update Log
 
 ## 2026-12-29
+* **Update**: the single-use write skills follow the live retest on Archicad 28 with Tapir 3.2.0; auto-dimension warns that composite walls are dimensioned by their core thickness and asks for a check of the values.
+* **Update**: GM_inject handles refusals when a field to write changed since the preview or cannot be read (offline tests).
+* **Update**: cad-floor-grid-align, dwg-column-import, dwg-beam-import, facade-generation, viewport-arrangement and auto-dimension say that duplicates added after the preview are not refused.
 * **Update**: guarded-batch-write follows the live retest on Archicad 28 with Tapir 3.2.0: story elevations, host walls and other commands of the same batch are checked live, and a batch should change the story of a wall before it adds a door to it.
 * **Update**: guarded-batch-write says that the actual story of new elements is not checked, and warns about walls with both a favorite and a written story.
 * **Update**: guarded-batch-write names all commands that decide the story of new elements when other commands of the same batch, before or after, change them or their host wall (offline tests).
 * **Correction**: the 2026-12-28 entry saying that the sill height is checked live for every anchor claims too much. Only windows in straight walls were checked on Archicad 28, with six anchor settings and a wall one story below the zone; doors, slanted walls and walls whose top is linked to the story above were not.
 
 ## 2026-12-28
+* **Update**: the seven dedicated single-use write skills give every setting at preview, and relay the confirmed, unknown and unsent counts when a write breaks off (offline tests).
 * **Update**: guarded-batch-write names the host wall of new doors and windows, says when a wall created in the same batch decides their story, and handles refusals after story elevations or a host wall changed (offline tests).
 * **Update**: guarded-batch-write follows the live results on Archicad 28: copies are reported as not checked, and a hidden story can make Archicad wait for the user.
 * **Update**: guarded-batch-write tells the user the story of new elements and handles the refusal after a story switch.

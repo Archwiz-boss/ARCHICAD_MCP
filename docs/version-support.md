@@ -7,7 +7,7 @@
 | 25 | 未驗證 | 未驗證 | offline | — |
 | 26 | 未驗證 | 未驗證 | offline | — |
 | 27 | 未驗證 | 未驗證 | offline | — |
-| 28 | 部分工具通過 | 未驗證 | partial-windows | [2026-12-22 至 12-28 實測](#archicad-28-實測結果) |
+| 28 | 部分工具通過 | 未驗證 | partial-windows | [2026-12-22 至 12-29 實測](#archicad-28-實測結果) |
 | 29 | 未驗證 | 未驗證 | offline | — |
 
 最低 Tapir 版本：3.0.0。Tapir 官方為 Archicad 25–29 的 Windows 與 macOS 都提供 Add-On。
@@ -39,19 +39,19 @@
 - 第九輪（2026-12-29）用新建的小型測試模型（3 個樓層、虛構資料）重測 commit 08348b5 的 `get_zone_takeoff`、`get_exterior_openings_by_zone`、`get_wall_takeoff`，三支都和手算相符，改回通過。範圍見[第九輪的範圍](#第九輪的範圍)。
 - 批次寫入的 2 支另外在四個提交上分段測試：d978fa8、b2ef7e2、66fe975、5fe3dfe，全部符合預期，當時改為通過。之後又改了樓層標高、宿主牆與 Zone 樓層的判斷，先改回待重測，再由第十輪重測。範圍見[批次寫入的範圍](#批次寫入的範圍)。
 - 第十輪（2026-12-29）用 **Tapir 3.2.0** 重測 commit 1825795 的 `preview_command_batch`、`apply_command_batch`，指定的 10 項全部通過，改回通過。範圍見[第十輪的範圍](#第十輪的範圍)。
+- 第十一輪（2026-12-29）用 **Tapir 3.2.0** 重測建柱、建梁、軸線、立面板、牆厚標註、放置視圖、綠建材寫入共 14 支（commit 9b5e6f4，綠建材另在 6852e2b 重跑）。12 支改回通過，牆厚標註 2 支因複合牆的標註值不對，維持待重測。範圍見[第十一輪的範圍](#第十一輪的範圍)。
 
-第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 只測過第十輪的這 2 支，其他工具沒有用 3.2.0 重測。
+第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 只測過第十輪的 2 支與第十一輪的 14 支，其他工具沒有用 3.2.0 重測。
 
-### 通過（56 支）
+### 通過（54 支）
 
 讀取結果與已知答案一致，或寫入後讀回正確：
 
-`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`preview_zone_heights`、`apply_zone_heights`、`preview_zone_numbering`、`apply_zone_numbering`、`preview_finish_code_remap`、`apply_finish_code_remap`、`preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`check_wall_orientation`、`get_green_material_info`、`preview_green_material_write`、`apply_green_material_write`、`preview_place_views`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_create_grids`、`apply_create_grids`、`preview_wall_sections`、`apply_wall_sections`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_text_edits`、`apply_text_edits`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_table_worksheet`、`apply_table_worksheet`、`count_openings_by_zone`、`apply_place_views`、`check_walking_distance`、`get_stories`、`list_properties`、`get_element_table`、`check_duplicate_marks`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`、`get_exterior_openings_by_zone`、`preview_command_batch`、`apply_command_batch`
+`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`preview_zone_heights`、`apply_zone_heights`、`preview_zone_numbering`、`apply_zone_numbering`、`preview_finish_code_remap`、`apply_finish_code_remap`、`preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`check_wall_orientation`、`get_green_material_info`、`preview_wall_sections`、`apply_wall_sections`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_text_edits`、`apply_text_edits`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_table_worksheet`、`apply_table_worksheet`、`count_openings_by_zone`、`check_walking_distance`、`get_stories`、`list_properties`、`get_element_table`、`check_duplicate_marks`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`、`get_exterior_openings_by_zone`、`preview_command_batch`、`apply_command_batch`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_create_grids`、`apply_create_grids`、`preview_facade_panels`、`apply_facade_panels`、`preview_place_views`、`apply_place_views`、`preview_green_material_write`、`apply_green_material_write`
 
 有些情境沒有測到：
 
 - 依類型列出元件的工具，需要平面圖或 3D 視窗在前景；前景是其他視窗時會停止並提示。
-- `apply_create_columns`、`apply_create_beams`：只確認了指定建築材料的做法。用喜好設定建柱時，Tapir 回報找不到該名稱，試了 3 個都一樣，原因未查，所以喜好設定這條路還不能算可用。也沒有遇到讀回尺寸不符的情況。
 - `apply_curtain_panel_pattern`：沒有測手動改過的框料、多段帷幕牆，以及預覽就該擋下的情況。
 - `apply_wall_sections`：剖面的高度限制正確，但放到圖紙上的圖面高度沒有變小，原因未查。
 - `apply_table_worksheet`：文字是否看得見，用 API 的可見性篩選確認，沒有用眼睛確認。
@@ -62,6 +62,7 @@
 
 下列工具仍標為通過，但有些行為是在實機測試之後才改的，或實機沒有遇到，**這些部分只有離線測試**：
 
+- 建柱、建梁、軸線、立面板、放置視圖、綠建材寫入：寫入中斷時的數量回報，以及綠建材欄位讀取失敗時的拒絕。
 - `count_openings_by_zone`：天窗的各 Zone 數量，以及沒有 ID 或圖庫元件名稱的門窗分組。
 - `get_green_material_info`：整列讀取失敗的元件改計入「資料不明」；部分欄位讀不到時的合併。
 - `highlight_elements_by_value`：輸入的文字剛好等於圖例「其他」那一列時，分開顯示。
@@ -81,9 +82,13 @@
 - `check_detectors_by_zone` 只測到「數量不足」，沒有測到距離檢查。
 - `check_parking_spaces`、`find_tall_walls` 這一輪改了讀不到屬性時的處理。`find_tall_walls` 新舊版在實機比較過，有填值的結果相同，但數值沒有逐一核對；第八輪的模型沒有車位；之後另放 6 個車位補測，分組、數量與寬長不足都和手算相同，熱連結與讀不到尺寸的車位沒有測到，所以維持未核對。
 
-### 待重測（0 支）
+### 待重測（2 支）
 
-目前沒有。
+`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions` 在第十一輪實測，單次使用、改設定後拒絕、移動牆或改牆厚後拒絕、換專案拒絕與復原都符合預期，但**複合牆的標註值不對**，所以維持待重測：
+
+- 複合牆的標註量到的是核心厚度，不是總厚，參考線在六種位置（外側、中心、內側、核心外側、核心中心、核心內側）都一樣。總厚 0.287 m、核心 0.100 m 的牆都標成 0.100；總厚 0.300 m、核心 0.250 m 的牆標成 0.250。兩個量測點落在核心的外側面與內側面。
+- 單一材料牆的三種位置（外側、中心、內側）標註值都等於牆厚。
+- 工具預覽寫的是總厚，套用後只核對標註有建立，不核對標註值，所以仍回報成功。直接呼叫 Tapir 3.2.0 的同一個指令，結果相同。**套用後請人工核對標註值。**
 
 ### 第八輪的範圍
 
@@ -180,6 +185,27 @@
 | 超過 100 個 | 101 個元件與 101 筆屬性變更，各列 100 筆並標示省略 1 筆；101 筆都有寫入 |
 
 沒有測到：讀回失敗的回報、宿主牆讀不到、來源解析不到的複本、高程或樓層是 `resultOf` 參照、樓層增刪，以及喜好設定本身的 `newCreationMode` 為 `true`（由元件建立的喜好設定，來源元件讀回都是 `false`）。
+
+### 第十一輪的範圍
+
+2026-12-29，Archicad 28 build 3001（Windows）、Tapir 3.2.0。小型測試模型，樓層標高 0、3、6 m，每一項先寫下預期再執行。七組都在 commit 9b5e6f4 測試；綠建材寫入改了拒絕訊息的數字顯示後，在 commit 6852e2b 把沒動過的套用、各種變更後的拒絕、不適用的元件與過期標章整組重跑，66 項判斷相同。
+
+七組共同的結果：預覽後模型不變；同一份預覽只能套用一次；預覽後改設定、換到另一個專案都拒絕，換回原專案後，試過的那份仍拒絕；拒絕時模型沒有改變。每次套用按一次復原就回到原狀，分兩批寫入的要按兩次。
+
+| 工具組 | 另外核對的內容 |
+|---|---|
+| 建柱 | 由 DXF 讀出的矩形、旋轉 30 度的矩形與圓柱，位置、寬深、高度、轉角、編號、樓層都和讀回及 3D 範圍相符。預覽後改樓層標高會拒絕。喜好設定名稱可以使用（3.0.0 時回報找不到）；名稱不存在時沒有建立元件，並回報失敗 |
+| 建梁 | 起訖點、斷面、梁頂與梁底高程相符，改樓層標高後重新預覽也相符。預覽後改樓層標高會拒絕。喜好設定名稱可以使用 |
+| 軸線 | 指定樓層時建在指定的樓層。不指定時建在 index 0，不是當時顯示的樓層（index 1）。用 `AC_MarkerText_1` 寫入的編號讀回相符 |
+| 立面板 | 左、右兩側的位置、尺寸、樓層、圖層與喜好設定；板與牆面相距 0.02 m。預覽後移動牆會拒絕 |
+| 放置視圖 | 不指定比例與指定 0.5 倍，左下角位置相符，大小剛好一半。預覽後兩個視圖的名稱對調，或名稱不見，都拒絕。疊到原有圖面時會列出。套用後回到原本的平面圖與樓層。用復原退回後，Archicad 會停在圖紙視窗 |
+| 綠建材寫入 | 沒人動過的是／否、數字、文字、未定義、預設值都能寫入。三道牆有一個欄位被改就整批不寫，並列出兩個值；填值、清空，以及未定義、空字串、`<Undefined>` 文字互換都拒絕；數字 0.301 改成 0.304 或 0.3010000001 也拒絕。屬性不適用的元件不發憑證，原因是 `not_available`，混在一批也一樣。過期標章沒核准會拒絕，核准後同一份可用一次，核准前值被改會拒絕。預覽後改工作單位或計算單位的小數位數，不會多擋一次 |
+
+已知限制的實測：建柱、建梁、軸線、立面板、牆厚標註、放置視圖，同樣內容預覽兩次、各套用一次，都會多出一份；按兩次復原可以退回。
+
+分批：柱 201 支、梁 201 支、立面板 144 片、綠建材 504 筆，各分兩批，全部寫入。
+
+沒有測到：真的刪除視圖（只用改名模擬）、寫入中斷時的數量回報、讀取失敗的拒絕（這兩項只有離線測試）、Teamwork、熱連結，以及其他 Archicad 版本。
 
 ### 批次寫入的範圍
 

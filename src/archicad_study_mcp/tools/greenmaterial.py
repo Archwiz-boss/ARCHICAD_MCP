@@ -6,6 +6,7 @@ element types, so values live on elements. An expired licence is never written w
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 from collections import defaultdict
 from typing import Callable
@@ -13,6 +14,10 @@ from typing import Callable
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
+from archicad_study_mcp.tools.batch import _typed_values
+from archicad_study_mcp.tools.write_previews import (
+    SINGLE_USE_NOTE, PreviewInputError, apply_preview, issue_preview, project_identity, with_preview_result,
+)
 from archicad_study_mcp.tools.edits import plan_token
 
 PREFIX = "GreenMaterial_"
@@ -20,6 +25,8 @@ GLOBAL_FIELDS = {"Certified": "Boolean", "RecycledRatio": "Number", "AcousticNRC
 BASIC = ["Name", "CertNo", "Category", "SubCategory", "Applicant", "ValidUntil"]
 FULL = BASIC + ["TVOC", "Formaldehyde", "CNSSpec", "TestItems", "QualifiedItems"]
 NUMERIC = {"TVOC", "Formaldehyde"}
+SHOWN_CHANGES = 10
+NUMBER_TYPES, OTHER_TYPES = {"Integer", "Real"}, {"String", "Boolean", "Guid"}  # propertyValueType of Tapir
 SLOTS = {f"Mat{i}": (BASIC if i == 3 else FULL) for i in range(1, 7)}
 SUMMARY_FIELDS = ["Name", "CertNo", "Category", "ValidUntil"]
 
@@ -74,13 +81,17 @@ def check_green_material_schema_impl(gw: ArchicadGateway, port: int) -> dict:
                     "for the classifications of the elements that will carry green material data."}
 
 
-def _props_or_fail(gw, port, names: list[str]) -> dict[str, str]:
+def _definitions_or_fail(gw, port, names: list[str]) -> dict[str, dict]:
     have = _custom_props(gw, port)
     missing = [n for n in names if n not in have]
     if missing:
         raise ac.ArchicadDataError(f"Green material properties missing: {missing[:8]}{'...' if len(missing) > 8 else ''}."
                                    " Run check_green_material_schema.")
-    return {n: have[n]["propertyId"]["guid"] for n in names}
+    return {n: have[n] for n in names}
+
+
+def _props_or_fail(gw, port, names: list[str]) -> dict[str, str]:
+    return {n: d["propertyId"]["guid"] for n, d in _definitions_or_fail(gw, port, names).items()}
 
 
 NO_NUMBER = r"\((?:no|unreadable) number\) .*"
@@ -180,21 +191,21 @@ def _items(guids, pid, certified, recycled_ratio, acoustic_nrc, slots) -> tuple[
     for slot, data in (slots or {}).items():
         key = slot.capitalize() if slot.lower().startswith("mat") else slot
         if key not in SLOTS:
-            raise ac.ArchicadDataError(f"Unknown slot {slot!r}; use Mat1..Mat6.")
+            raise PreviewInputError(f"Unknown slot {slot!r}; use Mat1..Mat6.")
         for f, v in data.items():
             if f not in SLOTS[key]:
-                raise ac.ArchicadDataError(f"Field {f!r} is not in slot {key} ({SLOTS[key]}).")
+                raise PreviewInputError(f"Field {f!r} is not in slot {key} ({SLOTS[key]}).")
             if v is not None:
                 vals[f"{PREFIX}{key}_{f}"] = float(v) if f in NUMERIC else str(v)
     if not vals:
-        raise ac.ArchicadDataError("Nothing to write.")
+        raise PreviewInputError("Nothing to write.")
     return [(g, pid[n], v) for g in guids for n, v in vals.items()], [{"property": n, "value": v} for n, v in vals.items()]
 
 
 def build_gm_plan(gw, port, element_guids, certified=None, recycled_ratio=None, acoustic_nrc=None, slots=None,
                   as_of=None) -> dict:
     if not element_guids:
-        raise ac.ArchicadDataError("Give the element GUIDs to write to (find them with find_elements).")
+        raise PreviewInputError("Give the element GUIDs to write to (find them with find_elements).")
     today = dt.date.fromisoformat(as_of) if as_of else dt.date.today()
     expired, unparsed = [], []
     for slot, data in (slots or {}).items():
@@ -209,55 +220,162 @@ def build_gm_plan(gw, port, element_guids, certified=None, recycled_ratio=None, 
     names_needed = set()
     _, fields = _items(element_guids, defaultdict(str), certified, recycled_ratio, acoustic_nrc, slots)
     names_needed.update(f["property"] for f in fields)
-    pid = _props_or_fail(gw, port, sorted(names_needed))
+    definitions = _definitions_or_fail(gw, port, sorted(names_needed))
+    pid = {n: d["propertyId"]["guid"] for n, d in definitions.items()}
     items, fields = _items(element_guids, pid, certified, recycled_ratio, acoustic_nrc, slots)
     editable = set()
     for t in {x for x in ac.element_types(gw, port, element_guids) if x}:
         editable |= set(ac.elements_by_type(gw, port, t, ["IsEditable"]))
     skipped = [g for g in element_guids if g not in editable]
     items = [i for i in items if i[0] in editable]
-    token = plan_token("gm", sorted(element_guids), fields, today.isoformat())
+    token = plan_token("gm", sorted(element_guids), fields, today.isoformat(), sorted(items))
     return {"elements": len(element_guids) - len(skipped), "skipped_not_editable": skipped, "fields": fields,
             "expired_licences": expired, "unparsed_validity": unparsed, "items": items, "plan_token": token,
+            "value_types": {n: d.get("propertyValueType") for n, d in definitions.items()},
             "as_of": today.isoformat()}
+
+
+def _old_values(gw, port, plan) -> dict[tuple[str, str], dict]:
+    """The value each field to write holds now, by element and property name. Archicad rounds the displayed number, so
+    fields of a number property carry the exact value too, whatever is going to be written. A field that cannot be read,
+    or whose property type is unknown, is {"error": ...}, never a missing value."""
+    guids = list(dict.fromkeys(i[0] for i in plan["items"]))
+    if not guids:
+        return {}
+    names = dict(zip(dict.fromkeys(i[1] for i in plan["items"]), (f["property"] for f in plan["fields"])))
+    types = plan["value_types"]
+    try:
+        rows = ac.property_values(gw, port, guids, list(names), availability=True)
+        old = {(g, name): cell for g, row in zip(guids, rows) for name, cell in zip(names.values(), row)}
+        for (g, name), cell in old.items():
+            if "error" in cell:
+                continue
+            if cell.get("value") is None and not cell.get("undefined"):
+                old[g, name] = {"error": "Archicad gave neither a value nor an error"}
+            elif types.get(name) not in NUMBER_TYPES | OTHER_TYPES:
+                old[g, name] = {"error": f"the type of the property is unknown: {types.get(name)!r}"}
+        numbers = {p: f["property"] for p, f in zip(names, plan["fields"])
+                   if types.get(f["property"]) in NUMBER_TYPES or type(f["value"]) is float}
+        for part in ac.chunks(guids) if numbers else ():
+            for g, row in zip(part, _typed_values(gw, port, part, list(numbers))):
+                for name, typed in zip(numbers.values(), row):
+                    cell = old[g, name]
+                    if "error" in cell or cell.get("undefined"):
+                        continue
+                    exact = typed.get("propertyValue") or {}
+                    if exact.get("status") == "normal" and exact.get("value") is not None:
+                        cell["exact"] = exact["value"]
+                    else:
+                        old[g, name] = {"error": "Archicad did not give the exact number "
+                                                 f"({ac.error_text(typed) or exact.get('status')})"}
+        return old
+    except Exception as error:  # nothing was read, so nothing may count as unchanged
+        return {(g, name): {"error": f"{type(error).__name__}: {error}"} for g in guids for name in names.values()}
+
+
+def _unreadable(old: dict) -> list[dict]:
+    return [{"guid": g, "property": name, "reason": "not_available" if cell.get("not_available") else "read_failed",
+             "error": cell["error"]} for (g, name), cell in old.items() if "error" in cell]
+
+
+def _shown_value(cell: dict) -> str:
+    """Quotation marks tell text such as <Undefined> or an empty text from a value that is not there."""
+    if cell.get("undefined"):
+        return "(undefined)"
+    text, exact = cell.get("value"), cell.get("exact")
+    if exact is not None and (str(exact) == text or _has_more_digits(text, exact)):
+        exact = None
+    return json.dumps(text, ensure_ascii=False) + (f" (exactly {exact})" if exact is not None else "")
+
+
+def _has_more_digits(text, exact) -> bool:
+    """Whether the typed number is only the text rounded: Archicad 28 gives typed numbers with 9 decimals."""
+    try:
+        return float(text) != float(exact) and round(float(text), 9) == float(exact)
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
+def _check_old_values(old: dict, now: dict) -> None:
+    """Refuse when a field to write cannot be read, or no longer holds the value it had at preview."""
+    def refuse(what: str, rows: list[str]):
+        more = f"; first {SHOWN_CHANGES} of {len(rows)}" if len(rows) > SHOWN_CHANGES else ""
+        raise ac.ArchicadDataError(f"{what}: {'; '.join(rows[:SHOWN_CHANGES])}{more}. Nothing was written and the "
+                                   "plan_token is used up. Check the model, then preview again and ask for confirmation.")
+
+    unread = [f"element {u['guid']}, {u['property']}: "
+              + ("not available for this element" if u["reason"] == "not_available" else f"read failed ({u['error']})")
+              for u in _unreadable(now)]
+    if unread:
+        refuse(f"The current value of {len(unread)} field(s) to write could not be read, so it is not known whether they "
+               "changed since the preview", unread)
+    changed = [f"element {g}, {name}: was {_shown_value(old[g, name])} at preview, is now {_shown_value(cell)}"
+               for (g, name), cell in now.items() if old[g, name] != cell]
+    if changed:
+        refuse(f"{len(changed)} field(s) to write changed since the preview", changed)
 
 
 def preview_green_material_write_impl(gw, port, element_guids, certified=None, recycled_ratio=None,
                                       acoustic_nrc=None, slots=None, as_of=None) -> dict:
+    project = project_identity(gw, port)
     p = build_gm_plan(gw, port, element_guids, certified, recycled_ratio, acoustic_nrc, slots, as_of)
     dry = ac.set_property_values(gw, port, p["items"], True) if p["items"] else []
     fails = [{"guid": i[0], "error": ac.error_text(x)} for i, x in zip(p["items"], dry) if not x.get("success")]
+    old = _old_values(gw, port, p)
+    unread = _unreadable(old)
+    token = None if unread else issue_preview(gw, port, project, (p["plan_token"], old))
     items = p.pop("items")
-    return p | {"writes": len(items), "dry_run_failures": fails[:50], "preview_only": True,
-                "note": ("Tapir dryRun; nothing changed. Expired licences block apply unless the user explicitly "
-                         "approves them (allow_expired=true).") if p["expired_licences"] else "Tapir dryRun; nothing changed."}
+    del p["value_types"]
+    if unread:
+        absent = sum(u["reason"] == "not_available" for u in unread)
+        return p | {"plan_token": None, "writes": len(items), "dry_run_failures": fails[:50], "preview_only": True,
+                    "unreadable_fields": unread[:50], "unreadable_total": len(unread),
+                    "note": f"Nothing changed. This preview cannot be applied: the current value of {len(unread)} field(s) to "
+                            f"write could not be read ({absent} not available for the element, {len(unread) - absent} "
+                            "failed to read), so a later change could not be noticed. unreadable_fields lists the first "
+                            "50 at most. Leave out fields that are not available for an element or make the property "
+                            "available for it; after a failed read, check Archicad. Then preview again."}
+    return p | {"plan_token": token, "writes": len(items), "dry_run_failures": fails[:50], "preview_only": True,
+                "note": (("Tapir dryRun; nothing changed. Expired licences block apply unless the user explicitly "
+                         "approves them (allow_expired=true).") if p["expired_licences"] else "Tapir dryRun; nothing changed.") + SINGLE_USE_NOTE}
 
 
 def apply_green_material_write_impl(gw, port, element_guids, plan_token_: str, certified=None, recycled_ratio=None,
                                     acoustic_nrc=None, slots=None, as_of=None, allow_expired: bool = False) -> dict:
-    p = build_gm_plan(gw, port, element_guids, certified, recycled_ratio, acoustic_nrc, slots, as_of)
-    if p["plan_token"] != plan_token_:
-        raise ac.ArchicadDataError("The request changed since the preview (plan_token differs). Preview again.")
-    if p["expired_licences"] and not allow_expired:
-        raise ac.ArchicadDataError(f"Expired licences: {p['expired_licences']}. Ask the user; apply again with "
-                                   "allow_expired=true only on their explicit approval.")
-    res = ac.set_property_values(gw, port, p["items"], False) if p["items"] else []
-    failed = [{"guid": i[0], "error": ac.error_text(x)} for i, x in zip(p["items"], res) if not x.get("success")]
-    ids = list(dict.fromkeys(i[0] for i in p["items"]))
-    props = list(dict.fromkeys(i[1] for i in p["items"]))
-    back = dict(zip(ids, ac.property_values(gw, port, ids, props, True))) if ids else {}
-    mismatched = []
-    for g, pg, v in p["items"]:
-        cell = back[g][props.index(pg)]
-        got = cell.get("value")
-        if not ac.same_property_value(v, got):
-            mismatched.append({"guid": g, "property_guid": pg, "expected": v, "read_back": got}
-                              | ({"error": cell["error"]} if "error" in cell else {}))
-    return {"attempted": len(p["items"]), "write_failed": failed[:50], "read_back_mismatch": mismatched[:50],
-            "skipped_not_editable": p["skipped_not_editable"],
-            "written_with_expired_licence": p["expired_licences"] if allow_expired else [],
-            "success": not failed and not mismatched,
-            "note": "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."}
+    with apply_preview(gw, port, plan_token_) as run:
+        p = build_gm_plan(gw, port, element_guids, certified, recycled_ratio, acoustic_nrc, slots, as_of)
+        confirmation_error = None
+        if p["expired_licences"] and not allow_expired:
+            confirmation_error = (f"Expired licences: {p['expired_licences']}. Ask the user; apply again with "
+                                  "allow_expired=true only on their explicit approval.")
+        now = _old_values(gw, port, p)
+        previewed = run.previewed()
+        if previewed and previewed[0] == p["plan_token"]:  # same request: say which field is in the way
+            _check_old_values(previewed[1], now)
+        run.consume((p["plan_token"], now), writes=len(p["items"]), confirmation_error=confirmation_error)
+        res = []
+        for part in ac.chunks(p["items"]):
+            run.sending(len(part))
+            rows = ac.set_property_values(gw, port, part, False)
+            for (guid, prop, _), x in zip(part, rows):
+                run.answered(f"{guid}/{prop}" if x.get("success") else None)
+            res += rows
+        failed = [{"guid": i[0], "error": ac.error_text(x)} for i, x in zip(p["items"], res) if not x.get("success")]
+        ids = list(dict.fromkeys(i[0] for i in p["items"]))
+        props = list(dict.fromkeys(i[1] for i in p["items"]))
+        back = dict(zip(ids, ac.property_values(gw, port, ids, props, True))) if ids else {}
+        mismatched = []
+        for g, pg, v in p["items"]:
+            cell = back[g][props.index(pg)]
+            got = cell.get("value")
+            if not ac.same_property_value(v, got):
+                mismatched.append({"guid": g, "property_guid": pg, "expected": v, "read_back": got}
+                                  | ({"error": cell["error"]} if "error" in cell else {}))
+        return with_preview_result({"attempted": len(p["items"]), "written": len(p["items"]) - len(failed), "write_failed": failed[:50], "read_back_mismatch": mismatched[:50],
+                "skipped_not_editable": p["skipped_not_editable"],
+                "written_with_expired_licence": p["expired_licences"] if allow_expired else [],
+                "success": not failed and not mismatched,
+                "note": "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."})
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
@@ -276,7 +394,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                                      recycled_ratio: float | None = None, acoustic_nrc: float | None = None,
                                      slots: dict[str, dict] | None = None, as_of: str | None = None) -> dict:
         """Preview writing green material data to elements. slots: {"Mat1": {"Name": ..., "CertNo": ..., "Category":
-        ..., "ValidUntil": ...}, ...}; fields per GM schema v5. Tapir dryRun; flags expired licences."""
+        ..., "ValidUntil": ...}, ...}; fields per GM schema v5. Tapir dryRun; flags expired licences. plan_token is
+        null when the current value of a field to write cannot be read (unreadable_fields)."""
         return preview_green_material_write_impl(gateway_provider(), port, element_guids, certified, recycled_ratio,
                                                  acoustic_nrc, slots, as_of)
 
@@ -286,6 +405,7 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                                    allow_expired: bool = False) -> dict:
         """Write the green material data previewed by preview_green_material_write. Call only after the user
         confirmed that preview. Refuses expired licences unless allow_expired is set on the user's explicit approval.
+        Refuses when a field to write changed since the preview or cannot be read; preview again then.
         Reads every value back."""
         return apply_green_material_write_impl(gateway_provider(), port, element_guids, plan_token, certified,
                                                recycled_ratio, acoustic_nrc, slots, as_of, allow_expired)

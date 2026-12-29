@@ -11,6 +11,9 @@ from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.archicad import geometry as geo
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
+from archicad_study_mcp.tools.write_previews import (
+    SINGLE_USE_NOTE, PreviewInputError, apply_preview, issue_preview, project_identity, with_preview_result,
+)
 from archicad_study_mcp.tools.edits import TOL, _results, plan_token
 from archicad_study_mcp.tools.stories import resolve_story
 from archicad_study_mcp.tools.takeoff import _on_story
@@ -180,7 +183,7 @@ def build_grid_plan(x_spacings_m: list[float], y_spacings_m: list[float], origin
                     y_labels: list[str] | None = None, story_index: int | None = None,
                     label_parameter: str | None = None) -> dict:
     if any(s <= 0 for s in x_spacings_m + y_spacings_m):
-        raise ac.ArchicadDataError("Spacings must be positive.")
+        raise PreviewInputError("Spacings must be positive.")
     xs = [origin_x_m]
     for s in x_spacings_m:
         xs.append(xs[-1] + s)
@@ -190,61 +193,66 @@ def build_grid_plan(x_spacings_m: list[float], y_spacings_m: list[float], origin
     xl = x_labels or [str(i + 1) for i in range(len(xs))]
     yl = y_labels or [chr(ord("A") + i) if i < 26 else f"A{i - 25}" for i in range(len(ys))]
     if len(xl) != len(xs) or len(yl) != len(ys):
-        raise ac.ArchicadDataError(f"Need {len(xs)} x labels and {len(ys)} y labels.")
+        raise PreviewInputError(f"Need {len(xs)} x labels and {len(ys)} y labels.")
     y0, y1, x0, x1 = ys[0] - extension_m, ys[-1] + extension_m, xs[0] - extension_m, xs[-1] + extension_m
     plan = [{"label": lab, "start": {"x": x, "y": y0}, "end": {"x": x, "y": y1}} for lab, x in zip(xl, xs)]
     plan += [{"label": lab, "start": {"x": x0, "y": y}, "end": {"x": x1, "y": y}} for lab, y in zip(yl, ys)]
     token = plan_token("grids", story_index, label_parameter, plan)
-    return {"plan": plan, "x_positions_m": xs, "y_positions_m": ys, "plan_token": token}
+    return {"story_index": story_index, "label_parameter": label_parameter, "plan": plan, "x_positions_m": xs,
+            "y_positions_m": ys, "plan_token": token}
 
 
 def preview_create_grids_impl(gw, port, x_spacings_m, y_spacings_m, origin_x_m=0.0, origin_y_m=0.0,
                               extension_m=2.0, x_labels=None, y_labels=None, story=None,
                               label_parameter=None) -> dict:
+    project = project_identity(gw, port)
     idx = int(resolve_story(gw, port, story)["index"]) if story is not None else None
     p = build_grid_plan(x_spacings_m, y_spacings_m, origin_x_m, origin_y_m, extension_m, x_labels, y_labels, idx,
                         label_parameter)
     existing = get_grids_impl(gw, port)["count"]
-    return p | {"existing_grid_elements": existing, "preview_only": True,
+    token = issue_preview(gw, port, project, p["plan_token"])
+    return p | {"plan_token": token, "existing_grid_elements": existing, "preview_only": True,
                 "note": ("Nothing changed. Vertical lines run along Y (labelled by x_labels), horizontal ones along X. "
                          "Labels are written only if label_parameter names the marker's GDL text parameter; otherwise "
-                         "set them in Archicad.")}
+                         "set them in Archicad.") + SINGLE_USE_NOTE}
 
 
 def apply_create_grids_impl(gw, port, x_spacings_m, y_spacings_m, plan_token_: str, origin_x_m=0.0, origin_y_m=0.0,
                             extension_m=2.0, x_labels=None, y_labels=None, story=None, label_parameter=None) -> dict:
-    idx = int(resolve_story(gw, port, story)["index"]) if story is not None else None
-    p = build_grid_plan(x_spacings_m, y_spacings_m, origin_x_m, origin_y_m, extension_m, x_labels, y_labels, idx,
-                        label_parameter)
-    if p["plan_token"] != plan_token_:
-        raise ac.ArchicadDataError("Arguments differ from the preview (plan_token differs). Preview again.")
-    data = []
-    for r in p["plan"]:
-        it = {"begCoordinate": r["start"], "endCoordinate": r["end"]}
+    with apply_preview(gw, port, plan_token_) as run:
+        idx = int(resolve_story(gw, port, story)["index"]) if story is not None else None
+        p = build_grid_plan(x_spacings_m, y_spacings_m, origin_x_m, origin_y_m, extension_m, x_labels, y_labels, idx,
+                            label_parameter)
+        data = []
+        for r in p["plan"]:
+            it = {"begCoordinate": r["start"], "endCoordinate": r["end"]}
+            if idx is not None:
+                it["floorIndex"] = idx
+            if label_parameter:
+                it["parameters"] = [{"name": label_parameter, "value": r["label"]}]
+            data.append(it)
+        run.consume(p["plan_token"], writes=len(data))
         if idx is not None:
-            it["floorIndex"] = idx
-        if label_parameter:
-            it["parameters"] = [{"name": label_parameter, "value": r["label"]}]
-        data.append(it)
-    if idx is not None:
-        ac.show_story(gw, port, idx)
-    out = gw.tapir(port, "CreateGridElements", {"gridElements": data}).get("elements") or []
-    if len(out) != len(data):
-        raise ac.ArchicadDataError("CreateGridElements results not aligned with the input; check the model.")
-    created, failed = [], []
-    for r, x in zip(p["plan"], out):
-        gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
-        (created.append((r, gid)) if gid else failed.append({"label": r["label"], "error": ac.error_text(x)}))
-    now = {g["guid"]: g for g in get_grids_impl(gw, port)["grid_elements"]}
-    mismatched = []
-    for r, gid in created:
-        got = now.get(gid)
-        if not got or abs(got["start"].get("x", 1e9) - r["start"]["x"]) > 1e-4 or \
-                abs(got["start"].get("y", 1e9) - r["start"]["y"]) > 1e-4:
-            mismatched.append({"label": r["label"], "guid": gid, "read_back": got and got["start"]})
-    return {"attempted": len(data), "created": [{"label": r["label"], "guid": gid} for r, gid in created],
-            "write_failed": failed, "read_back_mismatch": mismatched,
-            "success": not failed and not mismatched, "note": NOT_ATOMIC}
+            ac.show_story(gw, port, idx)
+        run.sending(len(data))
+        out = gw.tapir(port, "CreateGridElements", {"gridElements": data}).get("elements") or []
+        if len(out) != len(data):
+            raise ac.ArchicadDataError("CreateGridElements results not aligned with the input; check the model.")
+        created, failed = [], []
+        for r, x in zip(p["plan"], out):
+            gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
+            run.answered(gid)
+            (created.append((r, gid)) if gid else failed.append({"label": r["label"], "error": ac.error_text(x)}))
+        now = {g["guid"]: g for g in get_grids_impl(gw, port)["grid_elements"]}
+        mismatched = []
+        for r, gid in created:
+            got = now.get(gid)
+            if not got or abs(got["start"].get("x", 1e9) - r["start"]["x"]) > 1e-4 or \
+                    abs(got["start"].get("y", 1e9) - r["start"]["y"]) > 1e-4:
+                mismatched.append({"label": r["label"], "guid": gid, "read_back": got and got["start"]})
+        return with_preview_result({"attempted": len(data), "created": [{"label": r["label"], "guid": gid} for r, gid in created],
+                "write_failed": failed, "read_back_mismatch": mismatched,
+                "success": not failed and not mismatched, "note": NOT_ATOMIC})
 
 
 # ---------------------------------------------------------------- registration

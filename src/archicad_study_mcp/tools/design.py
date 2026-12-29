@@ -10,6 +10,9 @@ from typing import Callable
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
+from archicad_study_mcp.tools.write_previews import (
+    SINGLE_USE_NOTE, PreviewInputError, apply_preview, issue_preview, project_identity, with_preview_result,
+)
 from archicad_study_mcp.tools.edits import _results, plan_token
 
 NOT_ATOMIC = "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."
@@ -237,14 +240,15 @@ def _wall_centre_offset(gw, port, wall_guid: str, d: dict) -> tuple[float | None
 
 def build_facade_plan(gw, port, wall_guid: str, panel_width_m: float, panel_height_m: float, gap_m: float = 0.0,
                       depths_m: list[float] | None = None, side: str = "right", face_offset_m: float | None = None,
-                      bottom_m: float = 0.0, top_m: float | None = None) -> dict:
+                      bottom_m: float = 0.0, top_m: float | None = None, favorite_name: str | None = None,
+                      layer_index: int | None = None) -> dict:
     if panel_width_m <= 0 or panel_height_m <= 0 or gap_m < 0:
-        raise ac.ArchicadDataError("Panel sizes must be > 0 and gap >= 0.")
+        raise PreviewInputError("Panel sizes must be > 0 and gap >= 0.")
     if side not in ("left", "right"):
-        raise ac.ArchicadDataError("side must be 'left' or 'right' of the wall reference line (start → end).")
+        raise PreviewInputError("side must be 'left' or 'right' of the wall reference line (start → end).")
     depths = depths_m or [0.05]
     if any(x <= 0 for x in depths):
-        raise ac.ArchicadDataError("Depths must be > 0.")
+        raise PreviewInputError("Depths must be > 0.")
     row = ac.details_of(gw, port, [wall_guid], ["type", "id", "floorIndex", "details", "hotlinkId"])[0]
     d = row.get("details") or {}
     if "error" in row or row.get("type") != "Wall":
@@ -287,51 +291,58 @@ def build_facade_plan(gw, port, wall_guid: str, panel_width_m: float, panel_heig
                                   "z": round(z0 + bottom_m + r * (panel_height_m + gap_m), 6)},
                          "size": {"x": panel_width_m, "y": dep, "z": panel_height_m}})
     axes = {"xAxis": {"x": ux, "y": uy, "z": 0.0}, "yAxis": {"x": nx, "y": ny, "z": 0.0}, "zAxis": {"x": 0, "y": 0, "z": 1}}
-    token = plan_token("facade", wall_guid, axes, [(p["base"], p["size"]) for p in plan])
+    token = plan_token("facade", wall_guid, row.get("floorIndex"), axes, [(p["base"], p["size"]) for p in plan],
+                       favorite_name, layer_index)
     return {"wall": row.get("id") or wall_guid, "grid": {"rows": nrow, "cols": ncol}, "side": side,
-            "face_offset_m": off, "warning": warning, "story_index": int(row.get("floorIndex", 0)), "axes": axes, "plan": plan, "plan_token": token}
+            "face_offset_m": off, "warning": warning, "story_index": int(row.get("floorIndex", 0)),
+            "favorite_name": favorite_name, "layer_index": layer_index, "axes": axes, "plan": plan, "plan_token": token}
 
 
 def preview_facade_panels_impl(gw, port, wall_guid, panel_width_m, panel_height_m, gap_m=0.0, depths_m=None,
-                               side="right", face_offset_m=None, bottom_m=0.0, top_m=None) -> dict:
+                               side="right", face_offset_m=None, bottom_m=0.0, top_m=None,
+                               favorite_name: str | None = None, layer_index: int | None = None) -> dict:
+    project = project_identity(gw, port)
     p = build_facade_plan(gw, port, wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m,
-                          bottom_m, top_m)
+                          bottom_m, top_m, favorite_name, layer_index)
     shown = p["plan"][:60]
-    return p | {"plan": shown, "panel_count": len(p["plan"]), "preview_only": True,
+    token = issue_preview(gw, port, project, p["plan_token"])
+    return p | {"plan_token": token, "plan": shown, "panel_count": len(p["plan"]), "preview_only": True,
                 "note": ("Nothing changed. Panels are box morphs centred along the wall, offset from the reference "
-                         "line by face_offset_m on the chosen side (default: the wall face on that side plus 0.02 m); depths repeat in order. Openings are not cut.")}
+                         "line by face_offset_m on the chosen side (default: the wall face on that side plus 0.02 m); depths repeat in order. Openings are not cut.") + SINGLE_USE_NOTE}
 
 
 def apply_facade_panels_impl(gw, port, wall_guid, panel_width_m, panel_height_m, plan_token_: str, gap_m=0.0,
                              depths_m=None, side="right", face_offset_m=None, bottom_m=0.0, top_m=None,
                              favorite_name: str | None = None, layer_index: int | None = None) -> dict:
-    p = build_facade_plan(gw, port, wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m,
-                          bottom_m, top_m)
-    if p["plan_token"] != plan_token_:
-        raise ac.ArchicadDataError("The wall changed since the preview (plan_token differs). Preview again.")
-    ac.show_story(gw, port, p["story_index"])
-    created, failed = [], []
-    for part in ac.chunks(p["plan"], 100):
-        data = []
-        for r in part:
-            m = {"basePoint": r["base"], "size": r["size"], **p["axes"]}
-            if favorite_name:
-                m["favoriteName"] = favorite_name
-            if layer_index is not None:
-                m["layerIndex"] = layer_index
-            data.append(m)
-        out = gw.tapir(port, "CreateMorphs", {"morphsData": data}).get("elements") or []
-        if len(out) != len(part):
-            raise ac.ArchicadDataError("CreateMorphs results not aligned with the input; check the model.")
-        for r, x in zip(part, out):
-            gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
-            (created.append(gid) if gid else failed.append({"row": r["row"], "col": r["col"],
-                                                            "error": ac.error_text(x)}))
-    missing = [g for g, row in zip(created, ac.details_of(gw, port, created, ["type"]))
-               if "error" in row or row.get("type") != "Morph"]
-    return {"wall": p["wall"], "attempted": len(p["plan"]), "created": len(created), "morph_guids": created[:200],
-            "write_failed": failed[:50], "read_back_missing": missing, "success": not failed and not missing,
-            "note": NOT_ATOMIC}
+    with apply_preview(gw, port, plan_token_) as run:
+        p = build_facade_plan(gw, port, wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m,
+                              bottom_m, top_m, favorite_name, layer_index)
+        run.consume(p["plan_token"], writes=len(p["plan"]))
+        ac.show_story(gw, port, p["story_index"])
+        created, failed = [], []
+        for part in ac.chunks(p["plan"], 100):
+            data = []
+            for r in part:
+                m = {"basePoint": r["base"], "size": r["size"], **p["axes"]}
+                if favorite_name:
+                    m["favoriteName"] = favorite_name
+                if layer_index is not None:
+                    m["layerIndex"] = layer_index
+                data.append(m)
+            run.sending(len(part))
+            out = gw.tapir(port, "CreateMorphs", {"morphsData": data}).get("elements") or []
+            if len(out) != len(part):
+                raise ac.ArchicadDataError("CreateMorphs results not aligned with the input; check the model.")
+            for r, x in zip(part, out):
+                gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
+                run.answered(gid)
+                (created.append(gid) if gid else failed.append({"row": r["row"], "col": r["col"],
+                                                                "error": ac.error_text(x)}))
+        missing = [g for g, row in zip(created, ac.details_of(gw, port, created, ["type"]))
+                   if "error" in row or row.get("type") != "Morph"]
+        return with_preview_result({"wall": p["wall"], "attempted": len(p["plan"]), "created": len(created), "morph_guids": created[:200],
+                "write_failed": failed[:50], "read_back_missing": missing, "success": not failed and not missing,
+                "note": NOT_ATOMIC})
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
@@ -355,19 +366,22 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
     def preview_facade_panels(port: int, wall_guid: str, panel_width_m: float, panel_height_m: float,
                               gap_m: float = 0.0, depths_m: list[float] | None = None, side: str = "right",
                               face_offset_m: float | None = None, bottom_m: float = 0.0,
-                              top_m: float | None = None) -> dict:
+                              top_m: float | None = None, favorite_name: str | None = None,
+                              layer_index: int | None = None) -> dict:
         """Preview a grid of box panels (morphs) on one side of a straight wall: panel size, gap, a repeating list of
-        depths for relief, offset from the reference line. Nothing changes; returns a plan_token."""
+        depths for relief, offset from the reference line, optionally from a Morph favorite or on a layer (index from
+        list_layers; needed when the Morph tool default points to a layer the project does not have). Nothing changes;
+        returns a plan_token."""
         return preview_facade_panels_impl(gateway_provider(), port, wall_guid, panel_width_m, panel_height_m, gap_m,
-                                          depths_m, side, face_offset_m, bottom_m, top_m)
+                                          depths_m, side, face_offset_m, bottom_m, top_m, favorite_name,
+                                          layer_index)
 
     def apply_facade_panels(port: int, wall_guid: str, panel_width_m: float, panel_height_m: float, plan_token: str,
                             gap_m: float = 0.0, depths_m: list[float] | None = None, side: str = "right",
                             face_offset_m: float | None = None, bottom_m: float = 0.0, top_m: float | None = None,
                             favorite_name: str | None = None, layer_index: int | None = None) -> dict:
-        """Create the facade panels previewed by preview_facade_panels, optionally from a Morph favorite or on a layer
-        (index from list_layers; needed when the Morph tool default points to a layer the project does not have). Call
-        only after the user confirmed that preview. Switches Archicad to the wall's story. Checks the new morphs exist."""
+        """Create the facade panels previewed by preview_facade_panels, with the same arguments including favorite_name
+        and layer_index. Call only after the user confirmed that preview. Switches Archicad to the wall's story. Checks the new morphs exist."""
         return apply_facade_panels_impl(gateway_provider(), port, wall_guid, panel_width_m, panel_height_m,
                                         plan_token, gap_m, depths_m, side, face_offset_m, bottom_m, top_m,
                                         favorite_name, layer_index)

@@ -105,6 +105,7 @@ def test_wall_thickness_dimensions(model):
     assert [r["wall"] for r in p["plan"]] == ["W1", "W2", "W5"]
     assert p["plan"][0]["reference_point"] == {"x": 5.0, "y": 0.0}
     assert p["plan"][0]["direction"] == {"x": -0.0, "y": 1.0}
+    p = sheets.preview_wall_thickness_dimensions_impl(model, 1, "1F", favorite_name="牆厚")
     out = sheets.apply_wall_thickness_dimensions_impl(model, 1, "1F", p["plan_token"], favorite_name="牆厚")
     assert out["success"] and len(out["created"]) == 3
     assert model.writes[-1]["CreateWallThicknessDimensions"]["dimensionsData"][0]["favoriteName"] == "牆厚"

@@ -72,7 +72,7 @@
 <td>部分工具通過</td>
 <td>未驗證</td>
 <td>partial-windows</td>
-<td><a href="#archicad-28-實測結果">2026-12-22 至 12-28 實測</a></td>
+<td><a href="#archicad-28-實測結果">2026-12-22 至 12-29 實測</a></td>
 </tr>
 <tr>
 <td>29</td>
@@ -123,15 +123,15 @@
 <li>第九輪（2026-12-29）用新建的小型測試模型（3 個樓層、虛構資料）重測 commit 08348b5 的 <code>get_zone_takeoff</code>、<code>get_exterior_openings_by_zone</code>、<code>get_wall_takeoff</code>，三支都和手算相符，改回通過。範圍見<a href="#第九輪的範圍">第九輪的範圍</a>。</li>
 <li>批次寫入的 2 支另外在四個提交上分段測試：d978fa8、b2ef7e2、66fe975、5fe3dfe，全部符合預期，當時改為通過。之後又改了樓層標高、宿主牆與 Zone 樓層的判斷，先改回待重測，再由第十輪重測。範圍見<a href="#批次寫入的範圍">批次寫入的範圍</a>。</li>
 <li>第十輪（2026-12-29）用 <strong>Tapir 3.2.0</strong> 重測 commit 1825795 的 <code>preview_command_batch</code>、<code>apply_command_batch</code>，指定的 10 項全部通過，改回通過。範圍見<a href="#第十輪的範圍">第十輪的範圍</a>。</li>
+<li>第十一輪（2026-12-29）用 <strong>Tapir 3.2.0</strong> 重測建柱、建梁、軸線、立面板、牆厚標註、放置視圖、綠建材寫入共 14 支（commit 9b5e6f4，綠建材另在 6852e2b 重跑）。12 支改回通過，牆厚標註 2 支因複合牆的標註值不對，維持待重測。範圍見<a href="#第十一輪的範圍">第十一輪的範圍</a>。</li>
 </ul>
-<p>第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 只測過第十輪的這 2 支，其他工具沒有用 3.2.0 重測。</p>
-<h3 id="通過56-支">通過（56 支）</h3>
+<p>第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 只測過第十輪的 2 支與第十一輪的 14 支，其他工具沒有用 3.2.0 重測。</p>
+<h3 id="通過54-支">通過（54 支）</h3>
 <p>讀取結果與已知答案一致，或寫入後讀回正確：</p>
-<p><code>list_archicad_instances</code>、<code>find_elements</code>、<code>list_layers</code>、<code>get_wall_takeoff</code>、<code>check_collisions</code>、<code>check_finish_codes</code>、<code>check_green_material_schema</code>、<code>read_dxf_layers</code>、<code>read_dxf_columns</code>、<code>read_dxf_beams</code>、<code>preview_zone_heights</code>、<code>apply_zone_heights</code>、<code>preview_zone_numbering</code>、<code>apply_zone_numbering</code>、<code>preview_finish_code_remap</code>、<code>apply_finish_code_remap</code>、<code>preview_beam_slab_alignment</code>、<code>apply_beam_slab_alignment</code>、<code>check_wall_orientation</code>、<code>get_green_material_info</code>、<code>preview_green_material_write</code>、<code>apply_green_material_write</code>、<code>preview_place_views</code>、<code>preview_create_columns</code>、<code>apply_create_columns</code>、<code>preview_create_beams</code>、<code>apply_create_beams</code>、<code>preview_create_grids</code>、<code>apply_create_grids</code>、<code>preview_wall_sections</code>、<code>apply_wall_sections</code>、<code>preview_wall_thickness_dimensions</code>、<code>apply_wall_thickness_dimensions</code>、<code>preview_facade_panels</code>、<code>apply_facade_panels</code>、<code>preview_curtain_panel_pattern</code>、<code>apply_curtain_panel_pattern</code>、<code>preview_text_edits</code>、<code>apply_text_edits</code>、<code>preview_layer_visibility</code>、<code>apply_layer_visibility</code>、<code>preview_table_worksheet</code>、<code>apply_table_worksheet</code>、<code>count_openings_by_zone</code>、<code>apply_place_views</code>、<code>check_walking_distance</code>、<code>get_stories</code>、<code>list_properties</code>、<code>get_element_table</code>、<code>check_duplicate_marks</code>、<code>highlight_elements_by_value</code>、<code>clear_highlight</code>、<code>get_zone_takeoff</code>、<code>get_exterior_openings_by_zone</code>、<code>preview_command_batch</code>、<code>apply_command_batch</code></p>
+<p><code>list_archicad_instances</code>、<code>find_elements</code>、<code>list_layers</code>、<code>get_wall_takeoff</code>、<code>check_collisions</code>、<code>check_finish_codes</code>、<code>check_green_material_schema</code>、<code>read_dxf_layers</code>、<code>read_dxf_columns</code>、<code>read_dxf_beams</code>、<code>preview_zone_heights</code>、<code>apply_zone_heights</code>、<code>preview_zone_numbering</code>、<code>apply_zone_numbering</code>、<code>preview_finish_code_remap</code>、<code>apply_finish_code_remap</code>、<code>preview_beam_slab_alignment</code>、<code>apply_beam_slab_alignment</code>、<code>check_wall_orientation</code>、<code>get_green_material_info</code>、<code>preview_wall_sections</code>、<code>apply_wall_sections</code>、<code>preview_curtain_panel_pattern</code>、<code>apply_curtain_panel_pattern</code>、<code>preview_text_edits</code>、<code>apply_text_edits</code>、<code>preview_layer_visibility</code>、<code>apply_layer_visibility</code>、<code>preview_table_worksheet</code>、<code>apply_table_worksheet</code>、<code>count_openings_by_zone</code>、<code>check_walking_distance</code>、<code>get_stories</code>、<code>list_properties</code>、<code>get_element_table</code>、<code>check_duplicate_marks</code>、<code>highlight_elements_by_value</code>、<code>clear_highlight</code>、<code>get_zone_takeoff</code>、<code>get_exterior_openings_by_zone</code>、<code>preview_command_batch</code>、<code>apply_command_batch</code>、<code>preview_create_columns</code>、<code>apply_create_columns</code>、<code>preview_create_beams</code>、<code>apply_create_beams</code>、<code>preview_create_grids</code>、<code>apply_create_grids</code>、<code>preview_facade_panels</code>、<code>apply_facade_panels</code>、<code>preview_place_views</code>、<code>apply_place_views</code>、<code>preview_green_material_write</code>、<code>apply_green_material_write</code></p>
 <p>有些情境沒有測到：</p>
 <ul>
 <li>依類型列出元件的工具，需要平面圖或 3D 視窗在前景；前景是其他視窗時會停止並提示。</li>
-<li><code>apply_create_columns</code>、<code>apply_create_beams</code>：只確認了指定建築材料的做法。用喜好設定建柱時，Tapir 回報找不到該名稱，試了 3 個都一樣，原因未查，所以喜好設定這條路還不能算可用。也沒有遇到讀回尺寸不符的情況。</li>
 <li><code>apply_curtain_panel_pattern</code>：沒有測手動改過的框料、多段帷幕牆，以及預覽就該擋下的情況。</li>
 <li><code>apply_wall_sections</code>：剖面的高度限制正確，但放到圖紙上的圖面高度沒有變小，原因未查。</li>
 <li><code>apply_table_worksheet</code>：文字是否看得見，用 API 的可見性篩選確認，沒有用眼睛確認。</li>
@@ -142,6 +142,7 @@
 </ul>
 <p>下列工具仍標為通過，但有些行為是在實機測試之後才改的，或實機沒有遇到，<strong>這些部分只有離線測試</strong>：</p>
 <ul>
+<li>建柱、建梁、軸線、立面板、放置視圖、綠建材寫入：寫入中斷時的數量回報，以及綠建材欄位讀取失敗時的拒絕。</li>
 <li><code>count_openings_by_zone</code>：天窗的各 Zone 數量，以及沒有 ID 或圖庫元件名稱的門窗分組。</li>
 <li><code>get_green_material_info</code>：整列讀取失敗的元件改計入「資料不明」；部分欄位讀不到時的合併。</li>
 <li><code>highlight_elements_by_value</code>：輸入的文字剛好等於圖例「其他」那一列時，分開顯示。</li>
@@ -159,8 +160,13 @@
 <li><code>check_detectors_by_zone</code> 只測到「數量不足」，沒有測到距離檢查。</li>
 <li><code>check_parking_spaces</code>、<code>find_tall_walls</code> 這一輪改了讀不到屬性時的處理。<code>find_tall_walls</code> 新舊版在實機比較過，有填值的結果相同，但數值沒有逐一核對；第八輪的模型沒有車位；之後另放 6 個車位補測，分組、數量與寬長不足都和手算相同，熱連結與讀不到尺寸的車位沒有測到，所以維持未核對。</li>
 </ul>
-<h3 id="待重測0-支">待重測（0 支）</h3>
-<p>目前沒有。</p>
+<h3 id="待重測2-支">待重測（2 支）</h3>
+<p><code>preview_wall_thickness_dimensions</code>、<code>apply_wall_thickness_dimensions</code> 在第十一輪實測，單次使用、改設定後拒絕、移動牆或改牆厚後拒絕、換專案拒絕與復原都符合預期，但<strong>複合牆的標註值不對</strong>，所以維持待重測：</p>
+<ul>
+<li>複合牆的標註量到的是核心厚度，不是總厚，參考線在六種位置（外側、中心、內側、核心外側、核心中心、核心內側）都一樣。總厚 0.287 m、核心 0.100 m 的牆都標成 0.100；總厚 0.300 m、核心 0.250 m 的牆標成 0.250。兩個量測點落在核心的外側面與內側面。</li>
+<li>單一材料牆的三種位置（外側、中心、內側）標註值都等於牆厚。</li>
+<li>工具預覽寫的是總厚，套用後只核對標註有建立，不核對標註值，所以仍回報成功。直接呼叫 Tapir 3.2.0 的同一個指令，結果相同。<strong>套用後請人工核對標註值。</strong></li>
+</ul>
 <h3 id="第八輪的範圍">第八輪的範圍</h3>
 <p>由「未核對」改為通過：</p>
 <div class="table"><table>
@@ -382,6 +388,46 @@
 </tbody>
 </table></div>
 <p>沒有測到：讀回失敗的回報、宿主牆讀不到、來源解析不到的複本、高程或樓層是 <code>resultOf</code> 參照、樓層增刪，以及喜好設定本身的 <code>newCreationMode</code> 為 <code>true</code>（由元件建立的喜好設定，來源元件讀回都是 <code>false</code>）。</p>
+<h3 id="第十一輪的範圍">第十一輪的範圍</h3>
+<p>2026-12-29，Archicad 28 build 3001（Windows）、Tapir 3.2.0。小型測試模型，樓層標高 0、3、6 m，每一項先寫下預期再執行。七組都在 commit 9b5e6f4 測試；綠建材寫入改了拒絕訊息的數字顯示後，在 commit 6852e2b 把沒動過的套用、各種變更後的拒絕、不適用的元件與過期標章整組重跑，66 項判斷相同。</p>
+<p>七組共同的結果：預覽後模型不變；同一份預覽只能套用一次；預覽後改設定、換到另一個專案都拒絕，換回原專案後，試過的那份仍拒絕；拒絕時模型沒有改變。每次套用按一次復原就回到原狀，分兩批寫入的要按兩次。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>工具組</th>
+<th>另外核對的內容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>建柱</td>
+<td>由 DXF 讀出的矩形、旋轉 30 度的矩形與圓柱，位置、寬深、高度、轉角、編號、樓層都和讀回及 3D 範圍相符。預覽後改樓層標高會拒絕。喜好設定名稱可以使用（3.0.0 時回報找不到）；名稱不存在時沒有建立元件，並回報失敗</td>
+</tr>
+<tr>
+<td>建梁</td>
+<td>起訖點、斷面、梁頂與梁底高程相符，改樓層標高後重新預覽也相符。預覽後改樓層標高會拒絕。喜好設定名稱可以使用</td>
+</tr>
+<tr>
+<td>軸線</td>
+<td>指定樓層時建在指定的樓層。不指定時建在 index 0，不是當時顯示的樓層（index 1）。用 <code>AC_MarkerText_1</code> 寫入的編號讀回相符</td>
+</tr>
+<tr>
+<td>立面板</td>
+<td>左、右兩側的位置、尺寸、樓層、圖層與喜好設定；板與牆面相距 0.02 m。預覽後移動牆會拒絕</td>
+</tr>
+<tr>
+<td>放置視圖</td>
+<td>不指定比例與指定 0.5 倍，左下角位置相符，大小剛好一半。預覽後兩個視圖的名稱對調，或名稱不見，都拒絕。疊到原有圖面時會列出。套用後回到原本的平面圖與樓層。用復原退回後，Archicad 會停在圖紙視窗</td>
+</tr>
+<tr>
+<td>綠建材寫入</td>
+<td>沒人動過的是／否、數字、文字、未定義、預設值都能寫入。三道牆有一個欄位被改就整批不寫，並列出兩個值；填值、清空，以及未定義、空字串、<code>&lt;Undefined&gt;</code> 文字互換都拒絕；數字 0.301 改成 0.304 或 0.3010000001 也拒絕。屬性不適用的元件不發憑證，原因是 <code>not_available</code>，混在一批也一樣。過期標章沒核准會拒絕，核准後同一份可用一次，核准前值被改會拒絕。預覽後改工作單位或計算單位的小數位數，不會多擋一次</td>
+</tr>
+</tbody>
+</table></div>
+<p>已知限制的實測：建柱、建梁、軸線、立面板、牆厚標註、放置視圖，同樣內容預覽兩次、各套用一次，都會多出一份；按兩次復原可以退回。</p>
+<p>分批：柱 201 支、梁 201 支、立面板 144 片、綠建材 504 筆，各分兩批，全部寫入。</p>
+<p>沒有測到：真的刪除視圖（只用改名模擬）、寫入中斷時的數量回報、讀取失敗的拒絕（這兩項只有離線測試）、Teamwork、熱連結，以及其他 Archicad 版本。</p>
 <h3 id="批次寫入的範圍">批次寫入的範圍</h3>
 <p>以下「實測」指先前四個提交的結果，用的是 Tapir 3.0.0。之後改動的樓層標高、宿主牆與 Zone 樓層判斷，見<a href="#第十輪的範圍">第十輪的範圍</a>。</p>
 <p><code>preview_command_batch</code>、<code>apply_command_batch</code> 先前列出的五個問題都已修正：</p>

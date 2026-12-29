@@ -14,6 +14,9 @@ from typing import Callable
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
+from archicad_study_mcp.tools.write_previews import (
+    SINGLE_USE_NOTE, PreviewInputError, apply_preview, issue_preview, project_identity, with_preview_result,
+)
 from archicad_study_mcp.tools.edits import plan_token
 from archicad_study_mcp.tools.openings import keyword_hit
 from archicad_study_mcp.tools.stories import resolve_story
@@ -99,13 +102,15 @@ def list_views_impl(gw: ArchicadGateway, port: int, map: str = "view", keyword: 
 
 def build_place_views_plan(gw, port, layout: str, views: list[str], columns: int = 2, cell_width_m: float = 0.3,
                            cell_height_m: float = 0.2, origin_x_m: float = 0.02, origin_y_m: float = 0.02,
-                           view_map: str = "view") -> dict:
+                           view_map: str = "view", scale: float | None = None) -> dict:
     if not views:
-        raise ac.ArchicadDataError("Give at least one view.")
+        raise PreviewInputError("Give at least one view.")
     if len(views) > MAX_ITEMS:
-        raise ac.ArchicadDataError(f"At most {MAX_ITEMS} views per call.")
+        raise PreviewInputError(f"At most {MAX_ITEMS} views per call.")
     if columns < 1 or cell_width_m <= 0 or cell_height_m <= 0:
-        raise ac.ArchicadDataError("columns must be >= 1 and cell sizes > 0.")
+        raise PreviewInputError("columns must be >= 1 and cell sizes > 0.")
+    if scale is not None and scale <= 0:
+        raise PreviewInputError("scale must be > 0, or left out to keep the size of the source view.")
     lay = _resolve(_flatten(_tree(gw, port, "layout")), layout, {"LayoutItem"}, "Layout")
     vitems = _flatten(_tree(gw, port, view_map))
     rows = math.ceil(len(views) / columns)
@@ -121,9 +126,9 @@ def build_place_views_plan(gw, port, layout: str, views: list[str], columns: int
     db_guid = ((db[0] if db else {}).get("databaseId") or {}).get("guid")
     if not db_guid:
         raise ac.ArchicadDataError(f"No database found for layout '{_label(lay)}'.")
-    token = plan_token("views", lay["guid"], db_guid, [(p["navigator_guid"], p["position_m"]) for p in plan])
+    token = plan_token("views", lay["guid"], db_guid, [(p["navigator_guid"], p["position_m"]) for p in plan], scale)
     return {"layout": {"label": _label(lay), "guid": lay["guid"], "database_guid": db_guid}, "plan": plan,
-            "grid": {"columns": columns, "rows": rows, "cell_m": [cell_width_m, cell_height_m]},
+            "grid": {"columns": columns, "rows": rows, "cell_m": [cell_width_m, cell_height_m]}, "scale": scale,
             "plan_token": token}
 
 
@@ -149,59 +154,63 @@ def _overlaps(named: list[tuple[str, dict | None]], new: int) -> list[list[str]]
 
 
 def preview_place_views_impl(gw, port, layout, views, columns=2, cell_width_m=0.3, cell_height_m=0.2,
-                             origin_x_m=0.02, origin_y_m=0.02, view_map="view") -> dict:
+                             origin_x_m=0.02, origin_y_m=0.02, view_map="view", scale: float | None = None) -> dict:
+    project = project_identity(gw, port)
     p = build_place_views_plan(gw, port, layout, views, columns, cell_width_m, cell_height_m, origin_x_m,
-                               origin_y_m, view_map)
-    return p | {"preview_only": True,
+                               origin_y_m, view_map, scale)
+    token = issue_preview(gw, port, project, p["plan_token"])
+    return p | {"plan_token": token, "preview_only": True,
                 "note": ("Computed from the navigator; nothing changed (CreateDrawings has no dryRun). Positions are "
                          "the lower-left corners of the drawings on the layout, in paper metres. Drawing sizes are "
                          "only known after placing: overlaps are checked after apply. Placing a view that is "
-                         "already on the layout adds a second drawing.")}
+                         "already on the layout adds a second drawing.") + SINGLE_USE_NOTE}
 
 
 def apply_place_views_impl(gw, port, layout, views, plan_token_: str, columns=2, cell_width_m=0.3,
                            cell_height_m=0.2, origin_x_m=0.02, origin_y_m=0.02, view_map="view",
                            scale: float | None = None) -> dict:
-    p = build_place_views_plan(gw, port, layout, views, columns, cell_width_m, cell_height_m, origin_x_m,
-                               origin_y_m, view_map)
-    if p["plan_token"] != plan_token_:
-        raise ac.ArchicadDataError("The navigator changed since the preview (plan_token differs). Preview again.")
-    window = ac.current_window(gw, port)
-    story = gw.tapir(port, "GetStories", {}).get("actStory") if window == "FloorPlan" else None
-    before = ac.elements_by_type(gw, port, "Drawing", database=p["layout"]["database_guid"])
-    created, failed = [], []
-    for part in ac.chunks(p["plan"], WRITE_BATCH):
-        data = []
-        for r in part:
-            d = {"navigatorItemId": {"guid": r["navigator_guid"]}, "layoutDatabaseId": {"guid":
-                 p["layout"]["database_guid"]}, "position": r["position_m"]}
-            if scale:
-                d["scale"] = scale
-            data.append(d)
-        res = gw.tapir(port, "CreateDrawings", {"drawingsData": data})
-        out = res.get("elements") or []
-        if len(out) != len(part):
-            raise ac.ArchicadDataError("CreateDrawings results not aligned with the input; check the layout.")
-        for r, x in zip(part, out):
-            gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
-            (created.append((r, gid)) if gid else failed.append({"view": r["view"], "error": ac.error_text(x)}))
-    boxes = _bounds(gw, port, [gid for _, gid in created] + before)
-    mismatched = []
-    for (r, gid), row in zip(created, ac.details_of(gw, port, [gid for _, gid in created], ["type"])):
-        if "error" in row or row.get("type") != "Drawing":
-            mismatched.append({"view": r["view"], "guid": gid, "read_back": row.get("type") or "missing"})
-    now = ac.restore_window(gw, port, window, story)  # placing drawings leaves the layout in front
-    names = [r["view"] for r, _ in created] + [f"already on the layout: {g}" for g in before]
-    unread = [n for n, b in zip(names, boxes) if b is None]
-    return {"layout": p["layout"]["label"], "attempted": len(p["plan"]),
-            "created": [{"view": r["view"], "drawing_guid": gid} for r, gid in created],
-            "write_failed": failed, "read_back_mismatch": mismatched,
-            "overlaps": _overlaps(list(zip(names, boxes)), len(created)),
-            "window_in_front": now, "drawings_already_on_layout": len(before), "size_unreadable": unread,
-            "success": not failed and not mismatched,
-            "note": NOT_ATOMIC + " Overlaps are judged from the bounds of the drawings on the layout, including those "
-                                 "that were there before. If window_in_front is a layout, ask the user to bring the "
-                                 "floor plan forward before the next model query."}
+    with apply_preview(gw, port, plan_token_) as run:
+        p = build_place_views_plan(gw, port, layout, views, columns, cell_width_m, cell_height_m, origin_x_m,
+                                   origin_y_m, view_map, scale)
+        window = ac.current_window(gw, port)
+        story = gw.tapir(port, "GetStories", {}).get("actStory") if window == "FloorPlan" else None
+        before = ac.elements_by_type(gw, port, "Drawing", database=p["layout"]["database_guid"])
+        run.consume(p["plan_token"], writes=len(p["plan"]))
+        created, failed = [], []
+        for part in ac.chunks(p["plan"], WRITE_BATCH):
+            data = []
+            for r in part:
+                d = {"navigatorItemId": {"guid": r["navigator_guid"]}, "layoutDatabaseId": {"guid":
+                     p["layout"]["database_guid"]}, "position": r["position_m"]}
+                if scale:
+                    d["scale"] = scale
+                data.append(d)
+            run.sending(len(part))
+            res = gw.tapir(port, "CreateDrawings", {"drawingsData": data})
+            out = res.get("elements") or []
+            if len(out) != len(part):
+                raise ac.ArchicadDataError("CreateDrawings results not aligned with the input; check the layout.")
+            for r, x in zip(part, out):
+                gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
+                run.answered(gid)
+                (created.append((r, gid)) if gid else failed.append({"view": r["view"], "error": ac.error_text(x)}))
+        boxes = _bounds(gw, port, [gid for _, gid in created] + before)
+        mismatched = []
+        for (r, gid), row in zip(created, ac.details_of(gw, port, [gid for _, gid in created], ["type"])):
+            if "error" in row or row.get("type") != "Drawing":
+                mismatched.append({"view": r["view"], "guid": gid, "read_back": row.get("type") or "missing"})
+        now = ac.restore_window(gw, port, window, story)  # placing drawings leaves the layout in front
+        names = [r["view"] for r, _ in created] + [f"already on the layout: {g}" for g in before]
+        unread = [n for n, b in zip(names, boxes) if b is None]
+        return with_preview_result({"layout": p["layout"]["label"], "attempted": len(p["plan"]),
+                "created": [{"view": r["view"], "drawing_guid": gid} for r, gid in created],
+                "write_failed": failed, "read_back_mismatch": mismatched,
+                "overlaps": _overlaps(list(zip(names, boxes)), len(created)),
+                "window_in_front": now, "drawings_already_on_layout": len(before), "size_unreadable": unread,
+                "success": not failed and not mismatched,
+                "note": NOT_ATOMIC + " Overlaps are judged from the bounds of the drawings on the layout, including those "
+                                     "that were there before. If window_in_front is a layout, ask the user to bring the "
+                                     "floor plan forward before the next model query."})
 
 
 # ---------------------------------------------------------------- wall sections
@@ -344,9 +353,9 @@ def apply_wall_sections_impl(gw, port, story, plan_token_: str, mode="parallel",
 # ---------------------------------------------------------------- wall thickness dimensions
 
 def build_wall_dimension_plan(gw, port, story, wall_guids: list[str] | None = None,
-                              position_ratio: float = 0.5) -> dict:
+                              position_ratio: float = 0.5, favorite_name: str | None = None) -> dict:
     if not 0.0 <= position_ratio <= 1.0:
-        raise ac.ArchicadDataError("position_ratio must be between 0 and 1.")
+        raise PreviewInputError("position_ratio must be between 0 and 1.")
     st = resolve_story(gw, port, story)
     idx = int(st["index"])
     walls, rows, bad = _on_story(gw, port, "Wall", idx, ["type", "id", "floorIndex", "details", "hotlinkId"])
@@ -370,50 +379,54 @@ def build_wall_dimension_plan(gw, port, story, wall_guids: list[str] | None = No
                      "reference_point": _pt(float(b["x"]) + ux * ln * position_ratio,
                                             float(b["y"]) + uy * ln * position_ratio),
                      "direction": _pt(-uy, ux), "thickness_m": d.get("begThickness")})
-    token = plan_token("dims", idx, [(r["wall_guid"], r["reference_point"]) for r in plan])
-    return {"story": {"index": idx, "name": st.get("name")}, "plan": plan, "skipped": skipped, "unreadable": bad,
-            "plan_token": token}
+    token = plan_token("dims", idx, plan, favorite_name)
+    return {"story": {"index": idx, "name": st.get("name")}, "favorite_name": favorite_name, "plan": plan,
+            "skipped": skipped, "unreadable": bad, "plan_token": token}
 
 
-def preview_wall_thickness_dimensions_impl(gw, port, story, wall_guids=None, position_ratio=0.5) -> dict:
-    p = build_wall_dimension_plan(gw, port, story, wall_guids, position_ratio)
-    return p | {"preview_only": True,
+def preview_wall_thickness_dimensions_impl(gw, port, story, wall_guids=None, position_ratio=0.5,
+                                           favorite_name: str | None = None) -> dict:
+    project = project_identity(gw, port)
+    p = build_wall_dimension_plan(gw, port, story, wall_guids, position_ratio, favorite_name)
+    token = issue_preview(gw, port, project, p["plan_token"])
+    return p | {"plan_token": token, "preview_only": True,
                 "note": ("Computed from a read of the model; nothing changed. One associative thickness dimension per "
-                         "straight wall, at position_ratio along its reference line, measured across the wall. "
-                         "Running apply twice adds a second dimension to each wall.")}
+                         "straight wall, at position_ratio along its reference line, measured across the wall.") + SINGLE_USE_NOTE}
 
 
 def apply_wall_thickness_dimensions_impl(gw, port, story, plan_token_: str, wall_guids=None,
                                          position_ratio=0.5, favorite_name: str | None = None) -> dict:
-    p = build_wall_dimension_plan(gw, port, story, wall_guids, position_ratio)
-    if p["plan_token"] != plan_token_:
-        raise ac.ArchicadDataError("The model changed since the preview (plan_token differs). Preview again.")
-    if not p["plan"]:
-        raise ac.ArchicadDataError("The plan is empty: no straight wall to dimension. Nothing was created.")
-    ac.show_story(gw, port, p["story"]["index"])
-    created, failed = [], []
-    for part in ac.chunks(p["plan"], WRITE_BATCH):
-        data = []
-        for r in part:
-            item = {"wallId": {"guid": r["wall_guid"]}, "referencePoint": r["reference_point"],
-                    "direction": r["direction"]}
-            if favorite_name:
-                item["favoriteName"] = favorite_name
-            data.append(item)
-        out = gw.tapir(port, "CreateWallThicknessDimensions", {"dimensionsData": data}).get("elements") or []
-        if len(out) != len(part):
-            raise ac.ArchicadDataError("CreateWallThicknessDimensions results not aligned with the input.")
-        for r, x in zip(part, out):
-            gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
-            (created.append((r, gid)) if gid else failed.append({"wall": r["wall"], "error": ac.error_text(x)}))
-    mismatched = []
-    for (r, gid), row in zip(created, ac.details_of(gw, port, [gid for _, gid in created], ["type"])):
-        if "error" in row or row.get("type") != "Dimension":
-            mismatched.append({"wall": r["wall"], "guid": gid, "read_back": row.get("type") or "missing"})
-    return {"story": p["story"], "attempted": len(p["plan"]),
-            "created": [{"wall": r["wall"], "dimension_guid": gid} for r, gid in created],
-            "write_failed": failed, "read_back_mismatch": mismatched, "skipped": p["skipped"],
-            "success": not failed and not mismatched, "note": NOT_ATOMIC}
+    with apply_preview(gw, port, plan_token_) as run:
+        p = build_wall_dimension_plan(gw, port, story, wall_guids, position_ratio, favorite_name)
+        if not p["plan"]:
+            raise ac.ArchicadDataError("The plan is empty: no straight wall to dimension. Nothing was created.")
+        run.consume(p["plan_token"], writes=len(p["plan"]))
+        ac.show_story(gw, port, p["story"]["index"])
+        created, failed = [], []
+        for part in ac.chunks(p["plan"], WRITE_BATCH):
+            data = []
+            for r in part:
+                item = {"wallId": {"guid": r["wall_guid"]}, "referencePoint": r["reference_point"],
+                        "direction": r["direction"]}
+                if favorite_name:
+                    item["favoriteName"] = favorite_name
+                data.append(item)
+            run.sending(len(part))
+            out = gw.tapir(port, "CreateWallThicknessDimensions", {"dimensionsData": data}).get("elements") or []
+            if len(out) != len(part):
+                raise ac.ArchicadDataError("CreateWallThicknessDimensions results not aligned with the input.")
+            for r, x in zip(part, out):
+                gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
+                run.answered(gid)
+                (created.append((r, gid)) if gid else failed.append({"wall": r["wall"], "error": ac.error_text(x)}))
+        mismatched = []
+        for (r, gid), row in zip(created, ac.details_of(gw, port, [gid for _, gid in created], ["type"])):
+            if "error" in row or row.get("type") != "Dimension":
+                mismatched.append({"wall": r["wall"], "guid": gid, "read_back": row.get("type") or "missing"})
+        return with_preview_result({"story": p["story"], "attempted": len(p["plan"]),
+                "created": [{"wall": r["wall"], "dimension_guid": gid} for r, gid in created],
+                "write_failed": failed, "read_back_mismatch": mismatched, "skipped": p["skipped"],
+                "success": not failed and not mismatched, "note": NOT_ATOMIC})
 
 
 # ---------------------------------------------------------------- registration
@@ -431,17 +444,19 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
 
     def preview_place_views(port: int, layout: str, views: list[str], columns: int = 2, cell_width_m: float = 0.3,
                             cell_height_m: float = 0.2, origin_x_m: float = 0.02, origin_y_m: float = 0.02,
-                            view_map: str = "view") -> dict:
+                            view_map: str = "view", scale: float | None = None) -> dict:
         """Preview placing views on one layout in a grid (row by row from the top-left), with cell sizes and origin
-        in paper metres. layout and views are labels from get_layout_book / list_views. Nothing changes."""
+        in paper metres. layout and views are labels from get_layout_book / list_views. scale is relative
+        to the source view. Nothing changes."""
         return preview_place_views_impl(gateway_provider(), port, layout, views, columns, cell_width_m,
-                                        cell_height_m, origin_x_m, origin_y_m, view_map)
+                                        cell_height_m, origin_x_m, origin_y_m, view_map, scale)
 
     def apply_place_views(port: int, layout: str, views: list[str], plan_token: str, columns: int = 2,
                           cell_width_m: float = 0.3, cell_height_m: float = 0.2, origin_x_m: float = 0.02,
                           origin_y_m: float = 0.02, view_map: str = "view", scale: float | None = None) -> dict:
         """Place the views previewed by preview_place_views. Call only after the user confirmed that preview. Refuses
-        if the navigator changed; reads the drawings back and reports overlapping drawings."""
+        if the navigator or an argument (including scale) changed; reads the drawings back and reports overlapping
+        drawings."""
         return apply_place_views_impl(gateway_provider(), port, layout, views, plan_token, columns, cell_width_m,
                                       cell_height_m, origin_x_m, origin_y_m, view_map, scale)
 
@@ -466,15 +481,16 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                                         margin_m, opening_keywords, wall_guids, start_number, height_margin_m)
 
     def preview_wall_thickness_dimensions(port: int, story: str, wall_guids: list[str] | None = None,
-                                          position_ratio: float = 0.5) -> dict:
+                                          position_ratio: float = 0.5, favorite_name: str | None = None) -> dict:
         """Preview one associative wall-thickness dimension per straight wall of a story (or only wall_guids), placed
-        at position_ratio along the wall. Nothing changes."""
-        return preview_wall_thickness_dimensions_impl(gateway_provider(), port, story, wall_guids, position_ratio)
+        at position_ratio along the wall, optionally from a Dimension favorite. Nothing changes."""
+        return preview_wall_thickness_dimensions_impl(gateway_provider(), port, story, wall_guids, position_ratio,
+                                                      favorite_name)
 
     def apply_wall_thickness_dimensions(port: int, story: str, plan_token: str, wall_guids: list[str] | None = None,
                                         position_ratio: float = 0.5, favorite_name: str | None = None) -> dict:
-        """Create the dimensions previewed by preview_wall_thickness_dimensions, optionally from a Dimension favorite.
-        Call only after the user confirmed that preview. Reads the new dimensions back."""
+        """Create the dimensions previewed by preview_wall_thickness_dimensions, with the same arguments including
+        favorite_name. Call only after the user confirmed that preview. Reads the new dimensions back."""
         return apply_wall_thickness_dimensions_impl(gateway_provider(), port, story, plan_token, wall_guids,
                                                     position_ratio, favorite_name)
 

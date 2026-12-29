@@ -283,8 +283,8 @@ def property_values(gw: ArchicadGateway, port: int, guids: list[str], prop_guids
     """Return per element a list of {'value': str} or {'error': str}, aligned with inputs. An undefined
     value (nobody filled it in, or a user set it to undefined) is {'value': None, 'undefined': True}; raw=True keeps
     Tapir's text for it instead. availability=True asks Tapir in the same call whether the property exists for the
-    element: an error for that reason carries 'not_available': True, any other error is a failed read. Only read
-    tools ask; write tools keep the request, and so the previews, they always had."""
+    element: an error for that reason carries 'not_available': True, any other error is a failed read. Read
+    tools ask, and a write tool that has to tell the two apart in a refusal."""
     extra = {"includeAvailability": True} if availability else {}
     out: list[list[dict]] = []
     for part in chunks(guids):
