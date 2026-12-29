@@ -1,7 +1,5 @@
 # Changelog
 
-## Unreleased
-
 ## 0.20.0 — 2026-12-29
 
 - Fixed, message only, offline tests only: `apply_curtain_panel_pattern` and `apply_create_grids` no longer simply ask for Undo when no write is confirmed. With no panel to change the note says that there is nothing to undo. When Archicad refused the write or the result is unknown, it asks to check the model and the name of the undo step first; if the panel grid moved, it also says when to press Undo once.
