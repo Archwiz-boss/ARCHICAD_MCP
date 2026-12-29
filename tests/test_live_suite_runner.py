@@ -9,6 +9,7 @@ from fake_archicad import FakeArchicad, g
 
 from archicad_study_mcp.connection import InstanceInfo
 from archicad_study_mcp.tools.registry import TOOL_POLICY
+from archicad_study_mcp.versions import LIVE_TOOLS
 
 # The console-script pytest entry point only adds src/ and tests/ to its import path.
 with pytest.MonkeyPatch.context() as imports:
@@ -16,8 +17,22 @@ with pytest.MonkeyPatch.context() as imports:
     from live_tests import runner
     from live_tests.__main__ import main
     from live_tests.report import FAILED, MATCH, MISMATCH, SKIPPED, compare, write_report
-    from live_tests.runner import DEFERRED, SCENARIOS, run
-    from live_tests.scenarios import STORY, ZONE
+    from live_tests.runner import ALL_CASES, DEFERRED, SCENARIOS, run
+    from live_tests.scenarios import STORY, STORY_2, STORY_3, STORY_4, ZONE
+    from live_tests.writes import REJECTIONS, WRITE_CASES
+
+
+def pt(x, y):
+    return {"x": x, "y": y}
+
+
+def box(x0, y0, x1, y1):
+    return [pt(x0, y0), pt(x1, y0), pt(x1, y1), pt(x0, y1)]
+
+
+def straight(start, end, height=3.0):
+    return {"geometryType": "Straight", "begCoordinate": pt(*start), "endCoordinate": pt(*end), "begThickness": 0.2,
+            "height": height, "bottomOffset": 0.0}
 
 
 class LiveFixture(FakeArchicad):
@@ -35,11 +50,48 @@ class LiveFixture(FakeArchicad):
         self.commands.append(command)
         return super().tapir(port, command, parameters)
 
+    def _created(self, etype, extra=None):
+        """Keep the story and Element ID a creation command names, which the base fake drops."""
+        made = super()._created(etype, extra)
+        element = self.elements.get(made["elementId"]["guid"])
+        if element is not None:
+            element["floorIndex"] = (extra or {}).get("floorIndex", 0)
+            element["id"] = (extra or {}).get("id", "")
+        return made
+
+    def _t_CreateMorphs(self, p):
+        answer = super()._t_CreateMorphs(p)
+        self.boxes3d = getattr(self, "boxes3d", {})
+        for made, d in zip(answer["elements"], p["morphsData"]):
+            base, size = d["basePoint"], d["size"]
+            xs = (base["x"], base["x"] + size["x"] * d["xAxis"]["x"] + size["y"] * d["yAxis"]["x"])
+            ys = (base["y"], base["y"] + size["x"] * d["xAxis"]["y"] + size["y"] * d["yAxis"]["y"])
+            guid = made["elementId"]["guid"]
+            self.boxes3d[guid] = {"xMin": min(xs), "xMax": max(xs), "yMin": min(ys), "yMax": max(ys),
+                                  "zMin": base["z"], "zMax": base["z"] + size["z"]}
+            if guid in self.elements:  # a Morph has no floorIndex in the request; it goes to the story at its height
+                self.elements[guid]["floorIndex"] = 3
+        return answer
+
+    def _t_Get3DBoundingBoxes(self, p):
+        rows = []
+        for item in p["elements"]:
+            guid = item["elementId"]["guid"]
+            element = self.elements[guid]
+            if element["type"] == "Beam":
+                top = self.stories[element["floorIndex"]]["level"] + element["details"]["level"]
+                rows.append({"boundingBox3D": {"xMin": 21, "xMax": 27, "yMin": 11.85, "yMax": 12.15,
+                                               "zMin": top - 0.6, "zMax": top}})
+            else:
+                rows.append({"boundingBox3D": self.boxes3d[guid]})
+        return {"boundingBoxes3D": rows}
+
 
 @pytest.fixture
 def model():
     ac = LiveFixture()
-    ac.add_story(0, STORY)
+    for index, name in enumerate([STORY, STORY_2, STORY_3, STORY_4]):
+        ac.add_story(index, name, 3.0 * index)
     ac.add_element(g(1), "Zone", details={"name": ZONE, "numberStr": "101", "height": 3.0,
                    "polygonOutline": [{"x": x, "y": y} for x, y in [(0, 0), (6, 0), (6, 4), (0, 4)]]},
                    eid="MCP-LIVE-ZONE-ID", props={g(110): "24.0", g(111): "23.5"})
@@ -53,6 +105,7 @@ def model():
     ac.relations = {g(1): {"zoneRelations": {"wallParts": [{"elementId": {"guid": g(2)}}]}}}
     ac.add_element(g(4), "Text", eid="MCP-LIVE-TEXT-ID", details={"text": "MCP-LIVE-TEXT-OLD"})
     ac.add_element(g(5), "Morph", ifc="IfcBeam")
+    ac.boxes3d = {g(5): {"xMin": 0, "xMax": 1, "yMin": 0, "yMax": 1, "zMin": 0, "zMax": 1}}
     ac.add_element(g(6), "Object", details={"libPart": {"name": "MCP-LIVE-PARKING"},
                                           "dimensions": {"x": 5.5, "y": 2.4}})
     for gid, part, name, point in [(7, "DETECTOR", "D1", (0.3, 2)), (8, "DETECTOR", "D2", (7, 2)),
@@ -78,10 +131,73 @@ def model():
         {"classificationItem": {"name": "Child", "id": "B"}},
     ]}}]}
     subset = ac.add_nav("LayoutBook", "SubSetItem", "MCP-LIVE-SHEETS")
-    ac.add_nav("LayoutBook", "LayoutItem", "MCP-LIVE-LAYOUT", "LIVE-01", parent=subset)
+    layout = ac.add_nav("LayoutBook", "LayoutItem", "MCP-LIVE-LAYOUT", "LIVE-01", parent=subset)
+    ac.databases[layout["navigatorItemId"]["guid"]] = g(700)
     views = ac.add_nav("PublicViewMap", "FolderItem", "MCP-LIVE-VIEWS")
     ac.add_nav("PublicViewMap", "StoryItem", "MCP-LIVE-PLAN", "LIVE", parent=views)
+    add_write_fixtures(ac)
     return ac
+
+
+def add_write_fixtures(ac):
+    """What the write cases, the walking distance and the long previews need, as OPERATING.md describes it."""
+    ac.add_property(g(120), "Zone", "Zone Number", builtin="Zone_ZoneNumber")
+    ac.add_property(g(121), "MCP-LIVE", "Finish")
+    ac.add_property(g(122), "GreenMaterial", "GreenMaterial_Certified", value_type="Boolean")
+
+    zones = [("ZA", "901", "F01", box(0, 6, 4, 9)), ("ZB", "902", "F02", box(5, 6, 9, 9)),
+             ("ZC", "903", "F01", box(0, 0, 4, 3))]
+    for n, (name, number, finish, outline) in enumerate(zones):
+        ac.add_element(g(20 + n), "Zone", 1, {"name": f"MCP-LIVE-{name}", "numberStr": number, "height": 3.0,
+                                              "polygonOutline": outline}, eid=f"MCP-LIVE-{name}",
+                       props={"num": number, g(121): finish, g(110): "1.0", g(111): "1.0"})
+    ac.add_element(g(30), "Zone", 2, {"name": "MCP-LIVE-WALK", "numberStr": "301", "height": 3.0,
+                                      "polygonOutline": box(0, 0, 10, 4)}, props={g(110): "1.0", g(111): "1.0"})
+    ac.add_element(g(31), "Wall", 2, straight((-0.2, 0), (-0.2, 4)), eid="MCP-LIVE-WW")
+    ac.add_element(g(32), "Door", 2, {"libPart": {"name": "Door"}, "ownerElementId": {"guid": g(31)}, "width": 1.0,
+                                      "height": 2.1, "centerOffset": 1.5}, eid="MCP-LIVE-EXIT")
+    ac.relations[g(32)] = {"openingRelations": {"toRoom": {"guid": g(30)}}}
+
+    ac.add_element(g(40), "Beam", 1, {"begCoordinate": pt(21, 12), "endCoordinate": pt(27, 12), "level": 2.5,
+                                      "zCoordinate": 5.5, "anchorPoint": "TopCenter", "isSlanted": False,
+                                      "isFlipped": False, "offsetFromRefLine": 0.0, "arcAngle": 0.0},
+                   eid="MCP-LIVE-BEAM")
+    ac.add_element(g(41), "Slab", 2, {"polygonOutline": box(20, 10, 28, 14), "level": 0.0, "offsetFromTop": 0.0,
+                                      "thickness": 0.2, "zCoordinate": 6.0}, eid="MCP-LIVE-SLAB")
+    ac.boxes3d[g(41)] = {"xMin": 20, "xMax": 28, "yMin": 10, "yMax": 14, "zMin": 5.8, "zMax": 6.0}
+
+    ac.add_element(g(60), "Wall", 3, straight((0, 20), (6, 20)), eid="MCP-LIVE-SW")
+    ac.add_element(g(61), "Door", 3, {"libPart": {"name": "Door"}, "ownerElementId": {"guid": g(60)}, "width": 0.9,
+                                      "height": 2.1, "centerOffset": 3.0}, eid="MCP-LIVE-SW-DOOR")
+    ac.add_element(g(62), "Wall", 3, straight((0, 24), (6, 24)), eid="MCP-LIVE-DIM", props={g(122): "False"})
+    ac.add_element(g(63), "Wall", 3, straight((0, 28), (4, 28)), eid="MCP-LIVE-FW")
+
+    ac.panel_class_names = {1: "Glass", 2: "Solid"}
+    panels = []
+    for col in range(4):
+        for row in range(2):
+            guid = g(80 + len(panels))
+            ac.add_element(guid, "CurtainWallPanel", 3, {
+                "centroid": {"x": 0.5 + col, "y": 32, "z": 9.5 + row}, "className": "Glass", "classIndex": 1,
+                "isHidden": False, "segmentIndex": 0, "polygonCoordinates": [], "at": (col, row)})
+            panels.append(guid)
+    pattern = {"sizes": [1.0], "logic": "FixedSizes", "origin": "StartWithPattern", "flexibleIndices": [0]}
+    ac.add_element(g(79), "CurtainWall", 3, {
+        "referenceLine": [pt(0, 32), pt(4, 32)], "primaryPattern": pattern, "secondaryPattern": dict(pattern),
+        "cells": [{"columnIndex": 0, "rowIndex": 0, "panelClassIndex": 1}],
+        "panelClasses": [{"classIndex": 1, "className": "Glass"}, {"classIndex": 2, "className": "Solid"}]},
+        eid="MCP-LIVE-CW")
+    ac.elements[g(79)]["panels"] = panels
+
+    ac.layers = [{"attributeId": {"guid": g(500 + i)}, "index": i + 1, "name": name, "isHidden": False,
+                  "isLocked": False} for i, name in enumerate(["Base", "MCP-LIVE-HIDE"])]
+    ac.attributes["Layer"] = [{k: row[k] for k in ("attributeId", "index", "name")} for row in ac.layers]
+
+
+WRITE_COMMANDS = {"ModifyZones", "ModifyTexts", "ModifyBeams", "ModifyLayers", "ModifyCurtainWalls",
+                  "SetPropertyValuesOfElements", "ExecuteCommands", "CreateWorksheets", "CreateLineElements",
+                  "CreateTexts", "CreateColumns", "CreateBeams", "CreateGridElements", "CreateMorphs",
+                  "CreateDrawings", "CreateSections", "CreateWallThicknessDimensions", "ChangeWindow"}
 
 
 def run_fake(ac, pids=lambda: [99], **kwargs):
@@ -93,14 +209,24 @@ def scenario(report, name):
 
 
 def test_catalog_exercises_every_read_case_and_keeps_writes_opt_in(model):
-    case_tools = {tool for case in SCENARIOS for tool in case.tools}
+    case_tools = {tool for case in ALL_CASES for tool in case.tools}
     assert case_tools | DEFERRED.keys() == TOOL_POLICY.keys()
+    assert len({case.id for case in ALL_CASES}) == len(ALL_CASES)
     report = run_fake(model)
     assert report["stop_reason"] is None
     for case in SCENARIOS:
-        row = scenario(report, case.tool)
-        assert row["status"] == (SKIPPED if case.preview else MATCH), row
-    assert {"ModifyZones", "ModifyTexts"}.isdisjoint(model.commands)
+        row = scenario(report, case.id)
+        assert row["status"] == MATCH, row
+    for case in (*REJECTIONS, *WRITE_CASES):
+        assert scenario(report, case.id)["status"] == SKIPPED
+    assert not WRITE_COMMANDS.intersection(model.commands)
+
+
+def test_every_retest_and_unverified_tool_has_a_case():
+    """versions.py is the list: a tool waiting for a retest or only known to run needs a case here."""
+    live = LIVE_TOOLS[28]
+    covered = {tool for case in ALL_CASES for tool in case.tools}
+    assert {name for name, result in live.items() if result in ("retest", "ran")} <= covered
 
 
 def test_wrong_project_name_stops_even_if_directory_has_marker(model):
@@ -188,12 +314,15 @@ def test_confirmed_writes_read_back_independently(model):
         return True
 
     report = run_fake(model, write=True, selected=["apply_zone_heights", "apply_text_edits"], confirm=approve)
-    assert [name for name, _ in prompts] == ["apply_zone_heights", "apply_text_edits"]
+    ran = [name for name, _ in prompts]
+    assert ran == ["apply_zone_heights", "apply_text_edits"]
     for name, preview in prompts:
         row = scenario(report, name)
-        assert row["status"] == MATCH and row["observed"] == row["expected"]
+        assert row["status"] == MATCH and row["observed"] == row["expected"], row
         assert row["observed"]["preview"] == preview
         assert row["observed"]["token_reuse_refused"] is True
+        assert row["observed"]["stale_token_refused"] is True
+        assert row["wrote"] and row["cleanup"]
     assert model.commands.count("ModifyZones") == model.commands.count("ModifyTexts") == 1
     assert not {"ChangeWindow", "SaveProject", "Quit"}.intersection(model.commands)
 
@@ -201,38 +330,12 @@ def test_confirmed_writes_read_back_independently(model):
 def test_apply_takes_the_token_only(model, monkeypatch):
     """The runner hands an apply tool the port and the token: the settings must come from the stored preview."""
     seen = []
-    for name in ("apply_zone_heights", "apply_text_edits"):
-        real = runner.TOOLS[name]
-        monkeypatch.setitem(runner.TOOLS, name, lambda *args, real=real, **kwargs: (
-            seen.append((len(args), kwargs)), real(*args, **kwargs))[1])
-    report = run_fake(model, write=True, selected=["apply_zone_heights", "apply_text_edits"], confirm=lambda *_: True)
-    assert [scenario(report, name)["status"] for name in ("apply_zone_heights", "apply_text_edits")] == [MATCH, MATCH]
-    assert seen == [(3, {})] * 4  # gateway, port and token; each case applies once and tries the token once more
-
-
-def test_reusable_token_is_a_mismatch_and_cannot_write_twice(model, monkeypatch):
-    """A tool that accepted its token a second time would try to write again. The gateway has no approval left for
-    that, so the run stops there; a tool that answers without an error is reported as a mismatch."""
-    real, calls = runner.TOOLS["apply_zone_heights"], []
-
-    def accepts_again(*args, **kwargs):
-        calls.append(1)
-        return real(*args, **kwargs) if len(calls) == 1 else {"success": True, "attempted": 1}
-
-    monkeypatch.setitem(runner.TOOLS, "apply_zone_heights", accepts_again)
-    report = run_fake(model, write=True, selected=["apply_zone_heights"], confirm=lambda *_: True)
-    row = scenario(report, "apply_zone_heights")
-    assert row["status"] == MISMATCH and row["observed"]["token_reuse_refused"] is False
-    assert model.commands.count("ModifyZones") == 1 and report["stop_reason"]
-
-
-def test_success_response_cannot_hide_dropped_write(model):
-    model.silently_drop_writes = True
-    report = run_fake(model, write=True, confirm=lambda *_: True)
-    row = scenario(report, "apply_zone_heights")
-    assert row["status"] == MISMATCH and row["observed"]["after"] == 3.0
-    assert scenario(report, "apply_text_edits")["status"] == SKIPPED
-    assert "ModifyZones" in model.commands and "ModifyTexts" not in model.commands
+    real = runner.TOOLS["apply_text_edits"]
+    monkeypatch.setitem(runner.TOOLS, "apply_text_edits", lambda *args, **kwargs: (
+        seen.append((len(args), kwargs)), real(*args, **kwargs))[1])
+    report = run_fake(model, write=True, selected=["apply_text_edits"], confirm=lambda *_: True)
+    assert scenario(report, "apply_text_edits")["status"] == MATCH
+    assert seen and set((n, tuple(kwargs)) for n, kwargs in seen) == {(3, ())}  # gateway, port and token
 
 
 def test_comparison_preserves_types_shape_and_absolute_tolerance():

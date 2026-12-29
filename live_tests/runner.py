@@ -165,7 +165,10 @@ def read_scenario(gw, case, row):
             expected = zone_reference(gw, case)
         elif case.adapter == "walking":
             check_walking_fixture(gw, case)
-        result = call_tool(case.tool, gw, case.inputs)
+        inputs = case.inputs
+        if case.adapter == "wall_guid":
+            inputs = inputs | {"wall_guid": Reader(gw).one("Wall", inputs["wall_guid"])[0]}
+        result = call_tool(case.tool, gw, inputs)
     row["observed"] = project(expected, select_fixture_rows(result, case.rows))
     return MATCH if compare(expected, row["observed"], case.tolerance) else MISMATCH
 
