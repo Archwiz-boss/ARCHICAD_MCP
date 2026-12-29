@@ -1,7 +1,7 @@
 ---
 okf_version: "0.3"
-title: ARCHICAD_MCP 建築作業方法
-description: Archicad 25–29 的建築作業 SOP、檢核步驟與 Revit→Archicad 轉譯邊界；AI 執行 ARCHICAD_MCP 工作流前先讀對應條目。
+title: Archwiz Bridge 建築作業方法
+description: Archicad 25–29 的建築作業 SOP、檢核步驟與 Revit→Archicad 轉譯邊界；AI 執行 Archwiz Bridge 工作流前先讀對應條目。
 license: MIT
 ---
 

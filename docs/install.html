@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>安裝與設定 · ARCHICAD_MCP</title>
-<meta name="description" content="這份說明帶你從零開始，把 ARCHICAD_MCP clone 到本機、裝好 Tapir Add-On，並讓 AI 透過 MCP 讀寫 Archicad。最快的做法是直接把 repo 網址貼給 AI Agent 幫你安裝，也可以依下方步驟手動完成。">
+<title>安裝與設定 · Archwiz Bridge</title>
+<meta name="description" content="這份說明帶你從零開始，把 Archwiz Bridge（repo 名稱 ARCHICAD_MCP）clone 到本機、裝好 Tapir Add-On，並讓 AI 透過 MCP 讀寫 Archicad。最快的做法是直接把 repo 網址貼給 AI Agent 幫你安裝，也可以依下方步驟手動完成。">
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
@@ -12,7 +12,7 @@
 <div class="frame" aria-hidden="true"></div>
 <a class="skip" href="#main">跳到主要內容</a>
 <header class="nav">
-<a class="logo" href="index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<a class="logo" href="index.html"><span class="aw">AW</span><span class="wordmark">Archwiz Bridge</span><small>知識站</small></a>
 <nav class="links"><a href="install.html" aria-current="page">安裝</a><a href="domain.html">Domain</a><a href="skills.html">Skills</a><a href="tools.html">Tools</a><a href="principles.html">原則</a><a href="mapping.html">轉譯對照</a><a href="platform.html">Platform</a></nav>
 <span class="lang-switch" aria-label="語言切換"><span class="on" aria-current="true">中</span><a href="en/index.html" lang="en" hreflang="en">EN</a></span>
 <a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
@@ -23,24 +23,24 @@
 <div class="sheet-text">
 <p class="eyebrow"><span class="marker"><b></b><i>A-010</i></span><span>GUIDE｜說明</span></p>
 <h1>安裝與設定</h1>
-<p class="lead">這份說明帶你從零開始，把 ARCHICAD_MCP clone 到本機、裝好 Tapir Add-On，並讓 AI 透過 MCP 讀寫 Archicad。最快的做法是直接把 repo 網址貼給 AI Agent 幫你安裝，也可以依下方步驟手動完成。</p>
+<p class="lead">這份說明帶你從零開始，把 Archwiz Bridge（repo 名稱 ARCHICAD_MCP）clone 到本機、裝好 Tapir Add-On，並讓 AI 透過 MCP 讀寫 Archicad。最快的做法是直接把 repo 網址貼給 AI Agent 幫你安裝，也可以依下方步驟手動完成。</p>
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.19.1</span></div>
+<div class="tb-head"><span>ARCHWIZ BRIDGE</span><span>0.19.1</span></div>
 <div class="tb-row"><span>圖號</span><b>A-010</b></div>
 <div class="tb-row"><span>圖名</span><b>安裝與設定</b></div>
 <div class="tb-row"><span>階段</span><b>安裝與設定</b></div>
 <div class="tb-split"><span>Domain</span><b>55</b><span>Skill</span><b>45</b><span>Tool</span><b>75</b></div>
 <div class="tb-bar"><span class="bar"><i style="width:0%"></i></span><em>實機驗證 0/5</em></div>
 </aside>
-</section><section class="doc-wrap single"><div class="doc"><p>這份說明帶你從零開始，把 ARCHICAD_MCP clone 到本機、裝好 Tapir Add-On，並讓 AI 透過 MCP 讀寫 Archicad。最快的做法是直接把 repo 網址貼給 AI Agent 幫你安裝，也可以依下方步驟手動完成。</p>
+</section><section class="doc-wrap single"><div class="doc"><p>這份說明帶你從零開始，把 Archwiz Bridge（repo 名稱 <code>ARCHICAD_MCP</code>）clone 到本機、裝好 Tapir Add-On，並讓 AI 透過 MCP 讀寫 Archicad。最快的做法是直接把 repo 網址貼給 AI Agent 幫你安裝，也可以依下方步驟手動完成。</p>
 <h2 id="快速開始直接貼給-ai-agent-幫你裝">快速開始：直接貼給 AI Agent 幫你裝</h2>
 <p>如果你正在使用支援終端機與讀寫檔案的 AI Agent（如 Claude Code、Codex、Cursor、Gemini CLI、Antigravity 等），直接把下面這段貼給它即可：</p>
 <pre><code class="language-text">請幫我安裝並設定 https://github.com/Archwiz-boss/ARCHICAD_MCP.git ：
 1. 把這個 repo clone 到本機，並完成 Python 環境同步（uv sync）
 2. 檢查我電腦上安裝的 Archicad 版本（25–29），下載並安裝對應的 Tapir Add-On（3.0.0 以上）
-3. 把 archicad-study MCP server 設定到我正在使用的 AI client，指向剛 clone 下來的本機 repo
+3. 把 archwiz-bridge MCP server 設定到我正在使用的 AI client，指向剛 clone 下來的本機 repo
 4. 完成後帶我做第一次連線測試（list_archicad_instances）
 請依照該 repo 的 docs/install.md 執行；需要我輸入密碼、點選安裝程式或重開 Archicad／client 時再提醒我。
 </code></pre>
@@ -65,7 +65,7 @@
 <p><strong>設定 MCP server（指向已 clone 的本機 repo）</strong>：</p>
 <ul>
 <li>若使用者使用 Claude Code 並直接開啟本 repo 資料夾，根目錄的 <code>.mcp.json</code> 已內建設定，可直接使用。</li>
-<li>其他 client（Claude Desktop、Cursor、VS Code、Codex、Gemini CLI 等），將 <code>archicad-study</code> 加入對應設定檔（使用下方「方式 A」的 <code>uv --directory &lt;repo&gt; run archicad-study-mcp</code>），並<strong>保留原本既有的其他 server</strong>。</li>
+<li>其他 client（Claude Desktop、Cursor、VS Code、Codex、Gemini CLI 等），將 <code>archwiz-bridge</code> 加入對應設定檔（使用下方「方式 A」的 <code>uv --directory &lt;repo&gt; run archwiz-bridge</code>），並<strong>保留原本既有的其他 server</strong>。</li>
 <li>僅在使用者明確要求時，才額外加裝通用指令 server <code>tapir-archicad-mcp</code>（非必要）。</li>
 </ul>
 </li>
@@ -96,7 +96,7 @@
 <tr>
 <td><a href="https://git-scm.com/">Git</a></td>
 <td>最新版</td>
-<td>用來 clone 本 repo（若改用 <code>uvx</code> 免 clone 方式則非必須）</td>
+<td>用來 clone 本 repo；用 <code>uvx</code> 免 clone 啟動也需要，因為 uv 靠 Git 從 GitHub 取得套件</td>
 </tr>
 <tr>
 <td><a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a></td>
@@ -112,7 +112,7 @@
 </table></div>
 <p>各 Archicad 版本的實機驗證進度見 <a href="versions.html">version-support.md</a>。目前只有 Archicad 28（Windows）的部分工具在實機通過，其他版本只有離線測試。</p>
 <h2 id="2-clone-本-repo-並準備環境建議">2. Clone 本 repo 並準備環境（建議）</h2>
-<p><code>ARCHICAD_MCP</code> 不只是 MCP server（75 支工具），還包含 <code>domain/</code>（55 份建築作業 SOP）、<code>.claude/skills/</code>（45 支 AI 工作流）、<code>principles/</code>（原則與能力邊界）以及現成的 <code>.mcp.json</code>。<strong>建議把整個 repo clone 到本機使用</strong>，AI 才能讀到完整的方法與 skill；若只用 <code>uvx</code> 啟動，AI 只看得到 MCP 工具，讀不到 <code>domain/</code> 與 <code>skills/</code>。</p>
+<p>Archwiz Bridge 不只是 MCP server（75 支工具），還包含 <code>domain/</code>（55 份建築作業 SOP）、<code>.claude/skills/</code>（45 支 AI 工作流）、<code>principles/</code>（原則與能力邊界）以及現成的 <code>.mcp.json</code>。<strong>建議把整個 repo clone 到本機使用</strong>，AI 才能讀到完整的方法與 skill；若只用 <code>uvx</code> 啟動，AI 只看得到 MCP 工具，讀不到 <code>domain/</code> 與 <code>skills/</code>。</p>
 <pre><code class="language-bash">git clone https://github.com/Archwiz-boss/ARCHICAD_MCP.git
 cd ARCHICAD_MCP
 uv sync
@@ -147,10 +147,10 @@ uv sync
 <p>將下面設定中的 <code>&lt;repo&gt;</code> 換成你 clone 下來的 <code>ARCHICAD_MCP</code> 絕對路徑。</p>
 <h4 id="claude-code">Claude Code</h4>
 <ul>
-<li><strong>直接在本 repo 資料夾開啟 Claude Code</strong>：根目錄已內建 <code>.mcp.json</code>（使用 <code>uv run archicad-study-mcp</code>），開啟後確認信任專案即可直接使用。</li>
+<li><strong>直接在本 repo 資料夾開啟 Claude Code</strong>：根目錄已內建 <code>.mcp.json</code>（代號 <code>archicad-study</code>，指令 <code>uv run archicad-study-mcp</code>，兩者都沿用舊名），開啟後確認信任專案即可直接使用。</li>
 <li><strong>想在其他資料夾也呼叫這套 MCP server</strong>：執行以下指令註冊：</li>
 </ul>
-<pre><code class="language-bash">claude mcp add archicad-study -- uv --directory &lt;repo&gt; run archicad-study-mcp
+<pre><code class="language-bash">claude mcp add archwiz-bridge -- uv --directory &lt;repo&gt; run archwiz-bridge
 </code></pre>
 <h4 id="claude-desktop">Claude Desktop</h4>
 <p>設定檔位置：</p>
@@ -161,16 +161,16 @@ uv sync
 <p>在 <code>mcpServers</code> 裡加入下面這段，保留原本已有的 server：</p>
 <pre><code class="language-json">{
   &quot;mcpServers&quot;: {
-    &quot;archicad-study&quot;: {
+    &quot;archwiz-bridge&quot;: {
       &quot;command&quot;: &quot;uv&quot;,
-      &quot;args&quot;: [&quot;--directory&quot;, &quot;&lt;repo&gt;&quot;, &quot;run&quot;, &quot;archicad-study-mcp&quot;]
+      &quot;args&quot;: [&quot;--directory&quot;, &quot;&lt;repo&gt;&quot;, &quot;run&quot;, &quot;archwiz-bridge&quot;]
     }
   }
 }
 </code></pre>
 <p>存檔後完全結束 Claude Desktop 再開。Microsoft Store 版的 Claude Desktop 不讀上面那個 <code>%APPDATA%</code> 路徑，設定方式請看該版本的說明。</p>
 <h4 id="其他-clientcursorvs-codecodexgemini-cli-等">其他 client（Cursor、VS Code、Codex、Gemini CLI 等）</h4>
-<p>支援標準 <code>mcpServers</code> 設定的 client，用同樣的 <code>command</code>（<code>uv</code>）與 <code>args</code>（<code>["--directory", "&lt;repo&gt;", "run", "archicad-study-mcp"]</code>）即可。設定檔位置依各 client 的說明。</p>
+<p>支援標準 <code>mcpServers</code> 設定的 client，用同樣的 <code>command</code>（<code>uv</code>）與 <code>args</code>（<code>["--directory", "&lt;repo&gt;", "run", "archwiz-bridge"]</code>）即可。設定檔位置依各 client 的說明。</p>
 <h4 id="備用直接指定-venv-內的-python">備用：直接指定 <code>.venv</code> 內的 Python</h4>
 <p>如果圖形介面 client 的 PATH 找不到 <code>uv</code>，可把指令直接指到 <code>uv sync</code> 建立的虛擬環境：</p>
 <div class="table"><table>
@@ -196,19 +196,29 @@ uv sync
 </table></div>
 <p>改了 repo 程式碼或 <code>git pull</code> 後，要在 client 裡重新啟動 server。</p>
 <h3 id="方式-b免-clone-直接用-uvx-啟動僅含-mcp-工具">方式 B：免 clone 直接用 <code>uvx</code> 啟動（僅含 MCP 工具）</h3>
-<p>如果只想在 Claude Desktop 或其他 client 快速試用 75 支工具、暫時不需要本機的 <code>domain/</code> SOP 與 <code>.claude/skills/</code>，可以用 <code>uvx</code> 直接從 GitHub 啟動：</p>
+<p>如果只想在 Claude Desktop 或其他 client 快速試用 75 支工具、暫時不需要本機的 <code>domain/</code> SOP 與 <code>.claude/skills/</code>，可以用 <code>uvx</code> 直接從 GitHub 啟動。電腦上仍要有 Git 與 uv。<code>--with ezdxf</code> 會加裝讀取 DXF 的套件，供 <code>read_dxf_*</code> 這 3 支工具使用；用不到可以拿掉，下載量會小很多：</p>
 <pre><code class="language-json">{
   &quot;mcpServers&quot;: {
-    &quot;archicad-study&quot;: {
+    &quot;archwiz-bridge&quot;: {
       &quot;command&quot;: &quot;uvx&quot;,
-      &quot;args&quot;: [&quot;--from&quot;, &quot;git+https://github.com/Archwiz-boss/ARCHICAD_MCP&quot;, &quot;archicad-study-mcp&quot;]
+      &quot;args&quot;: [&quot;--with&quot;, &quot;ezdxf&quot;, &quot;--from&quot;, &quot;git+https://github.com/Archwiz-boss/ARCHICAD_MCP&quot;, &quot;archwiz-bridge&quot;]
     }
   }
 }
 </code></pre>
 <p>Claude Code 指令版：</p>
-<pre><code class="language-bash">claude mcp add archicad-study -- uvx --from git+https://github.com/Archwiz-boss/ARCHICAD_MCP archicad-study-mcp
+<pre><code class="language-bash">claude mcp add archwiz-bridge -- uvx --with ezdxf --from git+https://github.com/Archwiz-boss/ARCHICAD_MCP archwiz-bridge
 </code></pre>
+<h3 id="從舊名稱升級">從舊名稱升級</h3>
+<p>本專案原名 ARCHICAD_MCP，套件與指令原名 <code>archicad-study-mcp</code>，現在改為 Archwiz Bridge 與 <code>archwiz-bridge</code>。<strong>已經在用的人不必改設定</strong>：</p>
+<ul>
+<li>舊指令 <code>archicad-study-mcp</code> 保留為別名，和 <code>archwiz-bridge</code> 啟動同一個 server；<code>python -m archicad_study_mcp.server</code> 也照舊。</li>
+<li>設定裡的代號（<code>archicad-study</code>）由你自己決定，可以一直用。多數 client 的工具允許清單跟著這個代號走，改代號後要重新允許工具。</li>
+<li>VS Code 使用者：server 回報的名稱改了，先前按過「永遠允許」的個別工具會重新詢問一次。連線、設定檔、工具名稱，以及對整台 server 的允許都不受影響。</li>
+<li>想換成新代號時，直接改原本那一段，不要新舊兩段並存，否則會同時啟動兩份。</li>
+<li>clone 的使用者照常 <code>git pull</code> 與 <code>uv sync</code>。repo 內建的 <code>.mcp.json</code> 沿用原本的代號與指令，直接開啟本 repo 的人不受影響。</li>
+<li>例外：如果你自己用套件名稱指定來源（例如 <code>archicad-study-mcp[dxf] @ git+…</code>），要把套件名稱換成 <code>archwiz-bridge</code>，因為一個套件只能有一個名稱。</li>
+</ul>
 <h2 id="5-確認連線與第一次使用">5. 確認連線與第一次使用</h2>
 <p>開著 Archicad 並開啟要處理的專案，問 AI：</p>
 <blockquote>
@@ -234,7 +244,7 @@ uv sync
 </thead>
 <tbody>
 <tr>
-<td>找不到 <code>git</code></td>
+<td>找不到 <code>git</code>，或 <code>uvx</code> 出現「Git executable not found」</td>
 <td>安裝 <a href="https://git-scm.com/">Git</a> 後重新開啟終端機與 AI client。</td>
 </tr>
 <tr>
@@ -255,7 +265,7 @@ uv sync
 </tr>
 <tr>
 <td>執行 DXF 工具時缺少 <code>ezdxf</code></td>
-<td>在 clone 下來的 repo 資料夾執行 <code>uv sync --extra dxf</code>，再重新啟動 MCP server。</td>
+<td>在 clone 下來的 repo 資料夾執行 <code>uv sync --extra dxf</code>，再重新啟動 MCP server。用 <code>uvx</code> 啟動的，在 <code>args</code> 的 <code>--from</code> 前面加上 <code>"--with", "ezdxf"</code>。</td>
 </tr>
 <tr>
 <td>網路或權限導致 <code>uvx --from git+https://…</code> 失敗</td>
@@ -270,15 +280,16 @@ uv sync
 <h2 id="8-安全提醒">8. 安全提醒</h2>
 <ul>
 <li>讓 AI Agent 協助安裝時，涉及下載執行檔、系統管理員權限或修改 client 設定檔前，先確認指令內容。</li>
-<li>讀取工具會把專案名稱與模型資料送給你的 AI client。</li>
+<li>讀取工具會把專案名稱與模型資料送給你的 AI client。詳見<a href="privacy.html">隱私權說明</a>。</li>
 <li>寫入工具一律先預覽，經你確認才寫。仍建議第一次使用時在專案副本上試。</li>
 </ul></div></section>
 </main>
 <footer class="foot">
 <div class="foot-inner">
-<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p><b>Archwiz Bridge</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
 <p class="mono">本頁圖號 A-010 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
-<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/">HJPLUS 知識庫</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+<p>Graphisoft 與 Archicad 是 Graphisoft SE 的註冊商標，其他名稱可能是各自所有人的商標。Archwiz Bridge 是獨立專案，供 Archicad 軟體使用，與 Graphisoft SE 沒有隸屬關係，也未經其授權、贊助、背書或核准。</p>
+<p><a href="privacy.html">隱私權說明</a> · <a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/SECURITY.md">資安回報</a> · <a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/">HJPLUS 知識庫</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
 </div>
 </footer>
 </body>

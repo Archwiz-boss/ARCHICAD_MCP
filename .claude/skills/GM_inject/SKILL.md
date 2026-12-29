@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-green-material-properties-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/green-material-properties-archicad.md
-    title: "ARCHICAD_MCP domain/green-material-properties-archicad.md"
+    title: "Archwiz Bridge domain/green-material-properties-archicad.md"
 name: GM_inject
 description: Writes green material data (certified flag, ratios, Mat1-Mat6 slot fields per GM schema v5) to chosen Archicad elements as custom properties, with a Tapir dry-run preview, an expired-licence block that needs the user's explicit approval, confirmation and read-back. Use for 寫入綠建材, 綠建材標註, GM inject, green material write.
 ---

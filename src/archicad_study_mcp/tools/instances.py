@@ -59,7 +59,7 @@ def get_version_support_impl() -> dict[str, Any]:
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
     def list_archicad_instances() -> dict[str, Any]:
-        """List running Archicad instances with their port, Archicad version, Tapir version,
+        """Open-source Archwiz Bridge tool: list running Archicad instances with their port, Archicad version, Tapir version,
         project name and whether this server supports them. Call this first."""
         return list_archicad_instances_impl(gateway_provider())
 

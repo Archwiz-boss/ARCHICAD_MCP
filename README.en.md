@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://mcp.archwiz.net/en/"><img src="docs/img/readme/banner-en.png" alt="ARCHICAD_MCP: Bring AI into Archicad workflows. The right panel previews renumbering 1F rooms starting from 101 with fictional data." width="100%"></a>
+  <a href="https://mcp.archwiz.net/en/"><img src="docs/img/readme/banner-en.png" alt="Archwiz Bridge: Bring AI into Archicad workflows. The right panel previews renumbering 1F rooms starting from 101 with fictional data." width="100%"></a>
 </p>
 
 <p align="center">
@@ -19,9 +19,9 @@
   <a href="LICENSE"><img src="docs/img/readme/badge-license-en.svg" alt="License" height="24"></a>
 </p>
 
-# ARCHICAD_MCP
+# Archwiz Bridge
 
-Use AI to carry out architectural workflows in Archicad through the Model Context Protocol (MCP). ARCHICAD_MCP is the Archicad counterpart of [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study). It gives AI clients a way to follow architects' working methods through domain SOPs, skills, and named tools.
+Archwiz Bridge is an open-source Model Context Protocol (MCP) server for use with Graphisoft® Archicad® software. It lets AI carry out architectural workflows in Archicad and is the Archicad counterpart of [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study). It gives AI clients a way to follow architects' working methods through domain SOPs, skills, and named tools.
 
 > **Status (0.19.1)** — All workflow batches are complete. The three batches covered 6, 15, and 20 workflows respectively, including evaluation items in the third batch. On Archicad 28 for Windows, 56 of 75 tools passed live testing, 19 ran with output values still to be checked, and 0 need retesting. On composite walls, the wall thickness dimensions (preview and apply) show the core thickness instead of the total. The preview now marks composite walls and gives the expected values, and apply reads the values back; a value that differs or cannot be checked is not reported as success. This passed a retest with Tapir 3.2.0; how values that differ and failed reads are handled is tested offline only. The two batch write tools (`preview_command_batch` and `apply_command_batch`) passed a retest with Tapir 3.2.0 after their handling of story elevations, host walls and Zone stories changed, and so did the tools for columns, beams, grids, facade panels, view placement and green material writes; the other tools were tested with Tapir 3.0.0. The skirting and wall finish takeoff (`get_zone_takeoff`), the exterior opening tool (`get_exterior_openings_by_zone`) and the wall takeoff (`get_wall_takeoff`) were retested after their latest changes and match hand calculation; how they handle failed reads and missing data is tested offline only. Coverage for Archicad 25, 26, 27, and 29, and for macOS, is limited to offline tests. See the [per-tool test results](docs/version-support.md) (Traditional Chinese).
 
@@ -30,7 +30,7 @@ Use AI to carry out architectural workflows in Archicad through the Model Contex
 ```text
 AI Client (Claude Code / Claude Desktop / Codex / Gemini CLI / VS Code)
   -> stdio
-archicad-study-mcp (Python, this repository)
+archwiz-bridge (Python, this repository)
   -> multiconn_archicad
   -> Official Archicad JSON API + Tapir Add-On
   -> Archicad 25–29 (Windows / macOS)
@@ -43,7 +43,7 @@ archicad-study-mcp (Python, this repository)
 | Principles | `principles/*.md` | Project principles, skill authoring standards, tool capabilities and limits, session safeguards, QA checklists, and lessons from successful and misleading results |
 | Tool | `src/archicad_study_mcp/tools/` | Named MCP tools with access levels declared in `tools/registry.py` |
 
-[tapir-archicad-MCP](https://github.com/SzamosiMate/tapir-archicad-MCP) exposes general-purpose Tapir commands for AI clients to choose from. ARCHICAD_MCP sits at the workflow layer, with each tool supporting a specific architectural task. Both servers can run in the same MCP client.
+[tapir-archicad-MCP](https://github.com/SzamosiMate/tapir-archicad-MCP) exposes general-purpose Tapir commands for AI clients to choose from. Archwiz Bridge sits at the workflow layer, with each tool supporting a specific architectural task. Both servers can run in the same MCP client.
 
 ## Installation
 
@@ -55,7 +55,7 @@ If you use an AI agent with shell and file access (Claude Code, Codex, Cursor, G
 Please install and set up https://github.com/Archwiz-boss/ARCHICAD_MCP.git for me:
 1. Clone this repository locally and sync the Python environment (`uv sync`).
 2. Check which Archicad versions (25–29) are installed on my machine, then download and install Tapir Add-On 3.0.0+.
-3. Configure the `archicad-study` MCP server in my active AI client, pointing to the cloned local repository.
+3. Configure the `archwiz-bridge` MCP server in my active AI client, pointing to the cloned local repository.
 4. Walk me through the first connection check (`list_archicad_instances`).
 Follow `docs/install.md` in that repository, and pause to ask me whenever admin privileges, installer dialogs, or restarting Archicad / the client are needed.
 ```
@@ -74,15 +74,15 @@ cd ARCHICAD_MCP
 uv sync
 ```
 
-- **Claude Code**: Open the cloned `ARCHICAD_MCP` folder directly to use the built-in `.mcp.json`.
+- **Claude Code**: Open the cloned `ARCHICAD_MCP` folder directly to use the built-in `.mcp.json`. It keeps the `archicad-study` key so existing tool allowlists stay valid.
 - **Claude Desktop / other MCP clients**: Add the entry below to `mcpServers`, replacing `<repo>` with the absolute path to your cloned folder:
 
 ```json
 {
   "mcpServers": {
-    "archicad-study": {
+    "archwiz-bridge": {
       "command": "uv",
-      "args": ["--directory", "<repo>", "run", "archicad-study-mcp"]
+      "args": ["--directory", "<repo>", "run", "archwiz-bridge"]
     }
   }
 }
@@ -90,18 +90,20 @@ uv sync
 
 ### Run without cloning (`uvx`, MCP tools only)
 
-If you want to try the 75 MCP tools without cloning the repository (without local `domain/` guides or `.claude/skills/`):
+If you want to try the 75 MCP tools without cloning the repository (without local `domain/` guides or `.claude/skills/`), use `uvx`. Git and uv are still required. `--with ezdxf` is for the three DXF reading tools; drop it if you do not need them:
 
 ```json
 {
   "mcpServers": {
-    "archicad-study": {
+    "archwiz-bridge": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/Archwiz-boss/ARCHICAD_MCP", "archicad-study-mcp"]
+      "args": ["--with", "ezdxf", "--from", "git+https://github.com/Archwiz-boss/ARCHICAD_MCP", "archwiz-bridge"]
     }
   }
 }
 ```
+
+Existing users do not need to change anything: the old command `archicad-study-mcp` and the `archicad-study` key keep working. See [upgrading from the old name](docs/install.md#從舊名稱升級) (Traditional Chinese).
 
 With Archicad open, ask your AI client “List the Archicad projects that are currently open.”
 
@@ -222,7 +224,7 @@ Start building code reviews at the [Taiwan building code lookup guide](domain/bu
 The [knowledge site](https://mcp.archwiz.net/en/) (with an English home page and a switch to Traditional Chinese) is built from this repository. `scripts/gen_site.py` generates the pages under `docs/` from domain guides, skills, principles, `docs/*.md` guides, registered server tools, the version matrix, and the changelog. Each source document has its own page, styled after architectural drawings to match archwiz.net.
 
 - After editing site source content, run `python scripts/gen_site.py` to regenerate the pages. CI checks for outdated pages and pages without a source.
-- [Archwiz Platform](https://mcp.archwiz.net/platform.html) is an upcoming Archicad 28 add-on. The page source lives in `site/platform/` and screenshots live in `docs/img/platform/`. This project works with Archicad and Tapir alone.
+- A separate product: [Archwiz Platform introduction](https://mcp.archwiz.net/platform.html) (Traditional Chinese).
 - When changes are pushed to `main`, `.github/workflows/pages.yml` rebuilds and publishes the site at [mcp.archwiz.net](https://mcp.archwiz.net/).
 
 ## Development
@@ -241,6 +243,17 @@ See [CLAUDE.md](CLAUDE.md) for project rules for AI contributors, the [skill map
 - [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) provided the working methods and the three-layer architecture. Each domain guide lists the corresponding upstream files in its `sources` field.
 - The [Tapir Archicad Add-On](https://github.com/ENZYME-APD/tapir-archicad-automation) and [multiconn_archicad](https://github.com/SzamosiMate/multiconn_archicad) are MIT-licensed dependencies for connecting to Archicad. Their source code lives upstream.
 - The [HJPLUS Taiwan Architect Knowledge Base](https://github.com/h30190/HJPLUS_Taiwan_Architect_KB) provides further reading on Taiwanese architecture practice under CC BY-SA 4.0.
+
+## Privacy and security
+
+- [Privacy notice](docs/privacy.md#privacy-notice): the server does not collect or send usage data. Model data goes to the AI client and model you choose.
+- [Security policy](SECURITY.md): report vulnerabilities privately through GitHub.
+
+## Trademarks
+
+Graphisoft and Archicad are registered trademarks of Graphisoft SE. Other names may be trademarks of their respective owners.
+
+Archwiz Bridge is an independent open-source project for use with Archicad software. It is not affiliated with, authorized, sponsored, endorsed or otherwise approved by Graphisoft SE. Tapir, Revit and the names of AI clients are used only to describe origin and compatibility and do not imply affiliation, sponsorship or endorsement.
 
 ## License
 

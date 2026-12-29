@@ -116,7 +116,7 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         return highlight_elements_by_value_impl(gateway_provider(), port, element_guids, property_ref, wireframe_3d)
 
     def clear_highlight(port: int) -> dict:
-        """Remove any highlight set by highlight_elements_by_value."""
+        """Open-source Archwiz Bridge tool: remove any highlight set by highlight_elements_by_value."""
         return clear_highlight_impl(gateway_provider(), port)
 
     return add_tools(server, [

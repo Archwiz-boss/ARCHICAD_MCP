@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-6, at: "2026-12-22T00:00:00Z" }
 sources:
   - id: domain-zone-contents-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/zone-contents-archicad.md
-    title: "ARCHICAD_MCP domain/zone-contents-archicad.md"
+    title: "Archwiz Bridge domain/zone-contents-archicad.md"
 name: zone-contents
 description: Lists what each Archicad zone of one story contains or is bounded by, counted by element type (furniture, lamps, doors, walls), with distinct totals. Read-only, works on Archicad 25 too. Use for 房間內容, 房間家具, 每個房間有幾個, 燈具數量, zone contents, furniture per room.
 ---

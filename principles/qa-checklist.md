@@ -1,6 +1,6 @@
 ---
 type: Principle
-title: "QA 清單（ARCHICAD_MCP）"
+title: "QA 清單（Archwiz Bridge）"
 status: draft
 generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
@@ -8,10 +8,10 @@ sources:
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/qa-checklist.md
     title: "BIM_MCP_study QA/QC Checklist"
 name: qa-checklist
-description: "ARCHICAD_MCP 提交與發布前的檢查清單：測試、OKF、公開安全、索引一致、版本證據與實機驗收。commit、發 release、改成公開前讀。"
+description: "Archwiz Bridge 提交與發布前的檢查清單：測試、OKF、公開安全、索引一致、版本證據與實機驗收。commit、發 release、改成公開前讀。"
 ---
 
-# QA 清單（ARCHICAD_MCP）
+# QA 清單（Archwiz Bridge）
 
 對應上游 QA/QC 的分段方式[^bim-qa]，依本 repo 的實際組成調整。
 

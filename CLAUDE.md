@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Canonical AI instruction file for ARCHICAD_MCP. `AGENTS.md` redirects here. Human onboarding lives in `README.md`. When a user asks an AI agent to install or set up this repository (including cloning, Tapir Add-On installation, and MCP client configuration), follow `docs/install.md`.
+Canonical AI instruction file for Archwiz Bridge (repository `ARCHICAD_MCP`). `AGENTS.md` redirects here. Human onboarding lives in `README.md`. When a user asks an AI agent to install or set up this repository (including cloning, Tapir Add-On installation, and MCP client configuration), follow `docs/install.md`.
 
 ## Project overview
 
@@ -31,6 +31,12 @@ Every concrete datum in an answer (GUIDs, element names, counts, areas, lengths)
 ## Principles
 
 Read `principles/archicad-mcp-principles.md` before designing a tool or skill, `principles/tool-capability-boundary.md` before trusting an unusual Archicad result, and `principles/session-context-guard.md` before any write. Record confirmed rules in `principles/lessons.md` and misleading results in `principles/anti-lessons.md` (both append-only).
+
+## Names
+
+Package and command are `archwiz-bridge`. Keep the old command `archicad-study-mcp`, the Python module `archicad_study_mcp` and the `archicad-study` key in `.mcp.json`: existing client settings and tool allowlists depend on them. Do not use the key `archwiz`.
+
+The listing files are `server.json` and `mcpb/manifest.json`; build the bundle with `scripts/build_mcpb.py`, outside the repository. Release and submission steps are in `docs/publishing.md`; renaming the repository, releases, domain keys and submission are done by the owner only.
 
 ## Domain vs skill
 

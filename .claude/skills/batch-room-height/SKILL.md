@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-zone-height-batch-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/zone-height-batch-archicad.md
-    title: "ARCHICAD_MCP domain/zone-height-batch-archicad.md"
+    title: "Archwiz Bridge domain/zone-height-batch-archicad.md"
 name: batch-room-height
 description: Sets Archicad zone heights for one story in batch by name/number keyword rules (first match wins, optional default), with a computed preview, user confirmation, editable-only writes and read-back. Warns that writing a height unlinks the zone top from the story above. Use for 房間高度, 房高, 批次房高, 統一房高, zone height, room height.
 ---

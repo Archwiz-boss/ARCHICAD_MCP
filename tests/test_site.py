@@ -86,6 +86,12 @@ def test_platform_page_stays_low_key(pages):
     assert "即將推出" in pages["platform.html"]
 
 
+def test_every_page_carries_the_trademark_notice(pages):
+    for name, content in pages.items():
+        if name.endswith(".html"):
+            assert "Graphisoft SE" in content and "privacy.html" in content, name
+
+
 def test_readme_images_exist():
     used: set[str] = set()
     for readme in ("README.md", "README.en.md"):

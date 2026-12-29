@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-layout-book-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/layout-book-archicad.md
-    title: "ARCHICAD_MCP domain/layout-book-archicad.md"
+    title: "Archwiz Bridge domain/layout-book-archicad.md"
 name: sheet-management
 description: Inventories the Archicad Layout Book - subsets, layouts with their shown IDs (sheet numbers), masters - and flags duplicate and missing sheet numbers; lists views from the View Map or Project Map for placement. Read-only. Use for 圖紙, 圖號, 圖冊, layout book, sheet list, sheet number check, 找視圖.
 ---

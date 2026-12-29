@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-table-worksheet-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/table-worksheet-archicad.md
-    title: "ARCHICAD_MCP domain/table-worksheet-archicad.md"
+    title: "Archwiz Bridge domain/table-worksheet-archicad.md"
 name: excel-to-legend
 description: Draws a table (rows of cell strings read from Excel by the client) into a new Archicad worksheet as lines and texts with given column widths, row height and text size, after a preview and name-conflict check; then it can be placed on a layout. Merged cells are not supported. Use for Excel 表格, 表格匯入, excel to drafting, excel to legend.
 ---

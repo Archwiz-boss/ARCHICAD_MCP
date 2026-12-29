@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>viewport-arrangement · ARCHICAD_MCP</title>
+<title>viewport-arrangement · Archwiz Bridge</title>
 <meta name="description" content="Places a list of Archicad views on one layout in a grid (row by row from the top-left, cell sizes in paper metres) with a computed preview, user confirmation, read-back and an overlap check from drawing content boxes. Use for 放到圖紙, 排列視埠, 視圖上圖, place views on layout, viewport arrangement.">
 <link rel="stylesheet" href="../site.css">
 </head>
@@ -12,7 +12,7 @@
 <div class="frame" aria-hidden="true"></div>
 <a class="skip" href="#main">跳到主要內容</a>
 <header class="nav">
-<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">Archwiz Bridge</span><small>知識站</small></a>
 <nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="../platform.html">Platform</a></nav>
 <span class="lang-switch" aria-label="語言切換"><span class="on" aria-current="true">中</span><a href="../en/index.html" lang="en" hreflang="en">EN</a></span>
 <a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
@@ -27,7 +27,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.19.1</span></div>
+<div class="tb-head"><span>ARCHWIZ BRIDGE</span><span>0.19.1</span></div>
 <div class="tb-row"><span>圖號</span><b>A-239</b></div>
 <div class="tb-row"><span>圖名</span><b>viewport-arrangement</b></div>
 <div class="tb-row"><span>階段</span><b>Skill</b></div>
@@ -53,13 +53,14 @@
 <h2 id="single-use-preview-live-tested-on-archicad-28-the-report-of-an-interrupted-write-has-offline-tests-only">Single-use preview (live-tested on Archicad 28; the report of an interrupted write has offline tests only)</h2>
 <p>Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project, plan and every setting that affects the result, and is consumed before dispatch. Give all settings at preview; a different setting at apply is refused before writing. If a write times out, fails partway or cannot be verified, relay what the error says: confirmed count and identifiers, the batch whose result is unknown, and what was not sent. Never call the unknown batch written or failed. Inspect the model first, then preview again and get a new confirmation.</p>
 <h2 id="known-limit-duplicates-are-not-refused">Known limit: duplicates are not refused</h2>
-<p>If someone added drawings to the layout after the preview, even the same view at the same position, apply still places what was previewed. <code>overlaps</code> compares with all drawings that were on the layout just before the write, but only reports after the write, does not say that two drawings show the same view, and cannot judge drawings in <code>size_unreadable</code>. Ask the user to check the layout afterwards, and mention that Archicad's undo takes the write back.</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/viewport-arrangement/SKILL.md">.claude/skills/viewport-arrangement/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#apply_place_views">apply_place_views</a> <a class="mono" href="../tools.html#get_layout_book">get_layout_book</a> <a class="mono" href="../tools.html#list_views">list_views</a> <a class="mono" href="../tools.html#preview_place_views">preview_place_views</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/drawing-placement-archicad.md">ARCHICAD_MCP domain/drawing-placement-archicad.md</a></td></tr></table></div></aside></section>
+<p>If someone added drawings to the layout after the preview, even the same view at the same position, apply still places what was previewed. <code>overlaps</code> compares with all drawings that were on the layout just before the write, but only reports after the write, does not say that two drawings show the same view, and cannot judge drawings in <code>size_unreadable</code>. Ask the user to check the layout afterwards, and mention that Archicad's undo takes the write back.</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/viewport-arrangement/SKILL.md">.claude/skills/viewport-arrangement/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#apply_place_views">apply_place_views</a> <a class="mono" href="../tools.html#get_layout_book">get_layout_book</a> <a class="mono" href="../tools.html#list_views">list_views</a> <a class="mono" href="../tools.html#preview_place_views">preview_place_views</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/drawing-placement-archicad.md">Archwiz Bridge domain/drawing-placement-archicad.md</a></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">
 <div class="foot-inner">
-<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p><b>Archwiz Bridge</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
 <p class="mono">本頁圖號 A-239 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
-<p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/">HJPLUS 知識庫</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
+<p>Graphisoft 與 Archicad 是 Graphisoft SE 的註冊商標，其他名稱可能是各自所有人的商標。Archwiz Bridge 是獨立專案，供 Archicad 軟體使用，與 Graphisoft SE 沒有隸屬關係，也未經其授權、贊助、背書或核准。</p>
+<p><a href="../privacy.html">隱私權說明</a> · <a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/SECURITY.md">資安回報</a> · <a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/">HJPLUS 知識庫</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
 </div>
 </footer>
 </body>
