@@ -4,13 +4,12 @@ import json
 import re
 
 import pytest
-from fake_archicad import g
 
 from archicad_study_mcp.archicad.common import ArchicadDataError
 from archicad_study_mcp.tools import base
 from test_live_suite_runner import (  # noqa: F401 - model is a fixture
     FAILED, MATCH, MISMATCH, REJECTIONS, SKIPPED, STORY_2, WRITE_CASES, WRITE_COMMANDS, model, run_fake, runner,
-    scenario, write_report, STORY,
+    scenario, write_report, STORY, g,
 )
 
 from live_tests.safety import Approval, GuardedGateway, StopRun  # noqa: E402 - on sys.path after the import above

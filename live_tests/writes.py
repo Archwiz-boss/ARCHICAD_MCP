@@ -66,6 +66,14 @@ def guids(preview, *path, key="guid") -> list:
     return [row.get(key) for row in rows]
 
 
+def same_ids(found, expected) -> bool:
+    """The same identifiers in the same order. A GUID is the same in any letter case: Archicad gives upper case, some
+    previews answer in lower case."""
+    def folded(ids):
+        return [i.lower() if isinstance(i, str) else i for i in ids]
+    return folded(found) == folded(expected)
+
+
 def xy(x, y) -> dict:
     return {"x": x, "y": y}
 
@@ -101,7 +109,7 @@ def prepare_zone_heights(read: Reader) -> Plan:
         {"story": STORY, "rules": [{"keywords": [ZONE], "height_m": 3.25}]},
         lambda: {"height_m": read.detail(guid)["details"]["height"]},
         [Approval("ModifyZones", {"zonesWithDetails": [element(guid) | {"height": 3.25}]})],
-        lambda p: guids(p, "plan") == [guid])
+        lambda p: same_ids(guids(p, "plan"), [guid]))
 
 
 def prepare_text_edits(read: Reader) -> Plan:
@@ -110,7 +118,7 @@ def prepare_text_edits(read: Reader) -> Plan:
         {"story": STORY, "search": "MCP-LIVE-TEXT-OLD", "replace": "MCP-LIVE-TEXT-NEW", "case_sensitive": True},
         lambda: {"text": read.detail(guid)["details"]["text"]},
         [Approval("ModifyTexts", {"textsWithDetails": [element(guid) | {"text": "MCP-LIVE-TEXT-NEW"}]})],
-        lambda p: guids(p, "plan") == [guid])
+        lambda p: same_ids(guids(p, "plan"), [guid]))
 
 
 # -- zone numbers and finish codes -----------------------------------------
@@ -140,7 +148,7 @@ def prepare_zone_numbering(read: Reader) -> Plan:
         {"story": STORY_2, "start_number": "201"},
         lambda: {name: read.detail(guid)["details"]["numberStr"] for name, guid in zones.items()},
         [property_write(rows, prop, False)],
-        lambda p: guids(p, "plan") == list(zones.values()),
+        lambda p: same_ids(guids(p, "plan"), list(zones.values())),
         [property_write(rows, prop, True)])
 
 
@@ -154,7 +162,7 @@ def prepare_finish_code_remap(read: Reader) -> Plan:
         {"code_properties": ["MCP-LIVE/Finish"], "mapping": {"F01": "F09"}, "story": STORY_2},
         lambda: dict(zip(zones, read.property_texts(list(zones.values()), prop))),
         [property_write(rows, prop, False)],
-        lambda p: guids(p, "plan") == [guid for guid, _ in rows],
+        lambda p: same_ids(guids(p, "plan"), [guid for guid, _ in rows]),
         [property_write(rows, prop, True)])
 
 
@@ -182,7 +190,7 @@ def prepare_command_batch(read: Reader) -> Plan:
 
     return Plan({"commands": commands, "undo_name": BATCH_NAME}, state,
                 [Approval("ExecuteCommands", body)],
-                lambda p: guids(p, "elements") == [zone],
+                lambda p: same_ids(guids(p, "elements"), [zone]),
                 [Approval("ExecuteCommands", body | {"dryRun": True})])
 
 
@@ -203,7 +211,7 @@ def prepare_beam_slab(read: Reader) -> Plan:
 
     return Plan({"story": STORY_2, "max_gap_m": 1.0, "beam_guids": [beam]}, state,
                 [Approval("ModifyBeams", {"beamsWithDetails": [element(beam) | {"level": 2.8}]})],
-                lambda p: guids(p, "plan") == [beam])
+                lambda p: same_ids(guids(p, "plan"), [beam]))
 
 
 # -- green material --------------------------------------------------------
@@ -228,7 +236,7 @@ def prepare_layer_visibility(read: Reader) -> Plan:
         {"hide_keywords": ["MCP-LIVE-HIDE"]},
         lambda: {"hidden": read.layer("MCP-LIVE-HIDE")[1]},
         [Approval("ModifyLayers", {"layers": [{"attributeId": {"guid": guid}, "isHidden": True}]})],
-        lambda p: guids(p, "plan") == [guid])
+        lambda p: same_ids(guids(p, "plan"), [guid]))
 
 
 # -- table worksheet -------------------------------------------------------
@@ -248,8 +256,11 @@ def prepare_table(read: Reader) -> Plan:
         for sheet in found:
             db = sheet["databaseId"]["guid"]
             lines += len(read.elements("Line", ["type"], db))
-            texts += [row["details"]["text"] for _, row in read.elements("Text", ["details"], db)]
-        return {"worksheets": len(found), "lines": lines, "texts": sorted(texts)}
+            for _, row in read.elements("Text", ["details"], db):
+                d = row["details"]
+                texts.append({"text": d["text"], "x": d["position"]["x"], "y": d["position"]["y"],
+                              "anchor": d["style"]["anchor"], "angle": d["angle"]})
+        return {"worksheets": len(found), "lines": lines, "texts": sorted(texts, key=lambda t: t["text"])}
 
     # Lines at y = 0, -0.5, -1 and x = 0, 1, 2. Text: x = cell left + 0.1, y = cell bottom + 0.1.
     lines = [((0.0, -0.5 * r), (2.0, -0.5 * r)) for r in range(3)] + [((x, 0.0), (x, -1.0)) for x in (0.0, 1.0, 2.0)]
@@ -292,7 +303,8 @@ def prepare_place_views(read: Reader) -> Plan:
          # Only if Archicad left the layout in front: the tool goes back to the floor plan it came from.
          Approval("ChangeWindow", {"windowType": "FloorPlan", "storyIndex": read.shown_story()},
                   optional=True, any_window=True)],
-        lambda p: guids(p, "plan", key="navigator_guid") == [view] and p["layout"]["database_guid"] == database)
+        lambda p: (same_ids(guids(p, "plan", key="navigator_guid"), [view])
+                   and same_ids([p["layout"]["database_guid"]], [database])))
 
 
 # -- curtain wall ----------------------------------------------------------
@@ -319,7 +331,7 @@ def prepare_curtain_wall(read: Reader) -> Plan:
         lambda: {"classes": [panel["classIndex"] for _, panel in curtain_panels(read, wall)]},
         [Approval("ModifyCurtainWalls", {"curtainWallsWithDetails": [
             element(wall) | {"cells": [{"columnIndex": 0, "rowIndex": 0, "panelClassIndex": 2}]}]})],
-        lambda p: guids(p, "plan") == [guid for guid, _ in curtain_panels(read, wall)])
+        lambda p: same_ids(guids(p, "plan"), [guid for guid, _ in curtain_panels(read, wall)]))
 
 
 # -- sections and dimensions ------------------------------------------------
@@ -328,7 +340,7 @@ def prepare_wall_sections(read: Reader) -> Plan:
     wall = straight_wall(read, "MCP-LIVE-SW", STORY_4, (0, 20), (6, 20))
     index, level = read.story(STORY_4)
     require(abs(level - 9.0) <= 0.000001, "MCP-LIVE-04 標高應為 9 m。")
-    require(any((row["details"].get("ownerElementId") or {}).get("guid") == wall
+    require(any(same_ids([(row["details"].get("ownerElementId") or {}).get("guid")], [wall])
                 for _, row in read.elements("Door")), "MCP-LIVE-SW 上需要一扇門。")
 
     def state():
@@ -343,7 +355,7 @@ def prepare_wall_sections(read: Reader) -> Plan:
             "startCoordinate": xy(-0.3, 19.3), "endCoordinate": xy(6.3, 19.3), "depth": 1.2, "name": "MCP-LIVE-S01",
             "floorIndex": index, "details": {"verticalRange": "Limited", "relativeToStory": False,
                                              "verticalRangeMin": 8.5, "verticalRangeMax": 12.5}}]})],
-        lambda p: guids(p, "plan", key="wall_guid") == [wall])
+        lambda p: same_ids(guids(p, "plan", key="wall_guid"), [wall]))
 
 
 def prepare_wall_dimensions(read: Reader) -> Plan:
@@ -354,14 +366,14 @@ def prepare_wall_dimensions(read: Reader) -> Plan:
         ids = [guid for guid, _ in read.elements("Dimension", ["type"])]
         rows = read.tapir("GetDimensionData", {"elements": [element(g) for g in ids]})["dimensionsData"] if ids else []
         return {"values": [row["witnessPoints"][1]["dimensionValue"] for row in rows
-                           if [p.get("baseElementId", {}).get("guid") for p in row.get("witnessPoints") or []]
-                           == [wall, wall]]}
+                           if same_ids([p.get("baseElementId", {}).get("guid") for p in row.get("witnessPoints") or []],
+                                       [wall, wall])]}
 
     return Plan(
         {"story": STORY_4, "wall_guids": [wall], "position_ratio": 0.5}, state,
         [switch_story(index), Approval("CreateWallThicknessDimensions", {"dimensionsData": [
             {"wallId": {"guid": wall}, "referencePoint": xy(3.0, 24.0), "direction": xy(0.0, 1.0)}]})],
-        lambda p: guids(p, "plan", key="wall_guid") == [wall])
+        lambda p: same_ids(guids(p, "plan", key="wall_guid"), [wall]))
 
 
 # -- creation --------------------------------------------------------------
@@ -394,7 +406,7 @@ def prepare_columns(read: Reader) -> Plan:
             "coordinates": {"x": 10.0, "y": 0.0, "z": 9.0}, "floorIndex": index, "height": 3.0, "width": 0.4,
             "depth": 0.5, "axisRotationAngle": 0.0, "circleBased": False, "id": "MCP-LIVE-C1",
             "buildingMaterialId": {"guid": material}}]})],
-        lambda p: p["building_material"]["guid"] == material)
+        lambda p: same_ids([p["building_material"]["guid"]], [material]))
 
 
 def prepare_beams(read: Reader) -> Plan:
@@ -419,7 +431,7 @@ def prepare_beams(read: Reader) -> Plan:
         [switch_story(index), Approval("CreateBeams", {"beamsData": [{
             "begCoordinate": xy(10.0, 4.0), "endCoordinate": xy(16.0, 4.0), "floorIndex": index, "zCoordinate": 12.0,
             "width": 0.3, "height": 0.6, "id": "MCP-LIVE-NB1", "buildingMaterialId": {"guid": material}}]})],
-        lambda p: p["building_material"]["guid"] == material)
+        lambda p: same_ids([p["building_material"]["guid"]], [material]))
 
 
 GRID_LINES = [((20.0, -1.0), (20.0, 5.0)), ((25.0, -1.0), (25.0, 5.0)),
@@ -570,12 +582,15 @@ WRITE_CASES = (
         "沒有名稱 MCP-LIVE-TABLE 或 ID LIVE-T1 的視圖；線與文字工具的預設圖層在新工作圖中看得到。",
         dict(TABLE),
         "水平線 3 條、垂直線 3 條共 6 條；非空格 3 個；總寬 1 + 1 = 2 m，總高 0.5 × 2 = 1 m。"
-        "讀回用 GetDatabases 找工作圖，再讀其中的線與文字。",
+        "每個文字以左下為錨點、不旋轉，在儲存格左下角往內 0.1 m。"
+        "讀回用 GetDatabases 找工作圖，再讀其中的線與文字（含每個文字的座標、錨點、角度）。",
         "按兩次復原退掉線與文字。空的工作圖 MCP-LIVE-TABLE 會留下，要手動刪除。",
         {"preview": {"rows": 2, "lines": 6, "texts": 3, "size_m": [2.0, 1.0], "name_conflicts": [], "layer": None},
          "before": {"worksheets": 0, "lines": 0, "texts": []},
-         "after": {"worksheets": 1, "lines": 6, "texts": ["1", "A", "B"]}},
-        prepare_table, stale=True),
+         "after": {"worksheets": 1, "lines": 6, "texts": [
+             {"text": text, "x": x, "y": y, "anchor": "LeftBottom", "angle": 0.0}
+             for text, x, y in (("1", 0.1, -0.9), ("A", 0.1, -0.4), ("B", 1.1, -0.4))]}},
+        prepare_table, tolerance=0.000001, stale=True),
     WriteCase(
         "apply_place_views", "視圖 MCP-LIVE-PLAN 放到圖紙 MCP-LIVE-LAYOUT",
         "圖紙 MCP-LIVE-LAYOUT 是空的（沒有任何圖面）；視圖 MCP-LIVE-PLAN 存在。",

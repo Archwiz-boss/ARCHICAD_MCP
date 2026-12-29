@@ -9,16 +9,40 @@ import uuid
 
 
 def g(n: int) -> str:
-    return str(uuid.UUID(int=n))
+    return str(uuid.UUID(int=n)).upper()  # as Archicad writes a GUID
+
+
+class Ids(dict):
+    """Entries keyed by GUID, found in either letter case as Archicad does. The exact spelling wins, so a test can
+    still hold both spellings."""
+
+    def _key(self, key):
+        if isinstance(key, str) and not dict.__contains__(self, key):
+            for other in (key.upper(), key.lower()):
+                if dict.__contains__(self, other):
+                    return other
+        return key
+
+    def __getitem__(self, key):
+        return super().__getitem__(self._key(key))
+
+    def __delitem__(self, key):
+        super().__delitem__(self._key(key))
+
+    def __contains__(self, key):
+        return super().__contains__(self._key(key))
+
+    def get(self, key, default=None):
+        return super().get(self._key(key), default)
 
 
 class FakeArchicad:
     def __init__(self):
-        self.elements: dict[str, dict] = {}
+        self.elements: dict[str, dict] = Ids()
         self.stories = []
         self.properties: list[dict] = []  # GetAllProperties shape
         self.builtins: dict[str, str] = {}  # nonLocalizedName -> guid
-        self.relations: dict[str, dict] = {}
+        self.relations: dict[str, dict] = Ids()
         self.selection: list[str] = []
         self.highlight_calls: list[dict] = []
         self.writes: list[dict] = []
@@ -67,7 +91,7 @@ class FakeArchicad:
             self.builtins[builtin] = guid
 
     def add_element(self, guid, etype, floor=0, details=None, props=None, editable=True, eid=None, hotlink=None, ifc=""):
-        self.elements[guid] = {"type": etype, "floorIndex": floor, "details": details or {}, "props": props or {},
+        self.elements[guid] = {"type": etype, "floorIndex": floor, "details": details or {}, "props": Ids(props or {}),
                                "editable": editable, "id": eid or "", "hotlink": hotlink, "ifc": ifc,
                                "default_props": set()}
 

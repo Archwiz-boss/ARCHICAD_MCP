@@ -5,7 +5,8 @@ import json
 from pathlib import Path, PureWindowsPath
 
 import pytest
-from fake_archicad import FakeArchicad, g
+from fake_archicad import FakeArchicad
+from fake_archicad import g as plain_g
 
 from archicad_study_mcp.connection import InstanceInfo
 from archicad_study_mcp.tools.registry import TOOL_POLICY
@@ -20,6 +21,12 @@ with pytest.MonkeyPatch.context() as imports:
     from live_tests.runner import ALL_CASES, DEFERRED, SCENARIOS, run
     from live_tests.scenarios import STORY, STORY_2, STORY_3, STORY_4, ZONE
     from live_tests.writes import REJECTIONS, WRITE_CASES
+
+
+def g(n):
+    """The fake's GUID with letters in every one: the live cases compare identifiers, and only a GUID with letters
+    shows a difference of letter case."""
+    return plain_g((0xABCDEF00 << 96) | n)
 
 
 def pt(x, y):
@@ -41,6 +48,10 @@ class LiveFixture(FakeArchicad):
         self.project_location = "Fixtures/MCP測試.pln"
         self.instances = [InstanceInfo(19723, True, 28, 3001, "3.2.0", project_type="solo")]
         self.commands = []
+
+    def _new(self):
+        self._n += 1
+        return g(self._n)
 
     def discover(self):
         self.commands.append("discover")
@@ -325,6 +336,31 @@ def test_confirmed_writes_read_back_independently(model):
         assert row["wrote"] and row["cleanup"]
     assert model.commands.count("ModifyZones") == model.commands.count("ModifyTexts") == 1
     assert not {"ChangeWindow", "SaveProject", "Quit"}.intersection(model.commands)
+
+
+def test_preview_identifiers_match_in_any_letter_case(model):
+    """Archicad and the fake write GUIDs in upper case; the batch preview lists them in lower case."""
+    def show_story_2(_):
+        model.shown_story = 1  # the operator switches the story the batch needs
+        return True
+
+    report = run_fake(model, write=True, selected=["apply_command_batch"], confirm=lambda *_: True, pause=show_story_2)
+    row = scenario(report, "apply_command_batch")
+    assert row["status"] == MATCH and row["wrote"], row
+
+
+def test_table_text_outside_its_cell_is_a_mismatch(model, monkeypatch):
+    real = model._t_CreateTexts
+
+    def keep_tool_default(p):  # the texts say the right thing but are not where the preview put them
+        return real(p | {"textsData": [{k: v for k, v in d.items() if k != "style"} for d in p["textsData"]]})
+
+    monkeypatch.setattr(model, "_t_CreateTexts", keep_tool_default)
+    report = run_fake(model, write=True, selected=["apply_table_worksheet"], confirm=lambda *_: True)
+    row = scenario(report, "apply_table_worksheet")
+    assert row["status"] == MISMATCH, row
+    after = row["observed"]["after"]["texts"]
+    assert [(t["text"], t["anchor"]) for t in after] == [("1", "LeftTop"), ("A", "LeftTop"), ("B", "LeftTop")]
 
 
 def test_apply_takes_the_token_only(model, monkeypatch):

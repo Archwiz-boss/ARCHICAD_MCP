@@ -1205,10 +1205,10 @@ def test_an_element_listed_twice_in_other_letter_case_counts_once(room):
                    takeoff.get_wall_takeoff_impl(room, 1, 0))
     plain = run()
     for guid in (ROOM, WALL, DOOR, WINDOW):
-        assert guid != guid.upper()
-        room.elements[guid.upper()] = room.elements[guid]
+        assert guid != guid.lower()
+        room.elements[guid.lower()] = room.elements[guid]
         if guid in room.relations:
-            room.relations[guid.upper()] = room.relations[guid]
+            room.relations[guid.lower()] = room.relations[guid]
     assert run() == plain  # the first spelling stays
 
 
@@ -1300,12 +1300,12 @@ def test_letter_case_of_related_guids_changes_nothing(room, window_related):
                 openings.count_openings_by_zone_impl(room, 1, 0, ["Door", "Window"])]
 
     plain = run()
-    _sides(room, DOOR, ROOM, ROOM.upper())
+    _sides(room, DOOR, ROOM, ROOM.lower())
     if window_related:
-        _sides(room, WINDOW, ROOM.upper(), ROOM)
+        _sides(room, WINDOW, ROOM.lower(), ROOM)
     parts = room.relations[ROOM]["zoneRelations"]["wallParts"]
-    parts[0]["elementId"] = {"guid": WALL.upper()}
-    assert ROOM != ROOM.upper() and WALL != WALL.upper()
+    parts[0]["elementId"] = {"guid": WALL.lower()}
+    assert ROOM != ROOM.lower() and WALL != WALL.lower()
     mixed = run()
     assert repr(mixed).lower() == repr(plain).lower()
     for out in mixed:  # answers keep the spelling Archicad lists

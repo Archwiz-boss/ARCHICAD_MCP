@@ -235,7 +235,7 @@ def test_same_guid_for_two_walls_is_not_checked(gw, monkeypatch):
     p = preview(gw)
 
     def repeat(reply):
-        reply["elements"][0] = {"elementId": {"guid": reply["elements"][2]["elementId"]["guid"].upper()}}
+        reply["elements"][0] = {"elementId": {"guid": reply["elements"][2]["elementId"]["guid"].lower()}}
         return reply
 
     answer(gw, monkeypatch, COMMAND, repeat)
@@ -307,12 +307,12 @@ def test_incomplete_value_reply_is_not_checked(gw, change, monkeypatch):
 def test_guid_letter_case_is_no_difference(gw, monkeypatch):
     p = preview(gw)
 
-    def upper(row):
-        row["elementId"]["guid"] = row["elementId"]["guid"].upper()
+    def lower(row):
+        row["elementId"]["guid"] = row["elementId"]["guid"].lower()
         for point in row["witnessPoints"]:
-            point["baseElementId"]["guid"] = point["baseElementId"]["guid"].upper()
+            point["baseElementId"]["guid"] = point["baseElementId"]["guid"].lower()
 
-    answer(gw, monkeypatch, "GetDimensionData", _points(upper))
+    answer(gw, monkeypatch, "GetDimensionData", _points(lower))
     assert apply(gw, p)["verification"] == "checked"
 
 
@@ -388,8 +388,8 @@ def test_same_guid_in_other_letter_case_is_not_checked(gw, monkeypatch):
         reply = tapir(port, name, params)
         if name == COMMAND:
             last = reply["elements"][2]["elementId"]["guid"]
-            assert last != last.upper()
-            reply["elements"][0] = {"elementId": {"guid": last.upper()}}
+            assert last != last.lower()
+            reply["elements"][0] = {"elementId": {"guid": last.lower()}}
         return reply
 
     monkeypatch.setattr(gw, "tapir", dispatch)
