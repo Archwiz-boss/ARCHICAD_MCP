@@ -222,6 +222,20 @@ def test_a_level_that_changes_just_before_sending_refuses_the_apply():
     assert len(seen) == 4
 
 
+@pytest.mark.parametrize("other", [
+    move(), cmd("CreateDoors", {"ownerWallId": {"guid": WALL}}, key="doorsData"),
+    {"command": "DeleteElements", "parameters": {"elements": [{"elementId": {"guid": WALL}}]}}])
+def test_the_refusal_names_the_level_even_when_existing_walls_moved_with_the_story(other):
+    """Tapir gives an existing wall an absolute zCoordinate, so the level changes that wall too. The user hears of the
+    level, not of a changed model or host wall, and is not asked to approve a deletion first."""
+    gw = model()
+    gw._t_CreateDoors = lambda p: {"elements": [put(gw, gw._created("Door"), 1)]}
+    gw.elements[WALL]["details"]["zCoordinate"] = 3.0
+    token = preview(gw, [walls(wall(1)), other])["plan_token"]
+    story_of(gw, 1)["level"] = gw.elements[WALL]["details"]["zCoordinate"] = 3.5
+    refused(gw, token, r"The level of 2F \(index 1\) was 3\.0 m at preview and is 3\.5 m now")
+
+
 def test_the_stories_are_read_last_before_sending():
     gw = model()
     token, calls, real = preview(gw, [walls(wall(1))])["plan_token"], [], gw.tapir

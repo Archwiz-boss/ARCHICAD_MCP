@@ -235,6 +235,16 @@ def test_a_preview_that_tries_an_unknown_story_is_stopped_at_the_gateway(model, 
     assert "ExecuteCommands" not in model.commands
 
 
+def test_a_refusal_for_another_reason_does_not_count(model, monkeypatch):
+    def other_reason(*_, **__):
+        raise ArchicadDataError("Could not read the stories of the project. Preview again.")
+
+    monkeypatch.setitem(runner.TOOLS, "preview_command_batch", other_reason)
+    report, _ = run_writes(model, cases=UNKNOWN_STORY_CASE)
+    row = scenario(report, UNKNOWN_STORY)
+    assert row["status"] == MISMATCH and row["observed"]["refused"] is False
+
+
 def test_a_project_that_has_the_story_skips_the_unknown_story_case(model):
     model.add_story(99, "Far up", 300.0)
     report, _ = run_writes(model, cases=UNKNOWN_STORY_CASE)
