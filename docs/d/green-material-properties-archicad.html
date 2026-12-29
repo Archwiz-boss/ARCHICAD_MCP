@@ -91,8 +91,8 @@
 <ul>
 <li>套用前會重讀要寫入的欄位。只要有一個和預覽時不同，整批拒絕，一筆都不寫，那份預覽也作廢；即使現在的值剛好等於要寫入的值也一樣。</li>
 <li>拒絕訊息列出元件、欄位、預覽時的值與現在的值；項目多時列前 10 筆與總數。</li>
-<li>未定義、空字串與使用者輸入的 <code>&lt;Undefined&gt;</code> 文字是三種不同的值，互相改變也算變更。數字欄位另外比對未經顯示捨入的數值。</li>
-<li>讀不到的欄位不當成沒變。預覽時讀不到就不發 <code>plan_token</code>，並列出元件與欄位；套用前讀不到就拒絕。兩者都分開說明「讀取失敗」與「屬性不適用於該元件」。</li>
+<li>未定義、空字串與使用者輸入的 <code>&lt;Undefined&gt;</code> 文字是三種不同的值，互相改變也算變更。屬性型別是數字的欄位，不論要寫入什麼，都另外比對未經顯示捨入的數值。</li>
+<li>讀不到的欄位不當成沒變；回覆裡沒有值也沒有錯誤，或屬性型別不明，都算讀不到。預覽時讀不到就不發 <code>plan_token</code>，並列出元件與欄位；套用前讀不到就拒絕。兩者都分開說明「讀取失敗」與「屬性不適用於該元件」。</li>
 <li>同一組欄位若有兩份預覽，套用第一份改變了值之後，第二份會被拒絕，要重新預覽。</li>
 <li>重讀之後到寫入完成之間仍有很短的空檔，這段時間內的變更不會被發現；大量寫入分批送出時，空檔會長一些。</li>
 </ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/green-material-properties-archicad.md">domain/green-material-properties-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/GM_query.html">GM_query</a> <a href="../s/GM_inject.html">GM_inject</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/GM_parameter-schema.md">BIM_MCP_study 綠建材參數與標註規範 v5（Revit 版）</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/GM_catalog.md">BIM_MCP_study 綠建材目錄（Revit 版）</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">綠建材</span> <span class="tag plain">green material</span> <span class="tag plain">GBM</span> <span class="tag plain">TABC</span> <span class="tag plain">property</span> <span class="tag plain">效期</span></td></tr></table></div></aside></section>
