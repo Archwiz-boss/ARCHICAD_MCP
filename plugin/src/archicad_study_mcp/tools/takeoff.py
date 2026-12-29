@@ -10,6 +10,8 @@ from typing import Callable
 
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.archicad import geometry as geo
+from archicad_study_mcp.archicad import heights
+from archicad_study_mcp.archicad.heights import ZONE_TOP_PROPERTY, story_levels, wall_bases, zone_tops
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.openings import keyword_hit, same_zone_report
@@ -20,8 +22,6 @@ ROUND_KEYWORDS = ["圓", "round", "circle", "circular", "ø"]
 MAX_ZONES = 1000
 OVERLAP_MIN_M2 = 0.25
 REACH_MIN_M = 0.01
-# Zone height is measured from the top of the floor finish, so offset + height falls short by the floor thickness.
-ZONE_TOP_PROPERTY = "BuiltIn:General_TopElevationToHomeStory"
 
 
 def _on_story(gw, port, etype: str, idx: int, fields: list[str],
@@ -71,58 +71,6 @@ def _relation_warnings(gw, port, idx: int, zones: list[str], openings: dict[str,
     return out
 
 
-def wall_bases(rows: dict[str, dict], idx: int, levels: dict) -> dict[str, tuple[float | None, str | None]]:
-    """Per wall the base above story idx, or None and why. Archicad gives it above the wall's own home story."""
-    out: dict[str, tuple[float | None, str | None]] = {}
-    for w, row in rows.items():
-        offset, floor = ac.plain_number((row.get("details") or {}).get("bottomOffset")), row.get("floorIndex")
-        if offset is None:
-            out[w] = (None, "wall base missing")
-        elif floor == idx:
-            out[w] = (offset, None)
-        elif levels.get(floor) is None or levels.get(idx) is None:
-            out[w] = (None, "the wall has another home story and a story level is missing")
-        else:
-            out[w] = (levels[floor] + offset - levels[idx], None)
-    return out
-
-
-def story_levels(table: list[dict]) -> dict:
-    return {s.get("index"): ac.plain_number(s.get("level")) for s in table}
-
-
-def zone_tops(gw: ArchicadGateway, port: int, zone_ids: list[str]) -> dict[str, tuple[float | None, str | None]]:
-    """Per zone the top elevation above its home story as Archicad shows it, or None and why it could not be read. Whatever
-    goes wrong with this read, the areas and quantities do not need it, so nothing is raised."""
-    if not zone_ids:
-        return {}
-    try:
-        prop = ac.resolve_property(gw, port, ZONE_TOP_PROPERTY)["guid"]
-        cells = [row[0] for row in ac.property_values(gw, port, zone_ids, [prop])]
-    except Exception as e:
-        return {z: (None, f"{type(e).__name__}: {e}") for z in zone_ids}
-    out = {}
-    for z, cell in zip(zone_ids, cells):
-        top = ac.plain_number(cell.get("value"))
-        out[z] = (top, None if top is not None else str(cell.get("error") or f"value {cell.get('value')!r}"))
-    return out
-
-
-def _zone_span(d: dict, top: float | None, lines: list[float]) -> tuple[float, float, float]:
-    """Bottom of a zone above its story, the top it has for certain and the highest top it may have. Without the top Archicad
-    shows, the zone height gives the first. The second is then an assumption: the nearest story line above that, out of
-    lines (story levels above this story), or the zone height plus the floor thickness when that is higher. Without a line
-    there is no limit."""
-    low, height = ac.plain_number(d.get("bottomOffset")) or 0.0, ac.plain_number(d.get("height"))
-    if top is not None:
-        return low, top, top
-    if height is None:
-        return low, low, math.inf
-    sure = low + height
-    line = min((x for x in lines if x > sure + 1e-6), default=math.inf)
-    return low, sure, max(line, sure + max(0.0, ac.plain_number(d.get("floorThickness")) or 0.0))
-
-
 def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dict[str, dict],
                          openings: dict[str, dict], orel: dict,
                          tops: dict[str, tuple[float | None, str | None]], levels: dict,
@@ -158,10 +106,9 @@ def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dic
         wall_rows = dict(zip(walls, ac.details_of(gw, port, list(walls.values()), ["floorIndex", "details"])))
     except Exception as e:
         return not_checked(f"a read failed ({type(e).__name__}: {e})")
-    bases = wall_bases(wall_rows, idx, levels)
-    here = levels.get(idx)
-    lines = [] if here is None else [x - here for x in levels.values() if x is not None]
-    spans = [_zone_span(d, tops.get(z, (None, None))[0], lines) for z, d in zones.items()]
+    bases = heights.wall_bases(wall_rows, idx, levels)
+    lines = heights.story_lines_above(levels, idx)
+    spans = [heights.zone_span(d, tops.get(z, (None, None))[0], lines) for z, d in zones.items()]
     rows, unknown, wall_unknown, compared = [], 0, 0, False
 
     def add(g, o, floor, reason):
@@ -174,15 +121,14 @@ def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dic
             continue
         compared = True
         d = o.get("details") or {}
-        base = bases.get((owner[g] or "").lower(), (None, None))[0]
-        sill, height = ac.plain_number(d.get("sillHeight")), ac.plain_number(d.get("height"))
-        if None in (base, sill, height):
+        base, base_err = bases.get((owner[g] or "").lower(), (None, "wall base missing"))
+        op_bottom, op_top, lacking = heights.opening_span(base, d.get("sillHeight"), d.get("height"), base_error=base_err)
+        if lacking is not None:
             unknown += 1
             continue
-        bottom = base + sill
-        if any(min(bottom + height, sure) - max(bottom, low) > REACH_MIN_M for low, sure, _ in spans):
+        if any(heights.span_overlap(op_bottom, op_top, low, sure) > REACH_MIN_M for low, sure, _ in spans):
             add(g, o, o.get("floorIndex"), "reaches_zone_height")
-        elif any(min(bottom + height, most) - max(bottom, low) > REACH_MIN_M for low, _, most in spans):
+        elif any(heights.span_overlap(op_bottom, op_top, low, most) > REACH_MIN_M for low, _, most in spans):
             unknown += 1
     for g in lone:
         floor = wall_rows.get((owner[g] or "").lower(), {}).get("floorIndex")
@@ -214,7 +160,7 @@ def other_story_openings(gw, port, idx: int, others: dict[str, dict], zones: dic
                         "stories were compared with their zone height instead. height_unknown counts those that start above it but "
                         "below the next story line, or below the zone height plus the floor thickness when that is higher. The "
                         "zones are assumed not to reach past that limit, so openings above it are neither listed nor counted.")
-    no_offset = sum(ac.plain_number(d.get("bottomOffset")) is None for d in zones.values())
+    no_offset = sum(heights.zone_bottom(d)[1] for d in zones.values())
     if compared and no_offset:
         warnings.append(f"The bottom offset of {no_offset} zones is missing; 0 was used to compare them with openings of other "
                         "stories, so other_story_openings may be wrong for them.")
@@ -263,7 +209,7 @@ def zone_overlaps(details: dict[str, dict]) -> tuple[list[dict], list[str]]:
 
 
 def _opening_area(o: dict) -> tuple[float | None, str]:
-    w, h = ac.plain_number(o.get("width_m")), ac.plain_number(o.get("height_m"))
+    w, h = heights.finite_number(o.get("width_m")), heights.finite_number(o.get("height_m"))
     if w is None or h is None:
         return None, "missing size"
     if keyword_hit(o.get("libpart"), ROUND_KEYWORDS):
@@ -320,12 +266,12 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
     others: dict[str, dict] = {}
     openings, opening_bad = _openings_on_story(gw, port, idx, others)
     for o in openings.values():  # here, not in the reader: the section preview uses it too
-        o |= {k: ac.plain_number(o[k]) for k in ("width_m", "height_m", "center_offset_m")}
+        o |= {k: heights.finite_number(o[k]) for k in ("width_m", "height_m", "center_offset_m")}
     orel = _relations(gw, port, list(openings), "openingRelations")
     warnings_all = _relation_warnings(gw, port, idx, zones, openings, orel)
     other_story, other_warnings = other_story_openings(
         gw, port, idx, others, {z: zone_rows[z].get("details") or {} for z in zones}, openings, orel,
-        zone_tops(gw, port, zones if others else []), story_levels(table), zone_bad)
+        heights.zone_tops(gw, port, zones if others else []), heights.story_levels(table), zone_bad)
     warnings_all += unread_warnings(zone_bad, opening_bad) + other_warnings
     overlaps, overlap_warnings = zone_overlaps({z: zone_rows[z].get("details") or {} for z in zones})
     warnings_all += overlap_warnings
@@ -353,7 +299,7 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
         d = zone_rows[z].get("details") or {}
         warnings: list[str] = []
         poly = geo.polygon(d.get("polygonOutline") or [], d.get("polygonArcs"), d.get("holes"))
-        height = ac.plain_number(d.get("height"))
+        height = heights.finite_number(d.get("height"))
         if height is None:
             warnings.append("zone height missing")
         rel = zrel.get(z)
