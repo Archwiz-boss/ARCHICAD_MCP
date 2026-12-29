@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "帷幕牆面板排列（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-30T04:44:00+08:00" }
 sources:
   - id: bim-cw
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/curtain-wall-pattern.md
@@ -15,10 +15,10 @@ description: "讀取 Archicad 帷幕牆的面板類別與面板網格，依重�
 metadata:
   version: "1.2"
   created: "2026-12-21"
-  updated: "2026-12-22"
+  updated: "2026-12-30"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  related: [facade-panels-archicad.md]
+  related: [facade-panels-archicad.md, write-preview-archicad.md]
   tags: [帷幕牆, curtain wall, panel, 面板, 立面]
 ---
 
@@ -43,6 +43,8 @@ Revit 的帷幕面板類型 → Archicad 帷幕牆的面板類別（Panel Class�
 ## 關卡
 
 沒有 dryRun；預覽由讀取算出並附 plan_token，帷幕牆變了就拒絕寫入。熱連結內的帷幕牆不處理。
+
+單次預覽憑證與套用規則見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#單次預覽與套用規則)，寫入中斷時見 [寫入中斷與結果不明](write-preview-archicad.md#寫入中斷與結果不明)。
 
 ## 寫入路線
 

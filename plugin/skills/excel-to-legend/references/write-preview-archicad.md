@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "寫入預覽與單次憑證（Archicad）"
 status: draft
-generated: { by: gemini-4-neon, at: "2026-12-30T01:55:00Z" }
+generated: { by: gemini-4-neon, at: "2026-12-30T04:44:00+08:00" }
 sources:
   - id: bim-session-guard
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/031580c0385384758ea2ee803b3df2fac58dfe5f/domain/session-context-guard.md
@@ -11,14 +11,14 @@ sources:
     resource: https://github.com/ENZYME-APD/tapir-archicad-automation
     title: "Tapir Add-On for Archicad"
 name: write-preview-archicad
-description: "Archicad 專用寫入工具共用的單次預覽憑證規則：專案須先儲存、憑證綁定範圍、套用只收連接埠與 plan_token、被拒絕或伺服器重啟後的處理、寫入中斷時的回報與檢查，以及建立類工具不擋重複的已知限制。套用被拒絕、寫入中斷、結果無法確認，或準備使用建立類寫入工具時讀這份。"
+description: "Archicad 專用寫入工具共用的單次預覽憑證規則：專案須先儲存、憑證綁定範圍、套用只收連接埠與 plan_token、被拒絕或伺服器重啟後的處理、寫入中斷時的回報與檢查，分批寫入的復原步驟，以及建立類工具不擋重複的已知限制。套用被拒絕、寫入中斷、結果無法確認，或準備使用建立類寫入工具時讀這份。"
 metadata:
   version: "1.0"
   created: "2026-12-30"
   updated: "2026-12-30"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  related: [guarded-batch-write-archicad.md, zone-numbering.md, zone-height-batch-archicad.md, text-batch-edit-archicad.md, green-material-properties-archicad.md, wall-thickness-dimension-archicad.md, grid-setout-archicad.md, dxf-column-beam-import-archicad.md, facade-panels-archicad.md, drawing-placement-archicad.md]
+  related: [guarded-batch-write-archicad.md, zone-numbering.md, zone-height-batch-archicad.md, text-batch-edit-archicad.md, green-material-properties-archicad.md, wall-thickness-dimension-archicad.md, grid-setout-archicad.md, dxf-column-beam-import-archicad.md, facade-panels-archicad.md, drawing-placement-archicad.md, beam-slab-alignment-archicad.md, curtain-wall-pattern-archicad.md, finish-code-governance-archicad.md, layer-visibility-archicad.md, table-worksheet-archicad.md, wall-section-batch-archicad.md]
   tags: [寫入, 預覽, plan_token, 憑證, 確認, 中斷, 重複]
 ---
 
@@ -26,7 +26,7 @@ metadata:
 
 ## 適用範圍
 
-適用本專案所有成對的專用寫入工具（`preview_*` 與 `apply_*`）。各工具各自綁定的特定設定、寫入後讀回比對規則與分批復原次數，見各自的 Domain 條目。
+適用本專案所有成對的專用寫入工具（`preview_*` 與 `apply_*`）。各工具各自綁定的特定設定、寫入後讀回比對規則與每批件數，見各自的 Domain 條目；分批寫入的共通復原規則見下面的「分批寫入與復原」。
 
 ## 單次預覽與套用規則
 
@@ -50,14 +50,26 @@ metadata:
 回報與檢查方式：
 
 1. 完整轉述錯誤訊息裡的上述數字與識別碼。**結果不明的批次絕不可當成成功（已寫入）或失敗（未寫入）。**
-2. 原預覽在派送前已消耗，不可重用。先請使用者檢查 Archicad 模型，確認實際已寫入與結果不明的項目（不需要的可用 Archicad 復原退回），之後再對需要處理的範圍重新預覽並請使用者重新確認。
+2. 原預覽在派送前已消耗，不可重用。先請使用者檢查 Archicad 模型，確認實際已寫入與結果不明的項目（不需要的可用 Archicad 復原退回；圖層顯示例外，它不在復原清單裡，按復原會退回更早的其他操作），之後再對需要處理的範圍重新預覽並請使用者重新確認。
+
+## 分批寫入與復原
+
+寫入量大的工具會分批送出，`apply_*` 回傳的 `note` 會寫復原方式。每批件數、實測範圍與例外見各自的 Domain 條目。
+
+- **每一批是一個復原步驟**：超過一批時，`note` 會寫要按幾次復原；只按一次只會退回最後一批。
+- **整批被拒絕**：整批都沒有寫入的不算，但有寫入的批次又有整批被拒絕時，會補一句：通常不留復原步驟，仍可能已經改動，實際步驟可能更多。
+- **沒有東西要寫**：`note` 會說不需要復原。
+- **每一筆都被拒絕**：會請使用者先檢查模型並看復原步驟名稱，因為依 Tapir 原始碼判斷，被拒絕的項目仍可能已經改動（沒有實機重現）。
+- **有整批結果不明**：會說可能還有復原步驟。
+- **測試狀態**：「整批被拒絕」「沒有東西要寫」「每一筆都被拒絕」「有整批結果不明」這四種情況只有離線測試。
+- **操作提醒**：把 `note` 給的復原次數與警告轉告使用者。
 
 ## 重複套用不會被擋
 
 適用建立新元件、軸線、尺寸標註、立面板件或放上圖紙的寫入工具（例如牆厚標註、軸線建立、DXF 柱梁翻模、立面板件陣列、視圖放上圖紙）。
 
 - 預覽之後、套用之前，若有人在相同位置、同一道牆或同一張圖紙加入了同樣的東西，工具仍會照預覽套用而不會拒絕，結果會多出重複或重疊的元素或圖面。對同一目標預覽兩次並各自套用一次也一樣。
-- **操作提醒**：套用前先告知使用者這項限制；套用後請使用者檢查模型或圖紙，並說明不要的結果可在 Archicad 用復原退回（分批寫入的工具超過一批時要按多次復原，每批件數見回傳的 `note` 與各工具的 Domain 條目）。
+- **操作提醒**：套用前先告知使用者這項限制；套用後請使用者檢查模型或圖紙，並說明不要的結果可在 Archicad 用復原退回（分批寫入的工具超過一批時要按多次復原，見上面的「分批寫入與復原」）。
 - **差異註記**：會在寫入前重讀既有欄位比對的工具（例如綠建材寫入）會在預覽後值變動時拒絕整批寫入，規則見各自條目。
 
 ## 測試狀態
