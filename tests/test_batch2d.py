@@ -32,7 +32,7 @@ def test_zone_height_preview_and_apply(model):
     assert "linked" in p["plan"][0]["warning"]
     assert p["unchanged"] == 1
     assert {s["reason"].split(" ")[0] for s in p["skipped"]} == {"not", "hotlinked"}
-    out = edits.apply_zone_heights_impl(model, 1, "1F", RULES, p["plan_token"])
+    out = edits.apply_zone_heights_impl(model, 1, p["plan_token"])
     assert out["success"] and out["read_back_ok"] == 1
     assert model.elements[g(1)]["details"]["height"] == 3.4
 
@@ -42,7 +42,7 @@ def test_zone_height_default_and_token_guard(model):
     assert {r["zone"] for r in p["plan"]} == {"S1 樓梯", "102 辦公室"}
     model.elements[g(3)]["details"]["height"] = 2.9
     with pytest.raises(ArchicadDataError):
-        edits.apply_zone_heights_impl(model, 1, "1F", RULES, p["plan_token"], default_height_m=3.0)
+        edits.apply_zone_heights_impl(model, 1, p["plan_token"])
     with pytest.raises(ArchicadDataError):
         edits.preview_zone_heights_impl(model, 1, "1F", [{"keywords": [], "height_m": 3}])
 
@@ -50,7 +50,7 @@ def test_zone_height_default_and_token_guard(model):
 def test_zone_height_detects_silent_failure(model):
     p = edits.preview_zone_heights_impl(model, 1, "1F", RULES)
     model.silently_drop_writes = True
-    out = edits.apply_zone_heights_impl(model, 1, "1F", RULES, p["plan_token"])
+    out = edits.apply_zone_heights_impl(model, 1, p["plan_token"])
     assert not out["success"] and out["read_back_mismatch"][0]["read_back"] == 3.0
 
 
@@ -60,7 +60,7 @@ def test_text_replace_skips_autotext_and_moves(model):
     assert p["plan"][0]["new_text"] == "1F 平面配置圖 1/100"
     assert p["plan"][0]["new_position"] == {"x": 1.5, "y": 2.0}
     assert [s["guid"] for s in p["skipped"]] == [g(12)]
-    out = edits.apply_text_edits_impl(model, 1, "平面圖", p["plan_token"], replace="平面配置圖", move_dx_m=0.5)
+    out = edits.apply_text_edits_impl(model, 1, p["plan_token"])
     assert out["success"] and model.elements[g(10)]["details"]["text"] == "1F 平面配置圖 1/100"
     with pytest.raises(ArchicadDataError):
         edits.preview_text_edits_impl(model, 1, "平面圖")
