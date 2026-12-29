@@ -229,6 +229,7 @@ AI 開發規則見 [CLAUDE.md](CLAUDE.md)。BIM_MCP_study 70 支 skill 的轉譯
 - [Tapir Archicad Add-On](https://github.com/ENZYME-APD/tapir-archicad-automation) 與 [multiconn_archicad](https://github.com/SzamosiMate/multiconn_archicad)（皆為 MIT）：連接 Archicad 的依賴套件，本 repo 沒有複製它們的程式碼。
 
 - [HJPLUS 台灣建築師知識庫](https://github.com/h30190/HJPLUS_Taiwan_Architect_KB)（內容 CC BY-SA 4.0）：台灣建築實務的延伸閱讀。
+- [第三方聲明](THIRD_PARTY_NOTICES.md)：哪些內容來自上游，以及各專案自述的授權。
 
 ## 隱私與資安
 
