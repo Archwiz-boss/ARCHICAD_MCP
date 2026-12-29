@@ -73,8 +73,12 @@ def test_test_counts_in_the_bundle_text_match_the_live_results():
 
     n = Counter(LIVE_TOOLS[28].values())
     text = read_json("mcpb/manifest.json")["long_description"]
-    assert (f"{n['passed']} of {len(TOOL_POLICY)} tools passed live testing, {n['ran']} ran with values still to be checked "
-            f"and {n['retest']} need retesting") in text
+    passed, ran = f"{n['passed']} of {len(TOOL_POLICY)} tools passed live testing", f"{n['ran']} ran with values still to be checked"
+    if n["retest"]:
+        assert f"{passed}, {ran} and {n['retest']} need retesting." in text
+    else:
+        assert f"{passed} and {ran}." in text
+        assert "retest" not in text
 
 
 def test_mcpb_bundle_holds_only_what_the_server_needs(tmp_path):
