@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "牆面開口剖面批次建立（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-30T04:44:00+08:00" }
 sources:
   - id: bim-wall-section
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/.claude/skills/wall-section-batch/SKILL.md
@@ -15,10 +15,10 @@ description: "為一層樓有開口（門窗、套管）的直牆批次建立剖
 metadata:
   version: "1.2"
   created: "2026-12-21"
-  updated: "2026-12-22"
+  updated: "2026-12-30"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  related: [partition-takeoff-archicad.md, layout-book-archicad.md]
+  related: [partition-takeoff-archicad.md, layout-book-archicad.md, write-preview-archicad.md]
   tags: [section, 剖面, 套管, 開口, wall, batch]
 ---
 
@@ -49,8 +49,9 @@ metadata:
 ## 關卡
 
 - `CreateSections` 沒有 dryRun；預覽由讀取算出，附 plan_token。
+- 單次預覽憑證與套用規則見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#單次預覽與套用規則)，寫入中斷時見 [寫入中斷與結果不明](write-preview-archicad.md#寫入中斷與結果不明)。
 - 寫入後逐筆檢查回傳，並到專案對應表確認每個剖面名稱都出現；沒出現的列為 read_back_missing。
-- 每 50 個剖面送出一批，每一批是一個復原步驟。超過一批時，`note` 會寫要按幾次復原。Archicad 28、Tapir 3.2.0 實測，剖面本身的步驟數和 `note` 相符。整批都沒有寫入的不算，但有寫入的批次又有整批被拒絕時，會補一句：通常不留復原步驟，仍可能已經改動，實際步驟可能更多；沒有東西要寫時，`note` 會說不需要復原；每一筆都被拒絕時，會請使用者先檢查模型並看復原步驟名稱，因為依 Tapir 原始碼判斷，被拒絕的項目仍可能已經改動（沒有實機重現）；有整批結果不明時，會說可能還有復原步驟。以上幾種情況只有離線測試。
+- 每 50 個剖面送出一批，每一批是一個復原步驟。超過一批時，`note` 會寫要按幾次復原。Archicad 28、Tapir 3.2.0 實測，剖面本身的步驟數和 `note` 相符。整批被拒絕、沒有東西要寫或結果不明時 `note` 的寫法與測試狀態，見 [分批寫入與復原](write-preview-archicad.md#分批寫入與復原)。
 - 其他已安裝的附加元件可能在建立剖面後另外加上自己的復原步驟，這時要按的次數比 `note` 多，只有一批時也一樣。實測時就有另一個附加元件每批多加一步。只要有建立剖面，`note` 都會提醒這件事。按復原前先看「編輯」選單上的步驟名稱。
 
 ## 不做

@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "表格匯入為工作圖（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-30T04:44:00+08:00" }
 sources:
   - id: bim-excel-legend
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/.claude/skills/excel-to-legend/SKILL.md
@@ -18,7 +18,7 @@ metadata:
   updated: "2026-12-30"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  related: [drawing-placement-archicad.md, layout-book-archicad.md]
+  related: [drawing-placement-archicad.md, layout-book-archicad.md, write-preview-archicad.md]
   tags: [Excel, 表格, worksheet, 工作圖, 圖例]
 ---
 
@@ -36,6 +36,7 @@ Revit 版把 Excel 匯入成 Drafting View，保留合併儲存格、框線、�
 ## 關卡
 
 - 預覽列出線條數、文字數、表格大小，以及同名或同 ID 的既有視圖；有衝突不建立。
+- 單次預覽憑證與套用規則見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#單次預覽與套用規則)，寫入中斷時見 [寫入中斷與結果不明](write-preview-archicad.md#寫入中斷與結果不明)；復原退不掉工作圖本身，見下面。
 - 每格文字以左下角為錨點（`LeftBottom`）放在儲存格左下、不旋轉，明確指定，不受文字工具預設影響。Archicad 28 實測時沒有指定錨點，文字工具預設是 `LeftTop`，每個字低一格。
 - 套用後讀回每個文字的錨點、座標與角度；任何一項不符就列在 `misplaced_texts`、不算成功。指定錨點與讀回比對目前只有離線測試。
 - 字型、寬度係數、字元間距沿用文字工具預設，只影響文字長度；文字比欄寬長時會超出右邊格線。

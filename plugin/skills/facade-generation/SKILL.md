@@ -21,7 +21,7 @@ Method: `references/facade-panels-archicad.md`.
 3. `preview_facade_panels(port, wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m, bottom_m, top_m, favorite_name, layer_index)`; `favorite_name` and `layer_index` if any.
 4. Show grid size, favorite, layer index, panel count, first panels and which side they face; confirm the side with the user. Relay `warning` if set. If `plan_omitted` is above 0, the preview lists only the first `plan_listed` rows: before asking for confirmation, tell the user `plan_total`, `plan_omitted` and the count of each size in `sizes`. Warn that duplicates added after the preview (or applying two previews of the same wall) are not refused (read `references/write-preview-archicad.md` section 重複套用不會被擋).
 5. After confirmation: `apply_facade_panels(port, plan_token)`. Apply takes only `port` and `plan_token`; to change a setting, preview again and get a new confirmation. If apply is refused, interrupted, or its result cannot be verified, read `references/write-preview-archicad.md` section 單次預覽與套用規則 and section 寫入中斷與結果不明.
-6. Report created count and failures; ask the user to check the model afterwards. When `note` gives a number of times to press Undo, relay it: every 100 panels are one undo step, so one Undo takes back only the last batch. Also relay any warning in `note` about refused batches or unknown results.
+6. Report created count and failures; ask the user to check the model afterwards. When `note` gives a number of times to press Undo, relay it (every 100 panels are one undo step, so one Undo takes back only the last batch). Relay any warning in `note` too (`references/write-preview-archicad.md` section 分批寫入與復原).
 
 ## Never
 

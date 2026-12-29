@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "圖層顯示控制（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-30T04:44:00+08:00" }
 sources:
   - id: bim-visibility
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/.claude/skills/view-category-visibility/SKILL.md
@@ -15,10 +15,10 @@ description: "以圖層名稱關鍵字批次隱藏或顯示 Archicad 圖層（�
 metadata:
   version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-22"
+  updated: "2026-12-30"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  related: [element-highlight-by-value.md]
+  related: [element-highlight-by-value.md, write-preview-archicad.md]
   tags: [圖層, layer, 可見性, visibility, 隱藏]
 ---
 
@@ -38,6 +38,8 @@ Archicad 沒有「每個視圖各自的類別開關」。顯示狀態跟著圖�
 1. 列出圖層與狀態，讓使用者確認要動哪些（圖層命名因事務所而異，關鍵字要先對過）。
 2. 預覽：符合隱藏關鍵字的設為隱藏、符合顯示關鍵字的設為顯示；同時符合兩者的列為衝突，不寫入。
 3. 確認後寫入，讀回每個圖層狀態。
+
+單次預覽憑證與套用規則見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#單次預覽與套用規則)，寫入中斷時見 [寫入中斷與結果不明](write-preview-archicad.md#寫入中斷與結果不明)。圖層顯示不能用復原退回，改回的方法見下一節。
 
 ## 改回原來的狀態
 
