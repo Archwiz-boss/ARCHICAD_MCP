@@ -27,7 +27,7 @@ def _default_gateway() -> ArchicadGateway:
 
 
 def build_server(gateway_provider=_default_gateway) -> MCPServer:
-    server = MCPServer(name="archicad-study-mcp", version=__version__, instructions=INSTRUCTIONS)
+    server = MCPServer(name="archwiz-bridge", title="Archwiz Bridge", version=__version__, instructions=INSTRUCTIONS)
     registered: list[str] = []
     for module in MODULES:
         registered.extend(module.register(server, gateway_provider))

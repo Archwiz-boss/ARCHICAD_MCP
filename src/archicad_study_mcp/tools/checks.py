@@ -312,7 +312,7 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         return apply_finish_code_remap_impl(gateway_provider(), port, code_properties, mapping, plan_token, story)
 
     def get_model_summary(port: int) -> dict:
-        """Element counts by type, story and layer for the current database, as the overview step of a model QA
+        """Open-source Archwiz Bridge tool: element counts by type, story and layer for the current database, as the overview step of a model QA
         review. Read-only."""
         return get_model_summary_impl(gateway_provider(), port)
 

@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-facade-panels-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/facade-panels-archicad.md
-    title: "ARCHICAD_MCP domain/facade-panels-archicad.md"
+    title: "Archwiz Bridge domain/facade-panels-archicad.md"
 name: facade-generation
 description: Creates a grid of box panels (Morphs) on one side of a straight Archicad wall - panel size, gap, offset and a repeating depth sequence for relief - with a computed preview, confirmation and existence check. Photo analysis stays in the conversation; only flat box panels are built. Use for 立面, 立面板, 格柵, facade panels.
 ---

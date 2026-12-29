@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-text-batch-edit-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/text-batch-edit-archicad.md
-    title: "ARCHICAD_MCP domain/text-batch-edit-archicad.md"
+    title: "Archwiz Bridge domain/text-batch-edit-archicad.md"
 name: text-note-batch
 description: Finds Archicad Text elements whose content contains a string (optionally on one story) and replaces that string and/or moves them by a metre offset, with a computed preview, user confirmation, editable-only writes and read-back of text and position. Texts with autotext are moved but never rewritten. Use for 批次文字, 批次移動文字, 取代附註, batch text, move text notes.
 ---

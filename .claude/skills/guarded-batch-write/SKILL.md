@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-6, at: "2026-12-22T00:00:00Z" }
 sources:
   - id: domain-guarded-batch-write-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/guarded-batch-write-archicad.md
-    title: "ARCHICAD_MCP domain/guarded-batch-write-archicad.md"
+    title: "Archwiz Bridge domain/guarded-batch-write-archicad.md"
 name: guarded-batch-write
 description: Runs a batch of Tapir write commands (create, modify, move, delete elements; layers, properties, classifications) that no dedicated tool covers, as a trial run Archicad rolls back, then as one undo step after confirmation, with read-back. Use for 批次寫入, 批次修改, 批次移動, 批次刪除, batch write, ExecuteCommands.
 ---

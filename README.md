@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://mcp.archwiz.net/"><img src="docs/img/readme/banner.png" alt="ARCHICAD_MCP：讓 AI，走進 Archicad 的流程。右側示範把 1F 房間從 101 重新編號的預覽，資料為示意" width="100%"></a>
+  <a href="https://mcp.archwiz.net/"><img src="docs/img/readme/banner.png" alt="Archwiz Bridge：讓 AI，走進 Archicad 的流程。右側示範把 1F 房間從 101 重新編號的預覽，資料為示意" width="100%"></a>
 </p>
 
 <p align="center">
@@ -19,9 +19,9 @@
   <a href="LICENSE"><img src="docs/img/readme/badge-license.svg" alt="授權" height="24"></a>
 </p>
 
-# ARCHICAD_MCP
+# Archwiz Bridge
 
-讓 AI 透過 MCP 在 Archicad 裡完成具體的建築工作流。本專案是 [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) 的 Archicad 對應版：同樣用「domain SOP + skill + 具名工具」三層，把建築師的作業方法交給 AI 執行。
+Archwiz Bridge 是供 Graphisoft® Archicad® 軟體使用的開源 MCP 伺服器，讓 AI 在 Archicad 裡完成具體的建築工作流。本專案是 [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) 的 Archicad 對應版：同樣用「domain SOP + skill + 具名工具」三層，把建築師的作業方法交給 AI 執行。
 
 > **狀態：0.19.1，所有批次完成，Archicad 28 部分工具通過實機測試。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（加上批次寫入閘門與官方 API 補充工具，共 75 支工具）已完成。Archicad 28（Windows）有 56 支通過，19 支可以執行但數值未核對，0 支待重測。牆厚標註（預覽與套用）在複合牆上標到的是核心厚度，不是總厚；預覽會標出複合牆與預期的標註值，套用後讀回數字核對，數字不同或無法核對都不算成功，已用 Tapir 3.2.0 重測通過，其中讀回數字不同與讀取失敗的處理只有離線測試。批次寫入（`preview_command_batch`、`apply_command_batch`）改了樓層標高、宿主牆與 Zone 樓層的判斷後，已用 Tapir 3.2.0 重測通過；建柱、建梁、軸線、立面板、放置視圖與綠建材寫入也用 3.2.0 重測通過；其他工具的實測用的是 Tapir 3.0.0。踢腳、粉刷算量（`get_zone_takeoff`）、外部開口（`get_exterior_openings_by_zone`）與隔間牆算量（`get_wall_takeoff`）改版後已重測，和手算相符；讀取失敗與缺資料時的處理只有離線測試。Archicad 25、26、27、29 與 macOS 只跑過離線測試。逐支結果見 [docs/version-support.md](docs/version-support.md)。
 
@@ -30,7 +30,7 @@
 ```text
 AI Client (Claude Code / Claude Desktop / Codex / Gemini CLI / VS Code)
   -> stdio
-archicad-study-mcp (Python, 本 repo)
+archwiz-bridge (Python, 本 repo)
   -> multiconn_archicad
   -> Archicad 官方 JSON API + Tapir Add-On
   -> Archicad 25–29 (Windows / macOS)
@@ -55,7 +55,7 @@ archicad-study-mcp (Python, 本 repo)
 請幫我安裝並設定 https://github.com/Archwiz-boss/ARCHICAD_MCP.git ：
 1. 把這個 repo clone 到本機，並完成 Python 環境同步（uv sync）
 2. 檢查我電腦上安裝的 Archicad 版本（25–29），下載並安裝對應的 Tapir Add-On（3.0.0 以上）
-3. 把 archicad-study MCP server 設定到我正在使用的 AI client，指向剛 clone 下來的本機 repo
+3. 把 archwiz-bridge MCP server 設定到我正在使用的 AI client，指向剛 clone 下來的本機 repo
 4. 完成後帶我做第一次連線測試（list_archicad_instances）
 請依照該 repo 的 docs/install.md 執行；需要我輸入密碼、點選安裝程式或重開 Archicad／client 時再提醒我。
 ```
@@ -74,15 +74,15 @@ cd ARCHICAD_MCP
 uv sync
 ```
 
-- **Claude Code**：直接開啟 `ARCHICAD_MCP` 資料夾即可使用內建的 `.mcp.json`。
+- **Claude Code**：直接開啟 `ARCHICAD_MCP` 資料夾即可使用內建的 `.mcp.json`（代號維持 `archicad-study`，讓既有的工具允許清單繼續有效）。
 - **Claude Desktop／其他 MCP client**：將 `<repo>` 換成 clone 下來的絕對路徑，加入 `mcpServers`：
 
 ```json
 {
   "mcpServers": {
-    "archicad-study": {
+    "archwiz-bridge": {
       "command": "uv",
-      "args": ["--directory", "<repo>", "run", "archicad-study-mcp"]
+      "args": ["--directory", "<repo>", "run", "archwiz-bridge"]
     }
   }
 }
@@ -90,18 +90,20 @@ uv sync
 
 ### 免 clone 快速試用（僅 MCP 工具）
 
-若暫時不需要本機的 `domain/` 與 `skills/`，只想透過 `uvx` 直接啟動 MCP server：
+若暫時不需要本機的 `domain/` 與 `skills/`，只想透過 `uvx` 直接啟動 MCP server（仍需要 Git 與 uv；`--with ezdxf` 供 3 支讀 DXF 的工具使用，用不到可以拿掉）：
 
 ```json
 {
   "mcpServers": {
-    "archicad-study": {
+    "archwiz-bridge": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/Archwiz-boss/ARCHICAD_MCP", "archicad-study-mcp"]
+      "args": ["--with", "ezdxf", "--from", "git+https://github.com/Archwiz-boss/ARCHICAD_MCP", "archwiz-bridge"]
     }
   }
 }
 ```
+
+已經裝過的使用者不必改設定：舊指令 `archicad-study-mcp` 與代號 `archicad-study` 都繼續可用，見[從舊名稱升級](docs/install.md#從舊名稱升級)。
 
 開啟 Archicad 後問 AI：「列出目前開著的 Archicad 專案」。
 
@@ -203,7 +205,7 @@ Tapir 安裝程式、各 client 設定檔位置、macOS、DXF 選用套件與疑
 repo 就是知識站的資料庫。`scripts/gen_site.py` 從 domain、skill、原則、`docs/*.md` 說明、server 註冊的工具、版本矩陣與 CHANGELOG 產生 `docs/` 底下的網頁，每份文件都有自己的頁面，視覺風格延續 archwiz.net 的圖紙語彙。
 
 - 改了 repo 內容，在本機執行 `python scripts/gen_site.py` 重新產生；CI 會檢查頁面是否過期或多出沒有來源的頁面。
-- [Archwiz Platform](https://mcp.archwiz.net/platform.html) 是即將推出的 Archicad 28 外掛，介紹頁的來源在 `site/platform/`，截圖在 `docs/img/platform/`。本專案不需要這個外掛也能使用。
+- 另一個獨立產品：[Archwiz Platform 介紹頁](https://mcp.archwiz.net/platform.html)。
 - 推上 `main` 後，`.github/workflows/pages.yml` 會重新產生網站並發布到 [mcp.archwiz.net](https://mcp.archwiz.net/)。
 
 ## 開發
@@ -227,6 +229,17 @@ AI 開發規則見 [CLAUDE.md](CLAUDE.md)。BIM_MCP_study 70 支 skill 的轉譯
 - [Tapir Archicad Add-On](https://github.com/ENZYME-APD/tapir-archicad-automation) 與 [multiconn_archicad](https://github.com/SzamosiMate/multiconn_archicad)（皆為 MIT）：連接 Archicad 的依賴套件，本 repo 沒有複製它們的程式碼。
 
 - [HJPLUS 台灣建築師知識庫](https://github.com/h30190/HJPLUS_Taiwan_Architect_KB)（內容 CC BY-SA 4.0）：台灣建築實務的延伸閱讀。
+
+## 隱私與資安
+
+- [隱私權說明](docs/privacy.md)：伺服器不蒐集、不回傳使用資料；模型資料會交給你自己選的 AI 用戶端與模型。
+- [資安回報](SECURITY.md)：用 GitHub 私下回報弱點。
+
+## 商標
+
+Graphisoft 與 Archicad 是 Graphisoft SE 的註冊商標。其他名稱可能是各自所有人的商標。
+
+Archwiz Bridge 是獨立的開源專案，供 Archicad 軟體使用，與 Graphisoft SE 沒有隸屬關係，也未經其授權、贊助、背書或核准。文中的 Tapir、Revit 與各 AI 用戶端名稱只用來說明來源與相容性，不代表隸屬、贊助或背書關係。
 
 ## License
 

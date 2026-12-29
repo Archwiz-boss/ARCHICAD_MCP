@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-clash-detection-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/clash-detection-archicad.md
-    title: "ARCHICAD_MCP domain/clash-detection-archicad.md"
+    title: "Archwiz Bridge domain/clash-detection-archicad.md"
 name: detect-clashes
 description: Checks collisions between two groups of Archicad elements chosen by type (e.g. beams and columns against walls and slabs), optionally on one story, and reports GUID pairs ordered by severity with counts by type pair. Read-only; never estimates penetration depth. Use when the user asks about clashes, collisions, interference, or pipes/ducts through beams or walls. 碰撞, 干涉, 穿梁, 穿牆, clash, collision.
 ---

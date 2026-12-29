@@ -1,6 +1,6 @@
 ---
 type: Principle
-title: "Skill 撰寫標準（ARCHICAD_MCP）"
+title: "Skill 撰寫標準（Archwiz Bridge）"
 status: draft
 generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
@@ -11,10 +11,10 @@ sources:
     resource: https://agentskills.io/specification
     title: "Agent Skills specification"
 name: skill-authoring-standard
-description: "ARCHICAD_MCP 的 skill 寫法：description、本體結構、與 domain 的關係、OKF 欄位與驗收段落。新增或修改 .claude/skills 下的 skill 時讀。"
+description: "Archwiz Bridge 的 skill 寫法：description、本體結構、與 domain 的關係、OKF 欄位與驗收段落。新增或修改 .claude/skills 下的 skill 時讀。"
 ---
 
-# Skill 撰寫標準（ARCHICAD_MCP）
+# Skill 撰寫標準（Archwiz Bridge）
 
 以上游的 Skill 編寫規範[^bim-skill-standard]為基礎，以下只列本 repo 的規則與差異。
 

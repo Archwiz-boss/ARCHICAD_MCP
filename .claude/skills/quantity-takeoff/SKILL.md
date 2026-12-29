@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-zone-takeoff-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/zone-takeoff-archicad.md
-    title: "ARCHICAD_MCP domain/zone-takeoff-archicad.md"
+    title: "Archwiz Bridge domain/zone-takeoff-archicad.md"
 name: quantity-takeoff
 description: Builds auditable zone-based quantities for one Archicad story - baseboard length, wall-finish area, room table area/perimeter, volume - from zone polygons, zone heights, bounding walls and boundary openings, each with its formula and source. Read-only. Use for 數量計算, 踢腳, 內牆粉刷, 空間表, room perimeter, finish takeoff.
 ---

@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-finish-code-governance-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/finish-code-governance-archicad.md
-    title: "ARCHICAD_MCP domain/finish-code-governance-archicad.md"
+    title: "Archwiz Bridge domain/finish-code-governance-archicad.md"
 name: finish-schedule-governance
 description: Audits finish codes (F/B/W/C...) stored in Archicad zone properties - codes per prefix, numbering gaps, zones per code, malformed and missing values - and renames codes with a Tapir dry-run preview, confirmation and read-back. Use for 粉刷明細, 材料代碼, 跳號, 重排, finish schedule, finish code remap.
 ---

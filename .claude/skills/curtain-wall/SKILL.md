@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-curtain-wall-pattern-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/curtain-wall-pattern-archicad.md
-    title: "ARCHICAD_MCP domain/curtain-wall-pattern-archicad.md"
+    title: "Archwiz Bridge domain/curtain-wall-pattern-archicad.md"
 name: curtain-wall
 description: Reads an Archicad curtain wall's panel classes and panel grid, and assigns panel classes by a repeating rows × columns pattern with a computed preview, confirmation and read-back. Use for 帷幕牆, 面板排列, curtain wall, panel pattern.
 ---

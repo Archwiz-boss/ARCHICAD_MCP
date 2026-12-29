@@ -118,7 +118,7 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         return find_elements_impl(gateway_provider(), port, element_type, filters, story_index, selection_only, offset, limit)
 
     def get_element_table(port: int, element_guids: list[str], properties: list[str], si_units: bool = True) -> dict:
-        """Read property values for up to 200 elements. properties: GUIDs, 'BuiltIn:<name>' or '<group>/<name>'
+        """Open-source Archwiz Bridge tool: read property values for up to 200 elements. properties: GUIDs, 'BuiltIn:<name>' or '<group>/<name>'
         from list_properties. si_units=True returns locale-independent SI numbers (m, m², m³, degrees; recommended
         for maths). si_units=False uses the project's calculation units, which can differ from what the element
         settings dialog shows. An undefined value is {"undefined": true}; an unreadable one is {"error": ...}, with

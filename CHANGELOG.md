@@ -97,6 +97,15 @@
 - Planned: `check_walking_distance` reports the unreachable area and the longest reachable distance when only part of a zone has no path. Today such a zone looks the same as one without any path.
 - Planned: `get_zone_takeoff` can leave out zones by GUID. Keywords cannot tell two overlapping zones with the same name apart.
 - Fixed: links to a section with a Chinese heading now work on the knowledge site.
+- Renamed: the project is now called Archwiz Bridge, for use with Archicad. The package and the command are `archwiz-bridge`. The old command `archicad-study-mcp`, `python -m archicad_study_mcp.server` and any key you chose in your client settings keep working, so existing settings need no change. The repository address, tool names and tool behaviour are unchanged. Only if you name the package in the source yourself (`archicad-study-mcp[dxf] @ git+...`) do you have to use the new package name.
+- Docs: new client settings use the key `archwiz-bridge`. The `.mcp.json` of this repository keeps `archicad-study`, so tool allowlists stay valid.
+- Docs: `uvx` from GitHub needs Git too, and the `uvx` example now installs `ezdxf`, which the three `read_dxf_*` tools need.
+- Changed: the server now reports the name `archwiz-bridge` and the title "Archwiz Bridge". VS Code derives its internal tool ids from that name, so it asks once more about each tool you had set to "always allow". Connections, settings files, tool names and an approval given to the whole server are not affected.
+- Docs: added a trademark notice (README, site footer), a privacy notice in Chinese and English (`docs/privacy.md`) and `SECURITY.md`.
+- Docs: the descriptions of `list_archicad_instances`, `get_element_table`, `get_model_summary`, `get_layout_book` and `clear_highlight` now start by saying they are tools of the open-source Archwiz Bridge. Names, parameters and behaviour did not change.
+- Added: preparation for a listing in the official MCP registry (`server.json`, not published), a `.mcpb` bundle (`mcpb/`, `scripts/build_mcpb.py`) and the release steps in `docs/publishing.md`. The source archive now holds only the package, README and license instead of the whole repository.
+- Changed: the default undo step of `apply_command_batch` is now named "Archwiz Bridge batch" in Archicad. Preview and apply checks did not change.
+- Added: the Archwiz logo as the icon of the `.mcpb` bundle and of the registry entry.
 
 ## 0.19.1 — 2026-12-23
 

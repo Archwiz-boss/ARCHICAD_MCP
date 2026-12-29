@@ -1,7 +1,7 @@
 ---
 okf_version: "0.3"
-title: ARCHICAD_MCP skills
-description: AI workflow skills that drive the ARCHICAD_MCP tools in Archicad 25–29; each skill follows a domain entry for its method.
+title: Archwiz Bridge skills
+description: AI workflow skills that drive the Archwiz Bridge tools in Archicad 25–29; each skill follows a domain entry for its method.
 license: MIT
 ---
 

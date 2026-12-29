@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-green-material-properties-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/green-material-properties-archicad.md
-    title: "ARCHICAD_MCP domain/green-material-properties-archicad.md"
+    title: "Archwiz Bridge domain/green-material-properties-archicad.md"
 name: GM_query
 description: Reads green material data stored in GreenMaterial_* custom properties on Archicad elements (GM schema v5) - certified flag, slot names, certificate numbers, categories, validity - grouped by certificate with expired and undeterminable dates. Read-only. Use for 查詢綠建材, 有沒有綠建材, 綠建材標示, green material query.
 ---

@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-exterior-openings-review-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/exterior-openings-review-archicad.md
-    title: "ARCHICAD_MCP domain/exterior-openings-review-archicad.md 高度帶"
+    title: "Archwiz Bridge domain/exterior-openings-review-archicad.md 高度帶"
 name: smoke-exhaust
 description: Gathers smoke-exhaust review data in Archicad - exterior opening area inside a band below each zone's top (upstream used 80 cm below the ceiling) and its ratio to the zone area - as pending design-review data. Read-only. Use for 排煙, 排煙窗, 無窗居室, 有效開口, smoke exhaust.
 ---

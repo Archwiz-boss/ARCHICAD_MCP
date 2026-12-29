@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-mep-preference-tables-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/mep-preference-tables-archicad.md
-    title: "ARCHICAD_MCP domain/mep-preference-tables-archicad.md"
+    title: "Archwiz Bridge domain/mep-preference-tables-archicad.md"
 name: mep-settings-curation
 description: Inventories Archicad MEP preference tables for piping, ventilation and cable carriers - sizes in mm, duplicate sizes, invalid rows. Read-only; size usage in the model and table edits are not implemented. Use for 盤點管徑, 風管尺寸表, MEP preferences, segments and sizes.
 ---

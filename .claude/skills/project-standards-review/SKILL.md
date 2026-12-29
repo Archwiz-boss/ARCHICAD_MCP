@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-6, at: "2026-12-22T00:00:00Z" }
 sources:
   - id: domain-project-standards-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/project-standards-archicad.md
-    title: "ARCHICAD_MCP domain/project-standards-archicad.md"
+    title: "Archwiz Bridge domain/project-standards-archicad.md"
 name: project-standards-review
 description: Shows the cross-section picture of an Archicad complex profile, the Attribute Manager folder tree with empty folders and unsorted attributes, and the full item tree of a classification system with duplicate IDs. Read-only. Use for 輪廓, 屬性資料夾, 分類系統, 樣板檢查, complex profile, attribute folders, classification tree.
 ---

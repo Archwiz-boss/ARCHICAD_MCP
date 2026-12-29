@@ -23,7 +23,7 @@ from archicad_study_mcp.tools.edits import plan_token
 MAX_COMMANDS = 50
 SHOWN = 100
 FIELDS = ["type", "id", "floorIndex", "layerIndex", "details", "hotlinkId"]
-DEFAULT_UNDO_NAME = "ARCHICAD_MCP batch"
+DEFAULT_UNDO_NAME = "Archwiz Bridge batch"
 MAX_PENDING_PREVIEWS = 256
 # token: fingerprint, story current at preview if bound to it, placement, stories, request (project and commands), walls
 _previews: dict[str, tuple] = {}
