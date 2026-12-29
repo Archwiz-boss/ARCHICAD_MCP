@@ -4,7 +4,7 @@ from functools import partial
 
 import pytest
 
-from archicad_study_mcp.tools import checks, design, dxf, edits, greenmaterial, layers, sheets, structure, zones
+from archicad_study_mcp.tools import checks, design, dxf, edits, greenmaterial, layers, sheets, structure, undo, zones
 from fake_archicad import FakeArchicad, g
 
 ONE_UNDO = "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."
@@ -515,3 +515,111 @@ def test_three_names_go_back_one_name_per_run(layered):
     show_layers(layered, show=names[1:2])
     show_layers(layered, hide=names[2:])
     assert [r["isHidden"] for r in layered.layers] == before
+
+
+# ---- batches refused completely beside batches that were written -----------
+
+def refused_batches(what):
+    return (f" Archicad refused {what}. That normally leaves no undo step, but a refused item can still have changed, so "
+            "there may be more undo steps: check the model, and look at the name of the step in Edit > Undo before each "
+            "Undo.")
+
+
+ONE_REFUSED = refused_batches("every item of 1 batch(es)")
+
+
+@BY_NAME
+@pytest.mark.parametrize("refused", [1, 2])
+def test_refused_batch_beside_a_written_one_is_mentioned(build, command, size, refused, monkeypatch):
+    out, _ = run(build(size + 1), command, monkeypatch, {refused})
+    assert (ONE_UNDO + ONE_REFUSED) in out["note"]
+
+
+@BY_NAME
+def test_partly_refused_batch_adds_nothing_to_the_note(build, command, size, monkeypatch):
+    def first_refused(reply):
+        key = "elements" if "elements" in reply else "executionResults"
+        return reply | {key: refuse(reply)[key][:1] + reply[key][1:]}
+
+    written = run(build(3), command, monkeypatch)[0]["note"]
+    out, _ = run(build(3), command, monkeypatch, {1}, first_refused)
+    assert not out["success"] and out["note"].startswith(written) and "refused" not in out["note"]
+
+
+SEVERAL = ("Writes are not atomic. The columns went out in several batches and each is its own undo step. Press Undo (Ctrl+Z) "
+           "2 times in Archicad if the result is not wanted: pressed once, it only takes back the last batch.")
+UNKNOWN = (" The result of 2 item(s) is unknown, so there may be more undo steps than that: check the model, and look at the "
+           "name of the step in Edit > Undo before each Undo.")
+W, R, U = [True, True], [False, False], [None, None]
+
+
+@pytest.mark.parametrize("wrote, note", [
+    ([], NOTHING), (W, ONE_UNDO), ([True, False], ONE_UNDO), ([None, True], ONE_UNDO), (W + W, SEVERAL),
+    (W + U, ONE_UNDO + UNKNOWN), (W + U + W, SEVERAL + UNKNOWN),  # these seven are as before
+    (W + R, ONE_UNDO + ONE_REFUSED), (R + W + W, SEVERAL + ONE_REFUSED),
+    (R + W + R, ONE_UNDO + refused_batches("every item of 2 batch(es)")), (W + U + R, ONE_UNDO + UNKNOWN + ONE_REFUSED),
+])
+def test_whole_note_for_every_mix_of_batches(wrote, note):
+    assert undo.undo_note(wrote, 2, "columns") == note
+
+
+def table(monkeypatch, lines=None, texts=None, cell="a"):
+    """Apply a table; lines and texts replace what Archicad answers, the fake model writes as usual."""
+    gw, change = model(), {"CreateLineElements": lines, "CreateTexts": texts}
+    tapir = gw.tapir
+
+    def dispatch(port, name, params=None):
+        reply = tapir(port, name, params)
+        return change[name](reply) if change.get(name) else reply
+
+    monkeypatch.setattr(gw, "tapir", dispatch)
+    args = (gw, 1, "Areas", "T-01", [[cell]], [0.1], 0.01)
+    return layers.apply_table_worksheet_impl(*args, layers.preview_table_worksheet_impl(*args)["plan_token"])
+
+
+PLACE = " Place the worksheet on a layout with preview_place_views (map=project)."
+BY_HAND = " The empty worksheet 'Areas' is in the project: delete it by hand in Archicad if it is not wanted."
+
+
+def table_steps(times, what):
+    return (f"Writes are not atomic. Press Undo (Ctrl+Z) {times} in Archicad if the result is not wanted: it takes back "
+            f"{what}. The empty worksheet 'Areas' stays, because undo does not remove it: delete it by hand in Archicad.")
+
+
+@pytest.mark.parametrize("cell", ["a", ""], ids=["lines-and-texts", "lines-only"])
+def test_table_refused_completely_does_not_say_nothing_to_undo(cell, monkeypatch):
+    out = table(monkeypatch, refuse, refuse, cell)
+    assert not out["success"] and out["lines_created"] == out["texts_created"] == 0 and out["errors"]
+    assert out["note"] == undo.ALL_REFUSED + BY_HAND + PLACE and "nothing to undo" not in out["note"]
+
+
+def test_table_with_nothing_sent_has_nothing_to_undo():
+    assert layers._table_undo_note("Areas", [], []) == (
+        "Writes are not atomic. No line or text was created, so there is nothing to undo." + BY_HAND)
+
+
+@pytest.mark.parametrize("cell, times, what", [("a", "2 times", "the lines and the texts"), ("", "1 time", "the lines")])
+def test_written_table_keeps_its_whole_note(cell, times, what, monkeypatch):
+    assert table(monkeypatch, cell=cell)["note"] == table_steps(times, what) + PLACE
+
+
+def test_table_with_one_refused_line_keeps_its_whole_note(monkeypatch):
+    out = table(monkeypatch, lambda reply: {"elements": refuse(reply)["elements"][:1] + reply["elements"][1:]})
+    assert not out["success"] and out["note"] == table_steps("2 times", "the lines and the texts") + PLACE
+
+
+@pytest.mark.parametrize("bad, written", [("texts", "lines"), ("lines", "texts")])
+def test_table_with_only_lines_or_texts_refused_mentions_them(bad, written, monkeypatch):
+    out = table(monkeypatch, **{bad: refuse})
+    assert out[f"{bad}_created"] == 0 and out[f"{written}_created"] > 0
+    assert out["note"] == table_steps("1 time", f"the {written}") + refused_batches(f"all of the {bad}") + PLACE
+
+
+@pytest.mark.parametrize("answer", [left_behind, lambda reply: {"elements": []}], ids=["left-behind", "no-answer"])
+def test_table_with_an_unknown_result_says_so(answer, monkeypatch):
+    texts_only = table(monkeypatch, texts=answer)
+    assert not texts_only["success"] and "Press Undo (Ctrl+Z) 1 time in" in texts_only["note"]
+    assert "The result of 1 item(s) is unknown, so there may be more undo steps than that" in texts_only["note"]
+    both = table(monkeypatch, answer, answer)["note"]
+    assert "None of the lines and texts is confirmed as written" in both and BY_HAND in both
+    assert "nothing to undo" not in both

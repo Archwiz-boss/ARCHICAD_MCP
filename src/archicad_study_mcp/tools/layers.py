@@ -10,6 +10,7 @@ from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.edits import _results, plan_token
 from archicad_study_mcp.tools.openings import keyword_hit
+from archicad_study_mcp.tools.undo import outcome, refused_note, undo_note, unknown_note
 
 
 def _layers(gw, port) -> list[dict]:
@@ -163,16 +164,28 @@ def preview_table_worksheet_impl(gw, port, name, reference_id, rows, col_widths_
                     "takes back the lines and texts of an apply but leaves the empty worksheet."}
 
 
-def _table_undo_note(name: str, lines: bool, texts: bool) -> str:
-    """Lines and texts are one undo step each. Creating the worksheet is none, so undo leaves it."""
-    steps = lines + texts
+def _table_undo_note(name: str, lines: list[bool | None], texts: list[bool | None]) -> str:
+    """Lines and texts are one undo step each. Creating the worksheet is none, so undo leaves it. lines and texts give
+    the outcome of every item sent."""
+    steps = any(lines) + any(texts)
     if not steps:
-        return ("Writes are not atomic. No line or text was created, so there is nothing to undo. The empty worksheet "
-                f"{name!r} is in the project: delete it by hand in Archicad if it is not wanted.")
-    what = "the lines and the texts" if steps == 2 else "the lines" if lines else "the texts"
+        sent = lines + texts
+        return ((undo_note(sent, len(sent), "lines and texts") if sent else
+                 "Writes are not atomic. No line or text was created, so there is nothing to undo.") +
+                f" The empty worksheet {name!r} is in the project: delete it by hand in Archicad if it is not wanted.")
+    what = "the lines and the texts" if steps == 2 else "the lines" if any(lines) else "the texts"
+    other = [] if steps == 2 else texts if any(lines) else lines  # sent, but nothing of it is confirmed
+    doubt = unknown_note(other.count(None)) or (
+        refused_note("all of the texts" if any(lines) else "all of the lines") if other else "")
     return (f"Writes are not atomic. Press Undo (Ctrl+Z) {steps} time{'s' if steps > 1 else ''} in Archicad if the result is "
             f"not wanted: it takes back {what}. The empty worksheet {name!r} stays, because undo does not remove it: delete "
-            "it by hand in Archicad.")
+            "it by hand in Archicad." + doubt)
+
+
+def _table_outcomes(answers: list, sent: int) -> list[bool | None]:
+    """The outcome of every line or text sent, for the undo note only. An item without an answer is unknown."""
+    done = [outcome(x, isinstance(x, dict) and "error" not in x) for x in answers]
+    return done + [None] * (sent - len(done))
 
 
 def apply_table_worksheet_impl(gw, port, name, reference_id, rows, col_widths_m, row_height_m, plan_token_: str,
@@ -211,7 +224,8 @@ def apply_table_worksheet_impl(gw, port, name, reference_id, rows, col_widths_m,
             "lines_created": len(out_l) - len(bad_l), "texts_created": len(out_t) - len(bad_t),
             "errors": (bad_l + bad_t)[:20], "success": ok and not hidden, "on_hidden_layer": hidden,
             "warnings": warnings,
-            "note": _table_undo_note(name, len(out_l) > len(bad_l), len(out_t) > len(bad_t)) +
+            "note": _table_undo_note(name, _table_outcomes(out_l, len(p["lines"])),
+                                     _table_outcomes(out_t, len(p["texts"]))) +
                     " Place the worksheet on a layout with preview_place_views (map=project)."}
 
 

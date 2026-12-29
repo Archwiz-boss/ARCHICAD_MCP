@@ -1,5 +1,5 @@
-"""What an apply says about Archicad's undo. Archicad keeps every batch that wrote something as its own undo step, and no
-step for a batch in which every item was refused."""
+"""What an apply says about Archicad's undo. Archicad keeps every batch that wrote something as its own undo step, and
+normally no step for a batch in which every item was refused."""
 
 from __future__ import annotations
 
@@ -37,13 +37,28 @@ def undo_steps(wrote: Iterable[bool | None], batch_size: int) -> int:
     return sum(any(part) for part in ac.chunks(list(wrote), batch_size))
 
 
+def unknown_note(items: int) -> str:
+    """Added to a number of undo steps when batches without a confirmed write have items with an unknown result."""
+    return (f" The result of {items} item(s) is unknown, so there may be more undo steps than that: check the model, "
+            "and look at the name of the step in Edit > Undo before each Undo.") if items else ""
+
+
+def refused_note(what: str) -> str:
+    """Added to a number of undo steps when Archicad refused everything in another batch, which is not counted."""
+    return (f" Archicad refused {what}. That normally leaves no undo step, but a refused item can still have changed, so "
+            "there may be more undo steps: check the model, and look at the name of the step in Edit > Undo before each "
+            "Undo.")
+
+
 def undo_note(wrote: Iterable[bool | None], batch_size: int, what: str) -> str:
     wrote = list(wrote)
     if not wrote:  # nothing was sent
         return NOTHING_WRITTEN
     steps = undo_steps(wrote, batch_size)
     # in a batch with something written an unknown item adds no step; without, the batch itself may be a step
-    unknown = sum(part.count(None) for part in ac.chunks(wrote, batch_size) if not any(part))
+    silent = [part for part in ac.chunks(wrote, batch_size) if not any(part)]
+    unknown = sum(part.count(None) for part in silent)
+    refused = sum(None not in part for part in silent)
     if steps > 1:
         note = (f"Writes are not atomic. The {what} went out in several batches and each is its own undo step. Press Undo "
                 f"(Ctrl+Z) {steps} times in Archicad if the result is not wanted: pressed once, it only takes back the "
@@ -56,7 +71,4 @@ def undo_note(wrote: Iterable[bool | None], batch_size: int, what: str) -> str:
                 "before pressing Undo (Ctrl+Z).")
     else:
         return ALL_REFUSED
-    if unknown:
-        note += (f" The result of {unknown} item(s) is unknown, so there may be more undo steps than that: check the model, "
-                 "and look at the name of the step in Edit > Undo before each Undo.")
-    return note
+    return note + unknown_note(unknown) + (refused_note(f"every item of {refused} batch(es)") if refused else "")
