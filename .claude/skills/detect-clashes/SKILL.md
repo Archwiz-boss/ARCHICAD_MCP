@@ -28,4 +28,5 @@ Method: `domain/clash-detection-archicad.md`. For sleeves and beam openings also
 - Say "collision" / "碰撞", not "penetration depth" or "volume": the tool has no such data. Do not estimate.
 - If a group exceeds the size limit, narrow by story or type; do not split silently and merge.
 - Wall × slab and beam × column overlaps at joints are often modelling joins; mention this before the user reads large counts as defects.
+- Crossing walls that Archicad joined (same layer intersection group) are not listed. Never read 0 pairs as "no walls cross"; say so when both groups contain walls.
 - Every number in the answer comes from this turn's tool output.

@@ -41,8 +41,10 @@
 - 第十輪（2026-12-29）用 **Tapir 3.2.0** 重測 commit 1825795 的 `preview_command_batch`、`apply_command_batch`，指定的 10 項全部通過，改回通過。範圍見[第十輪的範圍](#第十輪的範圍)。
 - 第十一輪（2026-12-29）用 **Tapir 3.2.0** 重測建柱、建梁、軸線、立面板、牆厚標註、放置視圖、綠建材寫入共 14 支（commit 9b5e6f4，綠建材另在 6852e2b 重跑）。12 支改回通過，牆厚標註 2 支因複合牆的標註值不對，維持待重測。範圍見[第十一輪的範圍](#第十一輪的範圍)。
 - 第十二輪（2026-12-29）用 **Tapir 3.2.0** 重測牆厚標註的 2 支：全部項目在 commit ebb726b 測，只有一項和預期不同：超過 50 道時要復原好幾次，訊息沒有寫。訊息在 f0473f1 修正並重跑，次數相符。2 支改回通過。範圍見[第十二輪的範圍](#第十二輪的範圍)。
+- 第十三輪（2026-12-29）用 **Tapir 3.2.0** 抽測 commit c65ad2b：55 支唯讀工具各至少呼叫一次，並測 9 組寫入，沒有發現退步；當時帷幕牆的 3 支因為模型沒有帷幕牆，沒有測到。範圍見[第十三輪的範圍](#第十三輪的範圍)。
+- 第十四輪（2026-12-29）用 **Tapir 3.2.0** 測 commit 0621372 的復原次數與復原後留下的東西、內建圖層名稱，以及碰撞檢查不列出的牆。範圍見[第十四輪的範圍](#第十四輪的範圍)。
 
-第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 只測過第十輪的 2 支與第十一輪的 14 支（其中牆厚標註 2 支在第十二輪重測），其他工具沒有用 3.2.0 重測。
+第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 測過第十輪的 2 支、第十一輪的 14 支（其中牆厚標註 2 支在第十二輪重測），以及第十三、十四輪的抽測。抽測只確認下面列出的情境，不等於每支工具都在 3.2.0 完整重測。
 
 ### 通過（56 支）
 
@@ -244,6 +246,53 @@
 沒有測到：讀回的數字不同、讀回指令失敗、手動標註的比對、改變尺寸工具預設的複合牆標註方式、Tapir 3.0.0、其他 Archicad 版本、Teamwork 與熱連結。
 
 第十一輪另外測過參考線的六種位置，複合牆的標註值都是核心厚度；單一材料牆的三種位置都等於牆厚。
+
+### 第十三輪的範圍
+
+2026-12-29，Archicad 28 build 3001（Windows）、Tapir 3.2.0、commit c65ad2b。小型測試模型，每一項先寫下預期再執行。這一輪是抽測，不改任何工具的狀態。
+
+**核對過數值：**
+
+- 和 Tapir 3.0.0 的紀錄逐值相同：`get_stories`、`get_zone_takeoff`、`get_exterior_openings_by_zone`、`get_wall_takeoff`。
+- 和官方 JSON API 相同：`get_model_summary`（同類型的數量）、`list_building_materials`（名稱、ID、優先度）、`list_layers`（狀態）、`list_views`（項目）、`get_layout_book`、`check_zone_area_definitions`（只有一致的案例）。
+- 和已知輸入相同：`list_archicad_instances`、`check_detectors_by_zone`、`check_parking_spaces`、`check_finish_codes`、`find_tall_walls`、`get_grids`、`check_green_material_schema`、`get_green_material_info`、`check_collisions`（一道牆穿過兩片板）。
+- 寫入的預覽與讀回一致：Zone 高度、Zone 編號、裝修代碼更名、梁底對齊、文字修改、牆剖面（起訖點與深度）、圖層顯示、表格工作圖、立面板（30 度牆與沿 Y 牆的兩側）。
+
+上面有幾支仍列在「可執行，數值未核對」，因為抽測只核對其中一部分數值。
+
+**只確認可執行，數值沒有核對：** `get_version_support`、`list_properties`、`find_elements`、`get_element_table`、`check_wall_orientation`、`check_duplicate_marks`、`count_openings_by_zone`、`get_library_part_usage`、`get_unused_attributes`、`get_mep_preference_tables`、`find_ifc_structural_candidates`、`check_walking_distance`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`get_profile_preview`、`get_attribute_folders`、`get_classification_tree`、`get_zone_contents`、`highlight_elements_by_value`、`clear_highlight`，以及建柱、建梁、軸線、放置視圖、牆厚標註、綠建材寫入的預覽。
+
+**沒有測到：** `get_curtain_wall_panels`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`，因為模型沒有帷幕牆。Tapir 3.2.0 改了修改帷幕牆時保留框料的方式，這 3 支要另外測。
+
+### 第十四輪的範圍
+
+2026-12-29，Archicad 28 build 3001（Windows）、Tapir 3.2.0、commit 0621372。小型測試模型，每一項先寫下預期再執行。
+
+復原次數：每一支各寫入一次「只有一批」與一次「超過一批」，再按復原直到模型回到原狀。
+
+| 工具組 | 每批 | 一批 | 超過一批 | 訊息寫的次數 | 實際按的次數 |
+|---|---|---|---|---|---|
+| 建柱 | 200 支 | 3 支 | 201 支 | 1、2 | 1、2 |
+| 建梁 | 200 支 | 104 支 | 201 支 | 1、2 | 1、2 |
+| 立面板 | 100 片 | 6 片 | 144 片 | 1、2 | 1、2 |
+| 綠建材寫入 | 500 個值 | 9 個值 | 513 個值 | 1、2 | 1、2 |
+| 放置視圖 | 50 個 | 2 個 | 51 個 | 1、2 | 1、2 |
+| 牆剖面 | 50 個 | 1 個 | 55 個 | 1、2 | 剖面本身 1、2；另一個已安裝的附加元件每批多加一步，實際按了 2、4 次 |
+| Zone 高度 | 100 個 | 2 個 | 512 個 | 1、6 | 1、6 |
+| Zone 編號 | 500 個 | 2 個 | 512 個 | 1、2 | 1、2 |
+| 文字修改 | 100 個 | 3 個 | 101 個 | 1、2 | 1、2 |
+| 梁底對齊 | 100 支 | 3 支 | 101 支 | 1、2 | 1、2 |
+| 裝修代碼更名 | 500 個值 | 3 個值 | 502 個值 | 1、2 | 1、2 |
+
+裝修代碼更名用元件 ID 欄位存放代碼來測。其中一批全部沒有寫入時不計入次數，只有離線測試。牆剖面超過一批時提醒其他附加元件的那一句，是實測之後才加的。
+
+| 其他項目 | 結果 |
+|---|---|
+| 圖層顯示 | 寫入前後，Archicad 的復原清單相同，按復原不會改回。照回傳的 `previous_state` 用同一組工具改回，全部圖層狀態和原來相同 |
+| 表格工作圖 | 有文字的表格按 2 次復原，沒有文字的按 1 次，線與文字全部退回。空的工作圖留著，和訊息相同 |
+| 內建圖層名稱 | Tapir 回的名稱是控制字元 0x14，`list_layers` 與表格預覽改顯示官方 JSON API 的名稱；其他 40 個圖層的名稱不變 |
+| 碰撞檢查的交叉牆 | 圖層交集群組相同（Archicad 會接合）：0 對，容許值調小也一樣。交集群組不同：1 對。同一條線上重疊的兩道牆：1 對 |
+| 牆厚標註 | 預期值不明的原因改寫成「只在少數幾道牆試過」，只看預覽，沒有套用 |
 
 ### 批次寫入的範圍
 

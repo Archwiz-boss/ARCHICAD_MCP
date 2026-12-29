@@ -41,7 +41,7 @@
 <li><code>preview_zone_numbering(port, story, start_number)</code>; default <code>y_tolerance_m</code> is 3.</li>
 <li>Show the user: resolved story, count, number range, the ordered list (name, old → new), <code>skipped</code> with reasons, <code>conflicts</code>, <code>dry_run_failures</code>.</li>
 <li>If <code>conflicts</code> or <code>dry_run_failures</code> are non-empty, stop and ask how to resolve. Do not apply.</li>
-<li>Ask for explicit confirmation. State that the batch write is not atomic and can be undone in Archicad.</li>
+<li>Ask for explicit confirmation. State that the batch write is not atomic and can be undone in Archicad. After apply: when <code>note</code> gives a number of times to press Undo, relay it: every 500 zones are one undo step, so one Undo takes back only the last batch.</li>
 <li>After confirmation only: <code>apply_zone_numbering(port, story, start_number, plan_token)</code> with the same arguments.</li>
 <li>Report <code>success</code>. If false, list <code>write_failed</code> and <code>read_back_mismatch</code> element by element. Never claim success from the call returning.</li>
 </ol>

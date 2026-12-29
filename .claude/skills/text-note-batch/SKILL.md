@@ -23,7 +23,7 @@ Method: `domain/text-batch-edit-archicad.md`. Read it first.
 5. State the scope limit: model Text elements only, not Layout texts or Labels.
 6. Ask for explicit confirmation; the write is not atomic (undo in Archicad).
 7. After confirmation only: `apply_text_edits(port, search, plan_token, replace, move_dx_m, move_dy_m, story, case_sensitive)` with the same arguments.
-8. Report `success`; if false, list `write_failed` and `read_back_mismatch`.
+8. Report `success`; if false, list `write_failed` and `read_back_mismatch`. When `note` gives a number of times to press Undo, relay it: every 100 texts are one undo step, so one Undo takes back only the last batch.
 
 ## Never
 

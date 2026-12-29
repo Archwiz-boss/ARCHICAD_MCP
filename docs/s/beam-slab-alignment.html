@@ -41,7 +41,7 @@
 <li><code>preview_beam_slab_alignment(port, story, max_gap_m)</code>; show each beam's old → new level, shift, slab, warnings; <code>unchanged</code>; <code>skipped</code>.</li>
 <li>Calibrate: pick one beam, preview and apply with <code>beam_guids=[guid]</code>, ask the user to check it in a section.</li>
 <li>After the user confirms the calibration and the batch: preview again for the full story and apply with its <code>plan_token</code>.</li>
-<li>Report <code>success</code>, <code>write_failed</code>, <code>read_back_mismatch</code>.</li>
+<li>Report <code>success</code>, <code>write_failed</code>, <code>read_back_mismatch</code>. When <code>note</code> gives a number of times to press Undo, relay it: every 100 beams are one undo step, so one Undo takes back only the last batch.</li>
 </ol>
 <h2 id="never">Never</h2>
 <ul>

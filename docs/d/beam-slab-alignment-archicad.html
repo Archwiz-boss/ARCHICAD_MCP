@@ -51,6 +51,7 @@
 <li><strong>校準</strong>：先只對一支梁（<code>beam_guids</code>）寫入，請使用者在 Archicad 剖面上確認貼齊。</li>
 <li>確認後批次寫入，逐筆檢查並讀回 level。</li>
 </ol>
+<p><strong>復原</strong>：每 100 支梁送出一批，每一批是一個復原步驟。超過一批時，<code>note</code> 會寫要按幾次復原；只按一次只會退回最後一批（Archicad 28、Tapir 3.2.0 已實測，次數相符）。整批都沒有寫入的不算。</p>
 <h2 id="不做">不做</h2>
 <ul>
 <li>不調整樓板、不改梁斷面。</li>

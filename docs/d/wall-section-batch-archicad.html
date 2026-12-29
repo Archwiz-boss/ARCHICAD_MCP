@@ -70,6 +70,8 @@
 <ul>
 <li><code>CreateSections</code> 沒有 dryRun；預覽由讀取算出，附 plan_token。</li>
 <li>寫入後逐筆檢查回傳，並到專案對應表確認每個剖面名稱都出現；沒出現的列為 read_back_missing。</li>
+<li>每 50 個剖面送出一批，每一批是一個復原步驟。超過一批時，<code>note</code> 會寫要按幾次復原。Archicad 28、Tapir 3.2.0 實測，剖面本身的步驟數和 <code>note</code> 相符。</li>
+<li>其他已安裝的附加元件可能在建立剖面後另外加上自己的復原步驟，這時要按的次數比 <code>note</code> 多，只有一批時也一樣。實測時就有另一個附加元件每批多加一步。按復原前先看「編輯」選單上的步驟名稱。</li>
 </ul>
 <h2 id="不做">不做</h2>
 <ul>

@@ -43,7 +43,7 @@
 <li>Show the list: name, wall, openings covered; <code>skipped</code> with reasons; <code>name_conflicts</code>. If there are conflicts, ask for another prefix or start number and preview again.</li>
 <li>Ask for explicit confirmation; the write is not atomic.</li>
 <li>After confirmation only: <code>apply_wall_sections(...)</code> with the same arguments plus <code>plan_token</code>.</li>
-<li>Report <code>created</code>, <code>write_failed</code> and <code>read_back_missing</code>.</li>
+<li>Report <code>created</code>, <code>write_failed</code> and <code>read_back_missing</code>. When <code>note</code> gives a number of times to press Undo, relay it: every 50 sections are one undo step, so one Undo takes back only the last batch. Another installed add-on can add undo steps of its own after new sections, also after a single batch: ask the user to look at the name of the step in Edit &gt; Undo.</li>
 </ol>
 <h2 id="never">Never</h2>
 <ul>

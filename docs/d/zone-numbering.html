@@ -89,6 +89,7 @@
 <h2 id="限制">限制</h2>
 <ul>
 <li>批次寫入沒有交易保證，無法假設全有或全無。寫入前要先告知使用者；結果不要時用 Archicad 的復原。</li>
+<li><strong>復原</strong>：每 500 個 Zone 送出一批，每一批是一個復原步驟。超過一批時，<code>note</code> 會寫要按幾次復原；只按一次只會退回最後一批（Archicad 28、Tapir 3.2.0 已實測，次數相符）。整批都沒有寫入的不算。</li>
 <li>同名屬性可能互為鏡像（例如不同群組的「區域號碼」指向同一份資料），換屬性前先用讀取確認。</li>
 </ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/zone-numbering.md">domain/zone-numbering.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/zone-numbering.html">zone-numbering</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/room-numbering-workflow.md">BIM_MCP_study 房間重新編號 SOP（Revit 版）</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md">BIM_MCP_study Archicad 轉譯邊界 第 3 節 E</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad</a></td></tr><tr><th>標籤</th><td><span class="tag plain">zone</span> <span class="tag plain">numbering</span> <span class="tag plain">區域編號</span> <span class="tag plain">房間編號</span> <span class="tag plain">dry-run</span> <span class="tag plain">read-back</span></td></tr></table></div></aside></section>
 </main>

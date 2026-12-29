@@ -45,7 +45,7 @@
 <li>Expired licences: stop and ask. Only on the user's explicit approval pass <code>allow_expired=true</code>.</li>
 <li>After confirmation: <code>apply_green_material_write(...)</code> with the same arguments plus <code>plan_token</code>.</li>
 <li>If apply refuses because fields changed or could not be read, nothing was written: relay the elements, fields and both values, then preview again and get a new confirmation.</li>
-<li>Report <code>success</code>, failures, mismatches and <code>written_with_expired_licence</code>.</li>
+<li>Report <code>success</code>, failures, mismatches and <code>written_with_expired_licence</code>. When <code>note</code> gives a number of times to press Undo, relay it: every 500 values are one undo step, so one Undo takes back only the last batch.</li>
 </ol>
 <h2 id="never">Never</h2>
 <ul>

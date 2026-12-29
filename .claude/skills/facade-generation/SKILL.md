@@ -33,4 +33,4 @@ Preview in a saved project with a readable location and get confirmation. The pl
 
 ## Known limit: duplicates are not refused
 
-If someone added panels on the same wall after the preview, apply still writes what was previewed, so the model ends up with duplicate or overlapping elements. Applying two previews of the same wall does the same. Tell the user before applying, ask them to check the model afterwards, and mention that Archicad's undo takes the write back.
+If someone added panels on the same wall after the preview, apply still writes what was previewed, so the model ends up with duplicate or overlapping elements. Applying two previews of the same wall does the same. Tell the user before applying, ask them to check the model afterwards, and mention that Archicad's undo takes the write back. When `note` gives a number of times to press Undo, relay it: every 100 panels are one undo step, so one Undo takes back only the last batch.
