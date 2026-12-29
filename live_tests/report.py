@@ -39,6 +39,10 @@ def project(shape, value):
     return value
 
 
+# Tapir's own names of the text anchors: not model text, and needed to see why a placed text differs.
+TAPIR_WORDS = frozenset(f"{x}{y}" for x in ("Left", "Middle", "Right") for y in ("Top", "Middle", "Bottom"))
+
+
 def public_value(value, allowed):
     """Record numbers and declared fixture vocabulary. Unexpected model text is private by default."""
     if isinstance(value, dict):
@@ -51,7 +55,7 @@ def public_value(value, allowed):
     if value is MISSING:
         return "（缺欄位）"
     if isinstance(value, str):
-        return value if value in allowed else "（已隱去模型文字）"
+        return value if value in allowed or value in TAPIR_WORDS else "（已隱去模型文字）"
     if type(value) is float and not math.isfinite(value):
         return "（非有限數值）"
     if value is None or type(value) in (bool, int, float):

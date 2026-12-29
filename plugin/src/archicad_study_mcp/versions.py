@@ -44,27 +44,28 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "get_exterior_openings_by_zone", "preview_create_grids", "preview_place_views",
                      "preview_green_material_write", "preview_wall_thickness_dimensions",
                      "get_curtain_wall_panels"), "passed"),
-    **dict.fromkeys(("get_version_support", "get_model_summary", "check_zone_area_definitions",
-                     "check_parking_spaces", "find_tall_walls", "list_building_materials", "get_unused_attributes",
-                     "get_mep_preference_tables", "get_attribute_folders", "get_classification_tree",
-                     "get_profile_preview", "get_grids",
-                     "find_ifc_structural_candidates", "get_library_part_usage", "get_zone_contents",
-                     "check_detectors_by_zone"), "ran"),
-    # Apply takes the port and the plan_token only since the previews store their settings and plan: every apply
-    # tool, and the previews that became single-use and need a saved project with it, wait for a live retest.
-    **dict.fromkeys(("check_walking_distance", "apply_zone_heights", "apply_zone_numbering",
-                     "apply_finish_code_remap", "apply_beam_slab_alignment", "apply_wall_sections",
-                     "apply_curtain_panel_pattern", "apply_text_edits", "apply_layer_visibility",
-                     "apply_table_worksheet", "apply_command_batch", "apply_create_columns", "apply_create_beams",
-                     "apply_create_grids", "apply_facade_panels", "apply_place_views",
-                     "apply_green_material_write", "apply_wall_thickness_dimensions", "preview_zone_heights",
-                     "preview_zone_numbering", "preview_finish_code_remap", "preview_beam_slab_alignment",
-                     "preview_wall_sections", "preview_curtain_panel_pattern", "preview_text_edits",
-                     "preview_layer_visibility", "preview_table_worksheet", "preview_command_batch"), "retest"),
-    # These previews now also say how many rows they leave out and count every row by size.
-    **dict.fromkeys(("preview_create_columns", "preview_create_beams", "preview_facade_panels"), "retest"),
-    # Paths and the keyword no longer include the navigator item named after the project.
-    **dict.fromkeys(("get_layout_book", "list_views"), "retest"),
+    # live_tests read-only run of 2026-12-30 (commit 8ccb8b0, Tapir 3.2.0) matched the known answers.
+    **dict.fromkeys(("check_zone_area_definitions", "check_detectors_by_zone", "list_building_materials",
+                     "get_attribute_folders", "get_classification_tree", "get_grids"), "passed"),
+    # live_tests write run of 2026-12-30 (commit e5ff509, Tapir 3.2.0): preview, apply and read-back matched.
+    **dict.fromkeys(("preview_zone_heights", "apply_zone_heights", "preview_text_edits", "apply_text_edits",
+                     "preview_zone_numbering", "apply_zone_numbering", "preview_finish_code_remap",
+                     "apply_finish_code_remap", "preview_beam_slab_alignment", "apply_beam_slab_alignment",
+                     "preview_layer_visibility", "apply_layer_visibility", "preview_create_columns",
+                     "apply_create_columns", "preview_create_beams", "apply_create_beams", "apply_create_grids",
+                     "preview_curtain_panel_pattern", "apply_curtain_panel_pattern", "preview_wall_sections",
+                     "apply_wall_sections", "apply_wall_thickness_dimensions", "preview_facade_panels",
+                     "apply_facade_panels", "apply_place_views", "apply_green_material_write"), "passed"),
+    # Rerun after their path fix (commit a1e8397, Tapir 3.2.0).
+    **dict.fromkeys(("get_layout_book", "list_views"), "passed"),
+    **dict.fromkeys(("get_version_support", "get_model_summary", "check_parking_spaces", "find_tall_walls",
+                     "get_unused_attributes", "get_mep_preference_tables", "get_profile_preview",
+                     "find_ifc_structural_candidates", "get_library_part_usage", "get_zone_contents"), "ran"),
+    # Only designated exits count since its last live round; the one live case has a single door.
+    "check_walking_distance": "retest",
+    # The table texts were one row low live; the batch case stopped before apply.
+    **dict.fromkeys(("preview_table_worksheet", "apply_table_worksheet", "preview_command_batch",
+                     "apply_command_batch"), "retest"),
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that

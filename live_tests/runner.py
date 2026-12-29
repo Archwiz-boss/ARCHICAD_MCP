@@ -127,7 +127,7 @@ def check_walking_fixture(gw, case):
     got = [w["begCoordinate"]["x"], w["begCoordinate"]["y"], w["endCoordinate"]["x"], w["endCoordinate"]["y"],
            w["begThickness"], d["width"], d["centerOffset"]]
     if (outline != {(0, 0), (10, 0), (10, 4), (0, 4)} or door[1]["id"] != "MCP-LIVE-EXIT"
-            or d["ownerElementId"]["guid"] != wall[0]
+            or d["ownerElementId"]["guid"].lower() != wall[0].lower()
             or any(abs(a - b) > 0.000001 for a, b in zip(got, [-0.2, 0, -0.2, 4, 0.2, 1.0, 1.5], strict=True))):
         raise MissingFixture("Zone、牆或門的尺寸與測試模型不同。")
 

@@ -328,7 +328,7 @@ def test_the_host_is_asked_for_before_the_gateway():
 DOOR = cmd("CreateDoors", {"ownerWallId": {"guid": WALL}, "centerOffset": 1.0}, key="doorsData")
 WINDOW = cmd("CreateWindows", {"ownerWallId": {"guid": WALL}, "centerOffset": 1.0}, key="windowsData")
 TO_1F = {"command": "SetDetailsOfElements", "parameters": {"elementsWithDetails": [
-    {"elementId": {"guid": WALL.upper()}, "details": {"floorIndex": 0}}]}}
+    {"elementId": {"guid": WALL.lower()}, "details": {"floorIndex": 0}}]}}
 
 
 def move(guid=WALL, **extra):

@@ -87,7 +87,7 @@ def test_undesignated_exterior_door_is_not_an_exit_distance_goes_to_stair(floor_
 @pytest.mark.parametrize("kw", [
     {"exit_doors": ["D-EXT-1"]},
     {"exit_doors": [D_EXT]},
-    {"exit_doors": [D_EXT.upper()]},
+    {"exit_doors": [D_EXT.lower()]},
     {"exit_door_keywords": ["Exterior"]},
 ])
 def test_designating_exterior_door_measures_to_it(floor_with_ext_door, kw):
