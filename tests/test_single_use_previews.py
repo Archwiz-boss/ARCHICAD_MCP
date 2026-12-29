@@ -416,6 +416,60 @@ def test_changed_setting_is_refused_before_writing(bound_model, tool, setting, v
     assert sent and command not in sent and "ChangeWindow" not in sent
 
 
+# ---- model changes after the preview -------------------------------------
+
+def _raise_story(gw):
+    gw.stories[0]["level"] = 0.5
+
+
+def _replace_material(gw):
+    gw.attributes["BuildingMaterial"][0]["attributeId"]["guid"] = g(9099)
+
+
+def _reindex_story(gw):
+    gw.stories[0]["index"], gw.stories[1]["index"] = 1, 0
+
+
+def _move_wall(gw):
+    gw.elements[g(1)]["details"]["begCoordinate"]["x"] = 1
+
+
+def _replace_view(gw):
+    views = [child["navigatorItem"] for child in gw.trees["PublicViewMap"]["children"]]
+    next(view for view in views if view["uiId"] == "1")["navigatorItemId"] = {"guid": g(9098)}
+
+
+def _lock_element(gw):
+    gw.elements[g(1)]["editable"] = False
+
+
+MODEL_CHANGES = [
+    ("create_columns", _raise_story), ("create_columns", _replace_material),
+    ("create_beams", _raise_story), ("create_beams", _replace_material),
+    ("create_grids", _reindex_story),
+    ("facade_panels", _move_wall), ("facade_panels", _raise_story),
+    ("wall_thickness_dimensions", _move_wall),
+    ("place_views", _replace_view),
+    ("green_material_write", _lock_element),
+]
+
+
+@pytest.mark.parametrize("tool, change", MODEL_CHANGES,
+                         ids=[f"{tool}-{change.__name__.strip('_')}" for tool, change in MODEL_CHANGES])
+def test_changed_model_is_refused_before_writing(bound_model, tool, change, monkeypatch):
+    module, command, args, _ = BOUND[tool]
+    preview, apply = _functions(module, tool, bound_model, args)
+    token = preview()["plan_token"]
+    change(bound_model)
+    tapir, sent = bound_model.tapir, []
+    monkeypatch.setattr(bound_model, "tapir", lambda port, name, params=None: (
+        sent.append(name), tapir(port, name, params))[1])
+    for _ in range(2):
+        with pytest.raises(ArchicadDataError, match=REFUSED):
+            apply(plan_token_=token)
+    assert sent and command not in sent and "ChangeWindow" not in sent
+
+
 @pytest.mark.parametrize("tool", BOUND)
 def test_same_settings_are_shown_and_written(bound_model, tool, monkeypatch):
     module, command, args, _ = BOUND[tool]
