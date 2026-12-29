@@ -2,20 +2,23 @@
 type: Knowledge Entry
 title: "避難步行距離檢討資料（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+generated: { by: claude-code/claude-fable-5-2, at: "2026-12-29T00:00:00Z" }
 sources:
   - id: bim-egress
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/walking-egress-review.md
     title: "BIM_MCP_study 避難步行距離檢討（Revit 版）"
+  - id: bim-building-code-tw
+    resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/references/building-code-tw.md
+    title: "BIM_MCP_study 台灣建築法規摘要（參考檔）"
   - id: tapir
     resource: https://github.com/ENZYME-APD/tapir-archicad-automation
     title: "Tapir Add-On for Archicad"
 name: walking-distance-archicad
 description: "以網格最短路徑估算一層樓每個 Zone 內最遠點經門走到最近出口（樓梯間、通往樓梯間或戶外的門）的步行距離，列出最遠點與超過上限的量；輸出一律待核驗。使用者要檢討避難步行距離時讀這份。"
 metadata:
-  version: "1.5"
+  version: "1.6"
   created: "2026-12-21"
-  updated: "2026-12-22"
+  updated: "2026-12-29"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [exterior-openings-review-archicad.md, zone-takeoff-archicad.md]
@@ -44,7 +47,48 @@ Revit 版以 Revit 路徑分析計算房間最不利點到樓梯的路徑，並�
 - 結果另加一格對角線（`grid_allowance_m`），抵銷格子中心的捨入。整體取向是寧可多算，不可少算。
 - 弧牆與多邊形牆不會阻擋路徑；Zone 沒有貼在一起時不受影響。
 - 不考慮家具、走廊有效寬度、法規特定的量測規則（例如從居室最遠點量到樓梯口的哪一點）。
-- 上限與適用條件依建築技術規則與使用類別而定，由使用者提供；輸出狀態一律為待核驗。
+- 上限與適用條件依建築技術規則與使用類別而定，由使用者提供；輸出狀態一律為待核驗。上游記錄的上限見下一節，不是預設值。
+
+## 上游記錄的上限（須核驗，兩組互相衝突）
+
+以下數值照抄上游 BIM_MCP_study 的原文（2026-12-29 讀取，上游提交 `031580c`）。它們是上游記錄的檢討值，不是 AI 憑記憶寫的，也沒有對照現行條文。上游有兩組數值，彼此不一致，上游自己也沒有選；這裡兩組都列，不替它選。
+
+上游的做法（`walking-egress-review.md`「Step 2：台灣《建築技術規則》步行距離上限判定」）：上限必須由使用者明確提供建築物用途類組、構造別，或直接給定數值；使用者沒說就先問，不得自行假設任何數值，也不得套用預設上限。兩組數值衝突時請使用者裁決，並在輸出中註明採用的來源。本方法照做：工具的 `limit_m` 沒有預設值，由使用者給；沒給時只列距離，不比對（上游的工具缺上限時會拒絕執行）。
+
+### 第一組：貢獻者原文
+
+出處：上游 `walking-egress-review.md` Step 2，上游標示「貢獻者原文，待查證」「僅供對照，不是預設值」。
+
+- 第一款（特定高風險場所／非防火構造）：30 公尺（如戲院、商場、夜總會、集會堂等或非防火構造建築物）。
+- 第二款（醫療／住宿／無窗居室／高層特定場所）：40 公尺（如病房、旅館、集合住宅、寄宿舍、無窗居室，或收容人數較多之特定居室）。
+- 第三款（一般防火構造居室）：50 公尺（前二款以外之一般辦公室、學校教室等居室，主要構造為防火構造者）。
+- 註：若全區設有自動撒水設備且符合法規放寬條件，得依使用者指示調整上限值。
+
+### 第二組：上游參考檔
+
+出處：上游 `references/building-code-tw.md`「3.3 逃生距離」。上游在 `walking-egress-review.md` 引用這張表時註明「未標條號」。
+
+| 建築類型 | 最大步行距離 | 備註 |
+|---|:---:|---|
+| 住宅 | 40m | 至樓梯 |
+| 辦公 | 30m | 至樓梯 |
+| 商場 | 30m | 至出口 |
+| 有自動灑水 | +10m | 可增加 |
+
+### 上游自己的標示（照錄）
+
+出處：上游 `walking-egress-review.md` 頁首的「驗證狀態」。
+
+- 「法規上限與條文引用的正確性仍未驗證」「未經人工逐項複核，不得作為送審依據。」
+- 「本文引用的《建築技術規則》第 93 條及各款距離上限（30 / 40 / 50 公尺）為貢獻者原文，待對照 `domain/references/building-code-tw.md` 查證（該檔目前未收錄第 93 條）；本檔不保證其法規正確性，送審前須以現行法規條文為準。」
+- 「與本倉庫參考檔衝突：`domain/references/building-code-tw.md` §3.3 列出住宅 40 m、辦公 30 m、商場 30 m、有自動灑水 +10 m，與貢獻者原本『一般居室預設 50 m』的做法不一致；對辦公場所而言 50 m 比參考檔寬鬆，可能造成誤判合格。因此本 SOP 不設預設值，上限一律須由使用者確認。」
+- 參考檔頁首另寫「本文件僅供參考，實際法規以政府公告為準」。
+
+## 出口的認定：工具目前的做法與上游不同
+
+- **上游的方法**（`walking-egress-review.md` Step 1、Step 3）：只認指定的避難出口。出口門是標記含 `EXIT`、`安全梯`、`避難出口` 的門，或位於安全梯間周界上的防火門；認不出來時，列出門清單請使用者指定。不是指定出口的建築外門，計算時要擋住，路徑必須走到指定的避難出口。
+- **工具目前怎麼算**：`check_walking_distance` 把只有一側有 Zone 的門一律當成出口（視為戶外門），不管它是不是指定的避難出口。有這種門的樓層，算出來的距離可能比上游的方法短。
+- 工具將改回上游的做法，這次只改文件。改好之前，回報時要列出工具回傳的 `doors` 清單裡 `exit` 為 true 的門，請使用者確認哪些是指定的避難出口；有非指定的戶外門被當成出口時，寫明這個距離可能偏短。
 
 ## 不做
 

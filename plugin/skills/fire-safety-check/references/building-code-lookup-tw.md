@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "建築法規查證入口（台灣）"
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: "2026-12-22T00:00:00Z" }
+generated: { by: claude-code/claude-fable-5-2, at: "2026-12-29T00:00:00Z" }
 sources:
   - id: bim-building-code-tw
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/references/building-code-tw.md
@@ -16,9 +16,9 @@ sources:
 name: building-code-lookup-tw
 description: "台灣建築法規檢討時，先查哪一條、去哪裡查、怎麼記錄。任何法規檢討開始前，或要引用條文數值前讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-22"
-  updated: "2026-12-22"
+  updated: "2026-12-29"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [floor-area-review-archicad.md, stair-review-archicad.md, walking-distance-archicad.md]
@@ -29,7 +29,13 @@ metadata:
 
 ## 用法
 
-AI 不可憑記憶引用法規數值。要用到數值時，先從下表找到條號，再讀現行條文，並記下查詢日期。本文件刻意不列數值，因為條文會修正，而且多數條文有但書與適用條件。
+AI 不可憑記憶引用法規數值。
+
+各主題的 Domain 裡列有門檻數值與對照表。這些數值照抄上游 BIM_MCP_study 的 Domain 與它的參考檔（`references/building-code-tw.md`），是「上游記錄的檢討值」，不是 AI 憑記憶寫的，也沒有對照現行條文，一律須核驗。上游自己標「待查證」的地方、兩組數值互相衝突的地方，都照樣保留，不替上游選。
+
+要引用數值時，先從下表找到條號，讀現行條文核對，並記下查詢日期。條文會修正，多數條文有但書與適用條件，上游記錄的值不能取代查條文。還沒核對條文就引用時，寫明「上游記錄的檢討值，待核驗」與出處。
+
+本文件只列條號，數值寫在各主題的 Domain。上游參考檔裡不屬於這些主題的表（材質防火等級、無障礙坡道與電梯）沒有收進來。
 
 ## 主題與條號
 
@@ -71,4 +77,4 @@ HJPLUS 的內容採 CC BY-SA 4.0，也聲明不保證正確。引用時註明出
 
 ## 來源
 
-改寫自 BIM_MCP_study 的同主題文件，只保留方法，Revit API 與 Revit 工具的部分已改成 Archicad 做法。原文連結在頁首的 `sources`。
+改寫自 BIM_MCP_study 的同主題文件。條號對照是本專案整理的；上游參考檔的數值表放在各主題的 Domain，沒有核對條文。原文連結在頁首的 `sources`。
