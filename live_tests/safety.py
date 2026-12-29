@@ -103,11 +103,16 @@ class GuardedGateway:
     def apply(self, operation, command: str, parameters: dict):
         """Permit exactly one request matching the checked and confirmed preview."""
         self.check_anchor()
+        self.require_floor_plan()
         self._approved_write = (command, parameters)
         try:
             return operation()
         finally:
             self._approved_write = None
+
+    def require_floor_plan(self) -> None:
+        if self.tapir(self.port, "GetCurrentWindowType", {})["currentWindowType"] != "FloorPlan":
+            raise StopRun("請先在 Archicad 開啟測試模型的平面圖，再執行腳本。")
 
     def tapir(self, port: int, command: str, parameters: dict | None = None) -> dict:
         if self._identity is None or port != self.port:
@@ -117,6 +122,7 @@ class GuardedGateway:
         if command in WRITES and self._approved_write == (command, parameters):
             self._approved_write = None
             self.check_anchor()
+            self.require_floor_plan()
             self.write_dispatched = True
             return self._gateway.tapir(port, command, parameters)
         raise StopRun("Tapir 指令未經本次核准，已停止。")
