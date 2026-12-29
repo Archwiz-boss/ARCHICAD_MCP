@@ -4,6 +4,7 @@ import importlib
 import importlib.util
 import json
 import shutil
+import struct
 import subprocess
 import tarfile
 import tomllib
@@ -83,11 +84,27 @@ def test_mcpb_bundle_holds_only_what_the_server_needs(tmp_path):
     with zipfile.ZipFile(build_mcpb.build(tmp_path)) as z:
         names = set(z.namelist())
         manifest = json.loads(z.read("manifest.json"))
+        icon = z.read(manifest["icon"])
     top = {n for n in names if not n.startswith("src/archicad_study_mcp/")}
-    assert top == {"manifest.json", "run_server.py", "pyproject.toml", "uv.lock", "README.md", "LICENSE"}
+    assert top == {"manifest.json", "icon.png", "run_server.py", "pyproject.toml", "uv.lock", "README.md", "LICENSE"}
     assert all(n.endswith(".py") for n in names - top)
+    assert icon == (ROOT / "mcpb" / "icon.png").read_bytes()  # not altered by the line ending clean-up
     assert manifest["server"]["entry_point"] in names
     assert "src/archicad_study_mcp/server.py" in names
+
+
+def png_size(data):
+    assert data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR"
+    return struct.unpack(">II", data[16:24])
+
+
+def test_icon_is_512_square_and_the_registry_uses_the_published_copy():
+    icon = (ROOT / "mcpb" / "icon.png").read_bytes()
+    assert png_size(icon) == (512, 512)
+    (entry,) = read_json("server.json")["icons"]
+    site = "https://mcp.archwiz.net/"
+    assert entry["src"].startswith(site) and entry["sizes"] == ["512x512"] and entry["mimeType"] == "image/png"
+    assert (ROOT / "docs" / entry["src"].removeprefix(site)).read_bytes() == icon
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="needs uv to build")

@@ -17,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FILES = {
     "manifest.json": "mcpb/manifest.json",
+    "icon.png": "mcpb/icon.png",
     "run_server.py": "mcpb/run_server.py",
     "pyproject.toml": "pyproject.toml",
     "uv.lock": "uv.lock",
@@ -41,7 +42,8 @@ def build(out_dir: Path) -> Path:
             info.compress_type = zipfile.ZIP_DEFLATED
             info.create_system = 3
             info.external_attr = 0o644 << 16
-            z.writestr(info, path.read_bytes().replace(b"\r\n", b"\n"))
+            data = path.read_bytes()
+            z.writestr(info, data if path.suffix == ".png" else data.replace(b"\r\n", b"\n"))
     return out
 
 

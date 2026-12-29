@@ -25,9 +25,12 @@
 | 11 | 擁有者 | 用官方的 `mcp-publisher` 送出 `server.json`。它的 `validate` 指令也會把內容傳到登記處，準備好要送件再執行。 |
 | 12 | 維護者 | 到登記處查 `net.archwiz/bridge`，核對名稱、版本、網址與雜湊。 |
 
-## 待辦
+## 圖示
 
-- 圖示：等擁有者提供圖檔。拿到之前，`mcpb/manifest.json` 與 `server.json` 都不加圖示欄位。放進 `.mcpb` 的圖示要另外加到 `scripts/build_mcpb.py` 的檔案清單。
+已加入，來源是擁有者提供的 Archwiz LOGO，原樣縮成 512×512，沒有改圖案或顏色。同一張圖放兩處，要換就一起換（測試會檢查兩者相同）：
+
+- `mcpb/icon.png`：包進 `.mcpb`，由 `mcpb/manifest.json` 的 `icon` 引用。
+- `docs/img/icon/archwiz-bridge-512.png`：隨知識站發布，由 `server.json` 的 `icons` 引用。送件前先確認這個網址打得開。
 
 ## 填寫 server.json
 

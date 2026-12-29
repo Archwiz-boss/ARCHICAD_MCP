@@ -15,6 +15,7 @@
   },
   "homepage": "https://mcp.archwiz.net",
   "documentation": "https://mcp.archwiz.net/install.html",
+  "icon": "icon.png",
   "support": "https://github.com/Archwiz-boss/ARCHICAD_MCP/issues",
   "server": {
     "type": "uv",

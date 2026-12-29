@@ -5,6 +5,13 @@
   "description": "Workflow tools for use with Archicad: query, check, take off, and edit with a preview first.",
   "version": "0.19.1",
   "websiteUrl": "https://mcp.archwiz.net",
+  "icons": [
+    {
+      "src": "https://mcp.archwiz.net/img/icon/archwiz-bridge-512.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
   "repository": {
     "url": "https://github.com/Archwiz-boss/ARCHICAD_MCP",
     "source": "github",
