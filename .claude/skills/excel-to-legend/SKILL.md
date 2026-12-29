@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/table-worksheet-archicad.md
     title: "Archwiz Bridge domain/table-worksheet-archicad.md"
 name: excel-to-legend
-description: Draws an Excel table into a new worksheet. Writes after preview and confirmation. 觸發條件：Excel 表格、表格匯入、excel to drafting、excel to legend。
+description: Draws an Excel table into a new Archicad worksheet. Writes after preview and confirmation. 觸發條件：Excel 表格、表格匯入、excel to drafting、excel to legend。
 ---
 
 # Excel table to worksheet (Archicad)

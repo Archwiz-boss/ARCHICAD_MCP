@@ -7,7 +7,7 @@ sources:
     resource: references/model-qa-archicad.md
     title: "Archwiz Bridge references/model-qa-archicad.md"
 name: qa-review
-description: Reviews a model with an overview and user-picked checks into a findings list. Read-only. 觸發條件：品質檢查、模型檢核、出圖前檢查、QA、model review。
+description: Reviews a model (overview plus user-picked checks) and lists findings. Read-only. 觸發條件：品質檢查、模型檢核、出圖前檢查、QA、model review。
 ---
 
 # Model QA review (Archicad)
