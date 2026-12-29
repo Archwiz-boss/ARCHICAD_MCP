@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "以 Zone 為基礎的數量計算"
 status: draft
-generated: { by: claude-code/claude-fable-5-2, at: "2026-12-29T00:00:00Z" }
+generated: { by: codex, at: "2026-12-29T15:25:29Z" }
 sources:
   - id: bim-qto
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/quantity-takeoff-excel.md
@@ -180,7 +180,7 @@ Archicad 把兩側都回報為同一個 Zone 的門窗，另外列在 `same_zone
 | 淨高證據鏈 1、2：先找房間範圍內命中的實體天花板；淨高 = 天花板基準樓層標高 + 天花板高度偏移 − 房間基準標高 | `unsupported` | 工具不讀天花板元件。 |
 | 淨高證據鏈 3：高度偏移不可用時，以天花板幾何底面或外框底面作備援，並標記來源 | `unsupported` | 同上。 |
 | 淨高證據鏈 4：房間沒有實體天花板時，淨高 = 上層樓層標高 − 上層代表結構樓板厚度 − 房間基準標高 | `unsupported` | 工具不找 Zone 上方的樓板，也不讀樓板厚度。 |
-| 淨高證據鏈 5：所有幾何來源都失敗時，才使用明確標記的房間設定高度 | `direct` | 工具只用這一段：Zone 設定裡的高度，`height_source` 標明不是天花高度。上游把它當最後備援，本專案是唯一來源。 |
+| 淨高證據鏈 5：所有幾何來源都失敗時，才使用明確標記的房間設定高度 | `approximate` | `get_zone_takeoff` 直接使用 Zone 設定高度，`height_source` 標明來源。上游須先排除較優先的幾何來源。 |
 | 淨高：計算途中保留完整精度；不得在乘法前逐步四捨五入，也不得用「面積 ÷ 周長」反推淨高 | `direct` | 見上方「逐區基礎紀錄」。 |
 | 淨高的其餘規則：多棟別要保留完整樓層身分；幾何比對用 `ProjectElevation`；淨高射線用乾淨的暫存 3D 視圖；以天花材料名稱判斷房間有無實體天花；上層樓板厚度依正上方位置取，不整層投票 | `unsupported` | 都是前四段證據的做法，本專案沒有對應步驟。高程基準與暫存 3D 視圖是 Revit 專用的做法。 |
 | 挑高房間：逐段牆高（等效淨高）。沿完成面邊界逐段，往房內退 0.3 m 取 1～3 個取樣點；與全房淨高差 ≤ 0.30 m 或未命中者視為一致，差異組總長 < 1.0 m 視為雜訊；至少兩組不同高度才回傳等效淨高 = Σ（段長 × 段高）÷ 周長；等效淨高對齊 0.05 m | `unsupported` | 每個 Zone 只有一個高度。 |
