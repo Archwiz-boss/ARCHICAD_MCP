@@ -45,7 +45,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "apply_wall_sections", "preview_curtain_panel_pattern", "apply_curtain_panel_pattern",
                      "preview_text_edits", "apply_text_edits", "preview_layer_visibility", "apply_layer_visibility",
                      "preview_table_worksheet", "apply_table_worksheet", "count_openings_by_zone",
-                     "check_walking_distance", "get_stories", "list_properties", "get_element_table",
+                     "get_stories", "list_properties", "get_element_table",
                      "check_duplicate_marks", "highlight_elements_by_value", "clear_highlight", "get_zone_takeoff",
                      "get_exterior_openings_by_zone", "preview_command_batch", "apply_command_batch",
                      "preview_create_columns", "apply_create_columns", "preview_create_beams", "apply_create_beams",
@@ -59,6 +59,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "get_profile_preview", "get_layout_book", "list_views", "get_grids",
                      "find_ifc_structural_candidates", "get_library_part_usage", "get_zone_contents",
                      "check_detectors_by_zone"), "ran"),
+    **dict.fromkeys(("check_walking_distance",), "retest"),
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that

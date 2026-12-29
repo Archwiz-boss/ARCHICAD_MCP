@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-30
+* **Update**: walking-egress-review now follows designated-exits-only behaviour (`exit_doors`, `exits` basis reporting, `undesignated_exterior_doors` review, and candidate-door prompts on no-exit or duplicate-ID errors; offline tests).
+
 ## 2026-12-29
 * **Update**: excel-to-legend no longer treats refused lines and texts as proof that there is nothing to undo; the batch write skills relay that a batch refused completely can mean more undo steps (judged from the source code of Tapir, not reproduced live; offline tests).
 * **Update**: curtain-wall and cad-floor-grid-align no longer treat a refused write as proof that nothing changed (judged from the source code of Tapir, not reproduced live); view-category-visibility goes back one name per run (offline tests).
