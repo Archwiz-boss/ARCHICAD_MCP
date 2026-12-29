@@ -90,7 +90,7 @@ def test_mcpb_bundle_holds_only_what_the_server_needs(tmp_path):
         manifest = json.loads(z.read("manifest.json"))
         icon = z.read(manifest["icon"])
     top = {n for n in names if not n.startswith("src/archicad_study_mcp/")}
-    assert top == {"manifest.json", "icon.png", "run_server.py", "pyproject.toml", "uv.lock", "README.md", "LICENSE"}
+    assert top == {"manifest.json", "icon.png", "run_server.py", "pyproject.toml", "uv.lock", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"}
     assert all(n.endswith(".py") for n in names - top)
     assert icon == (ROOT / "mcpb" / "icon.png").read_bytes()  # not altered by the line ending clean-up
     assert manifest["server"]["entry_point"] in names
@@ -117,5 +117,13 @@ def test_source_archive_holds_only_what_the_package_needs(tmp_path):
     with tarfile.open(next(tmp_path.glob("*.tar.gz"))) as t:
         names = {n.partition("/")[2] for n in t.getnames()}
     top = {n for n in names if not n.startswith("src/archicad_study_mcp/")}
-    assert top == {".gitignore", "LICENSE", "PKG-INFO", "README.md", "pyproject.toml"}
+    assert top == {".gitignore", "LICENSE", "PKG-INFO", "README.md", "THIRD_PARTY_NOTICES.md", "pyproject.toml"}
     assert "src/archicad_study_mcp/server.py" in names
+
+
+@pytest.mark.skipif(shutil.which("uv") is None, reason="needs uv to build")
+def test_wheel_carries_the_license_and_the_third_party_notices(tmp_path):
+    subprocess.run(["uv", "build", "--wheel", "--out-dir", str(tmp_path), str(ROOT)], check=True, capture_output=True)
+    with zipfile.ZipFile(next(tmp_path.glob("*.whl"))) as z:
+        licenses = {n.partition(".dist-info/licenses/")[2]: z.read(n) for n in z.namelist() if ".dist-info/licenses/" in n}
+    assert licenses == {n: (ROOT / n).read_bytes() for n in ("LICENSE", "THIRD_PARTY_NOTICES.md")}
