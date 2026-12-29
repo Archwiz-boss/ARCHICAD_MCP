@@ -134,19 +134,29 @@ def test_a_story_switch_while_reading_is_refused(after):
         preview(gw, [height(ZONE, 3.5)])
 
 
-CREATE = [height(ZONE, 3.5), MORPH]
+# A copy has no story field, so the batch stays bound to the story that was current at preview.
+COPY = [height(ZONE, 3.5), {"command": "MoveElements", "parameters": {"elementsWithMoveVectors": [
+    {"elementId": {"guid": ZONE}, "moveVector": {"x": 1.0, "y": 0.0}, "copy": True}]}}]
 RELATIVE = [{"command": "ModifyZones", "parameters": {"zonesWithDetails": [
     {"elementId": {"guid": ZONE}, "height": 3.5, "linkToSettings": {"homeStoryDifference": 0}}]}}]
 
 
-@pytest.mark.parametrize("commands", [CREATE, RELATIVE])
+@pytest.mark.parametrize("commands", [COPY, RELATIVE])
 def test_a_batch_that_can_depend_on_the_current_story_stays_bound_to_it(commands):
     gw = model()
+    gw._t_MoveElements = lambda p: {"executionResults": [{"success": True}]}
     token = preview(gw, commands)
     gw.shown_story = 0
     refused(gw, commands, token, "current story")
     gw.shown_story = 1
-    assert apply(gw, commands, preview(gw, commands))["success"]
+    assert apply(gw, commands, preview(gw, commands))["written"]
+
+
+def test_a_new_element_with_a_written_story_does_not_bind_the_batch():
+    gw, commands = model(), [height(ZONE, 3.5), MORPH]
+    token = preview(gw, commands)
+    gw.shown_story = 0
+    assert apply(gw, commands, token)["success"]
 
 
 def test_deletion_still_needs_approval_after_a_story_switch():
