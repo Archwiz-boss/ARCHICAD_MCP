@@ -54,6 +54,15 @@ class Reader:
             raise MissingFixture(f"需要唯一且不在熱連結內的 {kind} {element_id}。")
         return found[0]
 
+    def one_text(self, story, content):
+        """The single Text on a story with exactly this content, outside hotlinks. Archicad 28 Text has no Element ID."""
+        index = self.story(story)[0]
+        found = [(guid, row) for guid, row in self.elements("Text")
+                 if row.get("floorIndex") == index and row["details"].get("text") == content]
+        if len(found) != 1 or found[0][1].get("hotlinkId"):
+            raise MissingFixture(f"需要 {story} 上唯一、不在熱連結內、內容完全等於 {content} 的文字。")
+        return found[0]
+
     def boxes(self, guids) -> list[dict]:
         if not guids:
             return []

@@ -3,12 +3,13 @@ domain/table-worksheet-archicad.md."""
 
 from __future__ import annotations
 
+import math
 from typing import Callable
 
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
-from archicad_study_mcp.tools.edits import _results, plan_token
+from archicad_study_mcp.tools.edits import TOL, _results, plan_token
 from archicad_study_mcp.tools.openings import keyword_hit
 from archicad_study_mcp.tools.undo import outcome, refused_note, undo_note, unknown_note
 from archicad_study_mcp.tools.write_previews import (
@@ -128,6 +129,11 @@ def apply_layer_visibility_impl(gw, port, plan_token_: str) -> dict:
 
 # ---------------------------------------------------------------- table worksheet
 
+# Sent with every cell text, so that the Text tool default cannot move it out of its cell: the text's coordinate is its
+# lower left corner and it is not rotated. Tapir 3.0.0 and 3.2.0 both take these under textsData[].style.
+TABLE_TEXT_STYLE = {"anchor": "LeftBottom", "angle": 0.0}
+
+
 def build_table_plan(rows: list[list[str]], col_widths_m: list[float], row_height_m: float,
                      text_height_mm: float = 2.5, padding_m: float | None = None) -> dict:
     if not rows or not all(isinstance(r, list) for r in rows):
@@ -149,7 +155,8 @@ def build_table_plan(rows: list[list[str]], col_widths_m: list[float], row_heigh
             if cell is None or str(cell) == "":
                 continue
             texts.append({"text": str(cell), "x": round(xs[c] + pad, 6), "y": round(-(r + 1) * row_height_m + pad, 6)})
-    return {"lines": lines, "texts": texts, "size_m": [xs[-1], height], "text_height_mm": text_height_mm}
+    return {"lines": lines, "texts": texts, "size_m": [xs[-1], height], "text_height_mm": text_height_mm,
+            "text_style": dict(TABLE_TEXT_STYLE)}
 
 
 def _worksheet_plan(gw, port, name, reference_id, rows, col_widths_m, row_height_m, text_height_mm=2.5,
@@ -182,9 +189,11 @@ def preview_table_worksheet_impl(gw, port, name, reference_id, rows, col_widths_
     return {"worksheet": p["worksheet"], "rows": len(rows),
             "lines": len(p["lines"]), "texts": len(p["texts"]), "size_m": p["size_m"],
             "name_conflicts": p["name_conflicts"], "plan_token": token, "layer": p["layer"],
-            "preview_only": True,
+            "text_anchor": p["text_style"]["anchor"], "preview_only": True,
             "note": "Nothing changed. A new worksheet gets the table as lines and texts, top-left at the origin, sizes "
-                    "in model metres. Merged cells are not supported. Without layer_index the lines and texts go to the "
+                    "in model metres. Each text is placed by its lower left corner (anchor LeftBottom) in its cell and is "
+                    "not rotated, whatever the Text tool default is; a text longer than its column runs past the right "
+                    "edge. Merged cells are not supported. Without layer_index the lines and texts go to the "
                     "default layers of the Line and Text tools, which may be hidden in a worksheet. Archicad's undo "
                     "takes back the lines and texts of an apply but leaves the empty worksheet." + SINGLE_USE_NOTE}
 
@@ -226,6 +235,29 @@ def _create_table_elements(run, gw, port, db, command, key, items):
     return rows
 
 
+def _misplaced_texts(gw, port, cells: list[dict], answers: list, style: dict) -> list[dict]:
+    """The created texts whose anchor, position or angle does not read back as the plan sent it. An unreadable text
+    counts: it cannot be said to be in its cell."""
+    made = [(cell, guid) for cell, row in zip(cells, answers)
+            if isinstance(row, dict) and "error" not in row and (guid := ac.guid_of(row))]
+    out = []
+    rows = ac.details_of(gw, port, [guid for _, guid in made], ["details"])
+    for (cell, guid), row in zip(made, rows):
+        d = row.get("details") or {}
+        anchor, position, angle = (d.get("style") or {}).get("anchor"), d.get("position") or {}, d.get("angle")
+        differs = []
+        if anchor != style["anchor"]:
+            differs.append("anchor")
+        if not all(isinstance(position.get(k), (int, float)) and abs(position[k] - cell[k]) <= TOL for k in "xy"):
+            differs.append("position")
+        if not isinstance(angle, (int, float)) or abs(math.remainder(angle - style["angle"], math.tau)) > TOL:
+            differs.append("angle")
+        if differs:
+            out.append({"guid": guid, "text": cell["text"], "differs": differs,
+                        "read_back": {"anchor": anchor, "position": d.get("position"), "angle": angle}})
+    return out
+
+
 def apply_table_worksheet_impl(gw, port, plan_token_: str) -> dict:
     with apply_preview(gw, port, plan_token_, "table_worksheet") as run:
         p = _worksheet_plan(gw, port, *run.inputs)
@@ -245,7 +277,7 @@ def apply_table_worksheet_impl(gw, port, plan_token_: str) -> dict:
         line_data = [{"begCoordinate": line["start"], "endCoordinate": line["end"]} | on_layer
                      for line in p["lines"]]
         text_data = [{"coordinate": {"x": cell["x"], "y": cell["y"], "z": 0.0}, "text": cell["text"],
-                      "height": p["text_height_mm"]} | on_layer for cell in p["texts"]]
+                      "height": p["text_height_mm"], "style": p["text_style"]} | on_layer for cell in p["texts"]]
         out_l = _create_table_elements(run, gw, port, db, "CreateLineElements", "linesData", line_data)
         out_t = _create_table_elements(run, gw, port, db, "CreateTexts", "textsData", text_data)
         bad_l = [ac.error_text(x) for x in out_l if not isinstance(x, dict) or "error" in x]
@@ -260,11 +292,15 @@ def apply_table_worksheet_impl(gw, port, plan_token_: str) -> dict:
                 hidden[etype] = n
         warnings = [f"{n} {t} elements were created on a layer that is hidden in the worksheet, so they cannot be seen. Show "
                     "the layer there, or take the table back as note says and use layer_index." for t, n in hidden.items()]
+        misplaced = _misplaced_texts(gw, port, p["texts"], out_t, p["text_style"])
+        if misplaced:
+            warnings.append(f"{len(misplaced)} texts did not read back where the preview put them (see misplaced_texts), "
+                            "so they may be outside their cells. Look at the worksheet before using it.")
         return with_preview_result({
             "worksheet_database": db, "navigator_guid": (made.get("navigatorItemId") or {}).get("guid"),
             "lines_created": len(out_l) - len(bad_l), "texts_created": len(out_t) - len(bad_t),
-            "errors": (bad_l + bad_t)[:20], "success": ok and not hidden, "on_hidden_layer": hidden,
-            "warnings": warnings,
+            "errors": (bad_l + bad_t)[:20], "success": ok and not hidden and not misplaced,
+            "on_hidden_layer": hidden, "misplaced_texts": misplaced[:20], "warnings": warnings,
             "note": _table_undo_note(name, _table_outcomes(out_l, len(p["lines"])),
                                      _table_outcomes(out_t, len(p["texts"]))) +
                     " Place the worksheet on a layout with preview_place_views (map=project)."})
@@ -298,7 +334,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                                             row_height_m, text_height_mm, layer_index)
 
     def apply_table_worksheet(port: int, plan_token: str) -> dict:
-        """Apply the preview from preview_table_worksheet using its single-use plan_token and the same port.
+        """Apply the preview from preview_table_worksheet using its single-use plan_token and the same port. Reads
+        each text's anchor, position and angle back; success is false and misplaced_texts lists those that differ.
         Call only after the user confirmed that preview. Reports the created lines and texts, and any that landed on
         a hidden layer."""
         return apply_table_worksheet_impl(gateway_provider(), port, plan_token)

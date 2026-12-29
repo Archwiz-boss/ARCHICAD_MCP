@@ -4,13 +4,12 @@ import json
 import re
 
 import pytest
-from fake_archicad import g
 
 from archicad_study_mcp.archicad.common import ArchicadDataError
 from archicad_study_mcp.tools import base
 from test_live_suite_runner import (  # noqa: F401 - model is a fixture
     FAILED, MATCH, MISMATCH, REJECTIONS, SKIPPED, STORY_2, WRITE_CASES, WRITE_COMMANDS, model, run_fake, runner,
-    scenario, write_report,
+    scenario, write_report, STORY, g,
 )
 
 from live_tests.safety import Approval, GuardedGateway, StopRun  # noqa: E402 - on sys.path after the import above
@@ -104,6 +103,75 @@ def test_target_with_other_starting_values_is_skipped(model):
     report, _ = run_writes(model)
     assert statuses(report, ["apply_green_material_write", "apply_wall_thickness_dimensions"]) == [SKIPPED, SKIPPED]
     assert scenario(report, "apply_wall_sections")["status"] == MATCH and report["stop_reason"] is None
+
+
+TEXT_CASES = ["reject_other_tool_token", "apply_text_edits"]
+
+
+def remove_the_text(ac):
+    del ac.elements[g(4)]
+
+
+def add_a_second_text(ac):
+    ac.add_element(g(900), "Text", details={"text": "MCP-LIVE-TEXT-OLD"})
+
+
+def move_the_text_to_another_story(ac):
+    ac.elements[g(4)]["floorIndex"] = 1
+
+
+def put_the_text_in_a_hotlink(ac):
+    ac.elements[g(4)]["hotlink"] = g(901)
+
+
+@pytest.mark.parametrize("change", [remove_the_text, add_a_second_text, move_the_text_to_another_story,
+                                    put_the_text_in_a_hotlink])
+def test_the_text_cases_need_exactly_one_text_with_this_content_on_their_story(model, change):
+    change(model)
+    report, _ = run_writes(model, selected=["preview_text_edits"])
+    assert statuses(report, TEXT_CASES) == [SKIPPED] * 2 and report["stop_reason"] is None
+    for name in TEXT_CASES:
+        assert "內容完全等於 MCP-LIVE-TEXT-OLD" in scenario(report, name)["reason"]
+    assert "ModifyTexts" not in model.commands
+
+
+@pytest.mark.parametrize("floor, text", [(1, "MCP-LIVE-TEXT-OLD"), (0, "MCP-LIVE-TEXT-OLDER"),
+                                         (0, "mcp-live-text-old")])
+def test_other_texts_do_not_hide_the_target(model, floor, text):
+    """The same content on another story, or content that only resembles it, is not a second target."""
+    model.add_element(g(900), "Text", floor, {"text": text})
+    guard = GuardedGateway(lambda: model, lambda: [99])
+    guard.open()
+    guid, _ = runner.Reader(guard).one_text(STORY, "MCP-LIVE-TEXT-OLD")
+    assert guid == g(4)
+
+
+def test_the_text_case_passes_with_the_same_content_on_another_story(model):
+    model.add_element(g(900), "Text", 1, {"text": "MCP-LIVE-TEXT-OLD"})
+    report, _ = run_writes(model, selected=["preview_text_edits"])
+    assert statuses(report, TEXT_CASES) == [MATCH] * 2
+    assert model.elements[g(900)]["details"]["text"] == "MCP-LIVE-TEXT-OLD"
+
+
+@pytest.mark.parametrize("answer", [
+    {"stories_checked": 0, "story_mismatch": [], "story_unreadable": []},
+    {"stories_checked": 1, "story_mismatch": [{"item": 0}], "story_unreadable": []},
+    {"stories_checked": 1, "story_mismatch": [], "story_unreadable": [{"item": 0}]},
+    {},
+])
+def test_batch_with_another_story_read_back_is_a_mismatch(model, monkeypatch, answer):
+    real = runner.TOOLS["apply_command_batch"]
+
+    def changed(*args, **kwargs):
+        result = real(*args, **kwargs)
+        for key in ("stories_checked", "story_mismatch", "story_unreadable"):
+            del result[key]
+        return result | answer
+
+    monkeypatch.setitem(runner.TOOLS, "apply_command_batch", changed)
+    report, _ = run_writes(model, selected=["apply_command_batch"], cases=WRITE_CASES)
+    assert scenario(report, "apply_command_batch")["status"] == MISMATCH
+    assert STOPPED in report["stop_reason"]
 
 
 def test_older_tapir_skips_the_facade_write(model):

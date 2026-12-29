@@ -457,7 +457,7 @@ def _move_wall(gw):
 
 
 def _replace_view(gw):
-    views = [child["navigatorItem"] for child in gw.trees["PublicViewMap"]["children"]]
+    views = [child["navigatorItem"] for child in gw.project_item("PublicViewMap")["children"]]
     next(view for view in views if view["uiId"] == "1")["navigatorItemId"] = {"guid": g(9098)}
 
 

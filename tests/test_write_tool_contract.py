@@ -125,7 +125,7 @@ def green_material_write():
 
 def place_views():
     def replace_view(gw):
-        gw.trees["PublicViewMap"]["children"][0]["navigatorItem"]["navigatorItemId"] = {"guid": g(9098)}
+        gw.project_item("PublicViewMap")["children"][0]["navigatorItem"]["navigatorItemId"] = {"guid": g(9098)}
     return from_builder(
         models.views, replace_view,
         lambda p: [(r["navigator_guid"], p["layout"]["database_guid"], r["position_m"], p["scale"]) for r in p["plan"]],

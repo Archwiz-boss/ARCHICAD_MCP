@@ -43,6 +43,61 @@ def test_table_worksheet(model):
         layers.preview_table_worksheet_impl(model, 1, "x", "y", rows, [0.03], 0.008)
 
 
+def table(model, **kwargs):
+    rows = [["樓層", "面積"], ["1F", "120.5"]]
+    p = layers.preview_table_worksheet_impl(model, 1, "面積表", "T-01", rows, [0.03, 0.02], 0.008, **kwargs)
+    return p, lambda: layers.apply_table_worksheet_impl(model, 1, p["plan_token"])
+
+
+@pytest.mark.parametrize("default", [{"anchor": "LeftTop", "angle": 0.0}, {"anchor": "MiddleMiddle", "angle": 1.5}],
+                         ids=["left-top", "centred-and-rotated"])
+def test_table_texts_stay_in_their_cells_whatever_the_text_tool_default_is(model, default):
+    model.text_tool_default = default
+    p, apply = table(model)
+    assert p["text_anchor"] == "LeftBottom" and "LeftBottom" in p["note"]
+    out = apply()
+    assert out["success"] and out["misplaced_texts"] == [] and out["warnings"] == []
+    made = [e["details"] for e in model.elements.values() if e["type"] == "Text"]
+    assert {(d["style"]["anchor"], d["angle"]) for d in made} == {("LeftBottom", 0.0)}
+    # The lower left corner of each text is in its own cell: column by x, row by y below the origin.
+    cells = {d["text"]: (0 if d["position"]["x"] < 0.03 else 1, int(-d["position"]["y"] // 0.008)) for d in made}
+    assert cells == {"樓層": (0, 0), "面積": (1, 0), "1F": (0, 1), "120.5": (1, 1)}
+
+
+def test_table_token_covers_the_text_style(model, monkeypatch):
+    _, apply = table(model)
+    monkeypatch.setitem(layers.TABLE_TEXT_STYLE, "anchor", "LeftTop")
+    with pytest.raises(ArchicadDataError, match="(?i)preview again"):
+        apply()
+    assert model.writes == []
+
+
+def moved(row):
+    row["details"]["position"] = {"x": row["details"]["position"]["x"], "y": row["details"]["position"]["y"] - 0.008}
+
+
+@pytest.mark.parametrize("change, differs", [
+    (lambda row: row["details"]["style"].update(anchor="LeftTop"), ["anchor"]),
+    (moved, ["position"]),
+    (lambda row: row["details"].update(angle=1.5), ["angle"]),
+    (lambda row: row.pop("details"), ["anchor", "position", "angle"]),
+], ids=["anchor", "position", "angle", "unreadable"])
+def test_table_reports_a_text_that_reads_back_elsewhere(model, monkeypatch, change, differs):
+    tapir = model.tapir
+
+    def dispatch(port, command, parameters=None):
+        reply = tapir(port, command, parameters)
+        if command == "GetDetailsOfElements":
+            change(reply["detailsOfElements"][-1])
+        return reply
+
+    monkeypatch.setattr(model, "tapir", dispatch)
+    out = table(model)[1]()
+    assert out["success"] is False and out["texts_created"] == 4
+    assert [(m["text"], m["differs"]) for m in out["misplaced_texts"]] == [("120.5", differs)]
+    assert "1 texts did not read back" in out["warnings"][0] and "Check the model" in out["note"]
+
+
 def test_create_columns_and_beams(model):
     cols = [{"x": 0, "y": 0, "width": 0.6, "depth": 0.8, "label": "C1"}, {"x": 6, "y": 0, "width": 0.5, "depth": 0.5,
                                                                          "round": True}]
