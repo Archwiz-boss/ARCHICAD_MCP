@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-model-qa-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/model-qa-archicad.md
-    title: "ARCHICAD_MCP domain/model-qa-archicad.md"
+    title: "Archwiz Bridge domain/model-qa-archicad.md"
 name: qa-review
 description: Runs an Archicad model QA review - an element-count overview, then the checks the user picks (duplicate marks, zone area definitions, sheet numbers, wall orientation, clashes, finish codes), summarised as a findings list with unchecked items stated. Read-only. Use for QA, 品質檢查, 模型檢核, 出圖前檢查, model review.
 ---

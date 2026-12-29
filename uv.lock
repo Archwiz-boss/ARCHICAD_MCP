@@ -38,7 +38,7 @@ wheels = [
 ]
 
 [[package]]
-name = "archicad-study-mcp"
+name = "archwiz-bridge"
 version = "0.19.1"
 source = { editable = "." }
 dependencies = [

@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-parking-space-check-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/parking-space-check-archicad.md
-    title: "ARCHICAD_MCP domain/parking-space-check-archicad.md"
+    title: "Archwiz Bridge domain/parking-space-check-archicad.md"
 name: parking-check
 description: Counts Archicad parking-space objects by category and lists spaces below the agreed minimum width/length (accessible spaces checked against their own width), as pending design-review data. Read-only; headroom is not checked. Use for 停車位, 車位數量, 車位尺寸, 無障礙車位, parking check.
 ---

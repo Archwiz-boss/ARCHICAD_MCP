@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>dwg-column-import · ARCHICAD_MCP</title>
+<title>dwg-column-import · Archwiz Bridge</title>
 <meta name="description" content="Reads columns from a local DXF layer (rectangles and circles with sizes, rotation and nearby labels), checks units and alignment, then creates native Archicad columns on a story with a preview, confirmation and existence check, batch by batch. DWG must be saved as DXF. Use for dwg 建柱, cad 建柱, 圖層建柱, 柱號對應, column from dwg.">
 <link rel="stylesheet" href="../site.css">
 </head>
@@ -12,7 +12,7 @@
 <div class="frame" aria-hidden="true"></div>
 <a class="skip" href="#main">跳到主要內容</a>
 <header class="nav">
-<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">Archwiz Bridge</span><small>知識站</small></a>
 <nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="../platform.html">Platform</a></nav>
 <span class="lang-switch" aria-label="語言切換"><span class="on" aria-current="true">中</span><a href="../en/index.html" lang="en" hreflang="en">EN</a></span>
 <a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
@@ -27,7 +27,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.19.1</span></div>
+<div class="tb-head"><span>ARCHWIZ BRIDGE</span><span>0.19.1</span></div>
 <div class="tb-row"><span>圖號</span><b>A-235</b></div>
 <div class="tb-row"><span>圖名</span><b>dwg-column-import</b></div>
 <div class="tb-row"><span>階段</span><b>Skill</b></div>
@@ -47,11 +47,11 @@
 <h2 id="single-use-preview-live-tested-on-archicad-28-the-report-of-an-interrupted-write-has-offline-tests-only">Single-use preview (live-tested on Archicad 28; the report of an interrupted write has offline tests only)</h2>
 <p>Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project, plan and every setting that affects the result, and is consumed before dispatch. Give all settings at preview; a different setting at apply is refused before writing. If a write times out, fails partway or cannot be verified, relay what the error says: confirmed count and identifiers, the batch whose result is unknown, and what was not sent. Never call the unknown batch written or failed. Inspect the model first, then preview again and get a new confirmation.</p>
 <h2 id="known-limit-duplicates-are-not-refused">Known limit: duplicates are not refused</h2>
-<p>If someone added columns at the same position after the preview, apply still writes what was previewed, so the model ends up with duplicate or overlapping elements. Tell the user before applying, ask them to check the model afterwards, and mention that Archicad's undo takes the write back.</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/dwg-column-import/SKILL.md">.claude/skills/dwg-column-import/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#apply_create_columns">apply_create_columns</a> <a class="mono" href="../tools.html#get_grids">get_grids</a> <a class="mono" href="../tools.html#list_building_materials">list_building_materials</a> <a class="mono" href="../tools.html#preview_create_columns">preview_create_columns</a> <a class="mono" href="../tools.html#read_dxf_columns">read_dxf_columns</a> <a class="mono" href="../tools.html#read_dxf_layers">read_dxf_layers</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/dxf-column-beam-import-archicad.md">ARCHICAD_MCP domain/dxf-column-beam-import-archicad.md</a></td></tr></table></div></aside></section>
+<p>If someone added columns at the same position after the preview, apply still writes what was previewed, so the model ends up with duplicate or overlapping elements. Tell the user before applying, ask them to check the model afterwards, and mention that Archicad's undo takes the write back.</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/dwg-column-import/SKILL.md">.claude/skills/dwg-column-import/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#apply_create_columns">apply_create_columns</a> <a class="mono" href="../tools.html#get_grids">get_grids</a> <a class="mono" href="../tools.html#list_building_materials">list_building_materials</a> <a class="mono" href="../tools.html#preview_create_columns">preview_create_columns</a> <a class="mono" href="../tools.html#read_dxf_columns">read_dxf_columns</a> <a class="mono" href="../tools.html#read_dxf_layers">read_dxf_layers</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/dxf-column-beam-import-archicad.md">Archwiz Bridge domain/dxf-column-beam-import-archicad.md</a></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">
 <div class="foot-inner">
-<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p><b>Archwiz Bridge</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
 <p class="mono">本頁圖號 A-235 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
 <p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/">HJPLUS 知識庫</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
 </div>

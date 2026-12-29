@@ -1,6 +1,6 @@
 # 安裝與設定
 
-這份說明帶你從零開始，把 ARCHICAD_MCP clone 到本機、裝好 Tapir Add-On，並讓 AI 透過 MCP 讀寫 Archicad。最快的做法是直接把 repo 網址貼給 AI Agent 幫你安裝，也可以依下方步驟手動完成。
+這份說明帶你從零開始，把 Archwiz Bridge（repo 名稱 `ARCHICAD_MCP`）clone 到本機、裝好 Tapir Add-On，並讓 AI 透過 MCP 讀寫 Archicad。最快的做法是直接把 repo 網址貼給 AI Agent 幫你安裝，也可以依下方步驟手動完成。
 
 ## 快速開始：直接貼給 AI Agent 幫你裝
 
@@ -10,7 +10,7 @@
 請幫我安裝並設定 https://github.com/Archwiz-boss/ARCHICAD_MCP.git ：
 1. 把這個 repo clone 到本機，並完成 Python 環境同步（uv sync）
 2. 檢查我電腦上安裝的 Archicad 版本（25–29），下載並安裝對應的 Tapir Add-On（3.0.0 以上）
-3. 把 archicad-study MCP server 設定到我正在使用的 AI client，指向剛 clone 下來的本機 repo
+3. 把 archwiz-bridge MCP server 設定到我正在使用的 AI client，指向剛 clone 下來的本機 repo
 4. 完成後帶我做第一次連線測試（list_archicad_instances）
 請依照該 repo 的 docs/install.md 執行；需要我輸入密碼、點選安裝程式或重開 Archicad／client 時再提醒我。
 ```
@@ -32,7 +32,7 @@
 4. **設定 MCP server（指向已 clone 的本機 repo）**：
 
     - 若使用者使用 Claude Code 並直接開啟本 repo 資料夾，根目錄的 `.mcp.json` 已內建設定，可直接使用。
-    - 其他 client（Claude Desktop、Cursor、VS Code、Codex、Gemini CLI 等），將 `archicad-study` 加入對應設定檔（使用下方「方式 A」的 `uv --directory <repo> run archicad-study-mcp`），並**保留原本既有的其他 server**。
+    - 其他 client（Claude Desktop、Cursor、VS Code、Codex、Gemini CLI 等），將 `archwiz-bridge` 加入對應設定檔（使用下方「方式 A」的 `uv --directory <repo> run archwiz-bridge`），並**保留原本既有的其他 server**。
     - 僅在使用者明確要求時，才額外加裝通用指令 server `tapir-archicad-mcp`（非必要）。
 
 5. **重啟並驗證連線**：提醒使用者重新啟動 MCP client（或重載 MCP 設定），確認 Archicad 已開啟專案後，呼叫 `list_archicad_instances` 確認回傳 `ready_count >= 1` 且 Tapir 版本為 3.0.0 以上。
@@ -43,7 +43,7 @@
 |---|---|---|
 | Archicad | 25、26、27、28、29 | 要開著，且開啟要處理的專案 |
 | [Tapir Add-On](https://github.com/ENZYME-APD/tapir-archicad-automation) | 3.0.0 以上 | 依 Tapir 的說明，為你使用的每一個 Archicad 版本各裝一次 |
-| [Git](https://git-scm.com/) | 最新版 | 用來 clone 本 repo（若改用 `uvx` 免 clone 方式則非必須） |
+| [Git](https://git-scm.com/) | 最新版 | 用來 clone 本 repo；用 `uvx` 免 clone 啟動也需要，因為 uv 靠 Git 從 GitHub 取得套件 |
 | [uv](https://docs.astral.sh/uv/getting-started/installation/) | 最新版 | 負責建立虛擬環境與執行本 server；會自動準備 Python 3.12–3.14 |
 | MCP client | — | Claude Code、Claude Desktop、Cursor、Codex、Gemini CLI、VS Code 等支援 MCP 的 AI 應用程式 |
 
@@ -51,7 +51,7 @@
 
 ## 2. Clone 本 repo 並準備環境（建議）
 
-`ARCHICAD_MCP` 不只是 MCP server（75 支工具），還包含 `domain/`（55 份建築作業 SOP）、`.claude/skills/`（45 支 AI 工作流）、`principles/`（原則與能力邊界）以及現成的 `.mcp.json`。**建議把整個 repo clone 到本機使用**，AI 才能讀到完整的方法與 skill；若只用 `uvx` 啟動，AI 只看得到 MCP 工具，讀不到 `domain/` 與 `skills/`。
+Archwiz Bridge 不只是 MCP server（75 支工具），還包含 `domain/`（55 份建築作業 SOP）、`.claude/skills/`（45 支 AI 工作流）、`principles/`（原則與能力邊界）以及現成的 `.mcp.json`。**建議把整個 repo clone 到本機使用**，AI 才能讀到完整的方法與 skill；若只用 `uvx` 啟動，AI 只看得到 MCP 工具，讀不到 `domain/` 與 `skills/`。
 
 ```bash
 git clone https://github.com/Archwiz-boss/ARCHICAD_MCP.git
@@ -107,11 +107,11 @@ sudo TapirInstaller.app/Contents/MacOS/TapirInstaller --console --allUsers --ver
 
 #### Claude Code
 
-- **直接在本 repo 資料夾開啟 Claude Code**：根目錄已內建 `.mcp.json`（使用 `uv run archicad-study-mcp`），開啟後確認信任專案即可直接使用。
+- **直接在本 repo 資料夾開啟 Claude Code**：根目錄已內建 `.mcp.json`（代號 `archicad-study`，指令 `uv run archicad-study-mcp`，兩者都沿用舊名），開啟後確認信任專案即可直接使用。
 - **想在其他資料夾也呼叫這套 MCP server**：執行以下指令註冊：
 
 ```bash
-claude mcp add archicad-study -- uv --directory <repo> run archicad-study-mcp
+claude mcp add archwiz-bridge -- uv --directory <repo> run archwiz-bridge
 ```
 
 #### Claude Desktop
@@ -126,9 +126,9 @@ claude mcp add archicad-study -- uv --directory <repo> run archicad-study-mcp
 ```json
 {
   "mcpServers": {
-    "archicad-study": {
+    "archwiz-bridge": {
       "command": "uv",
-      "args": ["--directory", "<repo>", "run", "archicad-study-mcp"]
+      "args": ["--directory", "<repo>", "run", "archwiz-bridge"]
     }
   }
 }
@@ -138,7 +138,7 @@ claude mcp add archicad-study -- uv --directory <repo> run archicad-study-mcp
 
 #### 其他 client（Cursor、VS Code、Codex、Gemini CLI 等）
 
-支援標準 `mcpServers` 設定的 client，用同樣的 `command`（`uv`）與 `args`（`["--directory", "<repo>", "run", "archicad-study-mcp"]`）即可。設定檔位置依各 client 的說明。
+支援標準 `mcpServers` 設定的 client，用同樣的 `command`（`uv`）與 `args`（`["--directory", "<repo>", "run", "archwiz-bridge"]`）即可。設定檔位置依各 client 的說明。
 
 #### 備用：直接指定 `.venv` 內的 Python
 
@@ -153,14 +153,14 @@ claude mcp add archicad-study -- uv --directory <repo> run archicad-study-mcp
 
 ### 方式 B：免 clone 直接用 `uvx` 啟動（僅含 MCP 工具）
 
-如果只想在 Claude Desktop 或其他 client 快速試用 75 支工具、暫時不需要本機的 `domain/` SOP 與 `.claude/skills/`，可以用 `uvx` 直接從 GitHub 啟動：
+如果只想在 Claude Desktop 或其他 client 快速試用 75 支工具、暫時不需要本機的 `domain/` SOP 與 `.claude/skills/`，可以用 `uvx` 直接從 GitHub 啟動。電腦上仍要有 Git 與 uv。`--with ezdxf` 會加裝讀取 DXF 的套件，供 `read_dxf_*` 這 3 支工具使用；用不到可以拿掉，下載量會小很多：
 
 ```json
 {
   "mcpServers": {
-    "archicad-study": {
+    "archwiz-bridge": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/Archwiz-boss/ARCHICAD_MCP", "archicad-study-mcp"]
+      "args": ["--with", "ezdxf", "--from", "git+https://github.com/Archwiz-boss/ARCHICAD_MCP", "archwiz-bridge"]
     }
   }
 }
@@ -169,8 +169,18 @@ claude mcp add archicad-study -- uv --directory <repo> run archicad-study-mcp
 Claude Code 指令版：
 
 ```bash
-claude mcp add archicad-study -- uvx --from git+https://github.com/Archwiz-boss/ARCHICAD_MCP archicad-study-mcp
+claude mcp add archwiz-bridge -- uvx --with ezdxf --from git+https://github.com/Archwiz-boss/ARCHICAD_MCP archwiz-bridge
 ```
+
+### 從舊名稱升級
+
+本專案原名 ARCHICAD_MCP，套件與指令原名 `archicad-study-mcp`，現在改為 Archwiz Bridge 與 `archwiz-bridge`。**已經在用的人不必改設定**：
+
+- 舊指令 `archicad-study-mcp` 保留為別名，和 `archwiz-bridge` 啟動同一個 server；`python -m archicad_study_mcp.server` 也照舊。
+- 設定裡的代號（`archicad-study`）由你自己決定，可以一直用。多數 client 的工具允許清單跟著這個代號走，改代號後要重新允許工具。
+- 想換成新代號時，直接改原本那一段，不要新舊兩段並存，否則會同時啟動兩份。
+- clone 的使用者照常 `git pull` 與 `uv sync`。repo 內建的 `.mcp.json` 沿用原本的代號與指令，直接開啟本 repo 的人不受影響。
+- 例外：如果你自己用套件名稱指定來源（例如 `archicad-study-mcp[dxf] @ git+…`），要把套件名稱換成 `archwiz-bridge`，因為一個套件只能有一個名稱。
 
 ## 5. 確認連線與第一次使用
 
@@ -196,12 +206,12 @@ AI 會呼叫 `list_archicad_instances`，回傳每個執行個體的 port、Arch
 
 | 狀況 | 處理 |
 |---|---|
-| 找不到 `git` | 安裝 [Git](https://git-scm.com/) 後重新開啟終端機與 AI client。 |
+| 找不到 `git`，或 `uvx` 出現「Git executable not found」 | 安裝 [Git](https://git-scm.com/) 後重新開啟終端機與 AI client。 |
 | client 找不到 `uv` 或 `uvx` | 安裝 uv 後重開 client。圖形介面程式的 PATH 可能和終端機不同，必要時在設定裡寫 `uv` 的絕對路徑，或改用上方「直接指定 `.venv` 內的 Python」。 |
 | 找不到任何 Archicad | 確認 Archicad 開著、專案已開啟、Tapir 已載入。 |
 | 有 Archicad 但標示沒有 Tapir 或版本太舊 | 為該 Archicad 版本安裝或更新 Tapir 3.0.0 以上。 |
 | 大量查詢後突然找不到 Archicad | 上游曾觀察到 Tapir 在短時間大量請求後停止回應。停止重試，關閉 client 裡的 server，等幾分鐘再試；不要把它當成某個功能做不到。見 [principles/tool-capability-boundary.md](../principles/tool-capability-boundary.md) A11。 |
-| 執行 DXF 工具時缺少 `ezdxf` | 在 clone 下來的 repo 資料夾執行 `uv sync --extra dxf`，再重新啟動 MCP server。 |
+| 執行 DXF 工具時缺少 `ezdxf` | 在 clone 下來的 repo 資料夾執行 `uv sync --extra dxf`，再重新啟動 MCP server。用 `uvx` 啟動的，在 `args` 的 `--from` 前面加上 `"--with", "ezdxf"`。 |
 | 網路或權限導致 `uvx --from git+https://…` 失敗 | 改用上方「2. Clone 本 repo」＋「方式 A」從本機執行。 |
 | 寫入工具回報部分失敗 | 樓層鎖定、Teamwork 未保留、熱連結內的元素不能寫，會列在 skipped。這是預期行為。 |
 

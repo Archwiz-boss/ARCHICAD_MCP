@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-zone-takeoff-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/zone-takeoff-archicad.md
-    title: "ARCHICAD_MCP domain/zone-takeoff-archicad.md 室內施工架"
+    title: "Archwiz Bridge domain/zone-takeoff-archicad.md 室內施工架"
 name: scaffold-takeoff
 description: Computes indoor scaffolding quantities per Archicad story from zones - perimeter × height for general zones, X × Y × height for stair/lift zones - with the Taiwanese exclusion words and story exclusions (FN, TF). Read-only. Use for 施工架, 室內裝修施工架, scaffold takeoff.
 ---

@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-opening-count-by-zone
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/opening-count-by-zone.md
-    title: "ARCHICAD_MCP domain/opening-count-by-zone.md"
+    title: "Archwiz Bridge domain/opening-count-by-zone.md"
 name: threshold-opening-takeoff
 description: Counts Archicad doors (or windows/skylights) by the zones on their two sides, applying zone and library-part exclusion keywords, grouped by library part, Element ID, width or a property; for stainless-steel and machine-room threshold takeoffs. Read-only. Use when the user asks for threshold counts, door counts per room, or opening statistics. 門檻, 門窗統計, 房間門數, threshold takeoff, door count.
 ---

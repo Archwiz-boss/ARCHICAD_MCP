@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GM_inject · ARCHICAD_MCP</title>
+<title>GM_inject · Archwiz Bridge</title>
 <meta name="description" content="Writes green material data (certified flag, ratios, Mat1-Mat6 slot fields per GM schema v5) to chosen Archicad elements as custom properties, with a Tapir dry-run preview, an expired-licence block that needs the user&#x27;s explicit approval, confirmation and read-back. Use for 寫入綠建材, 綠建材標註, GM inject, green material write.">
 <link rel="stylesheet" href="../site.css">
 </head>
@@ -12,7 +12,7 @@
 <div class="frame" aria-hidden="true"></div>
 <a class="skip" href="#main">跳到主要內容</a>
 <header class="nav">
-<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>知識站</small></a>
+<a class="logo" href="../index.html"><span class="aw">AW</span><span class="wordmark">Archwiz Bridge</span><small>知識站</small></a>
 <nav class="links"><a href="../install.html">安裝</a><a href="../domain.html">Domain</a><a href="../skills.html">Skills</a><a href="../tools.html">Tools</a><a href="../principles.html">原則</a><a href="../mapping.html">轉譯對照</a><a href="../platform.html">Platform</a></nav>
 <span class="lang-switch" aria-label="語言切換"><span class="on" aria-current="true">中</span><a href="../en/index.html" lang="en" hreflang="en">EN</a></span>
 <a class="cta" href="https://github.com/Archwiz-boss/ARCHICAD_MCP">GitHub</a>
@@ -27,7 +27,7 @@
 
 </div>
 <aside class="titleblock" aria-label="圖說標題欄">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP 0.19.1</span></div>
+<div class="tb-head"><span>ARCHWIZ BRIDGE</span><span>0.19.1</span></div>
 <div class="tb-row"><span>圖號</span><b>A-226</b></div>
 <div class="tb-row"><span>圖名</span><b>GM_inject</b></div>
 <div class="tb-row"><span>階段</span><b>Skill</b></div>
@@ -55,11 +55,11 @@
 </ul>
 <h2 id="single-use-preview-live-tested-on-archicad-28-the-report-of-an-interrupted-write-has-offline-tests-only">Single-use preview (live-tested on Archicad 28; the report of an interrupted write has offline tests only)</h2>
 <p>Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project, plan and every setting that affects the result, and is consumed before dispatch. Give all settings at preview; a different setting at apply is refused before writing. If a write times out, fails partway or cannot be verified, relay what the error says: confirmed count and identifiers, the batch whose result is unknown, and what was not sent. Never call the unknown batch written or failed. Inspect the model first, then preview again and get a new confirmation.</p>
-<p>Live-tested on Archicad 28, except for failed reads: apply reads the fields to write again and refuses the whole batch when one of them differs from the preview. A change made in the short time between that read and the end of the write is not noticed.</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/GM_inject/SKILL.md">.claude/skills/GM_inject/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#apply_green_material_write">apply_green_material_write</a> <a class="mono" href="../tools.html#check_green_material_schema">check_green_material_schema</a> <a class="mono" href="../tools.html#find_elements">find_elements</a> <a class="mono" href="../tools.html#preview_green_material_write">preview_green_material_write</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/green-material-properties-archicad.md">ARCHICAD_MCP domain/green-material-properties-archicad.md</a></td></tr></table></div></aside></section>
+<p>Live-tested on Archicad 28, except for failed reads: apply reads the fields to write again and refuses the whole batch when one of them differs from the preview. A change made in the short time between that read and the end of the write is not noticed.</p></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/.claude/skills/GM_inject/SKILL.md">.claude/skills/GM_inject/SKILL.md</a></td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>使用工具</th><td><a class="mono" href="../tools.html#apply_green_material_write">apply_green_material_write</a> <a class="mono" href="../tools.html#check_green_material_schema">check_green_material_schema</a> <a class="mono" href="../tools.html#find_elements">find_elements</a> <a class="mono" href="../tools.html#preview_green_material_write">preview_green_material_write</a></td></tr><tr><th>出處</th><td><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/green-material-properties-archicad.md">Archwiz Bridge domain/green-material-properties-archicad.md</a></td></tr></table></div></aside></section>
 </main>
 <footer class="foot">
 <div class="foot-inner">
-<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
+<p><b>Archwiz Bridge</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>
 <p class="mono">本頁圖號 A-226 · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>
 <p><a href="https://github.com/Archwiz-boss/ARCHICAD_MCP">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · <a href="https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/">HJPLUS 知識庫</a> · <a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir</a> · <a href="https://archwiz.net">archwiz.net</a></p>
 </div>

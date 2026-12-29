@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-partition-takeoff-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/partition-takeoff-archicad.md
-    title: "ARCHICAD_MCP domain/partition-takeoff-archicad.md"
+    title: "Archwiz Bridge domain/partition-takeoff-archicad.md"
 name: partition-takeoff
 description: Computes partition (light-gauge) wall quantities on an Archicad story - reference-line length, height, gross area, hosted door/window deductions and net area per wall and per group - selecting walls by a property and keywords the user confirms. Read-only. Use for 輕隔間, 隔間牆面積, partition wall takeoff.
 ---

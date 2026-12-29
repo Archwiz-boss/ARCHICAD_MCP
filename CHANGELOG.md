@@ -93,6 +93,9 @@
 - Planned: `check_walking_distance` reports the unreachable area and the longest reachable distance when only part of a zone has no path. Today such a zone looks the same as one without any path.
 - Planned: `get_zone_takeoff` can leave out zones by GUID. Keywords cannot tell two overlapping zones with the same name apart.
 - Fixed: links to a section with a Chinese heading now work on the knowledge site.
+- Renamed: the project is now called Archwiz Bridge, for use with Archicad. The package and the command are `archwiz-bridge`. The old command `archicad-study-mcp`, `python -m archicad_study_mcp.server` and any key you chose in your client settings keep working, so existing settings need no change. The repository address, tool names and tool behaviour are unchanged. Only if you name the package in the source yourself (`archicad-study-mcp[dxf] @ git+...`) do you have to use the new package name.
+- Docs: new client settings use the key `archwiz-bridge`. The `.mcp.json` of this repository keeps `archicad-study`, so tool allowlists stay valid.
+- Docs: `uvx` from GitHub needs Git too, and the `uvx` example now installs `ezdxf`, which the three `read_dxf_*` tools need.
 
 ## 0.19.1 — 2026-12-23
 

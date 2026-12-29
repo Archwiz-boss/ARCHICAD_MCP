@@ -5,10 +5,10 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-element-highlight-by-value
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/element-highlight-by-value.md
-    title: "ARCHICAD_MCP domain/element-highlight-by-value.md"
+    title: "Archwiz Bridge domain/element-highlight-by-value.md"
   - id: domain-exterior-openings-review-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/exterior-openings-review-archicad.md
-    title: "ARCHICAD_MCP domain/exterior-openings-review-archicad.md"
+    title: "Archwiz Bridge domain/exterior-openings-review-archicad.md"
 name: fire-safety-check
 description: Supports fire-safety reviews in Archicad by colour-coding elements by their fire-rating property and listing exterior openings per zone; distance from exterior openings to site boundaries (Articles 45/110) is not supported. Read-only and transient. Use for 防火時效, fire rating, 防火區劃 visual review, 外牆開口.
 ---

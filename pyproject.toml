@@ -3,12 +3,14 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "archicad-study-mcp"
+name = "archwiz-bridge"
 version = "0.19.1"
-description = "Archicad MCP workflows: domain SOPs, skills and named tools on top of Tapir and the official JSON API (Archicad 25-29)."
+description = "Archwiz Bridge: MCP tools, skills and domain SOPs for architectural workflows, for use with Archicad 25-29 (Tapir and the official JSON API)."
 readme = "README.md"
 requires-python = ">=3.12, <3.15"
 license = "MIT"
+authors = [{ name = "Archwiz" }]
+keywords = ["mcp", "archicad", "tapir", "bim", "architecture"]
 dependencies = [
     "mcp>=2,<3",
     "multiconn-archicad==0.11.2",
@@ -18,7 +20,13 @@ dependencies = [
 dxf = ["ezdxf>=1.1"]
 
 [project.scripts]
+archwiz-bridge = "archicad_study_mcp.server:main"
+# Old command name. Existing client settings call it, so it stays.
 archicad-study-mcp = "archicad_study_mcp.server:main"
+
+[project.urls]
+Homepage = "https://mcp.archwiz.net"
+Repository = "https://github.com/Archwiz-boss/ARCHICAD_MCP"
 
 [dependency-groups]
 dev = ["pytest>=8", "pyyaml>=6", "markdown==3.7"]

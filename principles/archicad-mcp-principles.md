@@ -1,6 +1,6 @@
 ---
 type: Principle
-title: "ARCHICAD_MCP 原則"
+title: "Archwiz Bridge 原則"
 status: draft
 generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
@@ -14,10 +14,10 @@ sources:
     resource: https://shuotao.github.io/REVIT_MCP_study/docs/BIM_MCP/reference/three-constitutions.html
     title: "BIM_MCP_study 三部憲法"
 name: archicad-mcp-principles
-description: "ARCHICAD_MCP 的核心原則：繼承 BIM_MCP_study 的哪些原則、補上哪些 Archicad 特有原則。設計新工具、新 skill 或判斷能不能宣稱支援時先讀。"
+description: "Archwiz Bridge 的核心原則：繼承 BIM_MCP_study 的哪些原則、補上哪些 Archicad 特有原則。設計新工具、新 skill 或判斷能不能宣稱支援時先讀。"
 ---
 
-# ARCHICAD_MCP 原則
+# Archwiz Bridge 原則
 
 ## 繼承自 BIM_MCP_study
 

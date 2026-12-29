@@ -249,7 +249,7 @@ def titleblock(sheet: str, name: str, stage: str, site: Site, *, lang: str = "zh
             "圖說標題欄", "圖號", "圖名", "階段", f"實機驗證 {verified}/{total}"
         )
     return f"""<aside class="titleblock" aria-label="{aria}">
-<div class="tb-head"><span>ARCHWIZ</span><span>ARCHICAD_MCP {esc(site.version)}</span></div>
+<div class="tb-head"><span>ARCHWIZ BRIDGE</span><span>{esc(site.version)}</span></div>
 <div class="tb-row"><span>{k_sheet}</span><b>{esc(sheet)}</b></div>
 <div class="tb-row"><span>{k_title}</span><b>{esc(name)}</b></div>
 <div class="tb-row"><span>{k_stage}</span><b>{esc(stage)}</b></div>
@@ -273,7 +273,7 @@ def layout(page: str, title: str, sheet: str, body: str, site: Site, *, desc: st
                    f'<span class="on" aria-current="true">EN</span></span>')
         alt_link = f'\n<link rel="alternate" hreflang="zh-Hant" href="{up}index.html">'
         foot_html = (
-            f'<p><b>ARCHICAD_MCP</b> · Run architectural workflows in Archicad 25–29 with AI · MIT License</p>\n'
+            f'<p><b>Archwiz Bridge</b> · Run architectural workflows in Archicad 25–29 with AI · MIT License</p>\n'
             f'<p class="mono">Sheet {esc(sheet)} · Generated from repository sources by <code>scripts/gen_site.py</code>.</p>\n'
             f'<p><a href="{REPO_URL}">Source</a> · <a href="{BLOB}README.en.md">English README</a> · '
             f'<a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · '
@@ -288,7 +288,7 @@ def layout(page: str, title: str, sheet: str, body: str, site: Site, *, desc: st
                    f'<a href="{up}en/index.html" lang="en" hreflang="en">EN</a></span>')
         alt_link = f'\n<link rel="alternate" hreflang="en" href="{up}en/index.html">' if page == "index.html" else ""
         foot_html = (
-            f'<p><b>ARCHICAD_MCP</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>\n'
+            f'<p><b>Archwiz Bridge</b> · 讓 AI 在 Archicad 25–29 執行建築工作流程 · MIT License</p>\n'
             f'<p class="mono">本頁圖號 {esc(sheet)} · 由 <code>scripts/gen_site.py</code> 從 repo 原始檔產生，改 repo 內容，網頁就跟著更新。</p>\n'
             f'<p><a href="{REPO_URL}">原始碼</a> · <a href="https://github.com/shuotao/REVIT_MCP_study">BIM_MCP_study</a> · '
             f'<a href="https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/">HJPLUS 知識庫</a> · '
@@ -302,7 +302,7 @@ def layout(page: str, title: str, sheet: str, body: str, site: Site, *, desc: st
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{esc(title)} · ARCHICAD_MCP</title>
+<title>{esc(title)} · Archwiz Bridge</title>
 <meta name="description" content="{esc(desc or title)}">{alt_link}
 <link rel="stylesheet" href="{up}site.css">{f"<style>{css}</style>" if css else ""}
 </head>
@@ -311,7 +311,7 @@ def layout(page: str, title: str, sheet: str, body: str, site: Site, *, desc: st
 <div class="frame" aria-hidden="true"></div>
 <a class="skip" href="#main">{skip_txt}</a>
 <header class="nav">
-<a class="logo" href="{home_href}"><span class="aw">AW</span><span class="wordmark">ARCHICAD_MCP</span><small>{sub_label}</small></a>
+<a class="logo" href="{home_href}"><span class="aw">AW</span><span class="wordmark">Archwiz Bridge</span><small>{sub_label}</small></a>
 <nav class="links">{links}</nav>
 {lang_sw}
 <a class="cta" href="{REPO_URL}">GitHub</a>
@@ -472,9 +472,9 @@ def index_page(site: Site) -> str:
     vers = f"{SUPPORTED_ARCHICAD_VERSIONS[0]}–{SUPPORTED_ARCHICAD_VERSIONS[-1]}"
     hero = f"""<section class="hero">
 <div class="hero-text">
-<p class="eyebrow mono">ARCHICAD × MCP｜工作流程 × 方法</p>
+<p class="eyebrow mono">ARCHWIZ BRIDGE｜工作流程 × 方法</p>
 <h1>讓 AI，走進 Archicad 的流程。</h1>
-<p class="lead">用自然語言查詢、檢核、整理 Archicad 模型。這個站放的是 ARCHICAD_MCP 的安裝步驟、方法（Domain）、工作流程（Skill）、工具（Tool）與原則，全部由 repo 的原始檔自動產生。</p>
+<p class="lead">用自然語言查詢、檢核、整理 Archicad 模型。這個站放的是 Archwiz Bridge 的安裝步驟、方法（Domain）、工作流程（Skill）、工具（Tool）與原則，全部由 repo 的原始檔自動產生。</p>
 <p class="actions"><a class="btn dark" href="install.html">安裝並完成第一次查詢</a><a class="btn" href="domain.html">依任務找方法</a></p>
 <dl class="facts"><div><dt>支援版本</dt><dd>Archicad {vers} · Windows／macOS</dd></div><div><dt>依賴</dt><dd>Tapir Add-On {esc(MIN_TAPIR_VERSION)} 以上</dd></div><div><dt>授權</dt><dd>MIT · 方法可回貢獻 BIM_MCP_study</dd></div></dl>
 </div>
@@ -544,8 +544,8 @@ def index_page(site: Site) -> str:
               '標題欄的進度條只計算全部工具都通過實機驗證的版本。</p></div>'),
         sec("05", "A-005", "更新紀錄", f'<div class="updates">{updates}</div><p class="note">完整紀錄見 <a href="{BLOB}CHANGELOG.md">CHANGELOG.md</a>。</p>'),
     ])
-    return layout("index.html", "ARCHICAD_MCP 知識站", "A-000", body, site,
-                  desc="ARCHICAD_MCP：讓 AI 在 Archicad 25–29 執行建築工作流程的方法、流程與工具索引。")
+    return layout("index.html", "知識站", "A-000", body, site,
+                  desc="Archwiz Bridge：讓 AI 在 Archicad 25–29 執行建築工作流程的方法、流程與工具索引。")
 
 
 def index_page_en(site: Site) -> str:
@@ -556,7 +556,7 @@ def index_page_en(site: Site) -> str:
     passed, ran, retest = ac28["passed"], ac28["ran"], ac28["retest"]
     hero = f"""<section class="hero">
 <div class="hero-text">
-<p class="eyebrow mono">ARCHICAD × MCP｜WORKFLOWS × METHODS</p>
+<p class="eyebrow mono">ARCHWIZ BRIDGE｜WORKFLOWS × METHODS</p>
 <h1>Bring AI into Archicad workflows.</h1>
 <p class="lead">Query, check, and organize Archicad models in plain language. This site indexes the setup guide, domain SOPs, AI skills, named MCP tools, and governance principles—all generated from repository sources. Skills and tool definitions are in English; domain guides and reference docs are primarily in Traditional Chinese.</p>
 <p class="actions"><a class="btn dark" href="{BLOB}README.en.md#installation">Install &amp; Quick Start (EN)</a><a class="btn" href="../tools.html">Browse {len(site.tools)} Tools</a></p>
@@ -628,8 +628,8 @@ def index_page_en(site: Site) -> str:
             + f'</table></div><p class="note">On Archicad 28 (Windows), {passed} of {len(site.tools)} tools passed live testing, {ran} ran without output value verification and {retest} need retesting. Other versions are offline-tested only. See per-tool evidence in <a href="../versions.html">Version support (ZH)</a>. The title block progress bar counts only versions with full live verification.</p></div>'),
         sec("05", "A-005", "Recent updates", f'<div class="updates">{updates}</div><p class="note">Full history in <a href="{BLOB}CHANGELOG.md">CHANGELOG.md</a>.</p>'),
     ])
-    return layout("en/index.html", "ARCHICAD_MCP Knowledge Site", "A-000", body, site,
-                  desc="ARCHICAD_MCP: domain SOPs, AI skills, and named MCP tools for architectural workflows in Archicad 25–29.",
+    return layout("en/index.html", "Knowledge Site", "A-000", body, site,
+                  desc="Archwiz Bridge: domain SOPs, AI skills, and named MCP tools for architectural workflows in Archicad 25–29.",
                   lang="en")
 
 

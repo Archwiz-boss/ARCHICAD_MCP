@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-layer-visibility-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/layer-visibility-archicad.md
-    title: "ARCHICAD_MCP domain/layer-visibility-archicad.md"
+    title: "Archwiz Bridge domain/layer-visibility-archicad.md"
 name: view-category-visibility
 description: Lists Archicad layers with hidden, locked and wireframe state, and hides or shows layers by name keywords (e.g. planting, furniture) with a preview, confirmation and read-back. Use for 隱藏, 顯示, 圖層, 隱藏植栽, 隱藏家具, category visibility, layer visibility.
 ---

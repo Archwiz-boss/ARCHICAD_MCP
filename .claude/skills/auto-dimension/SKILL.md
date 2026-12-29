@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-wall-thickness-dimension-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/wall-thickness-dimension-archicad.md
-    title: "ARCHICAD_MCP domain/wall-thickness-dimension-archicad.md"
+    title: "Archwiz Bridge domain/wall-thickness-dimension-archicad.md"
 name: auto-dimension
 description: Adds associative wall-thickness dimensions in batch to the straight walls of one Archicad story (or chosen walls), one per wall at a ratio along its reference line, optionally from a Dimension favorite, with a computed preview, a one-wall trial, confirmation and read-back. Use for 自動標註, 牆厚標註, 批次標尺寸, auto dimension, wall thickness dimension.
 ---

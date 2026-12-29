@@ -5,10 +5,10 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-exterior-openings-review-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/exterior-openings-review-archicad.md
-    title: "ARCHICAD_MCP domain/exterior-openings-review-archicad.md"
+    title: "Archwiz Bridge domain/exterior-openings-review-archicad.md"
   - id: domain-terminology
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/archicad-terminology-map.md
-    title: "ARCHICAD_MCP domain/archicad-terminology-map.md 第 4 節 Zone 面積邊界"
+    title: "Archwiz Bridge domain/archicad-terminology-map.md 第 4 節 Zone 面積邊界"
 name: building-compliance
 description: Gathers design-review data for Taiwanese building regulations in Archicad - room daylight opening ratios per zone, preliminary floor-area sums by story, and a pointer to parking checks - always as pending data, never a compliance verdict. Read-only. Use for 採光, daylight, 容積, FAR, 樓地板面積, 法規檢討.
 ---

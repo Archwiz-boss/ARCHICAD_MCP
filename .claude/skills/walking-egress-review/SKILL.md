@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-walking-distance-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/walking-distance-archicad.md
-    title: "ARCHICAD_MCP domain/walking-distance-archicad.md"
+    title: "Archwiz Bridge domain/walking-distance-archicad.md"
 name: walking-egress-review
 description: Estimates, for one Archicad story, the worst walking distance from each zone through doors to the nearest exit (stair zones, doors into them, exterior doors, keyword exit doors) on a grid, with the farthest point and the excess over a user-given limit - always pending, never a verdict. Read-only. Use for 步行距離, 避難步行距離, 逃生距離, walking egress.
 ---

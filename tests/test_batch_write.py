@@ -315,7 +315,7 @@ def test_first_call_with_a_port_argument_connects_only_without_a_contradiction(
     trap("connect")
     trap("connect_ex")
     monkeypatch.setattr(server, "MultiConnGateway", lambda: (created.append(1), MultiConnGateway())[1])
-    monkeypatch.setattr(sys, "argv", ["archicad-study-mcp", "--port", str(port)])
+    monkeypatch.setattr(sys, "argv", ["archwiz-bridge", "--port", str(port)])
     monkeypatch.setattr(cli_parser, "_parsed_cli_args_cache", None)
     _default_gateway.cache_clear()
     try:

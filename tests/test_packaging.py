@@ -1,0 +1,24 @@
+"""Names and packages that users' settings and the listing depend on."""
+
+import importlib
+import json
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+
+
+def test_new_command_and_old_alias_start_the_same_server():
+    from archicad_study_mcp.server import main
+
+    assert PROJECT["name"] == "archwiz-bridge"
+    assert set(PROJECT["scripts"]) == {"archwiz-bridge", "archicad-study-mcp"}
+    for target in PROJECT["scripts"].values():
+        module, _, function = target.partition(":")
+        assert getattr(importlib.import_module(module), function) is main
+
+
+def test_repo_mcp_config_keeps_the_key_and_command_of_existing_users():
+    servers = json.loads((ROOT / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]
+    assert servers == {"archicad-study": {"command": "uv", "args": ["run", "archicad-study-mcp"]}}

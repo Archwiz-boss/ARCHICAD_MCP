@@ -5,7 +5,7 @@ generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
 sources:
   - id: domain-dxf-column-beam-import-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/dxf-column-beam-import-archicad.md
-    title: "ARCHICAD_MCP domain/dxf-column-beam-import-archicad.md"
+    title: "Archwiz Bridge domain/dxf-column-beam-import-archicad.md"
 name: dwg-beam-import
 description: Reads beam axes from a local DXF layer, checks units and alignment, then creates native Archicad beams on a story at a reference level with a default section, with a preview, confirmation and existence check, one beam type per batch (girders, secondary, ground beams). Use for 結構樑翻模, dwg 建樑, cad 建樑, 圖層建樑, beam from dwg.
 ---
