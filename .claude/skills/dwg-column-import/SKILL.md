@@ -18,14 +18,14 @@ Method: `domain/dxf-column-beam-import-archicad.md`. To compare a new drawing re
 
 1. `read_dxf_layers(path)`; pick the column layer and label layer with the user; check the unit.
 2. `read_dxf_columns(path, layer, text_layer)`; show count, size summary, labels found, skipped shapes.
-3. Alignment: compare one column (or a grid crossing from `get_grids`) with the model and agree dx_m, dy_m.
-4. `archicad-connect` → `port`; ask for the building material (`list_building_materials`). Column favorites failed on Archicad 28 (name not found), so prefer the material. `preview_create_columns(port, story, columns, height_m, dx_m, dy_m, favorite_name, building_material)`.
-5. After confirmation: `apply_create_columns(...)` with the same arguments plus `plan_token`.
+3. `archicad-connect` → `port`. Alignment: compare one column (or a grid crossing from `get_grids(port)`) with the model and agree dx_m, dy_m.
+4. Ask for the building material (`list_building_materials`). Column favorites failed on Archicad 28 (name not found), so prefer the material. `preview_create_columns(port, story, columns, height_m, dx_m, dy_m, favorite_name, building_material)`.
+5. After confirmation: `apply_create_columns(port, plan_token)`.
 6. Report created count and every `read_back_mismatch` (asked and actual size); a mismatch is a failure. Say that Archicad now shows the target story; ask before the next batch (another story or column type).
 
-## Single-use preview (live-tested on Archicad 28; the report of an interrupted write has offline tests only)
+## Single-use preview (live-tested on Archicad 28 before apply took the token alone; that change and the report of an interrupted write have offline tests only)
 
-Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project, plan and every setting that affects the result, and is consumed before dispatch. Give all settings at preview; a different setting at apply is refused before writing. If a write times out, fails partway or cannot be verified, relay what the error says: confirmed count and identifiers, the batch whose result is unknown, and what was not sent. Never call the unknown batch written or failed. Inspect the model first, then preview again and get a new confirmation.
+Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project, plan and every setting that affects the result, and is consumed before dispatch. Give all settings at preview. Apply takes only `port` and `plan_token` and refuses any other argument; to change a setting, preview again and get a new confirmation. If a write times out, fails partway or cannot be verified, relay what the error says: confirmed count and identifiers, the batch whose result is unknown, and what was not sent. Never call the unknown batch written or failed. Inspect the model first, then preview again and get a new confirmation.
 
 ## Known limit: duplicates are not refused
 

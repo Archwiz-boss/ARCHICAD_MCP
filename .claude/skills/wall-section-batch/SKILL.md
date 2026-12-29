@@ -21,7 +21,7 @@ Method: `domain/wall-section-batch-archicad.md`.
 3. `preview_wall_sections(port, story, mode, name_prefix, offset_m, margin_m, opening_keywords, wall_guids, start_number, height_margin_m)`.
 4. Show the list: name, wall, openings covered; `skipped` with reasons; `name_conflicts`. If there are conflicts, ask for another prefix or start number and preview again.
 5. Ask for explicit confirmation; the write is not atomic.
-6. After confirmation only: `apply_wall_sections(...)` with the same arguments plus `plan_token`.
+6. After confirmation only: `apply_wall_sections(port, plan_token)`. Apply takes only `port` and `plan_token` and writes what the preview showed. The token works once and preview needs a saved project; to change a setting, or after a refusal or a server restart, preview again and get a new confirmation.
 7. Report `created`, `write_failed` and `read_back_missing`. When `note` gives a number of times to press Undo, relay it: every 50 sections are one undo step, so one Undo takes back only the last batch. Also relay any warning in `note` about refused batches or unknown results. Another installed add-on can add undo steps of its own after new sections, also after a single batch: ask the user to look at the name of the step in Edit > Undo.
 
 ## Never

@@ -44,7 +44,7 @@ Revit TextNote → Archicad Text 元件（Tapir `TextDetails`：text、rawText�
 
 1. **自動文字不改內容**：rawText 與 text 不同，代表元件含自動文字（例如 `<PROJECTNAME>`）。直接改顯示文字會把自動文字變成死文字，所以只平移、不取代，並列在 skipped。
 2. **可編輯過濾**：熱連結內與不可編輯的元件列為 skipped。
-3. **預覽**：`ModifyTexts` 沒有 dryRun，預覽由讀取算出，附 plan_token；寫入時重算，token 不同就拒絕。
+3. **預覽**：`ModifyTexts` 沒有 dryRun，預覽由讀取算出，附只能用一次的 plan_token，專案要先儲存才能預覽；套用只交連接埠與 plan_token，寫入前用預覽時的設定重算，和預覽不同就拒絕。
 4. **寫入後讀回**：逐筆比對文字與位置，不符的列在 read_back_mismatch。
 
 ## 輸出

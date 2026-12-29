@@ -28,11 +28,6 @@ NAME_EXCEPTIONS = {"GM_inject", "GM_query"}
 EXCEPTIONS = {
     ("archicad-connect", "method"): "固定例外：只做連線與版本確認，沒有建築方法",
     ("archicad-connect", "sources"): "固定例外：同上，沒有對應的 domain 條目",
-    ("auto-dimension", "write-gate"): "暫時例外：單一牆試做的步驟沒寫確認後才套用；這支 Skill 另有工作在修改",
-    ("beam-slab-alignment", "write-gate"): "暫時例外：校正梁的步驟沒寫確認後才套用；這支 Skill 另有工作在修改",
-    ("guarded-batch-write", "write-gate"): "暫時例外：呼叫套用的步驟沒寫確認後才套用；這支 Skill 另有工作在修改",
-    ("view-category-visibility", "write-gate"): "暫時例外：還原的步驟沒寫確認後才套用；這支 Skill 另有工作在修改",
-    ("dwg-column-import", "port"): "暫時例外：比對軸網在取得 port 的步驟之前；這支 Skill 另有工作在修改",
 }
 
 # Result fields that start like a tool name. Add a field here when a skill quotes a new one.
@@ -305,7 +300,7 @@ WRITE = DEMO_HEAD.format(
 ) + """\
 1. `archicad-connect` → `port`.
 2. `preview_zone_numbering(port, story, start_number)`; show the list.
-3. After confirmation: `apply_zone_numbering(port, story, start_number, plan_token)`.
+3. After confirmation: `apply_zone_numbering(port, plan_token)`.
 """
 
 
@@ -345,7 +340,7 @@ BROKEN = [
     ("write-gate", WRITE, "After confirmation: ", ""),
     ("write-gate", WRITE, "`preview_zone_numbering(port, story, start_number)`; show the list.", "List the zones."),
     ("write-gate", WRITE, "show the list.", "show the list, then preview and apply with one zone."),
-    ("write-gate", WRITE, "3. After confirmation: `apply_zone_numbering(port, story, start_number, plan_token)`.\n", ""),
+    ("write-gate", WRITE, "3. After confirmation: `apply_zone_numbering(port, plan_token)`.\n", ""),
 ]
 
 

@@ -59,7 +59,7 @@ Revit Room → Archicad Zone；Level → Story；房號 → Zone 號碼屬性（
    - `conflicts` 必須為空（新號碼已被其他樓層或未處理的 Zone 使用）；
    - `dry_run_failures` 必須為空。
 2. **給使用者確認**預覽結果。
-3. **寫入**（`apply_zone_numbering`）：帶預覽回傳的 `plan_token`。模型在預覽後有變動時 token 不符，必須重新預覽。
+3. **寫入**（`apply_zone_numbering`）：只交連接埠與預覽回傳的 `plan_token`，樓層與起始號碼沿用預覽時給的；`plan_token` 只能用一次，專案要先儲存才能預覽。模型在預覽後有變動時會拒絕，必須重新預覽。
 4. **驗證**：`success` 為真才算完成；有 `write_failed` 或 `read_back_mismatch` 要逐筆回報。
 
 ## 限制
