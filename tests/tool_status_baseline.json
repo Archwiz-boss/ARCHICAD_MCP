@@ -1847,6 +1847,24 @@
           "tools.write_previews._fingerprint": "cb948dd3c84f996d",
           "tools.write_previews.issue_preview": "39b87694e5123bff",
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
+        },
+        "no_behaviour_change": {
+          "reason": "The preview now stores its settings and plan for the apply, which takes the token only. What the preview reads from Archicad and every field it returns are the same as on main, compared on fake models for all seven tools (lists of more than 60 rows included); only the last sentence of the note changed. The apply tools are set back to retest.",
+          "changed": {
+            "tools.dxf._build_beams_plan": "26752b85b73fb38b",
+            "tools.dxf.preview_create_beams_impl": "f01f07f0b8f5567c",
+            "tools.write_previews.PreviewTokens": "5e41a86a4cb62419",
+            "tools.write_previews.SINGLE_USE_NOTE": "8932fe13462b84ad",
+            "tools.write_previews.STALE_PREVIEW": "3c3c296a20f134a0",
+            "tools.write_previews.issue_preview": "3bc21cd7eb8be6f1"
+          },
+          "added": {
+            "tools.dxf.SHOWN_ROWS": "2a9b24e6c22513fd",
+            "tools.write_previews.StoredPreview": "f0324bf85b81d3ff"
+          },
+          "removed": [
+            "tools.write_previews._fingerprint"
+          ]
         }
       },
       "preview_create_columns": {
@@ -1884,6 +1902,24 @@
           "tools.write_previews._fingerprint": "cb948dd3c84f996d",
           "tools.write_previews.issue_preview": "39b87694e5123bff",
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
+        },
+        "no_behaviour_change": {
+          "reason": "The preview now stores its settings and plan for the apply, which takes the token only. What the preview reads from Archicad and every field it returns are the same as on main, compared on fake models for all seven tools (lists of more than 60 rows included); only the last sentence of the note changed. The apply tools are set back to retest.",
+          "changed": {
+            "tools.dxf._build_columns_plan": "7946ce4f35a7463a",
+            "tools.dxf.preview_create_columns_impl": "ef3eeeee1a9be21d",
+            "tools.write_previews.PreviewTokens": "5e41a86a4cb62419",
+            "tools.write_previews.SINGLE_USE_NOTE": "8932fe13462b84ad",
+            "tools.write_previews.STALE_PREVIEW": "3c3c296a20f134a0",
+            "tools.write_previews.issue_preview": "3bc21cd7eb8be6f1"
+          },
+          "added": {
+            "tools.dxf.SHOWN_ROWS": "2a9b24e6c22513fd",
+            "tools.write_previews.StoredPreview": "f0324bf85b81d3ff"
+          },
+          "removed": [
+            "tools.write_previews._fingerprint"
+          ]
         }
       },
       "preview_create_grids": {
@@ -1922,6 +1958,23 @@
           "tools.write_previews._fingerprint": "cb948dd3c84f996d",
           "tools.write_previews.issue_preview": "39b87694e5123bff",
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
+        },
+        "no_behaviour_change": {
+          "reason": "The preview now stores its settings and plan for the apply, which takes the token only. What the preview reads from Archicad and every field it returns are the same as on main, compared on fake models for all seven tools (lists of more than 60 rows included); only the last sentence of the note changed. The apply tools are set back to retest.",
+          "changed": {
+            "tools.structure.preview_create_grids_impl": "29ad63b3b9869070",
+            "tools.write_previews.PreviewTokens": "5e41a86a4cb62419",
+            "tools.write_previews.SINGLE_USE_NOTE": "8932fe13462b84ad",
+            "tools.write_previews.STALE_PREVIEW": "3c3c296a20f134a0",
+            "tools.write_previews.issue_preview": "3bc21cd7eb8be6f1"
+          },
+          "added": {
+            "tools.structure._grid_preview_plan": "7385f152d0e99a7c",
+            "tools.write_previews.StoredPreview": "f0324bf85b81d3ff"
+          },
+          "removed": [
+            "tools.write_previews._fingerprint"
+          ]
         }
       },
       "preview_curtain_panel_pattern": {
@@ -1976,6 +2029,22 @@
           "versions.FACADE_MIN_TAPIR_VERSION": "98b97af45427b97f",
           "versions.TapirVersionError": "a49ba1973df73bca",
           "versions.require_facade_tapir": "3b1e78a8d87ff518"
+        },
+        "no_behaviour_change": {
+          "reason": "The preview now stores its settings and plan for the apply, which takes the token only. What the preview reads from Archicad and every field it returns are the same as on main, compared on fake models for all seven tools (lists of more than 60 rows included); only the last sentence of the note changed. The apply tools are set back to retest.",
+          "changed": {
+            "tools.design.preview_facade_panels_impl": "92d8809234c303b8",
+            "tools.write_previews.PreviewTokens": "5e41a86a4cb62419",
+            "tools.write_previews.SINGLE_USE_NOTE": "8932fe13462b84ad",
+            "tools.write_previews.STALE_PREVIEW": "3c3c296a20f134a0",
+            "tools.write_previews.issue_preview": "3bc21cd7eb8be6f1"
+          },
+          "added": {
+            "tools.write_previews.StoredPreview": "f0324bf85b81d3ff"
+          },
+          "removed": [
+            "tools.write_previews._fingerprint"
+          ]
         }
       },
       "preview_finish_code_remap": {
@@ -2078,6 +2147,22 @@
           "tools.write_previews._fingerprint": "cb948dd3c84f996d",
           "tools.write_previews.issue_preview": "39b87694e5123bff",
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
+        },
+        "no_behaviour_change": {
+          "reason": "The preview now stores its settings and plan for the apply, which takes the token only. What the preview reads from Archicad and every field it returns are the same as on main, compared on fake models for all seven tools (lists of more than 60 rows included); only the last sentence of the note changed. The apply tools are set back to retest.",
+          "changed": {
+            "tools.greenmaterial.preview_green_material_write_impl": "6bb87d8eab9ced4c",
+            "tools.write_previews.PreviewTokens": "5e41a86a4cb62419",
+            "tools.write_previews.SINGLE_USE_NOTE": "8932fe13462b84ad",
+            "tools.write_previews.STALE_PREVIEW": "3c3c296a20f134a0",
+            "tools.write_previews.issue_preview": "3bc21cd7eb8be6f1"
+          },
+          "added": {
+            "tools.write_previews.StoredPreview": "f0324bf85b81d3ff"
+          },
+          "removed": [
+            "tools.write_previews._fingerprint"
+          ]
         }
       },
       "preview_layer_visibility": {
@@ -2119,6 +2204,22 @@
           "tools.write_previews._fingerprint": "cb948dd3c84f996d",
           "tools.write_previews.issue_preview": "39b87694e5123bff",
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
+        },
+        "no_behaviour_change": {
+          "reason": "The preview now stores its settings and plan for the apply, which takes the token only. What the preview reads from Archicad and every field it returns are the same as on main, compared on fake models for all seven tools (lists of more than 60 rows included); only the last sentence of the note changed. The apply tools are set back to retest.",
+          "changed": {
+            "tools.sheets.preview_place_views_impl": "51adaa436a4f0853",
+            "tools.write_previews.PreviewTokens": "5e41a86a4cb62419",
+            "tools.write_previews.SINGLE_USE_NOTE": "8932fe13462b84ad",
+            "tools.write_previews.STALE_PREVIEW": "3c3c296a20f134a0",
+            "tools.write_previews.issue_preview": "3bc21cd7eb8be6f1"
+          },
+          "added": {
+            "tools.write_previews.StoredPreview": "f0324bf85b81d3ff"
+          },
+          "removed": [
+            "tools.write_previews._fingerprint"
+          ]
         }
       },
       "preview_table_worksheet": {
@@ -2262,6 +2363,22 @@
           "tools.write_previews._fingerprint": "cb948dd3c84f996d",
           "tools.write_previews.issue_preview": "39b87694e5123bff",
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
+        },
+        "no_behaviour_change": {
+          "reason": "The preview now stores its settings and plan for the apply, which takes the token only. What the preview reads from Archicad and every field it returns are the same as on main, compared on fake models for all seven tools (lists of more than 60 rows included); only the last sentence of the note changed. The apply tools are set back to retest.",
+          "changed": {
+            "tools.sheets.preview_wall_thickness_dimensions_impl": "a3d653eb9bcd0ed7",
+            "tools.write_previews.PreviewTokens": "5e41a86a4cb62419",
+            "tools.write_previews.SINGLE_USE_NOTE": "8932fe13462b84ad",
+            "tools.write_previews.STALE_PREVIEW": "3c3c296a20f134a0",
+            "tools.write_previews.issue_preview": "3bc21cd7eb8be6f1"
+          },
+          "added": {
+            "tools.write_previews.StoredPreview": "f0324bf85b81d3ff"
+          },
+          "removed": [
+            "tools.write_previews._fingerprint"
+          ]
         }
       },
       "preview_zone_heights": {
