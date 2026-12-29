@@ -53,6 +53,7 @@
 - 之後（2026-12-30）寫入工具的套用改為只交連接埠與預覽憑證，不再重給設定。17 支套用工具與 10 支預覽工具改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 - 同日，批次寫入的 2 支另外改了新元件樓層的規則：一律要寫明樓層，寫入後讀回實際樓層。維持待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 - 之後（2026-12-30）建柱、建梁、立面板的預覽加上沒列出的筆數與各尺寸數量，這 3 支改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
+- 之後（2026-12-30）以 commit 8ccb8b0 跑唯讀實機測試（Archicad 28 build 3001、Tapir 3.2.0），讀到 `get_layout_book` 的 `subset` 與 `list_views` 的 `folder` 多帶了導覽器最上層以專案命名的節點。已修正並改回待重測；修正後尚未重跑實機，只有離線測試。範圍見下面「待重測」一節。
 
 第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 測過第十輪的 2 支、第十一輪的 14 支（其中牆厚標註 2 支在第十二輪重測），以及第十三、十四輪的抽測。抽測只確認下面列出的情境，不等於每支工具都在 3.2.0 完整重測。
 
@@ -86,16 +87,16 @@
 - `get_exterior_openings_by_zone`、`get_zone_takeoff` 的警告：開口、Zone 或開口所在的牆讀不到，Zone 缺底部偏移，隱藏圖層的檢查失敗。
 - `get_zone_takeoff`、`get_exterior_openings_by_zone`、`get_wall_takeoff`：開口尺寸或 Zone 高度不是有限數值（例如 NaN）時視為缺值。
 
-### 可執行，數值未核對（18 支）
+### 可執行，數值未核對（16 支）
 
 指令正常回應，但沒有獨立核對數值：
 
-`get_version_support`、`get_model_summary`、`check_zone_area_definitions`、`check_parking_spaces`、`find_tall_walls`、`list_building_materials`、`get_unused_attributes`、`get_mep_preference_tables`、`get_attribute_folders`、`get_classification_tree`、`get_profile_preview`、`get_layout_book`、`list_views`、`get_grids`、`find_ifc_structural_candidates`、`get_library_part_usage`、`get_zone_contents`、`check_detectors_by_zone`
+`get_version_support`、`get_model_summary`、`check_zone_area_definitions`、`check_parking_spaces`、`find_tall_walls`、`list_building_materials`、`get_unused_attributes`、`get_mep_preference_tables`、`get_attribute_folders`、`get_classification_tree`、`get_profile_preview`、`get_grids`、`find_ifc_structural_candidates`、`get_library_part_usage`、`get_zone_contents`、`check_detectors_by_zone`
 
 - `check_detectors_by_zone` 只測到「數量不足」，沒有測到距離檢查。
 - `check_parking_spaces`、`find_tall_walls` 這一輪改了讀不到屬性時的處理。`find_tall_walls` 新舊版在實機比較過，有填值的結果相同，但數值沒有逐一核對；第八輪的模型沒有車位；之後另放 6 個車位補測，分組、數量與寬長不足都和手算相同，熱連結與讀不到尺寸的車位沒有測到，所以維持未核對。
 
-### 待重測（31 支）
+### 待重測（33 支）
 
 **寫入工具的套用改為只交連接埠與預覽憑證（27 支）。** 預覽時伺服器記下這次的設定與計畫，套用只收連接埠與預覽給的憑證，再附上其他設定會被拒絕；套用前用記下的設定重讀模型、重算計畫，和預覽不同就不寫入。憑證只能用一次，伺服器重啟後失效。改動後還沒有在實機 Archicad 重測，目前只有離線測試；本頁各輪記錄的寫入結果，測的都是改動前「套用時再給一次設定」的版本。
 
@@ -116,6 +117,10 @@
 **建柱、建梁、立面板的預覽輸出改了（3 支）。** 清單照舊只列前 60 筆，另外回傳總數、列出與沒列的筆數，以及全部元件各尺寸的數量；超過 60 筆時，備註要求 AI 在請使用者確認前先說明這些數字。套用與憑證沒有改。改動後還沒有在實機 Archicad 重測，只有離線測試。
 
 - `preview_create_columns`、`preview_create_beams`、`preview_facade_panels`
+
+**圖冊與視圖清單的路徑改了（2 支）。** 子集與資料夾的路徑不再含導覽器最上層以專案命名的節點，`list_views` 的關鍵字也不再比對它（原本專案名稱含有關鍵字時，每個視圖都會被選中）。實機（Archicad 28、Tapir 3.2.0）讀到的是修正前的行為；修正後尚未在實機 Archicad 重測，只有離線測試。視圖對應表的最上層除了專案資料夾還有其他項目時，路徑仍保留專案名稱。
+
+- `get_layout_book`、`list_views`
 
 **步行距離（1 支）。**
 

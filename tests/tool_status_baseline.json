@@ -2206,8 +2206,9 @@
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
         },
         "no_behaviour_change": {
-          "reason": "The preview now stores its settings and plan for the apply, which takes the token only. What the preview reads from Archicad and every field it returns are the same as on main, compared on fake models for all seven tools (lists of more than 60 rows included); only the last sentence of the note changed. The apply tools are set back to retest.",
+          "reason": "The preview now stores its settings and plan for the apply, which takes the token only. What the preview reads from Archicad and every field it returns are the same as on main, compared on fake models for all seven tools (lists of more than 60 rows included); only the last sentence of the note changed. The apply tools are set back to retest. Later, _tree replaces the navigator item named after the project with its children: the preview resolves only LayoutItem and view types, which that item is not, and the other items keep their order.",
           "changed": {
+            "tools.sheets._tree": "3f5efd57eb8b7009",
             "tools.sheets.preview_place_views_impl": "51adaa436a4f0853",
             "tools.write_previews.PreviewTokens": "5e41a86a4cb62419",
             "tools.write_previews.SINGLE_USE_NOTE": "8932fe13462b84ad",
@@ -2215,6 +2216,8 @@
             "tools.write_previews.issue_preview": "3bc21cd7eb8be6f1"
           },
           "added": {
+            "tools.sheets.PROJECT_ITEM_TYPES": "2497e3489d3ba700",
+            "tools.sheets._without_project_item": "0c77821d4199b2fd",
             "tools.write_previews.StoredPreview": "f0324bf85b81d3ff"
           },
           "removed": [
