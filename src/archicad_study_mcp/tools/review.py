@@ -13,38 +13,20 @@ from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.openings import keyword_hit, same_zone_report
 from archicad_study_mcp.tools.stories import resolve_story
 from archicad_study_mcp.tools.takeoff import (_on_story, _relation_warnings, _relations, other_story_openings,
-                                               same_zone_row, story_levels, wall_bases)
+                                               same_zone_row, story_levels, unread_warnings, wall_bases, zone_tops)
 from archicad_study_mcp.tools.walls import _side
 
 STATUS = "pending: design-review data only; verify the rule, ratio and area basis against the official code"
-# Zone height is measured from the top of the floor finish, so offset + height falls short by the floor thickness.
-ZONE_TOP_PROPERTY = "BuiltIn:General_TopElevationToHomeStory"
 
 
 # ---------------------------------------------------------------- exterior openings by zone
-
-def _zone_tops(gw: ArchicadGateway, port: int, zone_ids: list[str]) -> dict[str, tuple[float | None, str | None]]:
-    """Per zone the top elevation above its home story as Archicad shows it, or None and why it could not be read. Whatever
-    goes wrong with this read, the opening areas do not need it, so nothing is raised."""
-    if not zone_ids:
-        return {}
-    try:
-        prop = ac.resolve_property(gw, port, ZONE_TOP_PROPERTY)["guid"]
-        cells = [row[0] for row in ac.property_values(gw, port, zone_ids, [prop])]
-    except Exception as e:
-        return {z: (None, f"{type(e).__name__}: {e}") for z in zone_ids}
-    out = {}
-    for z, cell in zip(zone_ids, cells):
-        top = ac.plain_number(cell.get("value"))
-        out[z] = (top, None if top is not None else str(cell.get("error") or f"value {cell.get('value')!r}"))
-    return out
-
 
 def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int,
                                        exclude_zone_keywords: list[str] | None = None,
                                        required_ratio: float | None = None,
                                        band_below_top_m: float | None = None) -> dict:
-    st = resolve_story(gw, port, story)
+    table = ac.stories(gw, port)
+    st, levels = resolve_story(gw, port, story, table), story_levels(table)
     idx = st["index"]
     zone_ids, zone_rows, zone_bad = _on_story(gw, port, "Zone", idx, ["type", "floorIndex", "details"])
     zrel = _relations(gw, port, zone_ids, "zoneRelations")
@@ -82,7 +64,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                 sides_of[w].add(_side(wall_d[w], zone_rows[z].get("details") or {},
                                       float(wp.get("begDistance") or 0.0), float(wp.get("endDistance") or 0.0)))
     # A wall base is given above the wall's own home story, a zone top above the zone's: bring both to the zone's story.
-    wall_base = wall_bases(dict(zip(owners, owner_details)), idx, story_levels(gw, port))
+    wall_base = wall_bases(dict(zip(owners, owner_details)), idx, levels)
 
     kw = list(exclude_zone_keywords or [])
     per_zone: dict[str, list[dict]] = defaultdict(list)
@@ -100,8 +82,9 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         if len(sides) == 2 and sides[0] == sides[1] and sides[0] in zone_rows:
             d = zone_rows[sides[0]].get("details") or {}
             if not keyword_hit(f"{d.get('numberStr') or ''} {d.get('name') or ''}".strip(), kw):
-                sized = all(isinstance(o[k], (int, float)) for k in ("width_m", "height_m"))
-                same_zone.append(same_zone_row(o, o["width_m"] * o["height_m"] if sized else None, sides[0], d)
+                w, h = ac.plain_number(o["width_m"]), ac.plain_number(o["height_m"])
+                area = None if w is None or h is None else w * h
+                same_zone.append(same_zone_row(o | {"width_m": w, "height_m": h}, area, sides[0], d)
                                  | {"skipped_as_interior": not wall_one_side})
         if wall_one_side and one_side:
             evidence = ("exterior candidate: every zone along the owner wall is on one side of it, "
@@ -114,7 +97,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         for z in dict.fromkeys(sides):  # once per zone, also when the zone is on both sides
             per_zone[z].append(o | {"evidence": evidence})
 
-    tops = _zone_tops(gw, port, zone_ids)
+    tops = zone_tops(gw, port, zone_ids)
     out_zones = []
     for z in zone_ids:
         d = zone_rows[z].get("details") or {}
@@ -127,8 +110,9 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         if top is None:
             warnings.append(f"zone top not read from Archicad ({why}); zone_top_m and the band areas are left empty")
         for o in per_zone.get(z, []):
-            w, h, sill = o["width_m"], o["height_m"], ac.plain_number(o["sill_m"])
-            if not all(isinstance(v, (int, float)) for v in (w, h)):
+            w, h, sill = (ac.plain_number(o[k]) for k in ("width_m", "height_m", "sill_m"))
+            o = o | {"width_m": w, "height_m": h}
+            if w is None or h is None:
                 warnings.append(f"{o['id'] or o['guid']}: size missing")
                 rows.append(o | {"area_m2": None} | ({} if band_below_top_m is None else {"band_area_m2": None}))
                 band_unknown += 1
@@ -169,11 +153,13 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         out_zones.append(rec)
 
     other_story, other_warnings = other_story_openings(
-        gw, port, idx, others, {r["guid"]: zone_rows[r["guid"]].get("details") or {} for r in out_zones}, openings, orel)
+        gw, port, idx, others, {r["guid"]: zone_rows[r["guid"]].get("details") or {} for r in out_zones}, openings, orel,
+        tops, levels, zone_bad)
     return {
         "story": {"index": idx, "name": st.get("name")},
         "status": STATUS,
-        "warnings": _relation_warnings(gw, port, idx, zone_ids, openings, orel) + other_warnings,
+        "warnings": (_relation_warnings(gw, port, idx, zone_ids, openings, orel) + unread_warnings(zone_bad, opening_bad)
+                     + other_warnings),
         "parameters": {"required_ratio": required_ratio, "band_below_top_m": band_below_top_m,
                        "exclude_zone_keywords": kw},
         "zones": sorted(out_zones, key=lambda r: (str(r["number"] or ""), str(r["name"] or ""))),

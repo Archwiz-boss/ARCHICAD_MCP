@@ -49,9 +49,9 @@ def get_stories_impl(gw: ArchicadGateway, port: int, use_preprocess: bool = True
     }
 
 
-def resolve_story(gw: ArchicadGateway, port: int, story: str | int) -> dict:
-    """Find one story by index or by name (exact, or unique normalised alias)."""
-    raw = ac.stories(gw, port)
+def resolve_story(gw: ArchicadGateway, port: int, story: str | int, table: list[dict] | None = None) -> dict:
+    """Find one story by index or by name (exact, or unique normalised alias). table: the stories, when already read."""
+    raw = ac.stories(gw, port) if table is None else table
     if isinstance(story, int) or (isinstance(story, str) and story.lstrip("-").isdigit()):
         idx = int(story)
         for s in raw:

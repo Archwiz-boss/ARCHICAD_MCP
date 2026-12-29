@@ -883,6 +883,161 @@ def test_openings_of_another_story_with_unknown_height_are_warned_about(room, to
     assert any("cannot be placed" in w for w in out["warnings"])
 
 
+def _window_near_the_top(room, bottom, tall, top="2.8", **zone):
+    """The window's home story is the lower one; bottom is above the zones' story. Zone F: 0 to 2.7 plus a 0.1 floor."""
+    _window_from_below(room, bottom + 3.0, tall)
+    del room.elements[OTHER]
+    room.elements[ROOM]["props"][TOP] = top
+    room.elements[ROOM]["details"] |= {"bottomOffset": 0.0, "floorThickness": 0.1} | zone
+
+
+BOTH_TOOLS = pytest.mark.parametrize("tool", [review.get_exterior_openings_by_zone_impl, takeoff.get_zone_takeoff_impl])
+
+
+def _others(out):
+    rows = out["other_story_openings"]
+    return [(r["guid"], r["reason"]) for r in rows["openings"]], rows["height_unknown"]
+
+
+REACHES = [(WINDOW, "reaches_zone_height")]
+
+
+@BOTH_TOOLS
+@pytest.mark.parametrize("bottom,height,top,zone,listed", [
+    (2.72, 0.06, "2.8", {}, True),               # above offset + height, below the top Archicad shows
+    (2.795, 0.5, "2.8", {}, False),              # drawing tolerance
+    (2.85, 0.5, "2.8", {}, False),
+    (2.4, 0.2, "2.3", {}, False),                # the top read decides, also when it is lower
+    (2.72, 0.06, "2.8", {"height": None}, True), # the top is enough without a height
+])
+def test_openings_of_another_story_are_compared_with_the_zone_top_archicad_shows(room, tool, bottom, height, top, zone,
+                                                                                listed):
+    _window_near_the_top(room, bottom, height, top, **zone)
+    out = tool(room, 1, 0)
+    assert _others(out) == (REACHES if listed else [], 0)
+    assert any("another home story" in w for w in out["warnings"]) is listed
+
+
+@BOTH_TOOLS
+@pytest.mark.parametrize("bottom,height,zone,listed,unknown", [
+    (2.0, 0.5, {}, True, 0),                         # inside the zone height for certain
+    (2.72, 0.06, {}, False, 1),                      # only between the zone height and the next story line
+    (2.85, 0.5, {}, False, 0),                       # above the next story line
+    (-1.0, 0.9, {}, False, 0),                       # below
+    (2.72, 0.06, {"floorThickness": None}, False, 1),
+    (3.9, 1.2, {"floorThickness": None}, False, 0),  # an ordinary window one story up
+    (2.0, 0.5, {"height": None}, False, 1),
+    (-1.0, 0.9, {"height": None}, False, 0),
+])
+def test_openings_of_another_story_without_a_zone_top(room, tool, bottom, height, zone, listed, unknown):
+    _window_near_the_top(room, bottom, height, None, **zone)
+    room.add_story(1, "2F", 2.8)  # without the top, the next story line is the highest it is taken to be
+    out = tool(room, 1, 0)
+    assert _others(out) == (REACHES if listed else [], unknown)
+    assert any("cannot be placed" in w and "zone top" in w for w in out["warnings"]) is bool(unknown)
+
+
+@BOTH_TOOLS
+@pytest.mark.parametrize("levels,unknown", [
+    ([], 1),             # no story above: no limit
+    ([None], 1),
+    ([3.6], 1),
+    ([None, 3.6], 1),
+    ([3.0, 6.0], 0),     # starts above the nearest story line
+    ([2.7, 6.0], 1),     # a line at offset + height is not above it
+])
+def test_zone_top_that_cannot_be_read_is_taken_to_end_at_the_next_story_line(room, tool, levels, unknown):
+    """The floor is 0.7 thick, so the zone really ends at 3.4, but neither the top nor the thickness can be read."""
+    _window_near_the_top(room, 3.25, 0.5, None, floorThickness=None)
+    for s in room.stories:
+        s["level"] += 10.0  # the levels are converted to this story
+    for i, level in enumerate(levels):
+        room.add_story(1 + i, f"{2 + i}F", None if level is None else 10.0 + level)
+    out = tool(room, 1, 0)
+    assert _others(out) == ([], unknown)
+    assert any("top of 1 zones could not be read" in w and "next story line" in w for w in out["warnings"])
+
+
+def test_openings_of_another_story_do_not_change_the_quantities(room):
+    _window_near_the_top(room, 2.72, 0.06)
+    with_window = _zone(takeoff.get_zone_takeoff_impl(room, 1, 0))
+    del room.elements[WINDOW]
+    assert _zone(takeoff.get_zone_takeoff_impl(room, 1, 0)) == with_window
+
+
+def _fail_when(room, command, condition):
+    """The command fails whenever condition(parameters, number of the call) holds. Returns the list of its calls."""
+    answer, calls = getattr(room, "_t_" + command), []
+
+    def call(p):
+        calls.append(p)
+        if condition(p, len(calls)):
+            raise ConnectionError("timed out")
+        return answer(p)
+    setattr(room, "_t_" + command, call)
+    return calls
+
+
+def _asks_for(guid):
+    return lambda p, n: any(e["elementId"]["guid"] == guid for e in p["elements"])
+
+
+@BOTH_TOOLS
+def test_story_table_is_read_once(room, tool):
+    _window_near_the_top(room, 2.0, 0.5)
+    plain = tool(room, 1, 0)
+    calls = _fail_when(room, "GetStories", lambda p, n: n > 1)
+    assert tool(room, 1, 0) == plain and len(calls) == 1 and _others(plain) == (REACHES, 0)
+
+
+@BOTH_TOOLS
+@pytest.mark.parametrize("command,guid", [("GetRelationsOfElements", WINDOW), ("GetDetailsOfElements", WALL)])
+def test_failed_check_of_other_stories_keeps_the_result_and_is_not_zero(room, tool, command, guid):
+    _window_near_the_top(room, 2.0, 0.5)
+    plain = tool(room, 1, 0)
+    _fail_when(room, command, _asks_for(guid))
+    out = tool(room, 1, 0)
+    assert out["zones"] == plain["zones"] and out.get("totals") == plain.get("totals")
+    other = out["other_story_openings"]
+    assert (other["count"], other["openings"], other["truncated"], other["height_unknown"]) == (None, None, None, None)
+    assert "timed out" in other["not_checked"]
+    assert len([w for w in out["warnings"] if "were not checked" in w and "timed out" in w]) == 1
+
+
+@BOTH_TOOLS
+def test_failed_read_of_the_zone_tops_keeps_the_result_and_is_warned_about(room, tool):
+    _window_near_the_top(room, 2.72, 0.06)
+    plain = tool(room, 1, 0)
+    _fail_when(room, "GetPropertyValuesOfElements", lambda p, n: True)
+    out = tool(room, 1, 0)
+    if tool is takeoff.get_zone_takeoff_impl:
+        assert (out["zones"], out["totals"]) == (plain["zones"], plain["totals"])
+    else:
+        assert _zone(out)["opening_area_m2"] == _zone(plain)["opening_area_m2"] and _zone(out)["zone_top_m"] is None
+    assert _others(plain) == (REACHES, 0) and _others(out) == ([], 1)
+    assert len([w for w in out["warnings"] if "top of 1 zones could not be read" in w and "timed out" in w]) == 1
+
+
+@BOTH_TOOLS
+def test_failed_check_for_hidden_zone_layers_keeps_the_result(room, tool):
+    plain = tool(room, 1, 0)
+    _fail_when(room, "GetElementsByType", lambda p, n: "filters" in p)
+    out = tool(room, 1, 0)
+    assert out["zones"] == plain["zones"]
+    assert any("hidden layers was not checked" in w and "timed out" in w for w in out["warnings"])
+
+
+@BOTH_TOOLS
+@pytest.mark.parametrize("command,condition", [
+    ("GetStories", lambda p, n: True), ("GetElementsByType", lambda p, n: p["elementType"] == "Window"),
+    ("GetRelationsOfElements", _asks_for(ROOM)), ("GetRelationsOfElements", _asks_for(DOOR)),
+    ("GetDetailsOfElements", _asks_for(ROOM))])
+def test_failed_read_the_result_needs_is_still_an_error(room, tool, command, condition):
+    _fail_when(room, command, condition)
+    with pytest.raises(ConnectionError):
+        tool(room, 1, 0)
+
+
 @pytest.mark.parametrize("tool", [review.get_exterior_openings_by_zone_impl, takeoff.get_zone_takeoff_impl])
 def test_opening_without_zone_in_a_wall_of_another_story_is_reported(room, tool):
     _move_wall_down(room)
@@ -893,6 +1048,146 @@ def test_opening_without_zone_in_a_wall_of_another_story_is_reported(room, tool)
     assert any("no zone on either side" in w for w in out["warnings"])
     room.elements[WALL]["floorIndex"] = 0
     assert tool(room, 1, 0)["other_story_openings"]["count"] == 0
+
+
+@BOTH_TOOLS
+@pytest.mark.parametrize("broken", ["wall", "owner", "wall story"])
+def test_opening_without_zone_whose_wall_cannot_be_read_is_warned_about(room, tool, broken):
+    room.relations[WINDOW] = {"openingRelations": {}}
+    other = tool(room, 1, 0)["other_story_openings"]
+    assert (other["count"], other["wall_story_unknown"]) == (0, 0)
+    if broken == "wall":
+        room.elements[WINDOW]["details"]["ownerElementId"] = {"guid": g(798)}  # Archicad gives an error row for it
+    elif broken == "owner":
+        del room.elements[WINDOW]["details"]["ownerElementId"]
+    else:
+        answer = room._t_GetDetailsOfElements
+        room._t_GetDetailsOfElements = lambda p: {"detailsOfElements": [
+            {k: v for k, v in row.items() if k != "floorIndex" or row["type"] != "Wall"}
+            for row in answer(p)["detailsOfElements"]]}
+    out = tool(room, 1, 0)
+    other = out["other_story_openings"]
+    assert (other["count"], other["wall_story_unknown"], other["height_unknown"]) == (0, 1, 0)
+    assert len([w for w in out["warnings"] if "1 doors and windows of this story have no zone" in w and "wall" in w]) == 1
+
+
+NOT_FINITE = pytest.mark.parametrize("bad", [float("nan"), float("inf")])
+
+
+@NOT_FINITE
+def test_zone_takeoff_treats_an_opening_size_that_is_not_finite_as_missing(room, bad):
+    room.elements[WINDOW]["details"]["height"] = bad
+    out = takeoff.get_zone_takeoff_impl(room, 1, 0)
+    z = _zone(out)
+    assert z["wall_finish_m2"] == pytest.approx(17.2 * 2.7 - 1.89) and z["baseboard_m"] == pytest.approx(16.3)
+    assert out["totals"]["wall_finish_m2"] == pytest.approx(z["wall_finish_m2"] + _zone(out, OTHER)["wall_finish_m2"])
+    assert any("width or height missing" in w for w in z["warnings"])
+    row = {o["guid"]: o for o in out["same_zone_both_sides"]["openings"]}[WINDOW]
+    assert row["height_m"] is None and row["area_m2"] is None
+    room.elements[DOOR]["details"]["width"] = bad
+    assert _zone(takeoff.get_zone_takeoff_impl(room, 1, 0))["baseboard_m"] == pytest.approx(17.2)
+
+
+@NOT_FINITE
+def test_zone_takeoff_treats_a_zone_height_that_is_not_finite_as_missing(room, bad):
+    room.elements[ROOM]["details"]["height"] = bad
+    out = takeoff.get_zone_takeoff_impl(room, 1, 0)
+    z = _zone(out)
+    assert (z["height_m"], z["wall_finish_m2"], z["volume_m3"]) == (None, None, None)
+    assert "zone height missing" in z["warnings"]
+    assert out["totals"]["wall_finish_m2"] == pytest.approx(_zone(out, OTHER)["wall_finish_m2"])
+
+
+@NOT_FINITE
+def test_exterior_openings_list_no_area_for_a_same_zone_size_that_is_not_finite(room, bad):
+    room.elements[WINDOW]["details"]["height"] = bad
+    out = review.get_exterior_openings_by_zone_impl(room, 1, 0)
+    row = {o["guid"]: o for o in out["same_zone_both_sides"]["openings"]}[WINDOW]
+    assert row["height_m"] is None and row["area_m2"] is None and row["width_m"] == 1.0
+
+
+def _unreadable(room, *guids):
+    """Archicad answers with an error row for these elements."""
+    answer = room._t_GetDetailsOfElements
+    room._t_GetDetailsOfElements = lambda p: {"detailsOfElements": [
+        {"error": {"code": -4, "message": "read failed"}} if e["elementId"]["guid"] in guids else row
+        for e, row in zip(p["elements"], answer(p)["detailsOfElements"])]}
+
+
+@BOTH_TOOLS
+def test_other_stories_are_not_reported_as_checked_when_no_zone_could_be_read(room, tool):
+    _window_near_the_top(room, 2.0, 0.5)
+    excluded = tool(room, 1, 0, exclude_zone_keywords=["F"])
+    assert excluded["other_story_openings"]["count"] == 0 and not any("were not checked" in w for w in excluded["warnings"])
+    _unreadable(room, ROOM)
+    out = tool(room, 1, 0)
+    other = out["other_story_openings"]
+    assert out["zones"] == [] and out["unreadable"]["zones"] == 1
+    assert (other["count"], other["openings"], other["height_unknown"], other["wall_story_unknown"]) == (None,) * 4
+    assert "1 zones could not be read" in other["not_checked"]
+    assert len([w for w in out["warnings"] if "were not checked" in w and "1 zones could not be read" in w]) == 1
+
+
+@BOTH_TOOLS
+def test_openings_that_cannot_be_read_are_warned_about(room, tool):
+    _window_near_the_top(room, 2.0, 0.5)
+    assert not any("could not be read" in w for w in tool(room, 1, 0)["warnings"])
+    _unreadable(room, WINDOW)
+    out = tool(room, 1, 0)
+    assert out["unreadable"]["openings"] == 1 and out["other_story_openings"]["count"] == 0
+    assert len([w for w in out["warnings"] if "1 doors and windows could not be read" in w]) == 1
+
+
+@BOTH_TOOLS
+@pytest.mark.parametrize("offset,warned", [(0.0, False), (0.3, False), (None, True), (float("nan"), True)])
+def test_zone_without_a_bottom_offset_is_warned_about(room, tool, offset, warned):
+    _window_near_the_top(room, 2.0, 0.5, bottomOffset=offset)
+    out = tool(room, 1, 0)
+    assert _others(out) == (REACHES, 0)  # compared from 0, as before
+    assert any("bottom offset of 1 zones is missing" in w for w in out["warnings"]) is warned
+
+
+@BOTH_TOOLS
+@pytest.mark.parametrize("bottom,thickness,unknown", [
+    (3.25, 0.7, 1),            # the zone ends at 3.4, past the story line at 3.0
+    (3.45, 0.7, 0),            # above both
+    (2.85, 0.1, 1),            # the story line is the higher one
+    (3.25, 0.1, 0),
+    (3.25, 0.0, 0), (3.25, -0.7, 0), (3.25, float("nan"), 0), (3.25, float("inf"), 0),  # not usable
+])
+def test_floor_thickness_raises_the_limit_of_a_zone_top_that_cannot_be_read(room, tool, bottom, thickness, unknown):
+    _window_near_the_top(room, bottom, 0.5, None, floorThickness=thickness)
+    room.add_story(1, "2F", 3.0)
+    out = tool(room, 1, 0)
+    assert _others(out) == ([], unknown)  # never listed as certain
+    assert any("top of 1 zones could not be read" in w and "floor thickness" in w for w in out["warnings"])
+
+
+@BOTH_TOOLS
+def test_a_zone_that_cannot_be_read_is_warned_about(room, tool):
+    """Zone F ends at 2.8 and the double-height zone G at 5.8; only G reaches the window at 3.5 to 4.5."""
+    _window_from_below(room, 6.5, 1.0)
+    for z, top in ((ROOM, "2.8"), (OTHER, "5.8")):
+        room.elements[z]["props"][TOP] = top
+        room.elements[z]["details"]["bottomOffset"] = 0.0
+    out = tool(room, 1, 0)
+    assert _others(out) == (REACHES, 0) and not any("zones could not be read" in w for w in out["warnings"])
+    _unreadable(room, OTHER)
+    out = tool(room, 1, 0)
+    assert _others(out) == ([], 0) and out["unreadable"]["zones"] == 1 and [z["guid"] for z in out["zones"]] == [ROOM]
+    assert len([w for w in out["warnings"] if "1 zones could not be read" in w and "not compared" in w]) == 1
+
+
+@pytest.mark.parametrize("height,net", [(1.2, 5 * 3 - 1.2), (float("nan"), 15.0), (float("inf"), 15.0)])
+def test_wall_takeoff_does_not_deduct_an_opening_size_that_is_not_finite(height, net):
+    m = FakeArchicad()
+    m.add_story(0, "1F")
+    m.add_element(WALL, "Wall", details={"begCoordinate": {"x": 0, "y": 0}, "endCoordinate": {"x": 5, "y": 0}, "height": 3.0})
+    m.add_element(WINDOW, "Window", eid="W", details={"width": 1.0, "height": height, "ownerElementId": {"guid": WALL}})
+    out = takeoff.get_wall_takeoff_impl(m, 1, 0)
+    wall = out["walls"][0]
+    assert wall["net_area_m2"] == pytest.approx(net) and out["groups"]["(all)"]["net_area_m2"] == pytest.approx(net)
+    assert wall["warnings"] == ([] if height == 1.2 else ["opening W has no size; not deducted"])
 
 
 def test_exterior_openings_count_those_without_a_zone(room):
