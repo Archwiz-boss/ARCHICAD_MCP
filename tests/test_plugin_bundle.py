@@ -6,7 +6,9 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
+import markdown
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,6 +60,21 @@ def test_skill_references_point_to_unchanged_local_domain_copies():
             assert reference.resolve().is_relative_to(references.resolve()), link
             assert reference.is_file(), link
             assert reference.read_bytes() == (ROOT / "domain" / link).read_bytes(), link
+
+
+def test_domain_copies_keep_all_local_relative_links():
+    for references in (PLUGIN / "skills").glob("*/references"):
+        for reference in references.rglob("*.md"):
+            assert reference.read_bytes() == (ROOT / "domain" / reference.relative_to(references)).read_bytes()
+            _, _, body = reference.read_text(encoding="utf-8").split("---\n", 2)
+            html = markdown.markdown(body)
+            for link in re.findall(r'\bhref="([^"]+)"', html):
+                destination = urlsplit(link)
+                if destination.scheme or destination.netloc or not destination.path or destination.path.startswith("/"):
+                    continue
+                target = (reference.parent / unquote(destination.path)).resolve()
+                assert target.is_relative_to(references), (reference, link)
+                assert target.is_file(), (reference, link)
 
 
 def test_uv_uses_only_the_bundled_runtime_project_and_official_arguments():
