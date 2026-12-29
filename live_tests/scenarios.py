@@ -1,10 +1,15 @@
-"""Fixture data and independent expected values for the first Archicad 28 run."""
+"""Read cases: fixture data and independent expected values for the Archicad 28 run. Write cases are in writes.py.
+
+The counts cover the whole fixture model described in OPERATING.md, including the elements the write cases start from."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
 STORY = "MCP-LIVE-01"
+STORY_2 = "MCP-LIVE-02"
+STORY_3 = "MCP-LIVE-03"
+STORY_4 = "MCP-LIVE-04"
 ZONE = "MCP-LIVE-ZONE"
 
 
@@ -19,30 +24,40 @@ class Scenario:
     # Project the named rows out of lists that also include template defaults.
     rows: dict[str, tuple[str, tuple[str, ...]]] = field(default_factory=dict)
     adapter: str = ""
-    preview: str = ""
-    target: tuple[str, str, str] = ()  # element type, Element ID, Tapir field
+
+    @property
+    def id(self) -> str:
+        return self.tool
 
     @property
     def tools(self) -> list[str]:
-        return [self.preview, self.tool] if self.preview else [self.tool]
+        return [self.tool]
 
 
 SCENARIOS = (
-    Scenario("get_model_summary", "模型僅有兩道牆、一個 Zone（可有其他類型的元件）。", {},
-             "依測試模型逐類點算牆與 Zone。", {"by_type": [{"elementType": "Wall", "count": 2},
-                                                           {"elementType": "Zone", "count": 1}]},
+    Scenario("get_version_support", "不讀模型；預期值照 docs/version-support.md 的版本表。", {},
+             "版本表寫明支援 25–29、最低 Tapir 3.0.0，只有 28 為部分工具通過。",
+             {"archicad_versions": [25, 26, 27, 28, 29], "min_tapir_version": "3.0.0",
+              "verification": {"25": "offline", "26": "offline", "27": "offline", "28": "partial-windows",
+                               "29": "offline"}},
+             adapter="no_gateway"),
+    Scenario("get_model_summary", "完整測試模型：6 道牆、5 個 Zone（其他類型的元件不核對）。", {},
+             "牆：W1、W2、WW、SW、DIM、FW 共 6；Zone：101、ZA、ZB、ZC、301 共 5。帷幕牆是另一種類型。",
+             {"by_type": [{"elementType": "Wall", "count": 6}, {"elementType": "Zone", "count": 5}]},
              rows={"by_type": ("elementType", ("Wall", "Zone"))}),
-    Scenario("check_zone_area_definitions", "模型僅有一個 Zone；建立兩個面積型自訂屬性供 Zone 使用，填 24.0 與 23.5 m²。",
+    Scenario("check_zone_area_definitions",
+             "建立兩個面積型自訂屬性 MCP-LIVE/Area A、Area B 供 Zone 使用，預設值都是 1.0 m²；"
+             "只有 Zone 101 改填 24.0 與 23.5 m²。模型共 5 個 Zone。",
              {"area_property_a": "MCP-LIVE/Area A", "area_property_b": "MCP-LIVE/Area B", "tolerance_m2": 0.01},
-             "依測試模型填值手算差 0.5 m²，超過 0.01 m²。",
-             {"zones": 1, "consistent": 0, "inconsistent": [{"a_m2": 24.0, "b_m2": 23.5, "diff_m2": 0.5}],
+             "其他 4 個 Zone 兩值相同；Zone 101 手算差 0.5 m²，超過 0.01 m²。",
+             {"zones": 5, "consistent": 4, "inconsistent": [{"a_m2": 24.0, "b_m2": 23.5, "diff_m2": 0.5}],
               "unreadable": []}, 0.0001),
     Scenario("check_parking_spaces", "測試樓層有一個名稱含 MCP-LIVE-PARKING 的非無障礙物件，尺寸 5.5 × 2.4 m。",
              {"story": STORY, "libpart_keywords": ["MCP-LIVE-PARKING"], "min_width_m": 2.5, "min_length_m": 5.5},
              "手算短邊是寬度，2.4 m 小於 2.5 m。",
              {"total": 1, "groups": {"standard": 1}, "spaces": [{"width_m": 2.4, "length_m": 5.5}],
               "below_minimum": [{"width_m": 2.4, "length_m": 5.5}], "size_unknown": [], "unreadable": 0}, 0.001),
-    Scenario("find_tall_walls", "測試樓層有兩道直牆，MCP-LIVE-W1 高 7 m、參考線長 6 m；MCP-LIVE-W2 高 3 m。",
+    Scenario("find_tall_walls", "MCP-LIVE-01 有兩道直牆，MCP-LIVE-W1 高 7 m、參考線長 6 m；MCP-LIVE-W2 高 3 m。",
              {"story": STORY, "min_height_m": 6.0, "wall_keywords": ["MCP-LIVE-W"]},
              "依牆高門檻篩選，只有第一道牆達 6 m，參考線端點差 6 m。",
              {"walls": [{"id": "MCP-LIVE-W1", "height_m": 7.0, "length_m": 6.0}], "unreadable": 0}, 0.001),
@@ -84,7 +99,7 @@ SCENARIOS = (
              {"map": "view", "keyword": "MCP-LIVE-PLAN"}, "依人工設定的視圖 ID、名稱與階層核對。",
              {"count": 1, "views": [{"label": "LIVE MCP-LIVE-PLAN", "type": "StoryItem", "folder": "MCP-LIVE-VIEWS"}],
               "truncated": False}),
-    Scenario("get_grids", "模型僅有一條直線軸線，放在測試樓層（index 0），從 (0, 10) 到 (6, 10) m，無端部延伸。",
+    Scenario("get_grids", "模型僅有一條直線軸線，放在 MCP-LIVE-01（index 0），從 (0, 10) 到 (6, 10) m，無端部延伸。",
              {}, "兩端座標差為 (6, 0) m，方向 0°、長度 6 m。",
              {"count": 1, "grid_elements": [{"story_index": 0, "start": {"x": 0.0, "y": 10.0},
                                                "end": {"x": 6.0, "y": 10.0}, "angle_deg": 0.0, "length_m": 6.0}]},
@@ -99,7 +114,7 @@ SCENARIOS = (
              {"keyword": "MCP-LIVE-DETECTOR", "include_unused": False}, "從測試模型的兩個放置位置點算。",
              {"placed_libpart_count": 1, "placed": [{"libpart": "MCP-LIVE-DETECTOR", "count": 2,
                                                        "by_type": {"Object": 2}, "in_hotlinks": 0}], "unreadable": 0}),
-    Scenario("get_zone_contents", "測試樓層只有 Zone 101，第一道牆是其邊界，第二道牆在外側。",
+    Scenario("get_zone_contents", "MCP-LIVE-01 只有 Zone 101，第一道牆是其邊界，第二道牆在外側。",
              {"story": STORY, "element_types": ["Wall"]}, "直接用官方 API.GetElementsRelatedToZones 讀取關聯牆並逐區計數。",
              {"zone_count": 1, "zones": [{"number": "101", "counts": {"Wall": 1}}],
               "distinct_elements": {"Wall": 1}, "elements_in_more_than_one_zone": 0,
@@ -114,15 +129,17 @@ SCENARIOS = (
                                     "flag": "closer than 0.6 m to the zone boundary"},
                                    {"detector": "D1", "wall_distance_m": 0.3, "nearest_outlet_m": 1.0,
                                     "flag": "closer than 1.5 m to an air outlet"}]}]}, 0.001),
-    Scenario("apply_zone_heights", "已開預先另存的測試副本；Zone 101 有固定 3 m 高度、無樓層連結且可編輯。",
-             {"story": STORY, "rules": [{"keywords": [ZONE], "height_m": 3.25}]},
-             "預覽與原值依模型設定；套用後直接用 Tapir GetDetailsOfElements 讀回高度。",
-             {"preview": {"old_height_m": 3.0, "new_height_m": 3.25}, "before": 3.0, "after": 3.25},
-             0.000001, preview="preview_zone_heights", target=("Zone", "MCP-LIVE-ZONE-ID", "height")),
-    Scenario("apply_text_edits", "已開預先另存的測試副本；指定樓層有一個可編輯的純文字 MCP-LIVE-TEXT-OLD。",
-             {"story": STORY, "search": "MCP-LIVE-TEXT-OLD", "replace": "MCP-LIVE-TEXT-NEW", "case_sensitive": True},
-             "依人工設定的文字預先寫下替換結果；套用後直接用 Tapir GetDetailsOfElements 讀回。",
-             {"preview": {"old_text": "MCP-LIVE-TEXT-OLD", "new_text": "MCP-LIVE-TEXT-NEW"},
-              "before": "MCP-LIVE-TEXT-OLD", "after": "MCP-LIVE-TEXT-NEW"},
-             preview="preview_text_edits", target=("Text", "MCP-LIVE-TEXT-ID", "text")),
+    Scenario("check_walking_distance",
+             "MCP-LIVE-03 只有矩形 Zone 301 MCP-LIVE-WALK (0,0)–(10,4)；牆 MCP-LIVE-WW 參考線 (-0.2,0)→(-0.2,4)，"
+             "厚 0.2、牆體在參考線與 Zone 之間；牆上唯一的門 MCP-LIVE-EXIT 寬 1 m、中心距牆起點 1.5 m。",
+             {"story": STORY_3, "cell_m": 0.25, "limit_m": 10.0, "exit_doors": ["MCP-LIVE-EXIT"]},
+             "網格原點 (-1, -1)、格 0.25。Zone 佔 40 × 16 格。出口線在 x = -0.2（欄 3），寬度內為列 8–11；"
+             "進入 Zone 第一欄 0.25 m。最遠格在欄 43、列 19：橫 39 格、縱 8 格，八方向距離 "
+             "0.25 × (31 + 8√2) = 10.578；加 0.25 與一格對角 0.354 = 11.18 m。上限 10 m 是測試輸入、不是法規值，超過 1.18 m。",
+             {"story": {"index": 2, "name": STORY_3}, "cell_m": 0.25, "grid_allowance_m": 0.354,
+              "zones": [{"zone": "301 MCP-LIVE-WALK", "max_walking_m": 11.18, "over_limit_by_m": 1.18,
+                         "farthest_point": {"x": 9.88, "y": 3.88}}],
+              "exits": [{"kind": "door", "id": "MCP-LIVE-EXIT", "basis": ["exit_doors"], "auto_detected": False}],
+              "stair_zones": [], "undesignated_exterior_doors": [], "overlapping_zones": [], "unreadable": 0},
+             0.011, adapter="walking"),
 )
