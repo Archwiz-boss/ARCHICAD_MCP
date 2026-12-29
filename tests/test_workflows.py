@@ -82,8 +82,8 @@ def test_zone_numbering_apply_requires_matching_token(model):
     pv = zones.preview_zone_numbering_impl(model, 1, "1F", "B101", y_tolerance_m=1.0)
     assert not pv["conflicts"] and not pv["dry_run_failures"]
     with pytest.raises(ArchicadDataError, match="plan_token"):
-        zones.apply_zone_numbering_impl(model, 1, "1F", "B101", "bad", y_tolerance_m=1.0)
-    out = zones.apply_zone_numbering_impl(model, 1, "1F", "B101", pv["plan_token"], y_tolerance_m=1.0)
+        zones.apply_zone_numbering_impl(model, 1, "bad")
+    out = zones.apply_zone_numbering_impl(model, 1, pv["plan_token"])
     assert out["success"] and out["read_back_ok"] == 3
     assert model.elements[g(1)]["props"]["num"] == "B101"
     assert model.elements[g(4)]["props"]["num"] == "x4"  # locked zone untouched
@@ -93,7 +93,7 @@ def test_zone_numbering_detects_silent_write_failure(model):
     model.elements[g(5)]["props"]["num"] = "201"
     pv = zones.preview_zone_numbering_impl(model, 1, "1F", "101", y_tolerance_m=1.0)
     model.silently_drop_writes = True
-    out = zones.apply_zone_numbering_impl(model, 1, "1F", "101", pv["plan_token"], y_tolerance_m=1.0)
+    out = zones.apply_zone_numbering_impl(model, 1, pv["plan_token"])
     assert out["success"] is False and len(out["read_back_mismatch"]) == 3
 
 
