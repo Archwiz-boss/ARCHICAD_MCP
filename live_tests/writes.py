@@ -265,7 +265,8 @@ def prepare_table(read: Reader) -> Plan:
          Approval("CreateLineElements", in_new_sheet("linesData", [
              {"begCoordinate": xy(*a), "endCoordinate": xy(*b)} for a, b in lines]), any_window=True),
          Approval("CreateTexts", in_new_sheet("textsData", [
-             {"coordinate": {"x": x, "y": y, "z": 0.0}, "text": text, "height": 2.5} for text, x, y in texts]),
+             {"coordinate": {"x": x, "y": y, "z": 0.0}, "text": text, "height": 2.5,
+              "style": {"anchor": "LeftBottom", "angle": 0.0}} for text, x, y in texts]),
              any_window=True)],
         lambda p: True)
 

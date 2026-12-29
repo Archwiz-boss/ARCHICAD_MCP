@@ -38,6 +38,8 @@ class FakeArchicad:
         self.shown_story = 0
         self.hidden: set[str] = set()  # elements on hidden layers
         self.hidden_text_layer = False  # the Text tool default layer is hidden
+        # What a new text gets for the style fields a command leaves out, as from the Text tool default.
+        self.text_tool_default = {"anchor": "LeftTop", "angle": 0.0}
         self.profile_tool_default = False  # Column/Beam tool default uses a complex profile
         self.skip_null_floor = False  # Story Settings: the story numbers shown have no 0; None: not reported
         self.typed_unreadable: set[str] = set()  # properties whose typed value Archicad does not give
@@ -379,10 +381,16 @@ class FakeArchicad:
 
     def _t_CreateTexts(self, p):
         self.writes.append({"CreateTexts": p})
-        out = [self._in_db(self._created("Text", d), p) for d in p["textsData"]]
+        out = [self._in_db(self._created("Text", self._text_details(d)), p) for d in p["textsData"]]
         if self.hidden_text_layer:
             self.hidden |= {x["elementId"]["guid"] for x, d in zip(out, p["textsData"]) if "layerIndex" not in d}
         return {"elements": out}
+
+    def _text_details(self, d):
+        """As GetDetailsOfElements reads a new text back: position, angle and style besides what was sent."""
+        style = self.text_tool_default | d.get("style", {})
+        style["angle"] = d.get("angle", style["angle"])
+        return d | {"position": {k: d["coordinate"][k] for k in "xy"}, "angle": style["angle"], "style": style}
 
     def _t_CreateColumns(self, p):
         self.writes.append({"CreateColumns": p})
