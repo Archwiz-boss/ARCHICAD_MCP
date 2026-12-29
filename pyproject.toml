@@ -34,6 +34,10 @@ dev = ["pytest>=8", "pyyaml>=6", "markdown==3.7"]
 [tool.hatch.build.targets.wheel]
 packages = ["src/archicad_study_mcp"]
 
+# Without this list the source archive would hold the whole repository, including the site and its screenshots.
+[tool.hatch.build.targets.sdist]
+only-include = ["src/archicad_study_mcp", "README.md", "LICENSE"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "net.archwiz/bridge",
+  "title": "Archwiz Bridge",
+  "description": "Workflow tools for use with Archicad: query, check, take off, and edit with a preview first.",
+  "version": "0.19.1",
+  "websiteUrl": "https://mcp.archwiz.net",
+  "repository": {
+    "url": "https://github.com/Archwiz-boss/ARCHICAD_MCP",
+    "source": "github",
+    "id": "1505196999"
+  },
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/Archwiz-boss/TODO-REPO-NAME/releases/download/TODO-TAG/TODO-FILE-NAME.mcpb",
+      "fileSha256": "TODO-SHA256-OF-THE-RELEASED-FILE",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

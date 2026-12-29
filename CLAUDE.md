@@ -36,6 +36,8 @@ Read `principles/archicad-mcp-principles.md` before designing a tool or skill, `
 
 Package and command are `archwiz-bridge`. Keep the old command `archicad-study-mcp`, the Python module `archicad_study_mcp` and the `archicad-study` key in `.mcp.json`: existing client settings and tool allowlists depend on them. Do not use the key `archwiz`.
 
+The listing files are `server.json` and `mcpb/manifest.json`; build the bundle with `scripts/build_mcpb.py`, outside the repository. Release and submission steps are in `docs/publishing.md`; renaming the repository, releases, domain keys and submission are done by the owner only.
+
 ## Domain vs skill
 
 | Layer | Location | Language |

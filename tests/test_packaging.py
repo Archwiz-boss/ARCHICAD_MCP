@@ -1,9 +1,16 @@
 """Names and packages that users' settings and the listing depend on."""
 
 import importlib
+import importlib.util
 import json
+import shutil
+import subprocess
+import tarfile
 import tomllib
+import zipfile
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
@@ -39,3 +46,55 @@ def test_tools_with_generic_names_say_which_project_they_belong_to():
 def test_repo_mcp_config_keeps_the_key_and_command_of_existing_users():
     servers = json.loads((ROOT / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]
     assert servers == {"archicad-study": {"command": "uv", "args": ["run", "archicad-study-mcp"]}}
+
+
+def read_json(name):
+    return json.loads((ROOT / name).read_text(encoding="utf-8"))
+
+
+def test_listing_files_agree_on_version_and_names():
+    from archicad_study_mcp import __version__
+
+    manifest, listing = read_json("mcpb/manifest.json"), read_json("server.json")
+    assert {PROJECT["version"], manifest["version"], listing["version"]} == {__version__}
+    assert manifest["name"] == PROJECT["name"]
+    assert manifest["display_name"] == listing["title"] == "Archwiz Bridge"
+    assert manifest["compatibility"]["runtimes"]["python"].replace(" ", "") == PROJECT["requires-python"].replace(" ", "")
+    assert listing["name"] == "net.archwiz/bridge"
+    assert len(listing["description"]) <= 100  # limit of the registry schema
+
+
+def test_test_counts_in_the_bundle_text_match_the_live_results():
+    from collections import Counter
+
+    from archicad_study_mcp.tools.registry import TOOL_POLICY
+    from archicad_study_mcp.versions import LIVE_TOOLS
+
+    n = Counter(LIVE_TOOLS[28].values())
+    text = read_json("mcpb/manifest.json")["long_description"]
+    assert (f"{n['passed']} of {len(TOOL_POLICY)} tools passed live testing, {n['ran']} ran with values still to be checked "
+            f"and {n['retest']} need retesting") in text
+
+
+def test_mcpb_bundle_holds_only_what_the_server_needs(tmp_path):
+    spec = importlib.util.spec_from_file_location("build_mcpb", ROOT / "scripts" / "build_mcpb.py")
+    build_mcpb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build_mcpb)
+    with zipfile.ZipFile(build_mcpb.build(tmp_path)) as z:
+        names = set(z.namelist())
+        manifest = json.loads(z.read("manifest.json"))
+    top = {n for n in names if not n.startswith("src/archicad_study_mcp/")}
+    assert top == {"manifest.json", "run_server.py", "pyproject.toml", "uv.lock", "README.md", "LICENSE"}
+    assert all(n.endswith(".py") for n in names - top)
+    assert manifest["server"]["entry_point"] in names
+    assert "src/archicad_study_mcp/server.py" in names
+
+
+@pytest.mark.skipif(shutil.which("uv") is None, reason="needs uv to build")
+def test_source_archive_holds_only_what_the_package_needs(tmp_path):
+    subprocess.run(["uv", "build", "--sdist", "--out-dir", str(tmp_path), str(ROOT)], check=True, capture_output=True)
+    with tarfile.open(next(tmp_path.glob("*.tar.gz"))) as t:
+        names = {n.partition("/")[2] for n in t.getnames()}
+    top = {n for n in names if not n.startswith("src/archicad_study_mcp/")}
+    assert top == {".gitignore", "LICENSE", "PKG-INFO", "README.md", "pyproject.toml"}
+    assert "src/archicad_study_mcp/server.py" in names

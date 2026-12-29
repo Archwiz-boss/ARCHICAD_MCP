@@ -99,6 +99,7 @@
 - Changed: the server now reports the name `archwiz-bridge` and the title "Archwiz Bridge". VS Code derives its internal tool ids from that name, so it asks once more about each tool you had set to "always allow". Connections, settings files, tool names and an approval given to the whole server are not affected.
 - Docs: added a trademark notice (README, site footer), a privacy notice in Chinese and English (`docs/privacy.md`) and `SECURITY.md`.
 - Docs: the descriptions of `list_archicad_instances`, `get_element_table`, `get_model_summary`, `get_layout_book` and `clear_highlight` now start by saying they are tools of the open-source Archwiz Bridge. Names, parameters and behaviour did not change.
+- Added: preparation for a listing in the official MCP registry (`server.json`, not published), a `.mcpb` bundle (`mcpb/`, `scripts/build_mcpb.py`) and the release steps in `docs/publishing.md`. The source archive now holds only the package, README and license instead of the whole repository.
 
 ## 0.19.1 — 2026-12-23
 
