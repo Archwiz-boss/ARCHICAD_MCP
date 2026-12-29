@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "停車位數量與尺寸檢討（Archicad）"
 status: draft
-generated: { by: claude-code/claude-fable-5-2, at: "2026-12-29T00:00:00Z" }
+generated: { by: codex, at: "2026-12-29T15:25:29Z" }
 sources:
   - id: bim-parking-review
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/parking-space-review.md
@@ -62,7 +62,7 @@ Archicad 的車位通常是物件。本方法以圖庫元件名稱的關鍵字�
 | 上游的步驟 | 本專案現況 | 說明 |
 |---|---|---|
 | 法規依據 §60：停車位尺寸寬 2.5 m × 長 5.5 m（角度 ≤ 30° 時長 6 m），不含無障礙 | `approximate` | `check_parking_spaces` 預設比對 2.5 m 與 5.5 m，尺寸取物件外框的短邊與長邊。工具不讀停車角度，沒有「長 6 m」的情況；要用時由使用者改最小長度另外執行。 |
-| 法規依據：無障礙車位尺寸 3.5 m × 5.5 m（上游註「非建技規，另定規範」） | `direct` | 無障礙車位比對自己的最小寬度，預設 3.5 m；長度共用 5.5 m。 |
+| 法規依據：無障礙車位尺寸 3.5 m × 5.5 m（上游註「非建技規，另定規範」） | `approximate` | 預設門檻同上游。工具以圖庫元件名稱關鍵字識別無障礙車位，並以物件外框的短邊為寬、長邊為長。 |
 | 法規依據 §61：車道寬度，單車道 ≥ 3.5 m、雙車道 ≥ 5.5 m；坡度 ≤ 1/6 | `unsupported` | 工具只讀車位物件，不讀車道。 |
 | 法規依據 §62：停車空間樓層淨高 ≥ 2.1 m | `unsupported` | 見下一張表。 |
 | 法規依據 §59-1（停車空間設置於同一基地、坡道緩衝）、§167-6（無障礙停車位數量要求） | `unsupported` | 本專案沒有這兩項的步驟。工具只數現有的無障礙車位，不算應設數量。 |
