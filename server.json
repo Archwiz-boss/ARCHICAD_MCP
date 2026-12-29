@@ -3,7 +3,7 @@
   "name": "net.archwiz/bridge",
   "title": "Archwiz Bridge",
   "description": "Workflow tools for use with Archicad: query, check, take off, and edit with a preview first.",
-  "version": "0.19.1",
+  "version": "0.20.0",
   "websiteUrl": "https://mcp.archwiz.net",
   "icons": [
     {
@@ -20,8 +20,8 @@
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/Archwiz-boss/TODO-REPO-NAME/releases/download/TODO-TAG/TODO-FILE-NAME.mcpb",
-      "fileSha256": "TODO-SHA256-OF-THE-RELEASED-FILE",
+      "identifier": "https://github.com/Archwiz-boss/ARCHICAD_MCP/releases/download/v0.20.0/archwiz-bridge-0.20.0.mcpb",
+      "fileSha256": "3788124aafed8a3b5cd88b78a9478a1cff113e5110c507ab82dd7052d2e51bab",
       "transport": {
         "type": "stdio"
       }

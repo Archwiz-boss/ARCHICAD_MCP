@@ -1,6 +1,8 @@
-# 發佈與送件步驟（草稿）
+# 發佈與送件步驟
 
-把 Archwiz Bridge 做成 `.mcpb` 檔，放在本 repo 的 GitHub Release，再登記到 MCP 官方登記處，名稱是 `net.archwiz/bridge`。這份是草稿：repo 還沒改名、沒有 Release、也還沒送件。PyPI 這次不做。
+把 Archwiz Bridge 做成 `.mcpb` 檔，放在本 repo 的 GitHub Release，再登記到 MCP 官方登記處，名稱是 `net.archwiz/bridge`。PyPI 這次不做。
+
+目前狀態（2026-12-29）：第一個公開發佈版 0.20.0 在準備中，還沒有標籤、沒有 Release，也還沒送件。
 
 格式依據（送件前先看有沒有更新，登記處目前是預覽版）：
 
@@ -10,20 +12,27 @@
 
 ## 步驟
 
-| # | 誰做 | 做什麼 |
-|---|---|---|
-| 1 | 擁有者 | 決定 repo 的新名稱，在 GitHub 改名。舊名稱之後不要拿去開新的 repo，否則舊網址不再轉址。 |
-| 2 | 維護者 | 依下方「repo 改名後要換的地方」更新網址，重新產生知識站，跑四項檢查。 |
-| 3 | 擁有者 | 在 repo 設定開啟 Private vulnerability reporting，`SECURITY.md` 的回報連結才有用。 |
-| 4 | 擁有者 | 決定發佈的版本號。登記處的每個版本號只能用一次，送出後內容不能改。 |
-| 5 | 維護者 | 更新版本號（位置見下方），把 `CHANGELOG.md` 的 Unreleased 改成該版本，合併到 `main`。 |
-| 6 | 維護者 | 從要發佈的那個 commit 打包：`python scripts/build_mcpb.py <工作區外的資料夾>`，再用 `npx @anthropic-ai/mcpb validate mcpb/manifest.json` 檢查。 |
-| 7 | 維護者 | 在真正的 AI 用戶端安裝這個 `.mcpb`，確認能啟動並列出 75 支工具。 |
-| 8 | 擁有者 | 建立 tag 與 GitHub Release，上傳 `.mcpb`。上傳後不要替換檔案，要改就出新版本。 |
-| 9 | 維護者 | 從 Release 下載剛上傳的檔案，依「填寫 server.json」填好網址與雜湊。 |
-| 10 | 擁有者 | 依官方文件完成 `archwiz.net` 的網域驗證與登入。DNS 方式的 TXT 紀錄要放在網域本身，不是子網域。金鑰由擁有者自己產生與保管，不進 repo，也不交給 AI 或其他人。 |
-| 11 | 擁有者 | 用官方的 `mcp-publisher` 送出 `server.json`。它的 `validate` 指令也會把內容傳到登記處，準備好要送件再執行。 |
-| 12 | 維護者 | 到登記處查 `net.archwiz/bridge`，核對名稱、版本、網址與雜湊。 |
+已決定：第一個公開發佈版是 0.20.0；repo 不改名；登記名稱用 `archwiz.net` 網域證明。
+
+| # | 狀態 | 誰做 | 做什麼 |
+|---|---|---|---|
+| 1 | 已完成 | 維護者 | 更新版本號（位置見下方），把 `CHANGELOG.md` 的 Unreleased 歸到該版本。登記處的每個版本號只能用一次，送出後內容不能改。 |
+| 2 | 已完成 | 維護者 | 打包：`python scripts/build_mcpb.py <工作區外的資料夾>`，再用 `npx @anthropic-ai/mcpb validate mcpb/manifest.json` 檢查。留下這一份檔案，之後上傳的就是它，不重建。 |
+| 3 | 已完成 | 維護者 | 依「填寫 server.json」填好網址與雜湊。 |
+| 4 | 待做 | 擁有者 | 把以上變更合併到 `main`。 |
+| 5 | 待做 | 擁有者 | 在 repo 設定開啟 Private vulnerability reporting，`SECURITY.md` 的回報連結才有用。 |
+| 6 | 待做 | 擁有者或維護者 | 在真正的 AI 用戶端安裝第 2 步留下的 `.mcpb`，確認能啟動並列出 75 支工具。要在建立 Release 之前做，發現問題還能重做。 |
+| 7 | 待做 | 擁有者 | 在合併後的 `main` 建立標籤（名稱見下方）與 GitHub Release，上傳第 2 步留下的 `.mcpb`。上傳後不要替換檔案，要改就出新版本。實際日期若和 `CHANGELOG.md` 不同，先改 `CHANGELOG.md` 並重新產生知識站。 |
+| 8 | 待做 | 維護者 | 從 Release 下載剛上傳的檔案，核對網址打得開、雜湊和 `server.json` 相同。 |
+| 9 | 待做 | 擁有者 | 依官方文件完成 `archwiz.net` 的網域驗證與登入。DNS 方式的 TXT 紀錄要放在網域本身，不是子網域。金鑰由擁有者自己產生與保管，不進 repo，也不交給 AI 或其他人。 |
+| 10 | 待做 | 擁有者 | 用官方的 `mcp-publisher` 送出 `server.json`。它的 `validate` 指令也會把內容傳到登記處，準備好要送件再執行。 |
+| 11 | 待做 | 維護者 | 到登記處查 `net.archwiz/bridge`，核對名稱、版本、網址與雜湊。 |
+
+第 2 步之後，只要 `.mcpb` 裡的檔案（`src/`、`pyproject.toml`、`uv.lock`、`README.md`、`LICENSE`、`mcpb/`）有任何改動，就要從第 2 步重做，因為雜湊會變。
+
+## 標籤名稱
+
+`v` 加版本號，例如 `v0.20.0`。Release 用同一個標籤。`server.json` 的下載網址含有標籤名稱，打錯就會下載不到。
 
 ## 圖示
 
@@ -34,10 +43,10 @@
 
 ## 填寫 server.json
 
-`server.json` 裡 `TODO-` 開頭的都是暫位字樣。雜湊的暫位值刻意不符合格式，沒填就送會被擋下。
+雜湊在上傳前就能算好：上傳的必須是算雜湊的那一份檔案。
 
-1. `packages[0].identifier`：Release 裡 `.mcpb` 檔的下載網址，格式是 `https://github.com/<帳號>/<repo>/releases/download/<tag>/<檔名>.mcpb`。用改名後的 repo 名稱，不要靠轉址。
-2. `packages[0].fileSha256`：對下載回來的檔案計算 SHA-256，填 64 個小寫十六進位字元。
+1. `packages[0].identifier`：Release 裡 `.mcpb` 檔的下載網址，格式是 `https://github.com/Archwiz-boss/ARCHICAD_MCP/releases/download/<標籤>/<檔名>.mcpb`。檔名由打包腳本決定，是 `archwiz-bridge-<版本號>.mcpb`，上傳時不要改。
+2. `packages[0].fileSha256`：對要上傳的檔案計算 SHA-256，填 64 個小寫十六進位字元。
 
    ```bash
    openssl dgst -sha256 <檔名>.mcpb
@@ -49,20 +58,13 @@
 
 ## 版本號的位置
 
-`pyproject.toml`、`src/archicad_study_mcp/__init__.py`、`mcpb/manifest.json`、`server.json` 要一致（測試會檢查），改完執行 `uv lock`。README 中英的狀態段落另外更新。
+`pyproject.toml`、`src/archicad_study_mcp/__init__.py`、`mcpb/manifest.json`、`server.json` 要一致（測試會檢查），改完執行 `uv lock`。README 中英的狀態段落另外更新，最後重新產生知識站。
 
-## repo 改名後要換的地方
+## repo 不改名
 
-搜尋 `Archwiz-boss/ARCHICAD_MCP` 全部換成新名稱，再搜尋資料夾名稱 `ARCHICAD_MCP`：
+GitHub repo 維持 `ARCHICAD_MCP`，對外名稱是 Archwiz Bridge。文件、設定與登記檔裡指向 repo 的網址都不用換。
 
-- `README.md`、`README.en.md`：CI 徽章、clone 網址、`cd` 的資料夾名稱、`uvx` 網址
-- `docs/install.md`、`docs/privacy.md`、`SECURITY.md`
-- `pyproject.toml`、`mcpb/manifest.json`、`server.json`（`repository.id` 不變）
-- `scripts/gen_site.py` 的 `REPO_URL`，改完重新產生知識站
-- `.claude/skills/*/SKILL.md` 的 `sources` 網址
-- `CLAUDE.md` 第一段的 repo 名稱
-
-不要換：舊指令 `archicad-study-mcp`、模組 `archicad_study_mcp`、`.mcp.json` 的代號、CHANGELOG 的舊紀錄。
+舊指令 `archicad-study-mcp`、模組 `archicad_study_mcp` 與 `.mcp.json` 的代號也維持不變，既有使用者的設定靠它們運作。
 
 ## 上架說明草稿
 
