@@ -54,7 +54,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "get_profile_preview", "get_layout_book", "list_views", "get_grids",
                      "find_ifc_structural_candidates", "get_library_part_usage", "get_zone_contents",
                      "get_curtain_wall_panels", "check_detectors_by_zone"), "ran"),
-    # Composite walls: the dimension shows the core thickness, not the total, and apply still reports success.
+    # Composite walls: the dimension shows the core thickness, not the total. The preview says so now and apply compares
+    # the values read back; both changes have offline tests only.
     **dict.fromkeys(("preview_wall_thickness_dimensions", "apply_wall_thickness_dimensions"), "retest"),
 }}
 

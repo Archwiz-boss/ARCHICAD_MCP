@@ -15,7 +15,8 @@ from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.write_previews import (
-    SINGLE_USE_NOTE, PreviewInputError, apply_preview, issue_preview, project_identity, with_preview_result,
+    SHOWN_IDENTIFIERS, SINGLE_USE_NOTE, PreviewInputError, apply_preview, issue_preview, project_identity,
+    with_preview_result,
 )
 from archicad_study_mcp.tools.edits import plan_token
 from archicad_study_mcp.tools.openings import keyword_hit
@@ -29,6 +30,7 @@ VIEW_TYPES = {"StoryItem", "SectionItem", "ElevationItem", "InteriorElevationIte
 MAX_ITEMS = 200
 WRITE_BATCH = 50
 OVERLAP_TOL = 1e-4  # paper metres; touching edges are not an overlap
+DIMENSION_TOL = 1e-5  # metres (0.01 mm); GetDimensionData gives metres, not rounded to the displayed decimals
 NOT_ATOMIC = "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."
 
 
@@ -352,6 +354,123 @@ def apply_wall_sections_impl(gw, port, story, plan_token_: str, mode="parallel",
 
 # ---------------------------------------------------------------- wall thickness dimensions
 
+def _guid_text(item) -> str | None:
+    guid = item.get("guid") if isinstance(item, dict) else None
+    return guid.lower() if isinstance(guid, str) and guid else None
+
+
+def _composite_skins(gw, port, details: list[dict]) -> dict[str, list | None]:
+    """Skins of each composite the walls use, as [type, thickness, building material] by lower-case GUID, or None where
+    they cannot be read."""
+    used = {c: d["compositeId"]["guid"] for d in details if d.get("structureType") == "Composite"
+            and (c := _guid_text(d.get("compositeId")))}
+    guids = sorted(used)
+    out: dict[str, list | None] = dict.fromkeys(guids)
+    if not guids:
+        return out
+    try:
+        rows = gw.tapir(port, "GetComposites", {
+            "attributeIds": [{"attributeId": {"guid": used[g]}} for g in guids]})["composites"]
+        if len(rows) != len(guids):
+            return out
+    except Exception:  # the walls are then shown with an unknown expected value; nothing is guessed
+        return out
+    for guid, row in zip(guids, rows):
+        if not isinstance(row, dict) or _guid_text(row.get("attributeId")) != guid:
+            continue
+        skins = row.get("skins")
+        if isinstance(skins, list) and skins and all(
+                isinstance(k, dict) and k.get("type") and ac.plain_number(k.get("thickness")) is not None for k in skins):
+            out[guid] = [[k["type"], ac.plain_number(k["thickness"]), k.get("buildingMaterialId")] for k in skins]
+    return out
+
+
+def _core_thickness(skins: list | None, total: float) -> tuple[float | None, str | None]:
+    """The core thickness of a composite wall, or None and the reason why it is not known."""
+    if skins is None:
+        return None, "the skins of the composite could not be read"
+    core = [i for i, k in enumerate(skins) if k[0] == "Core"]
+    if not core:
+        return None, "no skin is marked as core"
+    if core[-1] - core[0] + 1 != len(core):
+        return None, "the core skins are not next to each other"
+    if abs(sum(k[1] for k in skins) - total) > DIMENSION_TOL:
+        return None, "the skins do not add up to the wall thickness"
+    return round(sum(skins[i][1] for i in core), 9), None
+
+
+def _expected_dimension(d: dict, skins: dict[str, list | None]) -> dict:
+    """What the dimension of a wall is expected to show. Seen on Archicad 28: the thickness of a basic wall, the core
+    thickness of a composite one. Anything else was not tried, so its value is unknown, not guessed."""
+    kind, total = d.get("structureType"), ac.plain_number(d.get("begThickness"))
+    out = {"structure": kind}
+    core = None
+    if d.get("profileType") != "Normal":
+        reason = f"the wall is not a plain vertical one (cross-section {d.get('profileType')!r})"
+    elif total is None or total <= 0:
+        reason = "the wall thickness could not be read"
+    elif kind == "Basic":
+        return out | {"expected_value_m": total, "expected_basis": "wall_thickness"}
+    elif kind == "Composite":
+        core, reason = _core_thickness(skins.get(_guid_text(d.get("compositeId"))), total)
+    else:
+        reason = f"dimensions of walls with the structure {kind!r} were not tried in Archicad"
+    note = []
+    if kind == "Composite":
+        out["core_thickness_m"] = core
+        note.append("Composite wall: the dimension will show the core thickness, not the total thickness.")
+    if core is None:
+        note.append(f"Expected value unknown: {reason}. After the write the value read back is listed for the user to check.")
+    return out | {"expected_value_m": core, "expected_basis": "unknown" if core is None else "core_thickness",
+                  "expected_note": " ".join(note)}
+
+
+def _dimension_value(row, dimension: str, wall: str) -> tuple[float | None, str | None]:
+    """The value one new dimension shows, from its GetDimensionData item, or None and why it cannot be compared."""
+    if not isinstance(row, dict):
+        return None, "no data returned for the dimension"
+    if "error" in row:
+        return None, f"the dimension could not be read ({ac.error_text(row)})"
+    if _guid_text(row.get("elementId")) != dimension.lower():
+        return None, "the data returned is not for this dimension"
+    points = row.get("witnessPoints")
+    if not isinstance(points, list) or len(points) != 2 or not all(isinstance(x, dict) for x in points):
+        return None, "the dimension does not have exactly two readable witness points"
+    if any(_guid_text(x.get("baseElementId")) != wall.lower() for x in points):
+        return None, "a witness point is not attached to the wall"
+    if any(x.get("content") != "MeasuredValue" for x in points):
+        return None, "the dimension shows a typed text, not the measured value"
+    first, value = (x["dimensionValue"] if type(x.get("dimensionValue")) in (int, float) else None for x in points)
+    if ac.plain_number(first) is None or ac.plain_number(value) is None:
+        return None, "the measured value is missing"
+    if abs(first) > DIMENSION_TOL:
+        return None, "the dimension gives more than one value"
+    return float(value), None
+
+
+def _dimension_values(gw, port, created: list[tuple[dict, str]]) -> list[tuple[float | None, str | None]]:
+    """(value, why not) per new dimension. Never raises: the dimensions exist, so a failed read means not checked."""
+    out: list[tuple[float | None, str | None]] = []
+    failure = None
+    for part in ac.chunks(created, WRITE_BATCH):
+        rows = None
+        if failure is None:  # after one failed call the rest is not asked, so a hanging Archicad is not called again
+            try:
+                rows = gw.tapir(port, "GetDimensionData", {"elements": [ac.eid(gid) for _, gid in part]})["dimensionsData"]
+                if len(rows) != len(part):
+                    raise ac.ArchicadDataError("the answer is not aligned with the input")
+            except Exception as e:
+                failure = f"GetDimensionData failed ({type(e).__name__}: {e})"
+        out.extend([(None, failure)] * len(part) if failure else
+                   [_dimension_value(row, gid, r["wall_guid"]) for (r, gid), row in zip(part, rows)])
+    return out
+
+
+def _shown(name: str, rows: list[dict]) -> dict:
+    return {name: rows[:SHOWN_IDENTIFIERS], f"{name}_total": len(rows),
+            f"{name}_omitted": max(0, len(rows) - SHOWN_IDENTIFIERS)}
+
+
 def build_wall_dimension_plan(gw, port, story, wall_guids: list[str] | None = None,
                               position_ratio: float = 0.5, favorite_name: str | None = None) -> dict:
     if not 0.0 <= position_ratio <= 1.0:
@@ -362,7 +481,7 @@ def build_wall_dimension_plan(gw, port, story, wall_guids: list[str] | None = No
     if wall_guids:
         want = set(wall_guids)
         walls = [w for w in walls if w in want]
-    plan, skipped = [], []
+    plan, skipped, details = [], [], []
     for w in sorted(walls, key=lambda w: (rows[w].get("id") or "", w)):
         d = rows[w].get("details") or {}
         label = rows[w].get("id") or w
@@ -379,8 +498,15 @@ def build_wall_dimension_plan(gw, port, story, wall_guids: list[str] | None = No
                      "reference_point": _pt(float(b["x"]) + ux * ln * position_ratio,
                                             float(b["y"]) + uy * ln * position_ratio),
                      "direction": _pt(-uy, ux), "thickness_m": d.get("begThickness")})
-    token = plan_token("dims", idx, plan, favorite_name)
+        details.append(d)
+    skins = _composite_skins(gw, port, details)
+    for r, d in zip(plan, details):
+        r |= _expected_dimension(d, skins)
+    structure = [[d.get(k) for k in ("structureType", "profileType", "compositeId", "profileId")] for d in details]
+    token = plan_token("dims", idx, plan, favorite_name, structure, skins)
     return {"story": {"index": idx, "name": st.get("name")}, "favorite_name": favorite_name, "plan": plan,
+            "summary": {"walls": len(plan), "composite_walls": sum(r["structure"] == "Composite" for r in plan),
+                        "expected_value_unknown": sum(r["expected_basis"] == "unknown" for r in plan)},
             "skipped": skipped, "unreadable": bad, "plan_token": token}
 
 
@@ -389,9 +515,17 @@ def preview_wall_thickness_dimensions_impl(gw, port, story, wall_guids=None, pos
     project = project_identity(gw, port)
     p = build_wall_dimension_plan(gw, port, story, wall_guids, position_ratio, favorite_name)
     token = issue_preview(gw, port, project, p["plan_token"])
+    n, warn = p["summary"], ""
+    if n["composite_walls"]:
+        warn += (f" {n['composite_walls']} composite wall(s): their dimensions will show the core thickness, not the total. "
+                 "Tell the user before asking for confirmation.")
+    if n["expected_value_unknown"]:
+        warn += (f" The expected value is unknown for {n['expected_value_unknown']} wall(s), see expected_note: apply "
+                 "lists the values read back for the user to check.")
     return p | {"plan_token": token, "preview_only": True,
                 "note": ("Computed from a read of the model; nothing changed. One associative thickness dimension per "
-                         "straight wall, at position_ratio along its reference line, measured across the wall.") + SINGLE_USE_NOTE}
+                         "straight wall, at position_ratio along its reference line, measured across the wall. "
+                         "expected_value_m is what the dimension is expected to show.") + warn + SINGLE_USE_NOTE}
 
 
 def apply_wall_thickness_dimensions_impl(gw, port, story, plan_token_: str, wall_guids=None,
@@ -423,10 +557,40 @@ def apply_wall_thickness_dimensions_impl(gw, port, story, plan_token_: str, wall
         for (r, gid), row in zip(created, ac.details_of(gw, port, [gid for _, gid in created], ["type"])):
             if "error" in row or row.get("type") != "Dimension":
                 mismatched.append({"wall": r["wall"], "guid": gid, "read_back": row.get("type") or "missing"})
+        missing = {m["guid"] for m in mismatched}
+        present = [(r, gid) for r, gid in created if gid not in missing]
+        values = {gid: v for (_, gid), v in zip(present, _dimension_values(gw, port, present))}
+        differ, unchecked, matched = [], [], 0
+        for r, gid in present:
+            value, reason = values[gid]
+            expected = r["expected_value_m"]
+            row = {"wall": r["wall"], "wall_guid": r["wall_guid"], "dimension_guid": gid, "expected_value_m": expected,
+                   "read_value_m": value}
+            if value is None:
+                unchecked.append(row | {"reason": reason})
+            elif expected is None:
+                unchecked.append(row | {"reason": "expected value unknown, see expected_note of the preview"})
+            elif abs(value - expected) > DIMENSION_TOL:
+                differ.append(row)
+            else:
+                matched += 1
+        note = NOT_ATOMIC
+        if differ:
+            note += (f" {len(differ)} dimension(s) show another value than previewed, see value_mismatch. They are already "
+                     "in the model and nothing was deleted or changed: show them to the user, who can take the write back "
+                     "with Undo.")
+        if unchecked:
+            note += (f" NOT all values were checked: {len(unchecked)} dimension(s) in value_not_checked. Show the user the "
+                     "values read back and the reasons, and ask the user to check them in Archicad.")
         return with_preview_result({"story": p["story"], "attempted": len(p["plan"]),
-                "created": [{"wall": r["wall"], "dimension_guid": gid} for r, gid in created],
-                "write_failed": failed, "read_back_mismatch": mismatched, "skipped": p["skipped"],
-                "success": not failed and not mismatched, "note": NOT_ATOMIC})
+                "created": [{"wall": r["wall"], "dimension_guid": gid, "expected_value_m": r["expected_value_m"],
+                             "read_value_m": values.get(gid, (None, None))[0]} for r, gid in created],
+                "write_failed": failed, "read_back_mismatch": mismatched, "values_matched": matched,
+                **_shown("value_mismatch", differ), **_shown("value_not_checked", unchecked),
+                "value_tolerance_m": DIMENSION_TOL, "skipped": p["skipped"],
+                "verification": ("mismatch" if differ or mismatched else
+                                 "checked" if matched == len(p["plan"]) else "unverified"),
+                "success": not failed and not mismatched and not differ, "note": note})
 
 
 # ---------------------------------------------------------------- registration
@@ -483,14 +647,20 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
     def preview_wall_thickness_dimensions(port: int, story: str, wall_guids: list[str] | None = None,
                                           position_ratio: float = 0.5, favorite_name: str | None = None) -> dict:
         """Preview one associative wall-thickness dimension per straight wall of a story (or only wall_guids), placed
-        at position_ratio along the wall, optionally from a Dimension favorite. Nothing changes."""
+        at position_ratio along the wall, optionally from a Dimension favorite. Each wall has expected_value_m, what
+        its dimension should show: the wall thickness, or the core thickness (not the total) on composite walls.
+        summary counts the composite walls and those whose value is unknown; tell the user both before asking for
+        confirmation. Nothing changes."""
         return preview_wall_thickness_dimensions_impl(gateway_provider(), port, story, wall_guids, position_ratio,
                                                       favorite_name)
 
     def apply_wall_thickness_dimensions(port: int, story: str, plan_token: str, wall_guids: list[str] | None = None,
                                         position_ratio: float = 0.5, favorite_name: str | None = None) -> dict:
         """Create the dimensions previewed by preview_wall_thickness_dimensions, with the same arguments including
-        favorite_name. Call only after the user confirmed that preview. Reads the new dimensions back."""
+        favorite_name. Call only after the user confirmed that preview. Reads the value of every new dimension back
+        and compares it with the preview: value_mismatch lists the differences (success is then false, the dimensions
+        stay in the model), value_not_checked those that could not be compared. Only verification "checked" means that
+        all values match."""
         return apply_wall_thickness_dimensions_impl(gateway_provider(), port, story, plan_token, wall_guids,
                                                     position_ratio, favorite_name)
 
