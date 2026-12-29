@@ -667,7 +667,8 @@ def test_the_story_is_read_last_before_sending():
     token, calls, real = preview(gw, [DOOR])["plan_token"], [], gw.tapir
     gw.tapir = lambda port, name, p=None: calls.append(name) or real(port, name, p)
     batch.apply_command_batch_impl(gw, 1, token)
-    assert calls[calls.index("ExecuteCommands") - 1] == "GetStories"
+    sent = calls.index("ExecuteCommands")
+    assert calls[sent - 2:sent] == ["GetStories", "GetProjectInfo"]
 
 
 def test_a_switch_between_the_checks_and_sending_is_refused():

@@ -17,6 +17,7 @@
 - Changed: `check_walking_distance` now counts designated exits only (stair zones, doors into them, doors named in `exit_doors` by GUID or Element ID, `exit_door_keywords`, or `passages` with `exit: true`), blocks undesignated one-sided exterior doors during pathfinding and lists them in `undesignated_exterior_doors`, reports exit recognition bases in `exits`, and fails with candidate exterior doors when no exit is designated. Set back to `retest` on Archicad 28 pending live retesting.
 - Knowledge site: Domain, Skill and tool pages now show the Archicad 28 (Windows) test status of each tool, read from `versions.py`, on a separate line from the architect review status of the method, and are also generated under `en/`.
 - Rebased the skill authoring standard on the upstream rules and made its machine-checkable rules part of `pytest`; four skills gained a missing port step or `Read-only` note.
+- Changed, offline tests only: batch previews now list the absolute bottom elevation of every new wall, bind it to the story level and read it back after the write (tolerance 1 mm). A story the project does not have is refused before the trial run. The project is checked once more as the last read before the batch is sent.
 
 ## 0.20.0 — 2026-12-29
 

@@ -219,7 +219,7 @@ def test_a_level_that_changes_just_before_sending_refuses_the_apply():
     token = preview(gw, [walls(wall(1))])["plan_token"]
     seen = at_the_last_check(gw, lambda: story_of(gw, 1).update(level=3.5))
     refused(gw, token, r"was 3\.0 m at preview and is 3\.5 m now")
-    assert len(seen) == 4
+    assert len(seen) == 5  # the project is read once more after the stories
 
 
 @pytest.mark.parametrize("other", [
@@ -241,7 +241,8 @@ def test_the_stories_are_read_last_before_sending():
     token, calls, real = preview(gw, [walls(wall(1))])["plan_token"], [], gw.tapir
     gw.tapir = lambda port, name, p=None: calls.append(name) or real(port, name, p)
     batch.apply_command_batch_impl(gw, 1, token)
-    assert calls[calls.index("ExecuteCommands") - 1] == "GetStories"
+    sent = calls.index("ExecuteCommands")
+    assert calls[sent - 2:sent] == ["GetStories", "GetProjectInfo"]
 
 
 # -- The bottom is read back --
@@ -402,10 +403,75 @@ def test_a_story_deleted_just_before_sending_refuses_the_apply():
     refused(gw, token, "is not in the project any more")
 
 
+PROJECT_READS = 8  # four in the preview, four in the apply up to and with the one that claims the token
+
+
 def test_a_batch_without_new_elements_reads_no_more_than_before():
     """One read of the current story with the elements at each of the three snapshots, none before sending."""
     gw, calls = model(), []
     real = gw.tapir
     gw.tapir = lambda port, name, p=None: calls.append(name) or real(port, name, p)
     assert applied(gw, [move()])["written"]
-    assert calls.count("GetStories") == 3 and calls[calls.index("ExecuteCommands", 9) - 1] != "GetStories"
+    sent = calls.index("ExecuteCommands", calls.index("ExecuteCommands") + 1)
+    assert calls.count("GetStories") == 3 and calls[sent - 1] == "GetProjectInfo"
+    assert calls[:sent].count("GetProjectInfo") == PROJECT_READS
+
+
+# -- The project is read last before sending --
+
+DOOR = cmd("CreateDoors", {"ownerWallId": {"guid": WALL}}, key="doorsData")
+BOUND_OR_NOT = pytest.mark.parametrize("commands, is_bound", [([DOOR], True), ([walls(wall(1))], False)],
+                                       ids=["bound to the current story", "not bound"])
+
+
+def during_the_last_story_read(gw, change):
+    """Run change while the stories are read for the last time, after the token is claimed."""
+    real, seen = gw._t_GetStories, []
+
+    def late(p):
+        seen.append(1)
+        if len(seen) == 2:  # the first read belongs to the checks before the token is claimed
+            change()
+        return real(p)
+
+    gw._t_GetStories = late
+    return seen
+
+
+def model_with_doors():
+    gw = model()
+    gw._t_CreateDoors = lambda p: {"elements": [put(gw, gw._created("Door"), 1)]}
+    return gw
+
+
+@BOUND_OR_NOT
+def test_another_project_opened_during_the_last_story_read_gets_nothing(commands, is_bound):
+    """The other project has the same stories, so only the project itself tells them apart."""
+    gw = model_with_doors()
+    out = preview(gw, commands)
+    assert out["new_elements"]["bound_to_current_story"] is is_bound
+    seen = during_the_last_story_read(gw, lambda: setattr(gw, "project_location", "Fixtures/Other.pln"))
+    text = refused(gw, out["plan_token"], "not the one of the preview any more.*Nothing was written.*preview again")
+    assert len(seen) == 2 and len(gw.batches) == 1 and "used up" in text
+
+
+@pytest.mark.parametrize("change", [lambda gw: gw.failing.add("GetProjectInfo"),
+                                    lambda gw: setattr(gw, "_t_GetProjectInfo", lambda p: {}),
+                                    lambda gw: setattr(gw, "project_location", "")], ids=["fails", "empty", "untitled"])
+@BOUND_OR_NOT
+def test_a_project_that_cannot_be_read_before_sending_gets_nothing(commands, is_bound, change):
+    gw = model_with_doors()
+    token = preview(gw, commands)["plan_token"]
+    seen = during_the_last_story_read(gw, lambda: change(gw))
+    refused(gw, token, "Could not read which project is open.*Nothing was written.*preview again")
+    assert len(seen) == 2 and len(gw.batches) == 1
+
+
+@BOUND_OR_NOT
+def test_with_the_same_project_the_batch_is_sent_right_after_the_project_check(commands, is_bound):
+    gw, calls = model_with_doors(), []
+    token, real = preview(gw, commands)["plan_token"], gw.tapir
+    gw.tapir = lambda port, name, p=None: calls.append(name) or real(port, name, p)
+    assert batch.apply_command_batch_impl(gw, 1, token)["success"]
+    sent = calls.index("ExecuteCommands")
+    assert calls[sent - 3:sent] == ["GetProjectInfo", "GetStories", "GetProjectInfo"]

@@ -1178,10 +1178,24 @@ def apply_command_batch_impl(gw: ArchicadGateway, port: int, plan_token_: str, *
     if before["bound"] or any(True for _ in _written_items(commands)):
         # Tapir cannot do these checks inside the write batch.
         current, stories = _story_settings(gw, port)
+        _check_project_before_sending(run, len(commands))  # the last read: the comparisons below ask Archicad nothing
         _check_written_stories(commands, expected.stories, stories)
         if before["bound"]:
             _check_story(expected.story, current, stories)
+    # Without the read of the stories, the project check of run.consume is the last read before sending.
     return _execute(gw, port, commands, undo_name, before)
+
+
+def _check_project_before_sending(run, writes) -> None:
+    """The project check of the shared write flow, once more after the token is claimed: reading the stories took
+    another round trip, in which the user can open another project."""
+    try:
+        run.sending(writes)
+    except Exception as error:
+        what = ("The open project is not the one of the preview any more." if str(error) == STALE_PREVIEW else
+                f"Could not read which project is open ({type(error).__name__}: {error}).")
+        raise ac.ArchicadDataError(f"{what} Nothing was written and the plan_token is used up. Check which project is "
+                                   "open in Archicad, then preview again and ask for confirmation.") from error
 
 
 def _execute(gw, port, commands, undo_name, before):
