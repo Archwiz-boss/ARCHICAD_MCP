@@ -7,7 +7,7 @@ sources:
     resource: references/beam-slab-alignment-archicad.md
     title: "Archwiz Bridge references/beam-slab-alignment-archicad.md"
 name: beam-slab-alignment
-description: Moves straight horizontal Archicad beams of one story so the beam top meets the underside of the slab found at the beam midpoint, with a computed preview, a one-beam calibration, confirmation and level read-back. Use for 降樑, 梁貼樓板底, 樑頂貼齊樓板底, beam top to slab underside.
+description: Moves straight level beams to meet the slab underside. Writes after preview and confirmation. 觸發條件：降樑、梁貼樓板底、樑頂貼齊樓板底、beam top to slab underside。
 ---
 
 # Beam top to slab underside (Archicad)

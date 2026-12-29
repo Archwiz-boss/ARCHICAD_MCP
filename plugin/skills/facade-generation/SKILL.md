@@ -7,7 +7,7 @@ sources:
     resource: references/facade-panels-archicad.md
     title: "Archwiz Bridge references/facade-panels-archicad.md"
 name: facade-generation
-description: Creates a grid of box panels (Morphs) on one side of a straight Archicad wall - panel size, gap, offset and a repeating depth sequence for relief - with a computed preview, confirmation and existence check. Photo analysis stays in the conversation; only flat box panels are built. Use for 立面, 立面板, 格柵, facade panels.
+description: Creates flat box panels (Morphs) on one side of a straight wall. Writes after preview and confirmation. 觸發條件：立面、立面板、格柵、facade panels。
 ---
 
 # Facade panels (Archicad)

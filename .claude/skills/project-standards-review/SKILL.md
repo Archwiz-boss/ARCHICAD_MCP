@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/project-standards-archicad.md
     title: "Archwiz Bridge domain/project-standards-archicad.md"
 name: project-standards-review
-description: Shows the cross-section picture of an Archicad complex profile, the Attribute Manager folder tree with empty folders and unsorted attributes, and the full item tree of a classification system with duplicate IDs. Read-only. Use for 輪廓, 屬性資料夾, 分類系統, 樣板檢查, complex profile, attribute folders, classification tree.
+description: Shows complex profiles, attribute folders and classification trees. Read-only. 觸發條件：輪廓、屬性資料夾、分類系統、樣板檢查、complex profile、attribute folders、classification tree。
 ---
 
 # Project standards review (Archicad)
