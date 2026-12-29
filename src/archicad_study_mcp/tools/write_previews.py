@@ -44,6 +44,10 @@ class PreviewTokens:
             if token not in self._pending:
                 raise ArchicadDataError(STALE_PREVIEW)
 
+    def pending(self, token: str) -> tuple | None:
+        with self._lock:
+            return self._pending.get(token)
+
     def discard(self, token: str) -> None:
         with self._lock:
             self._pending.pop(token, None)
@@ -93,6 +97,12 @@ class PreviewApplication:
         self.used = False
         self._total = self._batch = self._unanswered = self._refused = 0
         self._confirmed: list[str] = []
+
+    def previewed(self):
+        """What the preview was issued for, so a refusal can name what changed. None if it is used, unknown or belongs
+        to another port or project. Only consume() decides whether the write may go out."""
+        port, project, plan_fingerprint = _dedicated_previews.pending(self._token) or (None, None, None)
+        return plan_fingerprint if (port, project) == (self._port, self._project) else None
 
     def consume(self, plan_fingerprint, *, writes: int, confirmation_error=None) -> None:
         """Claim the preview for a number of writes. Nothing may be dispatched before this returns."""

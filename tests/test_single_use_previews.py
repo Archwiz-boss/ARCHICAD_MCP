@@ -153,12 +153,14 @@ def test_preview_requires_saved_project(tracked_workflow):
 
 
 def test_each_preview_issues_a_fresh_token(tracked_workflow):
-    _, preview, apply, command, intercept = tracked_workflow
+    gw, preview, apply, command, intercept = tracked_workflow
     calls = intercept(lambda run, params: run(params))
     first = preview()["plan_token"]
     second = preview()["plan_token"]
     assert first != second
     assert apply(plan_token_=first)["success"]
+    for guid in (g(1), g(2)):
+        gw.elements[guid]["props"][g(20)] = "false"
     assert apply(plan_token_=second)["success"]
     assert calls == [command, command]
 
@@ -391,6 +393,8 @@ def bound_model():
     gw.add_element(g(3), "Wall", 1, dict(gw.elements[g(1)]["details"]))
     for n, name in enumerate(("RecycledRatio", "AcousticNRC", "Mat1_Name"), 9021):
         gw.add_property(g(n), "Green Material", f"GreenMaterial_{name}")
+        for wall in (g(1), g(2)):
+            gw.elements[wall]["props"][g(n)] = None
     other = gw.add_nav("LayoutBook", "LayoutItem", "Floor Plan", "A-102")
     gw.databases[other["navigatorItemId"]["guid"]] = g(9031)
     return gw
