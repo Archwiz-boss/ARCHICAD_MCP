@@ -18,6 +18,8 @@ description: "Archwiz Bridge 的 skill 寫法：以上游規範為底，列出 d
 
 以上游的 Skill 編寫規範[^bim-skill-standard]為底。上游有的規則照做；不同或新增的地方列在「和上游不同的地方」。
 
+建立或修改 skill 前，先照上游確認官方規格是否更新：Agent Skills 規格[^agentskills-spec]、[Best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices)、[官方範例](https://github.com/anthropics/skills)。
+
 方括號裡的代號（例如 `[desc-verb]`）是自動檢查的規則名稱，檢查失敗時的訊息會帶這個代號。
 
 ## Description
@@ -48,7 +50,7 @@ description: "Archwiz Bridge 的 skill 寫法：以上游規範為底，列出 d
 
 - `name` 用小寫英數與單一連字號，和資料夾同名。`GM_inject`、`GM_query` 是上游原名，是例外，不改名。`[name]`
 - `# 標題` 之後寫方法來源：`Method: domain/<entry>.md`（多份寫 `Methods:`），或用上游的 `## Reference` 段落。`[method]`
-- frontmatter 的 `sources` 至少一筆指向該 domain 條目。`[sources]`
+- frontmatter 的 `sources` 至少一筆指向 domain 條目。`[sources]`
 - 流程寫成編號步驟，放在 `## Steps`，或放在以子流程命名的段落。`[steps]`
 - 用到需要 `port` 的工具之前，先寫 `archicad-connect`（或 `list_archicad_instances`）取得 port。`[port]`
 - 工具名稱寫在用到它的步驟裡，名稱必須真的存在。`[tool-exists]`
@@ -79,11 +81,11 @@ description: "Archwiz Bridge 的 skill 寫法：以上游規範為底，列出 d
 
 照上游，滿足任一即可：該 domain 被重複使用 3 次以上；流程涉及 3 個以上工具的特定順序；有明確的觸發關鍵字；流程有條件分支或驗證迴圈。
 
-撰寫時可參考上游的五種設計模式（Sequential Workflow、Iterative Refinement、Context-aware Tool Selection、Domain-specific Intelligence、Utility）。不要求在 skill 內標示。
+照上游，每支 skill 應屬於下列設計模式之一：Sequential Workflow、Iterative Refinement、Context-aware Tool Selection、Domain-specific Intelligence、Utility。上游沒有要求在 skill 內標示，本專案也不要求。
 
 ## 打包
 
-打包後的 skill 要能獨立使用。`python scripts/build_plugin.py` 把引用到的 domain 檔複製到各 skill 的 `references/` 並改寫路徑；`plugin/` 不手改。定期看 Agent Skills 規格[^agentskills-spec]與 `github.com/anthropics/skills` 是否改了 `SKILL.md` 的 frontmatter。
+打包後的 skill 要能獨立使用。`python scripts/build_plugin.py` 把引用到的 domain 檔複製到各 skill 的 `references/` 並改寫路徑；`plugin/` 不手改。
 
 ## 實機驗收
 
@@ -93,6 +95,7 @@ skill 不必寫驗收段落。實機測試放 `live_tests/`，結果記在 `docs
 
 | 上游 | 本專案 | 原因 |
 |---|---|---|
+| 格式含一句「說明何時使用」 | 可由觸發條件承擔，不強制另寫一句 | 要讓中文觸發詞落在前 120 字元，前面放不下第二句；和 Archicad 無關 |
 | 必須有 `## Reference` 段落 | 標題下的 `Method:` 行即可，`## Reference` 也接受 | 同樣是連到 domain。放在步驟前面，AI 在呼叫第一個 Archicad 工具之前就看到要先讀哪一份 |
 | 工具名稱放在 `## 工具` 表格 | 工具名稱寫在步驟裡，表格選用 | Archicad 的寫入工具是 `preview_*`／`apply_*` 成對，順序、相同參數和 `plan_token` 本身就是步驟；另列表格等於多一份要同步的清單 |
 | 範例 description 以中文敘述功能 | 功能句用英文，觸發詞中英並列 | 本 repo 的 skill 以英文撰寫、保留台灣在地用語；這是專案慣例，和 Archicad 無關 |
@@ -100,7 +103,7 @@ skill 不必寫驗收段落。實機測試放 `live_tests/`，結果記在 `docs
 | 沒有要求寫明唯讀或寫入 | 寫明 | Archicad 的批次寫入常常不是一個復原步驟能退回，選 skill 時就要知道會不會改模型 |
 | 沒有觸發詞位置要求 | 第一個中文觸發詞在前 120 字元 | 有些 AI 用戶端只顯示說明的前一百多個字元；和 Archicad 無關 |
 | 沒有要求取得 port | 先取得 port | Archicad JSON API 每個執行中的實例各有一個 port，開兩個專案時選錯會讀寫到另一個專案 |
-| 沒有寫入關卡要求 | 先預覽、確認後才套用 | Archicad 經 Tapir 的批次寫入不是原子操作，中途失敗會留下一部分，事前要讓使用者看過 |
+| 沒有寫入關卡要求 | 先預覽、確認後才套用 | 多數經 Tapir 的 Archicad 批次寫入不是原子操作，中途失敗會留下一部分，事前要讓使用者看過 |
 | 每支至少一個 domain | 同上游；`archicad-connect` 例外 | 它只做連線與版本確認，沒有建築方法，性質接近上游的 Utility |
 | `name` 為 kebab-case | 同上游；`GM_inject`、`GM_query` 例外 | 沿用上游原名 |
 | frontmatter 只有 `name`、`description` 等 | 另有 `type`、`status`、`generated`、`sources` | 本 repo 的 skill 是 OKF v0.3 bundle；和 Archicad 無關 |
