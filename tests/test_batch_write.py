@@ -18,6 +18,7 @@ ZONE, LOCKED, LINKED, PROP = g(1), g(2), g(3), g(50)
 
 def model():
     gw = FakeArchicad()
+    gw.add_story(0, "1F")
     gw.add_element(ZONE, "Zone", details={"height": 3.0}, props={PROP: "a"})
     gw.add_element(LOCKED, "Zone", details={"height": 3.0}, editable=False)
     gw.add_element(LINKED, "Zone", details={"height": 3.0}, hotlink=g(9))
