@@ -78,6 +78,9 @@ _COPIES = {"ElevateElements": "elementsWithElevations", "MirrorElements": "eleme
 _OPENINGS = {"CreateDoors", "CreateWindows"}
 _ABSOLUTE_LINK_COMMANDS = {"CreateWalls", "CreateZones"}
 _LINK_KEYS = ("homeStoryDifference", "newCreationMode", "linkToSettings")
+# Tapir reads a new wall's zCoordinate as absolute only without floorIndex; the batch always has one.
+_WALL_Z = (" For CreateWalls, zCoordinate is the height above the written story, not above project zero: "
+           "subtract the story level from an absolute elevation.")
 
 
 # With these valueStatus values Tapir 3.0.0 ignores propertyValue (enum ValueStatus in multiconn_archicad 0.11.2).
@@ -282,10 +285,11 @@ def _refuse_unwritten_stories(commands: list[dict]) -> None:
                              "a link, write every value of the item in the batch itself.")
     if found:
         more = f" And {len(found) - 10} more." if len(found) > 10 else ""
+        wall_z = _WALL_Z if any(c["command"] == "CreateWalls" for c in commands) else ""
         raise ac.ArchicadDataError(
             f"{' '.join(found[:10])}{more} Nothing was run. Every new element must name its story; the batch does not "
             "guess it from the current story or an elevation. Take the story index from get_stories, write it in the "
-            "field named above, then preview again.")
+            f"field named above, then preview again.{wall_z}")
 
 
 def _short(value) -> str:
@@ -717,6 +721,8 @@ def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[di
                        "apply_command_batch reads the story of every new element back and compares it with the written "
                        "one, a door or window with the story of its host wall; a difference or an unreadable story is "
                        "reported and is no success. Copies cannot be read back.")
+    if any(c["command"] == "CreateWalls" for c in commands):
+        story_note += _WALL_Z + " The read-back compares the story only, not this height."
     for row in placed["stories"]:
         source = row.get("owner_wall_command_index")
         by = sorted({*([] if source is None else [source]), *row.get("owner_wall_changed_by_command_indexes", []),
@@ -1032,6 +1038,7 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         omitted counts. Every new element must name its story as a whole number in its item: floorInd for arcs,
         circles, hatches, hotspots, lines, polylines and splines, floorIndex for the other elements. Without it the
         batch is refused before anything runs; a story is never guessed from the current story or an elevation.
+        For CreateWalls, zCoordinate is the height above the written story, not an absolute elevation.
         Doors and windows have no story field: give ownerWallId, they go on the story of that wall, which is read
         and bound (owner_wall_guid); apply refuses when the wall changed. new_elements gives the story of new
         elements. With a door, a window, a copy or a home story link in the batch, apply refuses when another story

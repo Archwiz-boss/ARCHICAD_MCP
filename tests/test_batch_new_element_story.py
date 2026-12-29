@@ -130,6 +130,17 @@ def applied(commands, gw=None):
     return batch.apply_command_batch_impl(gw, 1, preview(gw, commands)["plan_token"])
 
 
+WALL_Z = "zCoordinate is the height above the written story"
+
+
+@pytest.mark.parametrize("name", ["CreateWalls", "CreateBeams"])
+def test_walls_are_told_what_zcoordinate_counts_from(name):
+    """With floorIndex written, Tapir takes a wall's zCoordinate from that story; the story read-back cannot see
+    a wrong height, so the refusal that asks for the field and the preview both say it."""
+    assert (WALL_Z in not_previewed([cmd(name, item(name))], "no story is written")) == (name == "CreateWalls")
+    assert (WALL_Z in preview(model(), [cmd(name, on(name, 1))])["note"]) == (name == "CreateWalls")
+
+
 def not_previewed(commands, match, gw=None):
     """The preview refuses and nothing reaches Archicad, not even the trial run."""
     gw = gw or model()
