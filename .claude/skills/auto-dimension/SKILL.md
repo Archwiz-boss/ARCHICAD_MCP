@@ -27,7 +27,7 @@ Method: `domain/wall-thickness-dimension-archicad.md`. Only wall-thickness dimen
    - `unverified` with `value_not_checked`: say "created, not checked", not that it failed. The dimensions are in the model. List the walls with the values read back and the reasons, ask the user to check them by hand in Archicad, and mention that undo takes them back. Do not delete them.
    - A `mismatch` can come with `value_not_checked` too: report both lists. `write_failed` lists walls without a dimension.
    When a list was cut, give its `_total` and `_omitted`.
-   When `note` gives a number of times to press Undo, relay it: every 50 walls are one undo step, so one Undo leaves the earlier dimensions in the model.
+   When `note` gives a number of times to press Undo, relay it: every 50 walls are one undo step, so one Undo leaves the earlier dimensions in the model. Also relay any warning in `note` about refused batches or unknown results.
 
 ## Never
 

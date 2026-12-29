@@ -22,7 +22,7 @@ Method: `domain/wall-section-batch-archicad.md`.
 4. Show the list: name, wall, openings covered; `skipped` with reasons; `name_conflicts`. If there are conflicts, ask for another prefix or start number and preview again.
 5. Ask for explicit confirmation; the write is not atomic.
 6. After confirmation only: `apply_wall_sections(...)` with the same arguments plus `plan_token`.
-7. Report `created`, `write_failed` and `read_back_missing`.
+7. Report `created`, `write_failed` and `read_back_missing`. When `note` gives a number of times to press Undo, relay it: every 50 sections are one undo step, so one Undo takes back only the last batch. Also relay any warning in `note` about refused batches or unknown results. Another installed add-on can add undo steps of its own after new sections, also after a single batch: ask the user to look at the name of the step in Edit > Undo.
 
 ## Never
 

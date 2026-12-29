@@ -74,10 +74,40 @@
 <li>碰撞配對清單：兩邊的類型、Element ID、GUID、旗標</li>
 <li>被排除的元件數：其他樓層、熱連結、讀不到</li>
 </ul>
+<h2 id="不會列出的情形">不會列出的情形</h2>
+<p>Archicad 用<strong>套用過接合</strong>的模型判斷碰撞。兩道交叉的牆，圖層交集群組相同時會自動接合，重疊的部分已經清掉，所以不算碰撞。Archicad 28、Tapir 3.2.0 實測：</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>兩道牆</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>交叉，圖層交集群組相同</td>
+<td>不列出，容許值調小也一樣</td>
+</tr>
+<tr>
+<td>交叉，圖層交集群組不同</td>
+<td>列出，本體碰撞</td>
+</tr>
+<tr>
+<td>同一條線上重疊，圖層交集群組相同</td>
+<td>列出，本體碰撞</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>「0 對」不代表沒有交叉的牆。要找交叉或畫重的牆，另外在平面圖或 3D 檢查。</li>
+<li>這是 Archicad 的判斷方式，不是工具漏讀。工具的判斷沒有因此改變。</li>
+<li>其他會自動接合或做實體運算的元件組合沒有逐一測過。</li>
+<li>依 Tapir 3.2.0 的指令說明，不論前景是哪個視窗，都用平面圖的狀態計算，包含牆的接合與依優先度的切割（只實測過平面圖在前景）。</li>
+</ul>
 <h2 id="判讀注意">判讀注意</h2>
 <ul>
 <li>樓板和牆、梁和柱在接合處常有建模上的正常重疊，這類結果數量多但不一定是問題。先看類型配對統計，再決定要細看哪一類。</li>
-<li>碰撞結果只代表模型狀態，不代表施工時一定衝突，也不代表沒有回報的地方一定沒問題（例如元件放錯樓層或被排除）。</li>
+<li>碰撞結果只代表模型狀態，不代表施工時一定衝突，也不代表沒有回報的地方一定沒問題（例如元件放錯樓層、被排除，或上面說的接合）。</li>
 <li>要在畫面上看到結果，可以把清單交給高亮工具（見 <a href="../d/element-highlight-by-value.html">element-highlight-by-value.md</a>），用完記得清除。</li>
 </ul></div><aside class="doc-info"><div class="table"><table class="info"><tr><th>來源檔</th><td><a class="mono" href="https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/clash-detection-archicad.md">domain/clash-detection-archicad.md</a></td></tr><tr><th>Archicad</th><td>25、26、27、28、29</td></tr><tr><th>產生</th><td>claude-code/claude-opus-5-5 · 2026-12-21</td></tr><tr><th>被這些 skill 引用</th><td><a href="../s/detect-clashes.html">detect-clashes</a></td></tr><tr><th>出處</th><td><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/mep-csa-clash-detection.md">BIM_MCP_study MEP vs CSA 碰撞偵測流程 SOP（Revit 版）</a><br><a href="https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-adapter-boundary.md">BIM_MCP_study Archicad 轉譯邊界 第 3 節 B</a><br><a href="https://github.com/ENZYME-APD/tapir-archicad-automation">Tapir Add-On for Archicad（GetCollisions）</a></td></tr><tr><th>標籤</th><td><span class="tag plain">clash</span> <span class="tag plain">collision</span> <span class="tag plain">碰撞</span> <span class="tag plain">干涉</span> <span class="tag plain">穿梁</span> <span class="tag plain">穿牆</span> <span class="tag plain">GetCollisions</span></td></tr></table></div></aside></section>
 </main>

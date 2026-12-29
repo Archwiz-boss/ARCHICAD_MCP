@@ -44,7 +44,7 @@
 <li>State the scope limit: model Text elements only, not Layout texts or Labels.</li>
 <li>Ask for explicit confirmation; the write is not atomic (undo in Archicad).</li>
 <li>After confirmation only: <code>apply_text_edits(port, search, plan_token, replace, move_dx_m, move_dy_m, story, case_sensitive)</code> with the same arguments.</li>
-<li>Report <code>success</code>; if false, list <code>write_failed</code> and <code>read_back_mismatch</code>.</li>
+<li>Report <code>success</code>; if false, list <code>write_failed</code> and <code>read_back_mismatch</code>. When <code>note</code> gives a number of times to press Undo, relay it: every 100 texts are one undo step, so one Undo takes back only the last batch. Also relay any warning in <code>note</code> about refused batches or unknown results.</li>
 </ol>
 <h2 id="never">Never</h2>
 <ul>

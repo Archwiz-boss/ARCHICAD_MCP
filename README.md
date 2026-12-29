@@ -23,7 +23,7 @@
 
 Archwiz Bridge 是供 Graphisoft® Archicad® 軟體使用的開源 MCP 伺服器，讓 AI 在 Archicad 裡完成具體的建築工作流。本專案是 [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) 的 Archicad 對應版：同樣用「domain SOP + skill + 具名工具」三層，把建築師的作業方法交給 AI 執行。
 
-> **狀態：0.19.1，所有批次完成，Archicad 28 部分工具通過實機測試。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（加上批次寫入閘門與官方 API 補充工具，共 75 支工具）已完成。Archicad 28（Windows）有 56 支通過，19 支可以執行但數值未核對，0 支待重測。牆厚標註（預覽與套用）在複合牆上標到的是核心厚度，不是總厚；預覽會標出複合牆與預期的標註值，套用後讀回數字核對，數字不同或無法核對都不算成功，已用 Tapir 3.2.0 重測通過，其中讀回數字不同與讀取失敗的處理只有離線測試。批次寫入（`preview_command_batch`、`apply_command_batch`）改了樓層標高、宿主牆與 Zone 樓層的判斷後，已用 Tapir 3.2.0 重測通過；建柱、建梁、軸線、立面板、放置視圖與綠建材寫入也用 3.2.0 重測通過；其他工具的實測用的是 Tapir 3.0.0。踢腳、粉刷算量（`get_zone_takeoff`）、外部開口（`get_exterior_openings_by_zone`）與隔間牆算量（`get_wall_takeoff`）改版後已重測，和手算相符；讀取失敗與缺資料時的處理只有離線測試。Archicad 25、26、27、29 與 macOS 只跑過離線測試。逐支結果見 [docs/version-support.md](docs/version-support.md)。
+> **狀態：0.19.1，所有批次完成，Archicad 28 部分工具通過實機測試。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（加上批次寫入閘門與官方 API 補充工具，共 75 支工具）已完成。Archicad 28（Windows）有 57 支通過，18 支可以執行但數值未核對，0 支待重測。牆厚標註（預覽與套用）在複合牆上標到的是核心厚度，不是總厚；預覽會標出複合牆與預期的標註值，套用後讀回數字核對，數字不同或無法核對都不算成功，已用 Tapir 3.2.0 重測通過，其中讀回數字不同與讀取失敗的處理只有離線測試。批次寫入（`preview_command_batch`、`apply_command_batch`）改了樓層標高、宿主牆與 Zone 樓層的判斷後，已用 Tapir 3.2.0 重測通過；建柱、建梁、軸線、立面板、放置視圖、綠建材寫入與帷幕牆也用 3.2.0 測試通過；其他工具只用 3.2.0 抽測，完整的實測用的是 Tapir 3.0.0。踢腳、粉刷算量（`get_zone_takeoff`）、外部開口（`get_exterior_openings_by_zone`）與隔間牆算量（`get_wall_takeoff`）改版後已重測，和手算相符；讀取失敗與缺資料時的處理只有離線測試。Archicad 25、26、27、29 與 macOS 只跑過離線測試。逐支結果見 [docs/version-support.md](docs/version-support.md)。
 
 ## 架構
 
@@ -167,7 +167,7 @@ Tapir 安裝程式、各 client 設定檔位置、macOS、DXF 選用套件與疑
 | `get_curtain_wall_panels` | read | 帷幕牆面板類別與面板網格 | `curtain-wall` |
 | `preview_curtain_panel_pattern` | read | 預覽依重複樣式指定面板類別 | `curtain-wall` |
 | `apply_curtain_panel_pattern` | **write** | 依確認過的預覽改帷幕牆樣式中的面板類別並讀回 | `curtain-wall` |
-| `preview_facade_panels` | read | 預覽牆面上的造型板件陣列 | `facade-generation` |
+| `preview_facade_panels` | read | 預覽牆面上的造型板件陣列（需要 Tapir 3.2.0 以上） | `facade-generation` |
 | `apply_facade_panels` | **write** | 依確認過的預覽建立造型板件 | `facade-generation` |
 | `check_walking_distance` | read | 網格最短路徑估算各 Zone 到出口的步行距離（待核驗） | `walking-egress-review` |
 | `list_layers` | read | 圖層與隱藏、鎖定、線框狀態 | `view-category-visibility` |

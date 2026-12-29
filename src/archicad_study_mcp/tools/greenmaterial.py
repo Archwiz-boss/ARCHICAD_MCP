@@ -19,6 +19,7 @@ from archicad_study_mcp.tools.write_previews import (
     SINGLE_USE_NOTE, PreviewInputError, apply_preview, issue_preview, project_identity, with_preview_result,
 )
 from archicad_study_mcp.tools.edits import plan_token
+from archicad_study_mcp.tools.undo import outcome, undo_note
 
 PREFIX = "GreenMaterial_"
 GLOBAL_FIELDS = {"Certified": "Boolean", "RecycledRatio": "Number", "AcousticNRC": "Number"}
@@ -375,7 +376,7 @@ def apply_green_material_write_impl(gw, port, element_guids, plan_token_: str, c
                 "skipped_not_editable": p["skipped_not_editable"],
                 "written_with_expired_licence": p["expired_licences"] if allow_expired else [],
                 "success": not failed and not mismatched,
-                "note": "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."})
+                "note": undo_note((outcome(x, x.get("success")) for x in res), ac.BATCH, "values")})
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:

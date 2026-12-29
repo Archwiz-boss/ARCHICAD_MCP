@@ -14,9 +14,11 @@ from archicad_study_mcp.tools.write_previews import (
     SINGLE_USE_NOTE, PreviewInputError, apply_preview, issue_preview, project_identity, with_preview_result,
 )
 from archicad_study_mcp.tools.edits import _results, plan_token
+from archicad_study_mcp.tools.undo import outcome, undo_note
+from archicad_study_mcp.versions import TapirVersionError, require_facade_tapir
 
-NOT_ATOMIC = "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."
 MAX_PANELS = 2000
+PANEL_BATCH = 100
 FACE_GAP_M = 0.02
 
 
@@ -197,7 +199,7 @@ def apply_curtain_panel_pattern_impl(gw, port, cw_guid, pattern, plan_token_: st
         raise ac.ArchicadDataError(p["blocked"] + " Nothing was changed.")
     name = p["curtain_wall"]
     if not p["plan"]:
-        return {"curtain_wall": name, "attempted": 0, "success": True, "note": NOT_ATOMIC}
+        return {"curtain_wall": name, "attempted": 0, "success": True, "note": undo_note([], 1, "panels")}
     res = _results(gw.tapir(port, "ModifyCurtainWalls", {"curtainWallsWithDetails": [
         {"elementId": {"guid": cw_guid}} | p["_fields"]]}), 1, "ModifyCurtainWalls")[0]
     failed = [] if res.get("success") else [ac.error_text(res) or "ModifyCurtainWalls failed"]
@@ -210,13 +212,31 @@ def apply_curtain_panel_pattern_impl(gw, port, cw_guid, pattern, plan_token_: st
     got = {(c["row"], c["col"]): c["class_index"] for c in now["cells"]}
     mismatched = [{"row": r, "col": c, "expected": names.get(cls), "read_back": names.get(got.get((r, c)))}
                   for (r, c), cls in p["_wanted"].items() if got.get((r, c)) != cls]
+    wrote = outcome(res, res.get("success"))
+    if not wrote and (any(moved) or got != {(c["row"], c["col"]): c["class_index"] for c in before["cells"]}):
+        wrote = None  # the wall did change, so a refusal does not prove that nothing was written
     return {"curtain_wall": name, "attempted": len(p["plan"]), "method": p["method"], "write_failed": failed,
             "read_back_mismatch": mismatched, "grid_changed": any(moved),
             "success": not failed and not mismatched and not any(moved),
-            "note": ("The panel grid moved; undo in Archicad (Ctrl+Z). " if any(moved) else "") + NOT_ATOMIC}
+            "note": (("The panel grid moved; undo in Archicad (Ctrl+Z). " if wrote else "The panel grid moved. ")
+                     if any(moved) else "") + undo_note([wrote], 1, "panels") +
+                    (" If the step shown there is this change of the curtain wall, press Undo once."
+                     if any(moved) and not wrote else "")}
 
 
 # ---------------------------------------------------------------- facade panels (morph boxes on a wall face)
+
+def _require_tapir(gw, port) -> None:
+    """Refuse before anything else is read, so no preview is issued that could not be applied."""
+    try:
+        version = gw.tapir(port, "GetAddOnVersion", {}).get("version")
+    except Exception:  # an unknown version counts as too old
+        version = None
+    try:
+        require_facade_tapir(version)
+    except TapirVersionError as error:
+        raise ac.ArchicadDataError(str(error)) from error
+
 
 def _wall_centre_offset(gw, port, wall_guid: str, d: dict) -> tuple[float | None, str | None]:
     """Signed distance from the reference line to the middle of the wall body, positive on the left of start → end.
@@ -301,6 +321,7 @@ def build_facade_plan(gw, port, wall_guid: str, panel_width_m: float, panel_heig
 def preview_facade_panels_impl(gw, port, wall_guid, panel_width_m, panel_height_m, gap_m=0.0, depths_m=None,
                                side="right", face_offset_m=None, bottom_m=0.0, top_m=None,
                                favorite_name: str | None = None, layer_index: int | None = None) -> dict:
+    _require_tapir(gw, port)
     project = project_identity(gw, port)
     p = build_facade_plan(gw, port, wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m,
                           bottom_m, top_m, favorite_name, layer_index)
@@ -314,13 +335,14 @@ def preview_facade_panels_impl(gw, port, wall_guid, panel_width_m, panel_height_
 def apply_facade_panels_impl(gw, port, wall_guid, panel_width_m, panel_height_m, plan_token_: str, gap_m=0.0,
                              depths_m=None, side="right", face_offset_m=None, bottom_m=0.0, top_m=None,
                              favorite_name: str | None = None, layer_index: int | None = None) -> dict:
+    _require_tapir(gw, port)
     with apply_preview(gw, port, plan_token_) as run:
         p = build_facade_plan(gw, port, wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m,
                               bottom_m, top_m, favorite_name, layer_index)
         run.consume(p["plan_token"], writes=len(p["plan"]))
         ac.show_story(gw, port, p["story_index"])
-        created, failed = [], []
-        for part in ac.chunks(p["plan"], 100):
+        created, failed, wrote = [], [], []
+        for part in ac.chunks(p["plan"], PANEL_BATCH):
             data = []
             for r in part:
                 m = {"basePoint": r["base"], "size": r["size"], **p["axes"]}
@@ -336,13 +358,14 @@ def apply_facade_panels_impl(gw, port, wall_guid, panel_width_m, panel_height_m,
             for r, x in zip(part, out):
                 gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
                 run.answered(gid)
+                wrote.append(outcome(x, gid))
                 (created.append(gid) if gid else failed.append({"row": r["row"], "col": r["col"],
                                                                 "error": ac.error_text(x)}))
         missing = [g for g, row in zip(created, ac.details_of(gw, port, created, ["type"]))
                    if "error" in row or row.get("type") != "Morph"]
         return with_preview_result({"wall": p["wall"], "attempted": len(p["plan"]), "created": len(created), "morph_guids": created[:200],
                 "write_failed": failed[:50], "read_back_missing": missing, "success": not failed and not missing,
-                "note": NOT_ATOMIC})
+                "note": undo_note(wrote, PANEL_BATCH, "panels")})
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
@@ -370,8 +393,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                               layer_index: int | None = None) -> dict:
         """Preview a grid of box panels (morphs) on one side of a straight wall: panel size, gap, a repeating list of
         depths for relief, offset from the reference line, optionally from a Morph favorite or on a layer (index from
-        list_layers; needed when the Morph tool default points to a layer the project does not have). Nothing changes;
-        returns a plan_token."""
+        list_layers; needed when the Morph tool default points to a layer the project does not have). Needs Tapir 3.2.0
+        or later and refuses otherwise. Nothing changes; returns a plan_token."""
         return preview_facade_panels_impl(gateway_provider(), port, wall_guid, panel_width_m, panel_height_m, gap_m,
                                           depths_m, side, face_offset_m, bottom_m, top_m, favorite_name,
                                           layer_index)
@@ -381,7 +404,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                             face_offset_m: float | None = None, bottom_m: float = 0.0, top_m: float | None = None,
                             favorite_name: str | None = None, layer_index: int | None = None) -> dict:
         """Create the facade panels previewed by preview_facade_panels, with the same arguments including favorite_name
-        and layer_index. Call only after the user confirmed that preview. Switches Archicad to the wall's story. Checks the new morphs exist."""
+        and layer_index. Call only after the user confirmed that preview. Switches Archicad to the wall's story.
+        Checks the new morphs exist. Needs Tapir 3.2.0 or later and refuses otherwise."""
         return apply_facade_panels_impl(gateway_provider(), port, wall_guid, panel_width_m, panel_height_m,
                                         plan_token, gap_m, depths_m, side, face_offset_m, bottom_m, top_m,
                                         favorite_name, layer_index)

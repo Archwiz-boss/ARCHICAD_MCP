@@ -20,7 +20,7 @@ Method: `domain/zone-numbering.md`. Read it first; it defines the two mandatory 
 2. `preview_zone_numbering(port, story, start_number)`; default `y_tolerance_m` is 3.
 3. Show the user: resolved story, count, number range, the ordered list (name, old → new), `skipped` with reasons, `conflicts`, `dry_run_failures`.
 4. If `conflicts` or `dry_run_failures` are non-empty, stop and ask how to resolve. Do not apply.
-5. Ask for explicit confirmation. State that the batch write is not atomic and can be undone in Archicad.
+5. Ask for explicit confirmation. State that the batch write is not atomic and can be undone in Archicad. After apply: when `note` gives a number of times to press Undo, relay it: every 500 zones are one undo step, so one Undo takes back only the last batch. Also relay any warning in `note` about refused batches or unknown results.
 6. After confirmation only: `apply_zone_numbering(port, story, start_number, plan_token)` with the same arguments.
 7. Report `success`. If false, list `write_failed` and `read_back_mismatch` element by element. Never claim success from the call returning.
 

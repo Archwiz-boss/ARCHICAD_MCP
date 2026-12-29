@@ -20,7 +20,7 @@ Method: `domain/grid-setout-archicad.md`.
 2. Ask for bay spacings in metres (x left to right, y bottom to top), origin, extension and labels.
 3. `preview_create_grids(...)`; show lines with labels; warn if grids already exist.
 4. After confirmation: `apply_create_grids(...)` with the same arguments plus `plan_token`.
-5. Report `created` and mismatches; if labels were not written, say so.
+5. Report `created` and mismatches; if labels were not written, say so. If every line was refused or the result is unknown, relay `note`: check the model and the name of the step in Edit > Undo before pressing Undo.
 
 ## Single-use preview (live-tested on Archicad 28; the report of an interrupted write has offline tests only)
 

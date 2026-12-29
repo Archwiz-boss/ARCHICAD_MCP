@@ -17,9 +17,10 @@ from archicad_study_mcp.tools.write_previews import (
 from archicad_study_mcp.tools.edits import TOL, _results, plan_token
 from archicad_study_mcp.tools.stories import resolve_story
 from archicad_study_mcp.tools.takeoff import _on_story
+from archicad_study_mcp.tools.undo import outcome, undo_note
 
-NOT_ATOMIC = "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."
 STRUCTURAL_IFC = ["IfcBeam", "IfcColumn", "IfcMember", "IfcSlab", "IfcFooting", "IfcPile", "IfcWall"]
+BEAM_BATCH = 100
 
 
 # ---------------------------------------------------------------- beam top to slab underside
@@ -111,11 +112,12 @@ def apply_beam_slab_alignment_impl(gw, port, story, plan_token_: str, max_gap_m=
     p = build_beam_alignment_plan(gw, port, story, max_gap_m, beam_guids)
     if p["plan_token"] != plan_token_:
         raise ac.ArchicadDataError("The model changed since the preview (plan_token differs). Preview again.")
-    failed = []
-    for part in ac.chunks(p["plan"], 100):
+    failed, wrote = [], []
+    for part in ac.chunks(p["plan"], BEAM_BATCH):
         res = gw.tapir(port, "ModifyBeams", {"beamsWithDetails": [
             {"elementId": {"guid": r["guid"]}, "level": r["new_level_m"]} for r in part]})
         for r, x in zip(part, _results(res, len(part), "ModifyBeams")):
+            wrote.append(outcome(x, x.get("success")))
             if not x.get("success"):
                 failed.append({"beam": r["beam"], "error": ac.error_text(x)})
     ids = [r["guid"] for r in p["plan"]]
@@ -125,7 +127,8 @@ def apply_beam_slab_alignment_impl(gw, port, story, plan_token_: str, max_gap_m=
         if not isinstance(got, (int, float)) or abs(got - r["new_level_m"]) > 1e-4:
             mismatched.append({"beam": r["beam"], "expected": r["new_level_m"], "read_back": got})
     return {"story": p["story"], "attempted": len(ids), "write_failed": failed, "read_back_mismatch": mismatched,
-            "skipped": p["skipped"], "success": not failed and not mismatched, "note": NOT_ATOMIC}
+            "skipped": p["skipped"], "success": not failed and not mismatched,
+            "note": undo_note(wrote, BEAM_BATCH, "beams")}
 
 
 # ---------------------------------------------------------------- IFC structural review
@@ -238,10 +241,11 @@ def apply_create_grids_impl(gw, port, x_spacings_m, y_spacings_m, plan_token_: s
         out = gw.tapir(port, "CreateGridElements", {"gridElements": data}).get("elements") or []
         if len(out) != len(data):
             raise ac.ArchicadDataError("CreateGridElements results not aligned with the input; check the model.")
-        created, failed = [], []
+        created, failed, wrote = [], [], []
         for r, x in zip(p["plan"], out):
             gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
             run.answered(gid)
+            wrote.append(outcome(x, gid))
             (created.append((r, gid)) if gid else failed.append({"label": r["label"], "error": ac.error_text(x)}))
         now = {g["guid"]: g for g in get_grids_impl(gw, port)["grid_elements"]}
         mismatched = []
@@ -252,7 +256,8 @@ def apply_create_grids_impl(gw, port, x_spacings_m, y_spacings_m, plan_token_: s
                 mismatched.append({"label": r["label"], "guid": gid, "read_back": got and got["start"]})
         return with_preview_result({"attempted": len(data), "created": [{"label": r["label"], "guid": gid} for r, gid in created],
                 "write_failed": failed, "read_back_mismatch": mismatched,
-                "success": not failed and not mismatched, "note": NOT_ATOMIC})
+                "success": not failed and not mismatched,
+                "note": undo_note(wrote, max(len(data), 1), "grid lines")})
 
 
 # ---------------------------------------------------------------- registration

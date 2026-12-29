@@ -68,7 +68,7 @@
 
 中文：
 
-> Archwiz Bridge 是開源的 MCP 伺服器，供 Archicad 軟體使用。AI 可以查詢與檢核模型、計算數量，並在你看過預覽、確認之後才寫入。需要開著 Archicad 25–29，並安裝 Tapir Add-On 3.0.0 以上。實機測試只做過 Windows 的 Archicad 28：75 支工具中 56 支通過，19 支可以執行但數值未核對；其他版本與 macOS 只有離線測試。
+> Archwiz Bridge 是開源的 MCP 伺服器，供 Archicad 軟體使用。AI 可以查詢與檢核模型、計算數量，並在你看過預覽、確認之後才寫入。需要開著 Archicad 25–29，並安裝 Tapir Add-On 3.0.0 以上。實機測試只做過 Windows 的 Archicad 28：75 支工具中 57 支通過，18 支可以執行但數值未核對；其他版本與 macOS 只有離線測試。
 >
 > 同時安裝 [Archwiz Platform](https://mcp.archwiz.net/platform.html) 時，建議只啟用其中一個。
 >
@@ -76,7 +76,7 @@
 
 English:
 
-> Archwiz Bridge is an open-source MCP server for use with Archicad software. AI can query and check the model, calculate quantities, and write only after you have seen a preview and confirmed it. It needs a running Archicad 25–29 and the Tapir Add-On 3.0.0 or later. Live tests cover Archicad 28 for Windows only: of 75 tools, 56 passed and 19 ran with values still to be checked. Other versions and macOS have offline tests only.
+> Archwiz Bridge is an open-source MCP server for use with Archicad software. AI can query and check the model, calculate quantities, and write only after you have seen a preview and confirmed it. It needs a running Archicad 25–29 and the Tapir Add-On 3.0.0 or later. Live tests cover Archicad 28 for Windows only: of 75 tools, 57 passed and 18 ran with values still to be checked. Other versions and macOS have offline tests only.
 >
 > If [Archwiz Platform](https://mcp.archwiz.net/platform.html) is also installed, enable only one of the two at a time.
 >

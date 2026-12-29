@@ -16,7 +16,7 @@ Method: `domain/facade-panels-archicad.md`.
 
 ## Steps
 
-1. `archicad-connect` → `port`; get the wall GUID.
+1. `archicad-connect` → `port`; get the wall GUID. These tools need Tapir 3.2.0 or later and refuse older or unreadable versions (a pre-release such as 3.2.0-beta counts as unreadable): according to the release notes and source code of Tapir, earlier versions turn a new Morph the opposite way, so panels land in the wrong place on walls in some directions (3.2.0 is tested live, 3.0.0 and 3.1.0 are not). If refused, relay the reason and the connected version, and ask the user to update Tapir.
 2. If the user brings a photo, agree panel width, height, gap and depth rhythm from it; state the result as numbers.
 3. `preview_facade_panels(port, wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m, bottom_m, top_m, favorite_name, layer_index)`; `favorite_name` and `layer_index` if any.
 4. Show grid size, favorite, layer index, panel count, first panels and which side they face; confirm the side with the user. Relay `warning` if set.
@@ -33,4 +33,4 @@ Preview in a saved project with a readable location and get confirmation. The pl
 
 ## Known limit: duplicates are not refused
 
-If someone added panels on the same wall after the preview, apply still writes what was previewed, so the model ends up with duplicate or overlapping elements. Applying two previews of the same wall does the same. Tell the user before applying, ask them to check the model afterwards, and mention that Archicad's undo takes the write back.
+If someone added panels on the same wall after the preview, apply still writes what was previewed, so the model ends up with duplicate or overlapping elements. Applying two previews of the same wall does the same. Tell the user before applying, ask them to check the model afterwards, and mention that Archicad's undo takes the write back. When `note` gives a number of times to press Undo, relay it: every 100 panels are one undo step, so one Undo takes back only the last batch. Also relay any warning in `note` about refused batches or unknown results.

@@ -6,6 +6,7 @@ claims to support. Docs (docs/version-support.md) and tests read it from here.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Literal
 
@@ -18,6 +19,9 @@ SUPPORTED_ARCHICAD_VERSIONS: tuple[int, ...] = (25, 26, 27, 28, 29)
 # Lowest Tapir release this project is written against. Older Tapir builds may
 # lack commands; the server reports that instead of failing silently.
 MIN_TAPIR_VERSION = "3.0.0"
+
+# Facade panels alone need a newer Tapir, because CreateMorphs changed the direction in which it turns a Morph.
+FACADE_MIN_TAPIR_VERSION = "3.2.0"
 
 # Each Archicad version is verified on real hardware separately. "offline"
 # means only unit tests have run; it is NOT a claim that the version works.
@@ -48,13 +52,13 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "preview_create_grids", "apply_create_grids", "preview_facade_panels", "apply_facade_panels",
                      "preview_place_views", "apply_place_views", "preview_green_material_write",
                      "apply_green_material_write", "preview_wall_thickness_dimensions",
-                     "apply_wall_thickness_dimensions"), "passed"),
+                     "apply_wall_thickness_dimensions", "get_curtain_wall_panels"), "passed"),
     **dict.fromkeys(("get_version_support", "get_model_summary", "check_zone_area_definitions",
                      "check_parking_spaces", "find_tall_walls", "list_building_materials", "get_unused_attributes",
                      "get_mep_preference_tables", "get_attribute_folders", "get_classification_tree",
                      "get_profile_preview", "get_layout_book", "list_views", "get_grids",
                      "find_ifc_structural_candidates", "get_library_part_usage", "get_zone_contents",
-                     "get_curtain_wall_panels", "check_detectors_by_zone"), "ran"),
+                     "check_detectors_by_zone"), "ran"),
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that
@@ -134,6 +138,31 @@ def _parse(v: str) -> tuple[int, ...]:
         digits = "".join(ch for ch in p if ch.isdigit())
         parts.append(int(digits) if digits else 0)
     return tuple(parts)
+
+
+class TapirVersionError(RuntimeError):
+    """The running Tapir is too old for a tool, or its version could not be read."""
+
+
+def require_facade_tapir(tapir_version: str | None) -> None:
+    """Raise unless the Tapir version is known and new enough for facade panels.
+
+    Only two to four plain numbers count as a version. A pre-release such as 3.2.0-beta may lack the correction, so
+    anything else is treated as unreadable. This is stricter than _parse, which the other checks use."""
+    known = isinstance(tapir_version, str) and re.fullmatch(r"[0-9]{1,9}(\.[0-9]{1,9}){1,3}", tapir_version)
+    if known:
+        have, need = (tuple(map(int, v.split("."))) for v in (tapir_version, FACADE_MIN_TAPIR_VERSION))
+        if have + (0,) * (len(need) - len(have)) >= need:
+            return
+    found = (f"The connected Tapir is {tapir_version}." if known else
+             "The version of the connected Tapir could not be read" +
+             (f" as plain numbers: it says {tapir_version!r}." if tapir_version else "."))
+    raise TapirVersionError(
+        f"Facade panels need Tapir {FACADE_MIN_TAPIR_VERSION} or later. {found} Nothing was created. Reason: according to "
+        "the release notes and source code of Tapir, earlier versions turn a new Morph the opposite way, so on walls in "
+        f"some directions the panels would end up in the wrong place. {FACADE_MIN_TAPIR_VERSION} was checked on a live "
+        "Archicad 28; earlier versions were judged from the source code and not tested live. Ask the user to update Tapir. "
+        "The other tools are not affected.")
 
 
 def tapir_meets_minimum(tapir_version: str | None) -> bool | None:

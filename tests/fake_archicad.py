@@ -40,6 +40,7 @@ class FakeArchicad:
         self.value_requests: list[dict] = []  # GetPropertyValuesOfElements parameters, without the elements
         self.failing: set[str] = set()  # commands that fail as a whole
         self.project_location = "Fixtures/Test.pln"
+        self.tapir_version = "3.2.0"
         self.composites: dict[str, list[tuple[str, float]]] = {}  # composite guid -> (skin type, thickness), outside in
         self.dimension_values: dict[str, float] = {}  # wall guid -> value its dimensions show instead of the real one
         self._n = 10_000
@@ -79,6 +80,9 @@ class FakeArchicad:
         return getattr(self, "_o_" + command.split(".", 1)[1])(parameters or {})
 
     # -- Tapir --
+    def _t_GetAddOnVersion(self, p):
+        return {} if self.tapir_version is None else {"version": self.tapir_version}
+
     def _t_GetProjectInfo(self, p):
         return {"isUntitled": not self.project_location, "isTeamwork": False} | (
             {"projectLocation": self.project_location, "projectPath": self.project_location,
@@ -589,6 +593,12 @@ class FakeArchicad:
         return {"propertyValuesForElements": [
             {"propertyValues": [cell(self.elements[i["elementId"]["guid"]], self._prop_key(x["propertyId"]["guid"]))
                                 for x in p["properties"]]} for i in p["elements"]]}
+
+    def _o_GetLayerAttributes(self, p):
+        names = getattr(self, "official_layer_names", {})
+        return {"attributes": [{"layerAttribute": {"attributeId": a["attributeId"],
+                                                   "name": names[a["attributeId"]["guid"]]}}
+                               for a in p["attributeIds"]]}
 
     def _o_GetTypesOfElements(self, p):
         out = []

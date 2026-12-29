@@ -70,8 +70,8 @@ def test_preview_gives_the_expected_value_and_marks_composites(gw):
     ([], "could not be read"),
     ([("Finish", 0.087), ("Other", 0.2)], "no skin is marked as core"),
     ([("Core", 0.1), ("Other", 0.087), ("Core", 0.1)], "not next to each other"),
-    ([("Core", 0.1), ("Other", 0.087), ("Core", 0.1)], "not tried in Archicad"),
-    ([("Finish", 0.037), ("Core", 0.15), ("Core", 0.1)], "several core skins, which was not tried in Archicad"),
+    ([("Core", 0.1), ("Other", 0.087), ("Core", 0.1)], "tried on only a few walls in Archicad"),
+    ([("Finish", 0.037), ("Core", 0.15), ("Core", 0.1)], "several core skins, which was tried on only a few walls in Archicad"),
     ([("Finish", 0.1), ("Core", 0.1)], "do not add up"),
     ([("Finish", 0.187), ("Core", None)], "could not be read"),
 ], ids=["missing", "empty", "no-core", "split-core", "split-core-untried", "several-cores", "other-total",
@@ -513,3 +513,46 @@ def test_other_profile_is_refused_before_writing(gw):
     with pytest.raises(ArchicadDataError, match="plan_token"):
         apply(gw, p)
     assert not sent(gw)
+
+
+@pytest.mark.parametrize("details, reason", [
+    ({"structureType": "Composite", "compositeId": {"guid": SKINS}}, "no skin is marked as core"),
+    ({"structureType": "Profile"}, "complex profile"),
+    ({"profileType": "Slanted"}, "Slanted"),
+    ({"profileType": "Trapez"}, "Trapez"),
+], ids=["no-core", "complex-profile", "slanted", "double-slanted"])
+def test_wall_kinds_tried_on_a_few_walls_say_so(gw, details, reason):
+    gw.composites[SKINS] = [("Finish", 0.1), ("Other", 0.1)]
+    add_wall(gw, PROFILE, "C", 4, **details)
+    row = preview(gw, PROFILE)["plan"][0]
+    assert reason in row["expected_note"] and "tried on only a few walls in Archicad" in row["expected_note"]
+    assert row["expected_value_m"] is None and row["expected_basis"] == "unknown"
+
+
+def test_wall_kind_never_tried_does_not_claim_a_trial(gw):
+    add_wall(gw, PROFILE, "C", 4, structureType="Other")
+    assert "were not tried in Archicad" in preview(gw, PROFILE)["plan"][0]["expected_note"]
+
+
+@pytest.mark.parametrize("walls", [3, 60])
+def test_note_does_not_ask_to_undo_when_no_dimension_was_created(gw, walls, monkeypatch):
+    _basic_walls(gw, walls)
+    p = preview(gw)
+    answer(gw, monkeypatch, COMMAND, _refuse_all)
+    out = apply(gw, p)
+    assert not out["created"] and not out["success"]
+    assert "Archicad refused every item." in out["note"] and "Nothing was written" not in out["note"]
+    assert ONE_UNDO not in out["note"] and "times" not in out["note"]
+
+
+def test_batch_without_a_clear_answer_makes_the_number_of_undos_uncertain(gw, monkeypatch):
+    _basic_walls(gw, 60)
+    p, calls = preview(gw), []
+
+    def second_silent(reply):
+        calls.append(1)
+        return reply | {"elements": [{} for _ in reply["elements"]]} if len(calls) == 2 else reply
+
+    answer(gw, monkeypatch, COMMAND, second_silent)
+    out = apply(gw, p)
+    assert ONE_UNDO in out["note"] and "The result of 10 item(s) is unknown" in out["note"]

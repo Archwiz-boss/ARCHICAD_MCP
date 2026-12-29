@@ -1,6 +1,13 @@
 # Directory Update Log
 
 ## 2026-12-29
+* **Update**: excel-to-legend no longer treats refused lines and texts as proof that there is nothing to undo; the batch write skills relay that a batch refused completely can mean more undo steps (judged from the source code of Tapir, not reproduced live; offline tests).
+* **Update**: curtain-wall and cad-floor-grid-align no longer treat a refused write as proof that nothing changed (judged from the source code of Tapir, not reproduced live); view-category-visibility goes back one name per run (offline tests).
+* **Update**: curtain-wall and cad-floor-grid-align do not ask for Undo when nothing was written (offline tests).
+* **Update**: view-category-visibility goes back in two runs when layer names contain each other; facade-generation says that a pre-release version of Tapir counts as unreadable (offline tests).
+* **Update**: facade-generation needs Tapir 3.2.0 or later and says why; the refusal of older versions has offline tests only.
+* **Update**: the batch write skills relay how many times to press Undo when a write went out in several batches; view-category-visibility says that undo does not take layer visibility back and how to go back; excel-to-legend says that the empty worksheet stays (tested on Archicad 28 with Tapir 3.2.0).
+* **Update**: detect-clashes says that crossing walls joined by Archicad are not listed.
 * **Update**: auto-dimension follows the live retest on Archicad 28 with Tapir 3.2.0 and relays how many times to press Undo when more than 50 walls were written.
 * **Update**: auto-dimension reports dimensions that were created but not checked as no success, with walls and reasons (offline tests).
 * **Update**: auto-dimension shows the expected dimension values before confirmation, names composite walls and unknown values, and reports `verification` after the values were read back (offline tests).

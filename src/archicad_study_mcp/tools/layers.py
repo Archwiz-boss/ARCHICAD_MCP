@@ -10,8 +10,7 @@ from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.edits import _results, plan_token
 from archicad_study_mcp.tools.openings import keyword_hit
-
-NOT_ATOMIC = "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."
+from archicad_study_mcp.tools.undo import outcome, refused_note, undo_note, unknown_note
 
 
 def _layers(gw, port) -> list[dict]:
@@ -23,10 +22,33 @@ def _layers(gw, port) -> list[dict]:
     return [r for r in rows if isinstance(r, dict) and "error" not in r]
 
 
+def _guid(row: dict) -> str:
+    """The attribute GUID in lower case, empty when Archicad left it out."""
+    ref = row.get("attributeId")
+    return str((ref.get("guid") if isinstance(ref, dict) else None) or "").lower()
+
+
+def _with_official_names(gw, port, rows: list[dict]) -> list[dict]:
+    """Archicad gives add-ons, and so Tapir, only a control character as the name of its built-in layer. The official
+    JSON API gives the name Archicad shows. Without that answer the rows stay as they are."""
+    odd = [r for r in rows if _guid(r) and not any(c.isprintable() and not c.isspace() for c in r.get("name") or "")]
+    if not odd:
+        return rows
+    try:
+        found = gw.official(port, "API.GetLayerAttributes", {"attributeIds": [{"attributeId": r["attributeId"]}
+                                                                              for r in odd]})["attributes"]
+        names = {x["layerAttribute"]["attributeId"]["guid"].lower(): x["layerAttribute"]["name"]
+                 for x in found if "layerAttribute" in x}
+    except Exception:  # only the name is missing; the layer states were read
+        return rows
+    return [r | {"name": names.get(_guid(r)) or r.get("name")} for r in rows]
+
+
 def list_layers_impl(gw: ArchicadGateway, port: int, keyword: str | None = None) -> dict:
     rows = [{"index": r.get("index"), "name": r.get("name"), "hidden": r.get("isHidden"), "locked": r.get("isLocked"),
              "wireframe": r.get("isWireframe"), "intersection_group": r.get("intersectionGroupNr")}
-            for r in _layers(gw, port) if not keyword or keyword_hit(r.get("name"), [keyword])]
+            for r in _with_official_names(gw, port, _layers(gw, port))
+            if not keyword or keyword_hit(r.get("name"), [keyword])]
     return {"layers": rows, "count": len(rows), "hidden": sum(1 for r in rows if r["hidden"]),
             "note": "Hidden/locked is the layer state of the window in front; other windows can differ. "
                     "Saved layer combinations are managed in Archicad."}
@@ -56,7 +78,8 @@ def preview_layer_visibility_impl(gw, port, hide_keywords=None, show_keywords=No
     return p | {"preview_only": True,
                 "note": "Nothing changed. This changes the layer state of the window in front (see window); a worksheet "
                         "or layout keeps its own state. Bring the right window forward first, and "
-                        "record the current combination first if it must be restored."}
+                        "record the current combination first if it must be restored. Archicad's undo (Ctrl+Z) does not "
+                        "take this change back; apply lists the state before the change in previous_state."}
 
 
 def apply_layer_visibility_impl(gw, port, plan_token_: str, hide_keywords=None, show_keywords=None) -> dict:
@@ -72,10 +95,22 @@ def apply_layer_visibility_impl(gw, port, plan_token_: str, hide_keywords=None, 
         for r, x in zip(p["plan"], _results(res, len(p["plan"]), "ModifyLayers")):
             if not x.get("success"):
                 failed.append({"layer": r["name"], "error": ac.error_text(x)})
-    now = {r["attributeId"]["guid"]: bool(r.get("isHidden")) for r in _layers(gw, port)}
+    after = _layers(gw, port)
+    now = {r["attributeId"]["guid"]: bool(r.get("isHidden")) for r in after}
     mismatched = [r["name"] for r in p["plan"] if now.get(r["guid"]) != r["hide"]]
+    nested = any(keyword_hit(q.get("name"), [r["name"]]) or keyword_hit(r["name"], [q["name"]])
+                 for r in p["plan"] for q in after if q.get("name") and q["attributeId"]["guid"] != r["guid"])
     return {"window": p["window"], "attempted": len(p["plan"]), "write_failed": failed, "read_back_mismatch": mismatched,
-            "success": not failed and not mismatched, "note": NOT_ATOMIC}
+            "success": not failed and not mismatched,
+            "previous_state": [{"layer": r["name"], "hidden": not r["hide"]} for r in p["plan"]],
+            "note": "Writes are not atomic. Layer visibility is not in Archicad's undo list: Ctrl+Z does not take it back "
+                    "and can undo earlier work instead. To go back, bring the same window to the front and set the layers "
+                    "in previous_state again with preview_layer_visibility and apply_layer_visibility: hide_keywords for "
+                    "those with hidden true, show_keywords for the others. A keyword also matches other layers whose "
+                    "names contain it, so check that preview." +
+                    (" The name of a layer in previous_state contains the name of another layer, or the other way round. If "
+                     "these layers go back to different states, set one name per run, from the shortest to the longest: in "
+                     "one run a layer that matches both hide and show is refused." if nested else "")}
 
 
 # ---------------------------------------------------------------- table worksheet
@@ -112,7 +147,8 @@ def preview_table_worksheet_impl(gw, port, name, reference_id, rows, col_widths_
         hit = next((r for r in _layers(gw, port) if r.get("index") == layer_index), None)
         if hit is None:
             raise ac.ArchicadDataError(f"No layer with index {layer_index}; see list_layers.")
-        layer = {"index": layer_index, "name": hit.get("name"), "hidden_in_this_window": hit.get("isHidden")}
+        layer = {"index": layer_index, "name": _with_official_names(gw, port, [hit])[0].get("name"),
+                 "hidden_in_this_window": hit.get("isHidden")}
     existing = [d for d in gw.tapir(port, "GetDatabases", {}).get("databases") or []
                 if d.get("name") == name or d.get("referenceId") == reference_id]
     return {"worksheet": {"name": name, "reference_id": reference_id}, "rows": len(rows),
@@ -124,7 +160,32 @@ def preview_table_worksheet_impl(gw, port, name, reference_id, rows, col_widths_
             "preview_only": True,
             "note": "Nothing changed. A new worksheet gets the table as lines and texts, top-left at the origin, sizes "
                     "in model metres. Merged cells are not supported. Without layer_index the lines and texts go to the "
-                    "default layers of the Line and Text tools, which may be hidden in a worksheet."}
+                    "default layers of the Line and Text tools, which may be hidden in a worksheet. Archicad's undo "
+                    "takes back the lines and texts of an apply but leaves the empty worksheet."}
+
+
+def _table_undo_note(name: str, lines: list[bool | None], texts: list[bool | None]) -> str:
+    """Lines and texts are one undo step each. Creating the worksheet is none, so undo leaves it. lines and texts give
+    the outcome of every item sent."""
+    steps = any(lines) + any(texts)
+    if not steps:
+        sent = lines + texts
+        return ((undo_note(sent, len(sent), "lines and texts") if sent else
+                 "Writes are not atomic. No line or text was created, so there is nothing to undo.") +
+                f" The empty worksheet {name!r} is in the project: delete it by hand in Archicad if it is not wanted.")
+    what = "the lines and the texts" if steps == 2 else "the lines" if any(lines) else "the texts"
+    other = [] if steps == 2 else texts if any(lines) else lines  # sent, but nothing of it is confirmed
+    doubt = unknown_note(other.count(None)) or (
+        refused_note("all of the texts" if any(lines) else "all of the lines") if other else "")
+    return (f"Writes are not atomic. Press Undo (Ctrl+Z) {steps} time{'s' if steps > 1 else ''} in Archicad if the result is "
+            f"not wanted: it takes back {what}. The empty worksheet {name!r} stays, because undo does not remove it: delete "
+            "it by hand in Archicad." + doubt)
+
+
+def _table_outcomes(answers: list, sent: int) -> list[bool | None]:
+    """The outcome of every line or text sent, for the undo note only. An item without an answer is unknown."""
+    done = [outcome(x, isinstance(x, dict) and "error" not in x) for x in answers]
+    return done + [None] * (sent - len(done))
 
 
 def apply_table_worksheet_impl(gw, port, name, reference_id, rows, col_widths_m, row_height_m, plan_token_: str,
@@ -158,12 +219,14 @@ def apply_table_worksheet_impl(gw, port, name, reference_id, rows, col_widths_m,
         if n:
             hidden[etype] = n
     warnings = [f"{n} {t} elements were created on a layer that is hidden in the worksheet, so they cannot be seen. Show "
-                "the layer there, or undo and use layer_index." for t, n in hidden.items()]
+                "the layer there, or take the table back as note says and use layer_index." for t, n in hidden.items()]
     return {"worksheet_database": db, "navigator_guid": (made.get("navigatorItemId") or {}).get("guid"),
             "lines_created": len(out_l) - len(bad_l), "texts_created": len(out_t) - len(bad_t),
             "errors": (bad_l + bad_t)[:20], "success": ok and not hidden, "on_hidden_layer": hidden,
             "warnings": warnings,
-            "note": NOT_ATOMIC + " Place the worksheet on a layout with preview_place_views (map=project)."}
+            "note": _table_undo_note(name, _table_outcomes(out_l, len(p["lines"])),
+                                     _table_outcomes(out_t, len(p["texts"]))) +
+                    " Place the worksheet on a layout with preview_place_views (map=project)."}
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:

@@ -127,7 +127,9 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                          limit: int = 200) -> dict:
         """Find collisions between two groups of elements chosen by Archicad element type (e.g. Beam/Column vs
         Wall/Slab), optionally on one story. Read-only. Returns GUID pairs with body/clearance flags, counts by
-        type pair and the most-hit elements; never estimates penetration depth."""
+        type pair and the most-hit elements; never estimates penetration depth. Archicad checks the model with its
+        joins applied: crossing walls it joined (same layer intersection group) are not listed, so 0 pairs does not
+        mean that no walls cross."""
         return check_collisions_impl(gateway_provider(), port, group1_types, group2_types, story, include_hotlinked,
                                      volume_tolerance, surface_check, surface_tolerance, limit)
 

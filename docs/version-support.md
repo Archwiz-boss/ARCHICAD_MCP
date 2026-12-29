@@ -12,6 +12,13 @@
 
 最低 Tapir 版本：3.0.0。Tapir 官方為 Archicad 25–29 的 Windows 與 macOS 都提供 Add-On。
 
+**立面板（`preview_facade_panels`、`apply_facade_panels`）需要 Tapir 3.2.0 以上。** 連到較舊的 Tapir，或讀不到 Tapir 版本時，預覽與套用都會拒絕，不建立任何東西，也不發 `plan_token`；訊息會寫出目前連到的版本。版本只接受兩段到四段純數字，帶後綴（例如 3.2.0-beta）或其他格式一律視為讀不到。其他工具的最低版本仍是 3.0.0。
+
+- 原因：依 Tapir 3.2.0 的發布說明與原始碼，先前版本建立 Morph 時旋轉方向相反，部分方向的牆會把板子放錯位置。
+- 3.2.0：已在 Archicad 28（Windows）實測，30 度牆與沿 Y 牆的兩側位置都正確。
+- 3.0.0、3.1.0：依原始碼判斷，沒有實機測試。
+- 拒絕本身只有離線測試；在 3.2.0 放行已實測。
+
 ## 需要較新版本的工具
 
 依 multiconn_archicad 0.11.2 的指令說明與 Graphisoft `archicad` 套件的各版指令清單整理，正本是 `versions.py` 的 `TOOL_MIN_ARCHICAD`。在較舊的 Archicad 上呼叫這些工具，會直接告知需要哪一版，不會送出指令。`list_archicad_instances` 也會列出目前版本不能用的工具。
@@ -41,19 +48,21 @@
 - 第十輪（2026-12-29）用 **Tapir 3.2.0** 重測 commit 1825795 的 `preview_command_batch`、`apply_command_batch`，指定的 10 項全部通過，改回通過。範圍見[第十輪的範圍](#第十輪的範圍)。
 - 第十一輪（2026-12-29）用 **Tapir 3.2.0** 重測建柱、建梁、軸線、立面板、牆厚標註、放置視圖、綠建材寫入共 14 支（commit 9b5e6f4，綠建材另在 6852e2b 重跑）。12 支改回通過，牆厚標註 2 支因複合牆的標註值不對，維持待重測。範圍見[第十一輪的範圍](#第十一輪的範圍)。
 - 第十二輪（2026-12-29）用 **Tapir 3.2.0** 重測牆厚標註的 2 支：全部項目在 commit ebb726b 測，只有一項和預期不同：超過 50 道時要復原好幾次，訊息沒有寫。訊息在 f0473f1 修正並重跑，次數相符。2 支改回通過。範圍見[第十二輪的範圍](#第十二輪的範圍)。
+- 第十三輪（2026-12-29）用 **Tapir 3.2.0** 抽測 commit c65ad2b：55 支唯讀工具各至少呼叫一次，並測 9 組寫入，沒有發現退步；當時帷幕牆的 3 支因為模型沒有帷幕牆，沒有測到。範圍見[第十三輪的範圍](#第十三輪的範圍)。
+- 第十四輪（2026-12-29）用 **Tapir 3.2.0** 測 commit 0621372 的復原次數與復原後留下的東西、內建圖層名稱、碰撞檢查不列出的牆，以及帷幕牆的 3 支。`get_curtain_wall_panels` 由「未核對」改為通過，另外 2 支維持通過。範圍見[第十四輪的範圍](#第十四輪的範圍)。
 
-第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 只測過第十輪的 2 支與第十一輪的 14 支（其中牆厚標註 2 支在第十二輪重測），其他工具沒有用 3.2.0 重測。
+第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 測過第十輪的 2 支、第十一輪的 14 支（其中牆厚標註 2 支在第十二輪重測），以及第十三、十四輪的抽測。抽測只確認下面列出的情境，不等於每支工具都在 3.2.0 完整重測。
 
-### 通過（56 支）
+### 通過（57 支）
 
 讀取結果與已知答案一致，或寫入後讀回正確：
 
-`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`preview_zone_heights`、`apply_zone_heights`、`preview_zone_numbering`、`apply_zone_numbering`、`preview_finish_code_remap`、`apply_finish_code_remap`、`preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`check_wall_orientation`、`get_green_material_info`、`preview_wall_sections`、`apply_wall_sections`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_text_edits`、`apply_text_edits`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_table_worksheet`、`apply_table_worksheet`、`count_openings_by_zone`、`check_walking_distance`、`get_stories`、`list_properties`、`get_element_table`、`check_duplicate_marks`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`、`get_exterior_openings_by_zone`、`preview_command_batch`、`apply_command_batch`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_create_grids`、`apply_create_grids`、`preview_facade_panels`、`apply_facade_panels`、`preview_place_views`、`apply_place_views`、`preview_green_material_write`、`apply_green_material_write`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions`
+`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`preview_zone_heights`、`apply_zone_heights`、`preview_zone_numbering`、`apply_zone_numbering`、`preview_finish_code_remap`、`apply_finish_code_remap`、`preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`check_wall_orientation`、`get_green_material_info`、`preview_wall_sections`、`apply_wall_sections`、`get_curtain_wall_panels`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_text_edits`、`apply_text_edits`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_table_worksheet`、`apply_table_worksheet`、`count_openings_by_zone`、`check_walking_distance`、`get_stories`、`list_properties`、`get_element_table`、`check_duplicate_marks`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`、`get_exterior_openings_by_zone`、`preview_command_batch`、`apply_command_batch`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_create_grids`、`apply_create_grids`、`preview_facade_panels`、`apply_facade_panels`、`preview_place_views`、`apply_place_views`、`preview_green_material_write`、`apply_green_material_write`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions`
 
 有些情境沒有測到：
 
 - 依類型列出元件的工具，需要平面圖或 3D 視窗在前景；前景是其他視窗時會停止並提示。
-- `apply_curtain_panel_pattern`：沒有測手動改過的框料、多段帷幕牆，以及預覽就該擋下的情況。
+- `get_curtain_wall_panels`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`：只測單段直線的帷幕牆。沒有測手動改過的框料、多段或弧形帷幕牆，以及預覽就該擋下的情況。Tapir 3.2.0 改過的框料保留方式沒有另外核對。
 - `apply_wall_sections`：剖面的高度限制正確，但放到圖紙上的圖面高度沒有變小，原因未查。
 - `apply_table_worksheet`：文字是否看得見，用 API 的可見性篩選確認，沒有用眼睛確認。
 - `check_walking_distance`：距離是網格估算。以直線距離下限、不同格子大小、新舊版比較與追蹤路徑確認，沒有用量測工具逐一核對。前後兩層牆各有一扇門的情況只有離線測試。Zone 只有一部分走不到時，目前和完全沒有路徑顯示同樣的訊息，之後會改成分開列出。
@@ -75,11 +84,11 @@
 - `get_exterior_openings_by_zone`、`get_zone_takeoff` 的警告：開口、Zone 或開口所在的牆讀不到，Zone 缺底部偏移，隱藏圖層的檢查失敗。
 - `get_zone_takeoff`、`get_exterior_openings_by_zone`、`get_wall_takeoff`：開口尺寸或 Zone 高度不是有限數值（例如 NaN）時視為缺值。
 
-### 可執行，數值未核對（19 支）
+### 可執行，數值未核對（18 支）
 
 指令正常回應，但沒有獨立核對數值：
 
-`get_version_support`、`get_model_summary`、`check_zone_area_definitions`、`check_parking_spaces`、`find_tall_walls`、`list_building_materials`、`get_unused_attributes`、`get_mep_preference_tables`、`get_attribute_folders`、`get_classification_tree`、`get_profile_preview`、`get_layout_book`、`list_views`、`get_grids`、`find_ifc_structural_candidates`、`get_library_part_usage`、`get_zone_contents`、`get_curtain_wall_panels`、`check_detectors_by_zone`
+`get_version_support`、`get_model_summary`、`check_zone_area_definitions`、`check_parking_spaces`、`find_tall_walls`、`list_building_materials`、`get_unused_attributes`、`get_mep_preference_tables`、`get_attribute_folders`、`get_classification_tree`、`get_profile_preview`、`get_layout_book`、`list_views`、`get_grids`、`find_ifc_structural_candidates`、`get_library_part_usage`、`get_zone_contents`、`check_detectors_by_zone`
 
 - `check_detectors_by_zone` 只測到「數量不足」，沒有測到距離檢查。
 - `check_parking_spaces`、`find_tall_walls` 這一輪改了讀不到屬性時的處理。`find_tall_walls` 新舊版在實機比較過，有填值的結果相同，但數值沒有逐一核對；第八輪的模型沒有車位；之後另放 6 個車位補測，分組、數量與寬長不足都和手算相同，熱連結與讀不到尺寸的車位沒有測到，所以維持未核對。
@@ -244,6 +253,64 @@
 沒有測到：讀回的數字不同、讀回指令失敗、手動標註的比對、改變尺寸工具預設的複合牆標註方式、Tapir 3.0.0、其他 Archicad 版本、Teamwork 與熱連結。
 
 第十一輪另外測過參考線的六種位置，複合牆的標註值都是核心厚度；單一材料牆的三種位置都等於牆厚。
+
+### 第十三輪的範圍
+
+2026-12-29，Archicad 28 build 3001（Windows）、Tapir 3.2.0、commit c65ad2b。小型測試模型，每一項先寫下預期再執行。這一輪是抽測，不改任何工具的狀態。
+
+**核對過數值：**
+
+- 和 Tapir 3.0.0 的紀錄逐值相同：`get_stories`、`get_zone_takeoff`、`get_exterior_openings_by_zone`、`get_wall_takeoff`。
+- 和官方 JSON API 相同：`get_model_summary`（同類型的數量）、`list_building_materials`（名稱、ID、優先度）、`list_layers`（狀態）、`list_views`（項目）、`get_layout_book`、`check_zone_area_definitions`（只有一致的案例）。
+- 和已知輸入相同：`list_archicad_instances`、`check_detectors_by_zone`、`check_parking_spaces`、`check_finish_codes`、`find_tall_walls`、`get_grids`、`check_green_material_schema`、`get_green_material_info`、`check_collisions`（一道牆穿過兩片板）。
+- 寫入的預覽與讀回一致：Zone 高度、Zone 編號、裝修代碼更名、梁底對齊、文字修改、牆剖面（起訖點與深度）、圖層顯示、表格工作圖、立面板（30 度牆與沿 Y 牆的兩側）。
+
+上面有幾支仍列在「可執行，數值未核對」，因為抽測只核對其中一部分數值。
+
+**只確認可執行，數值沒有核對：** `get_version_support`、`list_properties`、`find_elements`、`get_element_table`、`check_wall_orientation`、`check_duplicate_marks`、`count_openings_by_zone`、`get_library_part_usage`、`get_unused_attributes`、`get_mep_preference_tables`、`find_ifc_structural_candidates`、`check_walking_distance`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`get_profile_preview`、`get_attribute_folders`、`get_classification_tree`、`get_zone_contents`、`highlight_elements_by_value`、`clear_highlight`，以及建柱、建梁、軸線、放置視圖、牆厚標註、綠建材寫入的預覽。
+
+**沒有測到：** `get_curtain_wall_panels`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`，因為模型沒有帷幕牆。這 3 支在[第十四輪](#第十四輪的範圍)補測。
+
+### 第十四輪的範圍
+
+2026-12-29，Archicad 28 build 3001（Windows）、Tapir 3.2.0、commit 0621372。小型測試模型，每一項先寫下預期再執行。
+
+復原次數：每一支各寫入一次「只有一批」與一次「超過一批」，再按復原直到模型回到原狀。
+
+| 工具組 | 每批 | 一批 | 超過一批 | 訊息寫的次數 | 實際按的次數 |
+|---|---|---|---|---|---|
+| 建柱 | 200 支 | 3 支 | 201 支 | 1、2 | 1、2 |
+| 建梁 | 200 支 | 104 支 | 201 支 | 1、2 | 1、2 |
+| 立面板 | 100 片 | 6 片 | 144 片 | 1、2 | 1、2 |
+| 綠建材寫入 | 500 個值 | 9 個值 | 513 個值 | 1、2 | 1、2 |
+| 放置視圖 | 50 個 | 2 個 | 51 個 | 1、2 | 1、2 |
+| 牆剖面 | 50 個 | 1 個 | 55 個 | 1、2 | 剖面本身 1、2；另一個已安裝的附加元件每批多加一步，實際按了 2、4 次 |
+| Zone 高度 | 100 個 | 2 個 | 512 個 | 1、6 | 1、6 |
+| Zone 編號 | 500 個 | 2 個 | 512 個 | 1、2 | 1、2 |
+| 文字修改 | 100 個 | 3 個 | 101 個 | 1、2 | 1、2 |
+| 梁底對齊 | 100 支 | 3 支 | 101 支 | 1、2 | 1、2 |
+| 裝修代碼更名 | 500 個值 | 3 個值 | 502 個值 | 1、2 | 1、2 |
+
+裝修代碼更名用元件 ID 欄位存放代碼來測。以下只有離線測試，是實測之後才加或沒有遇到的情況：其中一批全部沒有寫入時不計入次數，整批被拒絕時補一句實際步驟可能更多；沒有東西要寫時說明不需要復原；每一筆都被拒絕時請使用者先檢查模型並看復原步驟名稱，因為依 Tapir 原始碼判斷，被拒絕的項目仍可能已經改動（沒有實機重現）；整批結果不明時說明可能還有復原步驟；牆剖面提醒其他附加元件的那一句（只有一批時也會提醒）。
+
+| 其他項目 | 結果 |
+|---|---|
+| 圖層顯示 | 寫入前後，Archicad 的復原清單相同，按復原不會改回。實測只改了 1 個圖層；照回傳的 `previous_state` 用同一組工具改回，全部圖層狀態和原來相同。名稱互相包含時由短到長、一次一個名稱改回，只有離線測試 |
+| 表格工作圖 | 有文字的表格按 2 次復原，沒有文字的按 1 次，線與文字全部退回。空的工作圖留著，和訊息相同。線或文字全部被拒絕、結果不明時的說明只有離線測試 |
+| 內建圖層名稱 | Tapir 回的名稱是控制字元 0x14，`list_layers` 與表格預覽改顯示官方 JSON API 的名稱；其他 40 個圖層的名稱不變 |
+| 碰撞檢查的交叉牆 | 圖層交集群組相同（Archicad 會接合）：0 對，容許值調小也一樣。交集群組不同：1 對。同一條線上重疊的兩道牆：1 對 |
+| 牆厚標註 | 預期值不明的原因改寫成「只在少數幾道牆試過」，只看預覽，沒有套用 |
+
+帷幕牆：用 Tapir 的 `CreateCurtainWalls` 建一道 6 × 3 m、分格 1 × 1 m 的單段直線帷幕牆，共 3 列 6 欄 18 片，有兩種面板類別。
+
+| 步驟 | 結果 |
+|---|---|
+| 讀面板 | 3 列、6 欄、18 片。每片重心都在算出的格位，工具的格子和直接用 Tapir 讀到的類別逐格相同 |
+| 預覽 | 要改的片數和手算相同：棋盤排列 9 片、上下左右都不對稱的排列 7 片、全部換成同一類 18 片。預覽後帷幕牆的設定不變 |
+| 套用 | 三種排列都逐格讀回相符，工具與直接讀取都一樣。前兩種用整面牆的樣式，第三種只改樣式單元。`grid_changed` 都是 false |
+| 復原一次 | 每次都回到套用前的類別與整道牆的設定，復原清單也回到原來那一步 |
+
+帷幕牆沒有測到：手動改過的框料、多段與弧形、被擋下的情況，以及畫面外觀。
 
 ### 批次寫入的範圍
 
