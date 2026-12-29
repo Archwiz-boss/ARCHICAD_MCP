@@ -10,3 +10,13 @@ build/
 .private-terms.txt
 # Personal vault, if any
 vault/
+# Signing keys and credentials. Never commit them.
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+key.hex
+.env
+.env.*
+*.env

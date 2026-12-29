@@ -2,7 +2,9 @@
 
 把 Archwiz Bridge 做成 `.mcpb` 檔，放在本 repo 的 GitHub Release，再登記到 MCP 官方登記處，名稱是 `net.archwiz/bridge`。PyPI 這次不做。
 
-目前狀態（2026-12-29）：第一個公開發佈版 0.20.0 在準備中，還沒有標籤、沒有 Release，也還沒送件。
+目前狀態（2026-12-29）：0.20.0 已發佈，並已登記到公開的 [MCP Registry](https://registry.modelcontextprotocol.io)（下稱登記處）。登記名稱 `net.archwiz/bridge`，狀態 `active`，下載網址指向 GitHub Release `v0.20.0` 的 `.mcpb` 檔。
+
+登記處和 Claude 的連接器目錄是兩回事：登記到這裡，不代表在 Claude 裡搜尋得到。
 
 格式依據（送件前先看有沒有更新，登記處目前是預覽版）：
 
@@ -14,19 +16,21 @@
 
 已決定：第一個公開發佈版是 0.20.0；repo 不改名；登記名稱用 `archwiz.net` 網域證明。
 
+下表的狀態是 0.20.0 的進度。之後發新版見「發新版到登記處」。
+
 | # | 狀態 | 誰做 | 做什麼 |
 |---|---|---|---|
 | 1 | 已完成 | 維護者 | 更新版本號（位置見下方），把 `CHANGELOG.md` 的 Unreleased 歸到該版本。登記處的每個版本號只能用一次，送出後內容不能改。 |
 | 2 | 已完成 | 維護者 | 打包：`python scripts/build_mcpb.py <工作區外的資料夾>`，再用 `npx @anthropic-ai/mcpb validate mcpb/manifest.json` 檢查。留下這一份檔案，之後上傳的就是它，不重建。 |
 | 3 | 已完成 | 維護者 | 依「填寫 server.json」填好網址與雜湊。 |
-| 4 | 待做 | 擁有者 | 把以上變更合併到 `main`。 |
+| 4 | 已完成 | 擁有者 | 把以上變更合併到 `main`。 |
 | 5 | 待做 | 擁有者 | 在 repo 設定開啟 Private vulnerability reporting，`SECURITY.md` 的回報連結才有用。 |
-| 6 | 待做 | 擁有者或維護者 | 在真正的 AI 用戶端安裝第 2 步留下的 `.mcpb`，確認能啟動並列出 75 支工具。要在建立 Release 之前做，發現問題還能重做。 |
-| 7 | 待做 | 擁有者 | 在合併後的 `main` 建立標籤（名稱見下方）與 GitHub Release，上傳第 2 步留下的 `.mcpb`。上傳後不要替換檔案，要改就出新版本。實際日期若和 `CHANGELOG.md` 不同，先改 `CHANGELOG.md` 並重新產生知識站。 |
-| 8 | 待做 | 維護者 | 從 Release 下載剛上傳的檔案，核對網址打得開、雜湊和 `server.json` 相同。 |
-| 9 | 待做 | 擁有者 | 依官方文件完成 `archwiz.net` 的網域驗證與登入。DNS 方式的 TXT 紀錄要放在網域本身，不是子網域。金鑰由擁有者自己產生與保管，不進 repo，也不交給 AI 或其他人。 |
-| 10 | 待做 | 擁有者 | 用官方的 `mcp-publisher` 送出 `server.json`。它的 `validate` 指令也會把內容傳到登記處，準備好要送件再執行。 |
-| 11 | 待做 | 維護者 | 到登記處查 `net.archwiz/bridge`，核對名稱、版本、網址與雜湊。 |
+| 6 | 已完成 | 擁有者或維護者 | 在真正的 AI 用戶端安裝第 2 步留下的 `.mcpb`，確認能啟動並列出 75 支工具。要在建立 Release 之前做，發現問題還能重做。 |
+| 7 | 已完成 | 擁有者 | 在合併後的 `main` 建立標籤（名稱見下方）與 GitHub Release，上傳第 2 步留下的 `.mcpb`。上傳後不要替換檔案，要改就出新版本。實際日期若和 `CHANGELOG.md` 不同，先改 `CHANGELOG.md` 並重新產生知識站。 |
+| 8 | 已完成 | 維護者 | 從 Release 下載剛上傳的檔案，核對網址打得開、雜湊和 `server.json` 相同。 |
+| 9 | 已完成 | 擁有者 | 依官方文件用 DNS 方式完成 `archwiz.net` 的網域驗證與登入。TXT 紀錄放在網域本身，不是子網域，之後要保留。金鑰由擁有者保管，不進 repo。 |
+| 10 | 已完成 | 擁有者 | 用官方的 `mcp-publisher` 送出 `server.json`。它的 `validate` 指令也會把內容傳到登記處，準備好要送件再執行。 |
+| 11 | 已完成 | 維護者 | 到登記處查 `net.archwiz/bridge`，核對名稱、版本、網址與雜湊。 |
 
 第 2 步之後，只要 `.mcpb` 裡的檔案（`src/`、`pyproject.toml`、`uv.lock`、`README.md`、`LICENSE`、`mcpb/`）有任何改動，就要從第 2 步重做，因為雜湊會變。
 
@@ -55,6 +59,24 @@
 3. `version` 要和 `mcpb/manifest.json` 相同。
 
 `server.json` 不在 `.mcpb` 裡面，填它不會改變雜湊。
+
+## 發新版到登記處
+
+先照「步驟」做完新版的打包與 GitHub Release，再依序做：
+
+1. 更新 `server.json` 的版本、下載網址與檔案 SHA-256（見「填寫 server.json」）。
+2. 從 Release 下載檔案，自己核對 SHA-256 和 `server.json` 相同。登記處不會替你核對。
+3. 由擁有者用 `mcp-publisher` 以 DNS 方式登入。登入憑證只有效幾分鐘，前兩步都做完再登入。
+4. 登入後馬上執行 `mcp-publisher publish`。憑證過期就重新登入。
+5. 到登記處查 `net.archwiz/bridge`，核對新版本的資料。
+
+`archwiz.net` 根網域的 TXT 紀錄要一直保留，每次登入都會再查。格式是 `v=MCPv1; k=ed25519; p=<公鑰>`。私鑰不進 repo；`.gitignore` 擋了常見的金鑰檔名，但仍應把私鑰放在 repo 以外。
+
+登記處的規則：
+
+- 同一個版本登記後不能修改，也不能永久刪除，只能把狀態設為隱藏（`deleted`）。內容有錯就出新版本。
+- 登記的資料以 CC0 釋出。
+- 登記處目前是預覽階段，規則可能會變，送件前先看官方文件。
 
 ## 版本號的位置
 
