@@ -18,11 +18,12 @@ from archicad_study_mcp.tools.write_previews import (
 )
 from archicad_study_mcp.tools.edits import plan_token
 from archicad_study_mcp.tools.stories import resolve_story
+from archicad_study_mcp.tools.undo import undo_note, undo_steps
 
 UNIT_SCALE = {1: 0.0254, 2: 0.3048, 4: 0.001, 5: 0.01, 6: 1.0}  # $INSUNITS -> metres
 MAX_ITEMS = 2000
+WRITE_BATCH = 200
 SIZE_TOL = 1e-4
-NOT_ATOMIC = "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."
 
 
 def _open(path: str):
@@ -305,8 +306,8 @@ def apply_create_beams_impl(gw, port, story, beams, level_m, width_m, height_m, 
 def _create(run, gw, port, command, key, data, etype, story_index, differences) -> dict:
     """Create, then read every element back: that it exists and that it has the size and place that were asked for."""
     ac.show_story(gw, port, story_index)
-    created, asked, failed = [], [], []
-    for part in ac.chunks(data, 200):
+    created, asked, failed, wrote = [], [], [], []
+    for part in ac.chunks(data, WRITE_BATCH):
         run.sending(len(part))
         out = gw.tapir(port, command, {key: part}).get("elements") or []
         if len(out) != len(part):
@@ -314,6 +315,7 @@ def _create(run, gw, port, command, key, data, etype, story_index, differences) 
         for want, x in zip(part, out):
             gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
             run.answered(gid)
+            wrote.append(bool(gid))
             if gid:
                 created.append(gid)
                 asked.append(want)
@@ -325,7 +327,7 @@ def _create(run, gw, port, command, key, data, etype, story_index, differences) 
             missing.append(gid)
         elif diff := differences(want, row.get("details") or {}):
             mismatched.append({"guid": gid, "differences": diff})
-    note = NOT_ATOMIC
+    note = undo_note(undo_steps(wrote, WRITE_BATCH), "elements")
     if mismatched:
         note = "Some elements do not have the size or place that was asked for (read_back_mismatch). " + note
     return {"attempted": len(data), "created": len(created), "guids": created[:200], "write_failed": failed[:50],

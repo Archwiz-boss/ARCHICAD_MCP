@@ -16,6 +16,7 @@ from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.openings import keyword_hit
 from archicad_study_mcp.tools.stories import resolve_story
+from archicad_study_mcp.tools.undo import undo_note, undo_steps
 
 WRITE_BATCH = 100
 TOL = 1e-6
@@ -99,11 +100,12 @@ def apply_zone_heights_impl(gw, port, story, rules, plan_token_: str, default_he
     p = build_zone_height_plan(gw, port, story, rules, default_height_m)
     if p["plan_token"] != plan_token_:
         raise ac.ArchicadDataError("The model changed since the preview (plan_token differs). Preview again.")
-    failed = []
+    failed, wrote = [], []
     for part in ac.chunks(p["plan"], WRITE_BATCH):
         res = gw.tapir(port, "ModifyZones", {"zonesWithDetails": [
             {"elementId": {"guid": r["guid"]}, "height": r["new_height_m"]} for r in part]})
         for r, x in zip(part, _results(res, len(part), "ModifyZones")):
+            wrote.append(bool(x.get("success")))
             if not x.get("success"):
                 failed.append({"guid": r["guid"], "zone": r["zone"], "error": ac.error_text(x)})
     ids = [r["guid"] for r in p["plan"]]
@@ -115,7 +117,7 @@ def apply_zone_heights_impl(gw, port, story, rules, plan_token_: str, default_he
     return {"story": p["story"], "attempted": len(ids), "write_failed": failed,
             "read_back_ok": len(ids) - len(mismatched), "read_back_mismatch": mismatched,
             "skipped": p["skipped"], "success": not failed and not mismatched,
-            "note": "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."}
+            "note": undo_note(undo_steps(wrote, WRITE_BATCH), "zones")}
 
 
 # ---------------------------------------------------------------- texts
@@ -187,7 +189,7 @@ def apply_text_edits_impl(gw, port, search, plan_token_: str, replace=None, move
     p = build_text_plan(gw, port, search, replace, move_dx_m, move_dy_m, story, case_sensitive)
     if p["plan_token"] != plan_token_:
         raise ac.ArchicadDataError("The model changed since the preview (plan_token differs). Preview again.")
-    failed = []
+    failed, wrote = [], []
     for part in ac.chunks(p["plan"], WRITE_BATCH):
         items = []
         for r in part:
@@ -199,6 +201,7 @@ def apply_text_edits_impl(gw, port, search, plan_token_: str, replace=None, move
             items.append(it)
         res = gw.tapir(port, "ModifyTexts", {"textsWithDetails": items})
         for r, x in zip(part, _results(res, len(part), "ModifyTexts")):
+            wrote.append(bool(x.get("success")))
             if not x.get("success"):
                 failed.append({"guid": r["guid"], "error": ac.error_text(x)})
     ids = [r["guid"] for r in p["plan"]]
@@ -217,7 +220,7 @@ def apply_text_edits_impl(gw, port, search, plan_token_: str, replace=None, move
                                                                               "position": d.get("position")}})
     return {"attempted": len(ids), "write_failed": failed, "read_back_ok": len(ids) - len(mismatched),
             "read_back_mismatch": mismatched, "skipped": p["skipped"], "success": not failed and not mismatched,
-            "note": "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."}
+            "note": undo_note(undo_steps(wrote, WRITE_BATCH), "texts")}
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:

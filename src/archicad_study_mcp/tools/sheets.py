@@ -22,6 +22,7 @@ from archicad_study_mcp.tools.edits import plan_token
 from archicad_study_mcp.tools.openings import keyword_hit
 from archicad_study_mcp.tools.stories import resolve_story
 from archicad_study_mcp.tools.takeoff import _on_story, _openings_on_story
+from archicad_study_mcp.tools.undo import undo_note, undo_steps
 
 MAPS = {"view": "PublicViewMap", "project": "ProjectMap", "layout": "LayoutBook"}
 VIEW_TYPES = {"StoryItem", "SectionItem", "ElevationItem", "InteriorElevationItem", "DetailDrawingItem",
@@ -32,7 +33,6 @@ WRITE_BATCH = 50
 OVERLAP_TOL = 1e-4  # paper metres; touching edges are not an overlap
 DIMENSION_TOL = 1e-5  # metres (0.01 mm); GetDimensionData gives metres, not rounded to the displayed decimals
 NAMED_WALLS = 10  # walls named in the note of an apply; the lists hold more
-NOT_ATOMIC = "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."
 
 
 # ---------------------------------------------------------------- navigator
@@ -179,7 +179,7 @@ def apply_place_views_impl(gw, port, layout, views, plan_token_: str, columns=2,
         story = gw.tapir(port, "GetStories", {}).get("actStory") if window == "FloorPlan" else None
         before = ac.elements_by_type(gw, port, "Drawing", database=p["layout"]["database_guid"])
         run.consume(p["plan_token"], writes=len(p["plan"]))
-        created, failed = [], []
+        created, failed, wrote = [], [], []
         for part in ac.chunks(p["plan"], WRITE_BATCH):
             data = []
             for r in part:
@@ -196,6 +196,7 @@ def apply_place_views_impl(gw, port, layout, views, plan_token_: str, columns=2,
             for r, x in zip(part, out):
                 gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
                 run.answered(gid)
+                wrote.append(bool(gid))
                 (created.append((r, gid)) if gid else failed.append({"view": r["view"], "error": ac.error_text(x)}))
         boxes = _bounds(gw, port, [gid for _, gid in created] + before)
         mismatched = []
@@ -211,9 +212,10 @@ def apply_place_views_impl(gw, port, layout, views, plan_token_: str, columns=2,
                 "overlaps": _overlaps(list(zip(names, boxes)), len(created)),
                 "window_in_front": now, "drawings_already_on_layout": len(before), "size_unreadable": unread,
                 "success": not failed and not mismatched,
-                "note": NOT_ATOMIC + " Overlaps are judged from the bounds of the drawings on the layout, including those "
-                                     "that were there before. If window_in_front is a layout, ask the user to bring the "
-                                     "floor plan forward before the next model query."})
+                "note": undo_note(undo_steps(wrote, WRITE_BATCH), "drawings") +
+                " Overlaps are judged from the bounds of the drawings on the layout, including those that were there "
+                "before. If window_in_front is a layout, ask the user to bring the floor plan forward before the next "
+                "model query."})
 
 
 # ---------------------------------------------------------------- wall sections
@@ -333,7 +335,7 @@ def apply_wall_sections_impl(gw, port, story, plan_token_: str, mode="parallel",
         raise ac.ArchicadDataError("The plan is empty: no straight wall on this story hosts a matching opening. "
                                    "Nothing was created.")
     ac.show_story(gw, port, p["story"]["index"])
-    created, failed = [], []
+    created, failed, wrote = [], [], []
     for part in ac.chunks(p["plan"], WRITE_BATCH):
         data = [{"startCoordinate": s["start"], "endCoordinate": s["end"], "depth": s["depth_m"], "name": s["name"],
                  "floorIndex": p["story"]["index"]} |
@@ -344,13 +346,15 @@ def apply_wall_sections_impl(gw, port, story, plan_token_: str, mode="parallel",
             raise ac.ArchicadDataError("CreateSections results not aligned with the input; check the model.")
         for s, x in zip(part, out):
             gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
+            wrote.append(bool(gid))
             (created.append((s, gid)) if gid else failed.append({"name": s["name"], "error": ac.error_text(x)}))
     names = {i["name"] for i in _flatten(_tree(gw, port, "project")) if i["type"] == "SectionItem"}
     missing = [s["name"] for s, _ in created if s["name"] not in names]
     return {"story": p["story"], "attempted": len(p["plan"]),
             "created": [{"name": s["name"], "wall": s["wall"], "guid": gid} for s, gid in created],
             "write_failed": failed, "read_back_missing": missing, "skipped": p["skipped"],
-            "success": not failed and not missing, "note": NOT_ATOMIC}
+            "success": not failed and not missing,
+            "note": undo_note(undo_steps(wrote, WRITE_BATCH), "sections")}
 
 
 # ---------------------------------------------------------------- wall thickness dimensions
@@ -553,7 +557,7 @@ def apply_wall_thickness_dimensions_impl(gw, port, story, plan_token_: str, wall
             raise ac.ArchicadDataError("The plan is empty: no straight wall to dimension. Nothing was created.")
         run.consume(p["plan_token"], writes=len(p["plan"]))
         ac.show_story(gw, port, p["story"]["index"])
-        created, failed, undo_steps = [], [], 0
+        created, failed, wrote = [], [], []
         for part in ac.chunks(p["plan"], WRITE_BATCH):
             data = []
             for r in part:
@@ -566,12 +570,11 @@ def apply_wall_thickness_dimensions_impl(gw, port, story, plan_token_: str, wall
             out = gw.tapir(port, "CreateWallThicknessDimensions", {"dimensionsData": data}).get("elements") or []
             if len(out) != len(part):
                 raise ac.ArchicadDataError("CreateWallThicknessDimensions results not aligned with the input.")
-            before = len(created)
             for r, x in zip(part, out):
                 gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
                 run.answered(gid)
+                wrote.append(bool(gid))
                 (created.append((r, gid)) if gid else failed.append({"wall": r["wall"], "error": ac.error_text(x)}))
-            undo_steps += len(created) > before
         mismatched = []
         for (r, gid), row in zip(created, ac.details_of(gw, port, [gid for _, gid in created], ["type"])):
             if "error" in row or row.get("type") != "Dimension":
@@ -602,22 +605,20 @@ def apply_wall_thickness_dimensions_impl(gw, port, story, plan_token_: str, wall
             f"{n} {text}" for n, text in ((matched, "match"), (len(differ), "DIFFER"), (len(unchecked), "NOT CHECKED"),
                                           (len(mismatched), "missing or no Dimension after the write")) if n)
         status = f"{len(created)} of {len(p['plan'])} dimensions created" + (f"; {values_text}" if created else "")
-        many = undo_steps > 1  # Archicad keeps each batch that created something as its own undo step
-        note = f"{status}. " + (
-            f"Writes are not atomic. The dimensions went out in several batches and each is its own undo step. Press Undo "
-            f"(Ctrl+Z) {undo_steps} times in Archicad if the result is not wanted: pressed once, it only takes back the "
-            "last batch." if many else NOT_ATOMIC)
+        steps = undo_steps(wrote, WRITE_BATCH)
+        many = steps > 1
+        note = f"{status}. {undo_note(steps, 'dimensions')}"
         if differ:
             note += (f" {len(differ)} dimension(s) show another value than previewed, see value_mismatch. They are already "
                      "in the model and nothing was deleted or changed: show them to the user, who can take the "
-                     + (f"whole write back with Undo, pressed {undo_steps} times." if many else "write back with Undo."))
+                     + (f"whole write back with Undo, pressed {steps} times." if many else "write back with Undo."))
         if unchecked:
             named = "; ".join(f"{r['wall']}: {r['reason']}" for r in unchecked[:NAMED_WALLS])
             more = len(unchecked) - NAMED_WALLS
             note += (f" NOT all values were checked. {len(unchecked)} dimension(s) are already in the model, but their value "
                      f"was not checked: {named}{f'; {more} more in value_not_checked' if more > 0 else ''}. Tell the user "
                      "which walls these are and why, give the values read back, and ask the user to check them by hand in "
-                     "Archicad. " + (f"Undo, pressed {undo_steps} times, takes the whole write back" if many else
+                     "Archicad. " + (f"Undo, pressed {steps} times, takes the whole write back" if many else
                                      "Undo takes the write back") + " if it is not wanted.")
         verification = ("mismatch" if differ or mismatched else
                         "checked" if matched == len(p["plan"]) else "unverified")

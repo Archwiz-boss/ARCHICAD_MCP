@@ -1,0 +1,173 @@
+"""What the write tools say about Archicad's undo: every batch that wrote something is its own undo step."""
+
+from functools import partial
+
+import pytest
+
+from archicad_study_mcp.tools import checks, design, dxf, edits, greenmaterial, sheets, structure, zones
+from fake_archicad import FakeArchicad, g
+
+ONE_UNDO = "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."
+PROP, CODE = g(9000), g(9001)
+
+
+def model():
+    gw = FakeArchicad()
+    gw.add_story(0, "1F")
+    gw.attributes = {"BuildingMaterial": [{"attributeId": {"guid": g(10)}, "index": 1, "name": "RC"}]}
+    return gw
+
+
+def wall(gw, guid, y=0, length=6, name=""):
+    gw.add_element(guid, "Wall", 0, {
+        "geometryType": "Straight", "begCoordinate": {"x": 0, "y": y}, "endCoordinate": {"x": length, "y": y},
+        "begThickness": 0.2, "height": 3}, eid=name)
+
+
+def columns(n):
+    args = {"story": "1F", "columns": [{"x": i, "y": 0, "width": 0.4, "depth": 0.4} for i in range(n)],
+            "height_m": 3.0, "building_material": "RC"}
+    return model(), dxf, "create_columns", args
+
+
+def beams(n):
+    args = {"story": "1F", "level_m": 3.0, "width_m": 0.3, "height_m": 0.6,
+            "beams": [{"start": {"x": 0, "y": i}, "end": {"x": 6, "y": i}} for i in range(n)]}
+    return model(), dxf, "create_beams", args
+
+
+def panels(n):
+    gw = model()
+    wall(gw, g(1), length=n)
+    return gw, design, "facade_panels", {"wall_guid": g(1), "panel_width_m": 1, "panel_height_m": 3}
+
+
+def green(n):
+    gw = model()
+    gw.add_property(PROP, "Green Material", "GreenMaterial_Certified")
+    guids = [g(100 + i) for i in range(n)]
+    for guid in guids:
+        gw.add_element(guid, "Wall", 0, {}, {PROP: "false"})
+    return gw, greenmaterial, "green_material_write", {"element_guids": guids, "certified": True,
+                                                       "as_of": "2026-12-21"}
+
+
+def views(n):
+    gw = model()
+    layout = gw.add_nav("LayoutBook", "LayoutItem", "Plan", "A-101")
+    gw.databases[layout["navigatorItemId"]["guid"]] = g(30)
+    for i in range(n):
+        gw.add_nav("PublicViewMap", "StoryItem", "Plan", f"V{i}")
+    return gw, sheets, "place_views", {"layout": "A-101", "views": [f"V{i}" for i in range(n)]}
+
+
+def sections(n):
+    gw = model()
+    for i in range(n):
+        wall(gw, g(100 + i), i, name=f"W{i:03d}")
+        gw.add_element(g(1000 + i), "Door", 0, {"owner": {"guid": g(100 + i)}, "ownerElementId": {"guid": g(100 + i)},
+                                                "centerOffset": 1.0, "width": 0.9, "height": 2.1})
+    return gw, sheets, "wall_sections", {"story": "1F"}
+
+
+def zone_model(n):
+    gw = model()
+    gw.add_property(PROP, "Zone", "Zone Number", builtin="Zone_ZoneNumber")
+    for i in range(n):
+        gw.add_element(g(100 + i), "Zone", 0, {
+            "name": "Room", "numberStr": f"old{i}", "height": 2.8, "relativeTopStory": 0,
+            "referencePosition": {"x": i, "y": 0}, "stampPosition": {"x": i, "y": 0}})
+    return gw
+
+
+def heights(n):
+    return zone_model(n), edits, "zone_heights", {"story": "1F", "rules": [], "default_height_m": 3.0}
+
+
+def numbering(n):
+    return zone_model(n), zones, "zone_numbering", {"story": "1F", "start_number": "1001",
+                                                   "number_property": PROP}
+
+
+def remap(n):
+    gw = zone_model(n)
+    gw.add_property(CODE, "Finish", "Floor")
+    for element in gw.elements.values():
+        element["props"][CODE] = "F01"
+    return gw, checks, "finish_code_remap", {"code_properties": [CODE], "mapping": {"F01": "F02"}}
+
+
+def texts(n):
+    gw = model()
+    for i in range(n):
+        gw.add_element(g(100 + i), "Text", 0, {"text": "old", "position": {"x": 0.0, "y": float(i)}})
+    return gw, edits, "text_edits", {"search": "old", "replace": "new"}
+
+
+def alignment(n):
+    gw = model()
+    outline = [{"x": -1, "y": -1}, {"x": 10, "y": -1}, {"x": 10, "y": n + 1}, {"x": -1, "y": n + 1}]
+    gw.add_element(g(1), "Slab", 0, {"thickness": 0.2, "level": 3.5, "offsetFromTop": 0.0, "polygonOutline": outline,
+                                     "holes": []})
+    for i in range(n):
+        gw.add_element(g(100 + i), "Beam", 0, {
+            "begCoordinate": {"x": 0, "y": i}, "endCoordinate": {"x": 6, "y": i}, "level": 3.0,
+            "anchorPoint": "TopCenter", "height": 0.6, "slantAngle": 0.0, "verticalCurveHeight": 0.0})
+    return gw, structure, "beam_slab_alignment", {"story": "1F"}
+
+
+# builder, command that writes, items per batch
+TOOLS = [
+    (columns, "CreateColumns", 200), (beams, "CreateBeams", 200), (panels, "CreateMorphs", 100),
+    (green, "SetPropertyValuesOfElements", 500), (views, "CreateDrawings", 50), (sections, "CreateSections", 50),
+    (heights, "ModifyZones", 100), (texts, "ModifyTexts", 100), (alignment, "ModifyBeams", 100),
+    (numbering, "SetPropertyValuesOfElements", 500), (remap, "SetPropertyValuesOfElements", 500),
+]
+BY_NAME = pytest.mark.parametrize("build, command, size", TOOLS, ids=[t[0].__name__ for t in TOOLS])
+
+
+def refuse(reply):
+    error = {"code": -1, "message": "refused"}
+    if "elements" in reply:
+        return {"elements": [{"error": error} for _ in reply["elements"]]}
+    return reply | {"executionResults": [{"success": False, "error": error} for _ in reply["executionResults"]]}
+
+
+def run(case, command, monkeypatch, refused=()):
+    """Preview and apply; the batches numbered in refused (from 1) are answered with errors only."""
+    gw, module, tool, args = case
+    sent, tapir = [], gw.tapir
+
+    def dispatch(port, name, params=None):
+        if name != command or (params or {}).get("dryRun"):
+            return tapir(port, name, params)
+        sent.append(params)
+        return refuse(tapir(port, name, params)) if len(sent) in refused else tapir(port, name, params)
+
+    monkeypatch.setattr(gw, "tapir", dispatch)
+    token = getattr(module, f"preview_{tool}_impl")(gw, 1, **args)["plan_token"]
+    apply = partial(getattr(module, f"apply_{tool}_impl"), gw, 1, **args)
+    out = apply(plan_token=token) if tool == "zone_numbering" else apply(plan_token_=token)
+    return out, len(sent)
+
+
+@BY_NAME
+def test_one_batch_keeps_the_plain_note(build, command, size, monkeypatch):
+    out, batches = run(build(3), command, monkeypatch)
+    assert batches == 1 and out["success"] and out["note"].startswith(ONE_UNDO) and "times" not in out["note"]
+
+
+@BY_NAME
+def test_note_counts_the_batches(build, command, size, monkeypatch):
+    out, batches = run(build(size + 1), command, monkeypatch)
+    assert batches == 2 and out["success"], out
+    assert "Press Undo (Ctrl+Z) 2 times" in out["note"] and "only takes back the last batch" in out["note"]
+    assert ONE_UNDO not in out["note"]
+
+
+@BY_NAME
+@pytest.mark.parametrize("refused", [1, 2])
+def test_batch_that_wrote_nothing_is_not_counted(build, command, size, refused, monkeypatch):
+    """Counting it would make the user undo work from before the write."""
+    out, batches = run(build(size + 1), command, monkeypatch, {refused})
+    assert batches == 2 and not out["success"] and ONE_UNDO in out["note"] and "times" not in out["note"]

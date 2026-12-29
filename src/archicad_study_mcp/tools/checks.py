@@ -18,6 +18,7 @@ from archicad_study_mcp.tools.openings import keyword_hit
 from archicad_study_mcp.tools.review import STATUS
 from archicad_study_mcp.tools.stories import resolve_story
 from archicad_study_mcp.tools.takeoff import _on_story, _relations
+from archicad_study_mcp.tools.undo import undo_note, undo_steps
 
 DETECTOR_KEYWORDS = ["偵煙", "探測器", "smoke detector", "detector"]
 OUTLET_KEYWORDS = ["出風口", "風口", "diffuser", "air outlet", "supply air"]
@@ -257,7 +258,7 @@ def apply_finish_code_remap_impl(gw, port, code_properties, mapping, plan_token_
                               | ({"error": cell["error"]} if "error" in cell else {}))
     return {"attempted": len(p["plan"]), "write_failed": failed, "read_back_mismatch": mismatched,
             "skipped": p["skipped"], "unreadable": p["unreadable"], "success": not failed and not mismatched,
-            "note": "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."}
+            "note": undo_note(undo_steps((x.get("success") for x in res), ac.BATCH), "codes")}
 
 
 # ---------------------------------------------------------------- model QA summary
