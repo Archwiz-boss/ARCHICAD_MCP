@@ -325,12 +325,6 @@
 <li><code>partial-windows</code>：在 Windows 實機跑過，只有上面列為「通過」的工具有證據，其他工具視同 offline。</li>
 <li><code>live-windows</code> / <code>live-macos</code> / <code>live-both</code>：在實機 Archicad 上跑過該版本的驗收清單。</li>
 </ul>
-<h2 id="升級驗證等級的條件">升級驗證等級的條件</h2>
-<ol>
-<li>在該版本開啟測試專案，執行 <code>list_archicad_instances</code>，確認版本號與 Tapir 版本讀回正確。</li>
-<li>逐支執行工具的驗收案例（每支工具的 skill 內列出）。</li>
-<li>在上表填入日期、作業系統、build 號與結果，再改 <code>versions.py</code> 的 <code>VERIFICATION</code>。</li>
-</ol>
 <h3 id="第九輪的範圍">第九輪的範圍</h3>
 <p>2026-12-29，新建的測試模型：樓層標高 0、3、6 m，牆厚 0.2 m、高 3 m。每一例先手算再執行。工作單位是公釐，樓層設定畫面的 6000 換算後等於工具的 6 m。</p>
 <ul>
@@ -339,10 +333,16 @@
 <li>高度帶的跨樓層換算：2F 的窗在始位樓層為 1F、高 6 m 的牆上，帶內 0.80 平方公尺，和手算相同。</li>
 <li>別層開口清單（<code>get_zone_takeoff</code> 與 <code>get_exterior_openings_by_zone</code> 相同）：上一層的窗底部在 2.7 m，只伸進頂部 2.8 m 的 Zone 裡含地板厚度的那一段，有列出；底部 3.9 m 的窗與 3.0 m 的門沒有列出。1F 的牆上、兩側沒有 Zone 的 2F 窗列為 <code>no_zone_relation</code>。</li>
 <li>Zone 高度等於層高 3 m 時：地板厚度 0，頂部 3.0 m，上一層的門沒有列出；地板厚度 0.1，頂部 3.1 m，上一層的門會列出。清單只比高度，不比平面位置，所以這種 Zone 會讓上一層從樓板面起的門都列進來，要由使用者判斷。</li>
-<li><code>get_wall_takeoff</code>：11 道牆，5 道有門窗。逐道的長度、毛面積、扣除面積、淨面積都和手算相同，合計 162.6、15.77、146.83 平方公尺。</li>
+<li><code>get_wall_takeoff</code>：11 道牆，6 道有門窗。逐道的長度、毛面積、扣除面積、淨面積都和手算相同，合計 162.6、15.77、146.83 平方公尺。</li>
 <li>Zone 邊線落在牆內 5 cm（沒有貼齊牆面）時，Archicad 沒有回報邊界牆，<code>get_zone_takeoff</code> 對每個 Zone 附警告，門窗沒有扣除。</li>
 <li>三支工具的輸出都沒有 NaN 或 Infinity。</li>
-</ul></div></section>
+</ul>
+<h2 id="升級驗證等級的條件">升級驗證等級的條件</h2>
+<ol>
+<li>在該版本開啟測試專案，執行 <code>list_archicad_instances</code>，確認版本號與 Tapir 版本讀回正確。</li>
+<li>逐支執行工具的驗收案例（每支工具的 skill 內列出）。</li>
+<li>在上表填入日期、作業系統、build 號與結果，再改 <code>versions.py</code> 的 <code>VERIFICATION</code>。</li>
+</ol></div></section>
 </main>
 <footer class="foot">
 <div class="foot-inner">
