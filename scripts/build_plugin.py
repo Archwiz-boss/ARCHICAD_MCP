@@ -4,13 +4,17 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
+import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugin"
 PACKAGE = Path("src/archicad_study_mcp")
+LOCK = Path("uv.lock")
 SKILL_NAMES = {b"GM_inject": b"gm-inject", b"GM_query": b"gm-query"}
 SKILL_NAME = re.compile(rb"\b(?:GM_inject|GM_query)\b")
 DOMAIN_LINK = re.compile(
@@ -65,18 +69,105 @@ def derived_files() -> dict[Path, bytes]:
     return bundle
 
 
+def configuration_files() -> dict[Path, bytes]:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    listing = json.loads((ROOT / "mcpb/manifest.json").read_text(encoding="utf-8"))
+    registry = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
+    manifest = {
+        "name": project["name"],
+        "displayName": listing["display_name"],
+        "version": project["version"],
+        "description": listing["description"],
+        "author": listing["author"],
+        "homepage": listing["homepage"],
+        "repository": registry["repository"]["url"],
+        "license": listing["license"],
+        "keywords": listing["keywords"],
+        "icon": "./icon.png",
+        "documentationUrl": listing["documentation"],
+        "supportUrl": listing["support"],
+        "privacyPolicyUrl": listing["privacy_policies"][0],
+    }
+    mcp = {
+        "mcpServers": {
+            "archwiz-bridge": {
+                "command": "uv",
+                "args": [
+                    "run",
+                    "--directory", "${CLAUDE_PLUGIN_ROOT}",
+                    "--project", "${CLAUDE_PLUGIN_ROOT}",
+                    "--frozen", "--isolated", "--no-dev", "--no-build", "--no-config", "--no-python-downloads",
+                    "${CLAUDE_PLUGIN_ROOT}/server.py",
+                ],
+            }
+        }
+    }
+    dependencies = project["dependencies"] + project["optional-dependencies"]["dxf"]
+    pyproject = (
+        "[project]\n"
+        f"name = {json.dumps(project['name'])}\n"
+        f"version = {json.dumps(project['version'])}\n"
+        f"requires-python = {json.dumps(project['requires-python'])}\n"
+        f"dependencies = {json.dumps(dependencies, indent=4)}\n"
+    )
+    launcher = f'''\
+"""Start the bundled MCP server from its local source tree."""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / {PACKAGE.parts[0]!r}))
+
+from archicad_study_mcp.server import main
+
+
+if __name__ == "__main__":
+    main()
+'''
+    return {
+        Path(".claude-plugin/plugin.json"): (json.dumps(manifest, indent=2) + "\n").encode(),
+        Path(".mcp.json"): (json.dumps(mcp, indent=2) + "\n").encode(),
+        Path("pyproject.toml"): pyproject.encode(),
+        Path("server.py"): launcher.encode(),
+        Path("README.md"): f"# {listing['display_name']}\n\n說明待補\n".encode(),
+    }
+
+
+def check_lock() -> bool:
+    if not (PLUGIN / LOCK).is_file():
+        print(f"Missing: {LOCK}", file=sys.stderr)
+        return False
+    result = subprocess.run(
+        ["uv", "lock", "--check", "--offline", "--no-config", "--no-python-downloads"],
+        cwd=PLUGIN,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode:
+        print(f"Invalid: {LOCK}\n{result.stderr}", file=sys.stderr)
+    return result.returncode == 0
+
+
 def build(*, check: bool) -> bool:
-    expected = derived_files()
-    actual = {path.relative_to(PLUGIN) for path in files_below(PLUGIN)} if PLUGIN.exists() else set()
-    unexpected = actual - expected.keys()
+    configuration = configuration_files()
+    expected = derived_files() | configuration
+    actual = (
+        {path.relative_to(PLUGIN) for path in files_below(PLUGIN)}
+        if PLUGIN.exists() or PLUGIN.is_symlink() else set()
+    )
+    unexpected = actual - expected.keys() - {LOCK}
     for path in sorted(unexpected):
         print(f"Unexpected: {path.as_posix()}", file=sys.stderr)
 
     differences = False
     for relative, content in sorted(expected.items()):
         path = PLUGIN / relative
-        if relative in actual and path.read_bytes() == content:
-            continue
+        if relative in actual:
+            current = path.read_bytes()
+            if relative in configuration:
+                current = current.replace(b"\r\n", b"\n")
+            if current == content:
+                continue
         if check:
             kind = "Changed" if relative in actual else "Missing"
             print(f"{kind}: {relative.as_posix()}", file=sys.stderr)
@@ -85,9 +176,11 @@ def build(*, check: bool) -> bool:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content)
 
-    if differences or unexpected:
+    lock_matches = check_lock() if check else True
+    if differences or unexpected or not lock_matches:
         return False
-    print(f"Plugin bundle {'matches' if check else 'written'}: {len(expected)} files.")
+    count = len(expected) + int(LOCK in actual)
+    print(f"Plugin bundle {'matches' if check else 'written'}: {count} files.")
     return True
 
 

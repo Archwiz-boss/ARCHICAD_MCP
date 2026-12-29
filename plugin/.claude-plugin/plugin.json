@@ -1,0 +1,23 @@
+{
+  "name": "archwiz-bridge",
+  "displayName": "Archwiz Bridge",
+  "version": "0.20.0",
+  "description": "Open-source workflow tools for use with Archicad: query, check, take off and edit with a preview first.",
+  "author": {
+    "name": "Archwiz",
+    "url": "https://archwiz.net"
+  },
+  "homepage": "https://mcp.archwiz.net",
+  "repository": "https://github.com/Archwiz-boss/ARCHICAD_MCP",
+  "license": "MIT",
+  "keywords": [
+    "archicad",
+    "tapir",
+    "bim",
+    "architecture"
+  ],
+  "icon": "./icon.png",
+  "documentationUrl": "https://mcp.archwiz.net/install.html",
+  "supportUrl": "https://github.com/Archwiz-boss/ARCHICAD_MCP/issues",
+  "privacyPolicyUrl": "https://mcp.archwiz.net/privacy.html"
+}
