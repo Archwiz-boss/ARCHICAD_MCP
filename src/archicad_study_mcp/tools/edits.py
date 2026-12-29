@@ -16,7 +16,7 @@ from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.openings import keyword_hit
 from archicad_study_mcp.tools.stories import resolve_story
-from archicad_study_mcp.tools.undo import undo_note, undo_steps
+from archicad_study_mcp.tools.undo import outcome, undo_note
 
 WRITE_BATCH = 100
 TOL = 1e-6
@@ -105,7 +105,7 @@ def apply_zone_heights_impl(gw, port, story, rules, plan_token_: str, default_he
         res = gw.tapir(port, "ModifyZones", {"zonesWithDetails": [
             {"elementId": {"guid": r["guid"]}, "height": r["new_height_m"]} for r in part]})
         for r, x in zip(part, _results(res, len(part), "ModifyZones")):
-            wrote.append(bool(x.get("success")))
+            wrote.append(outcome(x, x.get("success")))
             if not x.get("success"):
                 failed.append({"guid": r["guid"], "zone": r["zone"], "error": ac.error_text(x)})
     ids = [r["guid"] for r in p["plan"]]
@@ -117,7 +117,7 @@ def apply_zone_heights_impl(gw, port, story, rules, plan_token_: str, default_he
     return {"story": p["story"], "attempted": len(ids), "write_failed": failed,
             "read_back_ok": len(ids) - len(mismatched), "read_back_mismatch": mismatched,
             "skipped": p["skipped"], "success": not failed and not mismatched,
-            "note": undo_note(undo_steps(wrote, WRITE_BATCH), "zones")}
+            "note": undo_note(wrote, WRITE_BATCH, "zones")}
 
 
 # ---------------------------------------------------------------- texts
@@ -201,7 +201,7 @@ def apply_text_edits_impl(gw, port, search, plan_token_: str, replace=None, move
             items.append(it)
         res = gw.tapir(port, "ModifyTexts", {"textsWithDetails": items})
         for r, x in zip(part, _results(res, len(part), "ModifyTexts")):
-            wrote.append(bool(x.get("success")))
+            wrote.append(outcome(x, x.get("success")))
             if not x.get("success"):
                 failed.append({"guid": r["guid"], "error": ac.error_text(x)})
     ids = [r["guid"] for r in p["plan"]]
@@ -220,7 +220,7 @@ def apply_text_edits_impl(gw, port, search, plan_token_: str, replace=None, move
                                                                               "position": d.get("position")}})
     return {"attempted": len(ids), "write_failed": failed, "read_back_ok": len(ids) - len(mismatched),
             "read_back_mismatch": mismatched, "skipped": p["skipped"], "success": not failed and not mismatched,
-            "note": undo_note(undo_steps(wrote, WRITE_BATCH), "texts")}
+            "note": undo_note(wrote, WRITE_BATCH, "texts")}
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:

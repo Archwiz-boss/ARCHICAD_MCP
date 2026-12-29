@@ -133,8 +133,8 @@ def refuse(reply):
     return reply | {"executionResults": [{"success": False, "error": error} for _ in reply["executionResults"]]}
 
 
-def run(case, command, monkeypatch, refused=()):
-    """Preview and apply; the batches numbered in refused (from 1) are answered with errors only."""
+def run(case, command, monkeypatch, refused=(), refuse=refuse):
+    """Preview and apply; the batches numbered in refused (from 1) are answered with errors only, or as refuse says."""
     gw, module, tool, args = case
     sent, tapir = [], gw.tapir
 
@@ -236,7 +236,123 @@ def test_table_note_says_what_undo_leaves(cell, times):
     assert "empty worksheet 'Areas' stays" in note and "delete it by hand" in note
 
 
-@pytest.mark.parametrize("n, said", [(3, False), (51, True)])
+@pytest.mark.parametrize("n, said", [(3, True), (51, True)])
 def test_sections_note_leaves_out_the_steps_of_other_add_ons(n, said, monkeypatch):
     out, _ = run(sections(n), "CreateSections", monkeypatch)
     assert ("Another installed add-on can add undo steps of its own" in out["note"]) is said
+
+
+def test_sections_note_wording_fits_the_number_of_batches(monkeypatch):
+    one, two = (run(sections(n), "CreateSections", monkeypatch)[0]["note"] for n in (3, 51))
+    assert "the count leaves those out" not in one and "one Undo may not be enough" in one
+    assert "the count leaves those out" in two
+
+
+def test_sections_note_without_a_section_does_not_mention_add_ons(monkeypatch):
+    out, _ = run(sections(3), "CreateSections", monkeypatch, {1})
+    assert out["note"] == NOTHING
+
+
+# ---- nothing written, or not known -----------------------------------------
+
+NOTHING = "Nothing was written, so there is nothing to undo. Do not press Undo (Ctrl+Z): it would take back earlier work."
+
+
+@BY_NAME
+def test_write_that_failed_completely_does_not_ask_to_undo(build, command, size, monkeypatch):
+    out, batches = run(build(size + 1), command, monkeypatch, {1, 2})
+    assert batches == 2 and not out["success"] and out["note"].startswith(NOTHING)
+    assert ONE_UNDO not in out["note"] and "times" not in out["note"]
+
+
+@pytest.mark.parametrize("build, command", [(heights, "ModifyZones"), (alignment, "ModifyBeams"), (texts, "ModifyTexts"),
+                                            (remap, "SetPropertyValuesOfElements"),
+                                            (numbering, "SetPropertyValuesOfElements")])
+def test_empty_plan_does_not_ask_to_undo(build, command, monkeypatch):
+    """The second time there is nothing left to change."""
+    case = build(3)
+    assert run(case, command, monkeypatch)[1] == 1
+    out, batches = run(case, command, monkeypatch)
+    assert batches == 0 and out["attempted"] == 0 and out["success"] and out["note"] == NOTHING
+
+
+def say_nothing(reply):
+    """Neither a success nor an error for any item."""
+    key = "elements" if "elements" in reply else "executionResults"
+    return reply | {key: [{} for _ in reply[key]]}
+
+
+@BY_NAME
+@pytest.mark.parametrize("silent", [1, 2])
+def test_batch_without_a_clear_answer_makes_the_number_uncertain(build, command, size, silent, monkeypatch):
+    out, batches = run(build(size + 1), command, monkeypatch, {silent}, say_nothing)
+    items = size if silent == 1 else 1
+    assert batches == 2 and not out["success"] and ONE_UNDO in out["note"]  # counted as before
+    assert f"The result of {items} item(s) is unknown" in out["note"] and "may be more undo steps" in out["note"]
+    assert "Edit > Undo" in out["note"]
+
+
+@BY_NAME
+def test_no_clear_answer_at_all_is_not_called_nothing_written(build, command, size, monkeypatch):
+    out, _ = run(build(3), command, monkeypatch, {1}, say_nothing)
+    assert NOTHING not in out["note"] and ONE_UNDO not in out["note"]
+    assert "is confirmed as written" in out["note"] and "The result of 3 item(s) is unknown" in out["note"]
+
+
+def test_unclear_item_in_a_batch_that_wrote_something_adds_no_step(monkeypatch):
+    def first_silent(reply):
+        return reply | {"elements": [{}] + reply["elements"][1:]}
+
+    out, _ = run(columns(3), "CreateColumns", monkeypatch, {1}, first_silent)
+    assert not out["success"] and out["note"].startswith(ONE_UNDO) and "unknown" not in out["note"]
+
+
+# ---- layers: going back, and names -----------------------------------------
+
+def test_names_that_contain_each_other_need_two_runs_to_go_back(layered):
+    layered.layers[1]["name"] = "Plants 2"
+    layered.layers[0]["isHidden"] = True
+    before = [r["isHidden"] for r in layered.layers]
+    notes = [show_layers(layered, hide=["Plants 2"])[1]["note"], show_layers(layered, show=["Plants"])[1]["note"]]
+    assert all("use two runs, first the shorter name" in n for n in notes)
+    show_layers(layered, hide=["Notes"])
+    assert "Plants" in layers.preview_layer_visibility_impl(layered, 1, ["Plants"], ["Plants 2"])["conflicts"][0]
+    show_layers(layered, hide=["Plants"])
+    show_layers(layered, show=["Plants 2"])
+    assert [r["isHidden"] for r in layered.layers] == before
+
+
+def test_unrelated_names_need_no_second_run(layered):
+    assert "two runs" not in show_layers(layered, ["Plants"], ["Notes"])[1]["note"]
+
+
+def test_official_names_are_matched_by_guid_not_by_order(layered, monkeypatch):
+    layered.layers[1]["name"] = BUILT_IN
+    layered.official_layer_names[g(501)] = "Second Layer"
+    official = layered.official
+
+    def reversed_answer(port, command, params=None):
+        reply = official(port, command, params)
+        return {"attributes": reply["attributes"][::-1]}
+
+    monkeypatch.setattr(layered, "official", reversed_answer)
+    assert [r["name"] for r in layers.list_layers_impl(layered, 1)["layers"]] == [
+        "Plants", "Second Layer", "Notes", "Archicad Layer"]
+
+
+def test_layer_visibility_does_not_match_the_official_name(layered):
+    assert layers.list_layers_impl(layered, 1, "Archicad Layer")["count"] == 1
+    p, out = show_layers(layered, hide=["Archicad Layer"])
+    assert p["plan"] == [] and out["attempted"] == 0 and not layered.layers[-1]["isHidden"]
+
+
+@pytest.mark.parametrize("ref", ["missing", None, {}])
+def test_layer_without_an_attribute_id_keeps_its_row(layered, monkeypatch, ref):
+    rows = [dict(r) for r in layered.layers] + [{"index": 9, "name": BUILT_IN, "isHidden": False},
+                                                {"index": 10, "name": "Extra", "isHidden": False}]
+    if ref != "missing":
+        for r in rows[-2:]:
+            r["attributeId"] = ref
+    monkeypatch.setattr(layers, "_layers", lambda gw, port: rows)
+    assert [r["name"] for r in layers.list_layers_impl(layered, 1)["layers"]] == [
+        "Plants", "Furniture", "Notes", "Archicad Layer", BUILT_IN, "Extra"]

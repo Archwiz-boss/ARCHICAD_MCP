@@ -14,7 +14,7 @@ from archicad_study_mcp.tools.write_previews import (
     SINGLE_USE_NOTE, PreviewInputError, apply_preview, issue_preview, project_identity, with_preview_result,
 )
 from archicad_study_mcp.tools.edits import _results, plan_token
-from archicad_study_mcp.tools.undo import NOT_ATOMIC, undo_note, undo_steps
+from archicad_study_mcp.tools.undo import NOT_ATOMIC, outcome, undo_note
 from archicad_study_mcp.versions import TapirVersionError, require_facade_tapir
 
 MAX_PANELS = 2000
@@ -352,14 +352,14 @@ def apply_facade_panels_impl(gw, port, wall_guid, panel_width_m, panel_height_m,
             for r, x in zip(part, out):
                 gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
                 run.answered(gid)
-                wrote.append(bool(gid))
+                wrote.append(outcome(x, gid))
                 (created.append(gid) if gid else failed.append({"row": r["row"], "col": r["col"],
                                                                 "error": ac.error_text(x)}))
         missing = [g for g, row in zip(created, ac.details_of(gw, port, created, ["type"]))
                    if "error" in row or row.get("type") != "Morph"]
         return with_preview_result({"wall": p["wall"], "attempted": len(p["plan"]), "created": len(created), "morph_guids": created[:200],
                 "write_failed": failed[:50], "read_back_missing": missing, "success": not failed and not missing,
-                "note": undo_note(undo_steps(wrote, PANEL_BATCH), "panels")})
+                "note": undo_note(wrote, PANEL_BATCH, "panels")})
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:

@@ -16,7 +16,7 @@ from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.stories import resolve_story
-from archicad_study_mcp.tools.undo import undo_note, undo_steps
+from archicad_study_mcp.tools.undo import outcome, undo_note
 
 DEFAULT_NUMBER_PROPERTY = "BuiltIn:Zone_ZoneNumber"
 NUMBER_RE = re.compile(r"^(.*?)(\d+)$")
@@ -178,7 +178,7 @@ def apply_zone_numbering_impl(gw: ArchicadGateway, port: int, story: str | int, 
         "read_back_mismatch": mismatched,
         "skipped": p["skipped"],
         "success": not failed and not mismatched,
-        "note": undo_note(undo_steps((x.get("success") for x in results), ac.BATCH), "zone numbers"),
+        "note": undo_note((outcome(x, x.get("success")) for x in results), ac.BATCH, "zone numbers"),
     }
 
 

@@ -18,7 +18,7 @@ from archicad_study_mcp.tools.write_previews import (
 )
 from archicad_study_mcp.tools.edits import plan_token
 from archicad_study_mcp.tools.stories import resolve_story
-from archicad_study_mcp.tools.undo import undo_note, undo_steps
+from archicad_study_mcp.tools.undo import outcome, undo_note
 
 UNIT_SCALE = {1: 0.0254, 2: 0.3048, 4: 0.001, 5: 0.01, 6: 1.0}  # $INSUNITS -> metres
 MAX_ITEMS = 2000
@@ -315,7 +315,7 @@ def _create(run, gw, port, command, key, data, etype, story_index, differences) 
         for want, x in zip(part, out):
             gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
             run.answered(gid)
-            wrote.append(bool(gid))
+            wrote.append(outcome(x, gid))
             if gid:
                 created.append(gid)
                 asked.append(want)
@@ -327,7 +327,7 @@ def _create(run, gw, port, command, key, data, etype, story_index, differences) 
             missing.append(gid)
         elif diff := differences(want, row.get("details") or {}):
             mismatched.append({"guid": gid, "differences": diff})
-    note = undo_note(undo_steps(wrote, WRITE_BATCH), "elements")
+    note = undo_note(wrote, WRITE_BATCH, "elements")
     if mismatched:
         note = "Some elements do not have the size or place that was asked for (read_back_mismatch). " + note
     return {"attempted": len(data), "created": len(created), "guids": created[:200], "write_failed": failed[:50],

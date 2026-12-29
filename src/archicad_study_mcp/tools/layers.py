@@ -21,10 +21,16 @@ def _layers(gw, port) -> list[dict]:
     return [r for r in rows if isinstance(r, dict) and "error" not in r]
 
 
+def _guid(row: dict) -> str:
+    """The attribute GUID in lower case, empty when Archicad left it out."""
+    ref = row.get("attributeId")
+    return str((ref.get("guid") if isinstance(ref, dict) else None) or "").lower()
+
+
 def _with_official_names(gw, port, rows: list[dict]) -> list[dict]:
     """Archicad gives add-ons, and so Tapir, only a control character as the name of its built-in layer. The official
     JSON API gives the name Archicad shows. Without that answer the rows stay as they are."""
-    odd = [r for r in rows if not any(c.isprintable() and not c.isspace() for c in r.get("name") or "")]
+    odd = [r for r in rows if _guid(r) and not any(c.isprintable() and not c.isspace() for c in r.get("name") or "")]
     if not odd:
         return rows
     try:
@@ -34,7 +40,7 @@ def _with_official_names(gw, port, rows: list[dict]) -> list[dict]:
                  for x in found if "layerAttribute" in x}
     except Exception:  # only the name is missing; the layer states were read
         return rows
-    return [r | {"name": names.get(r["attributeId"]["guid"].lower()) or r.get("name")} for r in rows]
+    return [r | {"name": names.get(_guid(r)) or r.get("name")} for r in rows]
 
 
 def list_layers_impl(gw: ArchicadGateway, port: int, keyword: str | None = None) -> dict:
@@ -88,8 +94,11 @@ def apply_layer_visibility_impl(gw, port, plan_token_: str, hide_keywords=None, 
         for r, x in zip(p["plan"], _results(res, len(p["plan"]), "ModifyLayers")):
             if not x.get("success"):
                 failed.append({"layer": r["name"], "error": ac.error_text(x)})
-    now = {r["attributeId"]["guid"]: bool(r.get("isHidden")) for r in _layers(gw, port)}
+    after = _layers(gw, port)
+    now = {r["attributeId"]["guid"]: bool(r.get("isHidden")) for r in after}
     mismatched = [r["name"] for r in p["plan"] if now.get(r["guid"]) != r["hide"]]
+    nested = any(keyword_hit(q.get("name"), [r["name"]]) or keyword_hit(r["name"], [q["name"]])
+                 for r in p["plan"] for q in after if q.get("name") and q["attributeId"]["guid"] != r["guid"])
     return {"window": p["window"], "attempted": len(p["plan"]), "write_failed": failed, "read_back_mismatch": mismatched,
             "success": not failed and not mismatched,
             "previous_state": [{"layer": r["name"], "hidden": not r["hide"]} for r in p["plan"]],
@@ -97,7 +106,10 @@ def apply_layer_visibility_impl(gw, port, plan_token_: str, hide_keywords=None, 
                     "and can undo earlier work instead. To go back, bring the same window to the front and set the layers "
                     "in previous_state again with preview_layer_visibility and apply_layer_visibility: hide_keywords for "
                     "those with hidden true, show_keywords for the others. A keyword also matches other layers whose "
-                    "names contain it, so check that preview."}
+                    "names contain it, so check that preview." +
+                    (" The name of a layer in previous_state contains the name of another layer, or the other way round. If "
+                     "the two go back to different states, use two runs, first the shorter name, then the longer one: in one "
+                     "run a layer that matches both hide and show is refused." if nested else "")}
 
 
 # ---------------------------------------------------------------- table worksheet

@@ -532,3 +532,27 @@ def test_wall_kinds_tried_on_a_few_walls_say_so(gw, details, reason):
 def test_wall_kind_never_tried_does_not_claim_a_trial(gw):
     add_wall(gw, PROFILE, "C", 4, structureType="Other")
     assert "were not tried in Archicad" in preview(gw, PROFILE)["plan"][0]["expected_note"]
+
+
+@pytest.mark.parametrize("walls", [3, 60])
+def test_note_does_not_ask_to_undo_when_no_dimension_was_created(gw, walls, monkeypatch):
+    _basic_walls(gw, walls)
+    p = preview(gw)
+    answer(gw, monkeypatch, COMMAND, _refuse_all)
+    out = apply(gw, p)
+    assert not out["created"] and not out["success"]
+    assert "Nothing was written, so there is nothing to undo." in out["note"]
+    assert ONE_UNDO not in out["note"] and "times" not in out["note"]
+
+
+def test_batch_without_a_clear_answer_makes_the_number_of_undos_uncertain(gw, monkeypatch):
+    _basic_walls(gw, 60)
+    p, calls = preview(gw), []
+
+    def second_silent(reply):
+        calls.append(1)
+        return reply | {"elements": [{} for _ in reply["elements"]]} if len(calls) == 2 else reply
+
+    answer(gw, monkeypatch, COMMAND, second_silent)
+    out = apply(gw, p)
+    assert ONE_UNDO in out["note"] and "The result of 10 item(s) is unknown" in out["note"]

@@ -22,7 +22,7 @@ from archicad_study_mcp.tools.edits import plan_token
 from archicad_study_mcp.tools.openings import keyword_hit
 from archicad_study_mcp.tools.stories import resolve_story
 from archicad_study_mcp.tools.takeoff import _on_story, _openings_on_story
-from archicad_study_mcp.tools.undo import undo_note, undo_steps
+from archicad_study_mcp.tools.undo import outcome, undo_note, undo_steps
 
 MAPS = {"view": "PublicViewMap", "project": "ProjectMap", "layout": "LayoutBook"}
 VIEW_TYPES = {"StoryItem", "SectionItem", "ElevationItem", "InteriorElevationItem", "DetailDrawingItem",
@@ -198,7 +198,7 @@ def apply_place_views_impl(gw, port, layout, views, plan_token_: str, columns=2,
             for r, x in zip(part, out):
                 gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
                 run.answered(gid)
-                wrote.append(bool(gid))
+                wrote.append(outcome(x, gid))
                 (created.append((r, gid)) if gid else failed.append({"view": r["view"], "error": ac.error_text(x)}))
         boxes = _bounds(gw, port, [gid for _, gid in created] + before)
         mismatched = []
@@ -214,7 +214,7 @@ def apply_place_views_impl(gw, port, layout, views, plan_token_: str, columns=2,
                 "overlaps": _overlaps(list(zip(names, boxes)), len(created)),
                 "window_in_front": now, "drawings_already_on_layout": len(before), "size_unreadable": unread,
                 "success": not failed and not mismatched,
-                "note": undo_note(undo_steps(wrote, WRITE_BATCH), "drawings") +
+                "note": undo_note(wrote, WRITE_BATCH, "drawings") +
                 " Overlaps are judged from the bounds of the drawings on the layout, including those that were there "
                 "before. If window_in_front is a layout, ask the user to bring the floor plan forward before the next "
                 "model query."})
@@ -348,7 +348,7 @@ def apply_wall_sections_impl(gw, port, story, plan_token_: str, mode="parallel",
             raise ac.ArchicadDataError("CreateSections results not aligned with the input; check the model.")
         for s, x in zip(part, out):
             gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
-            wrote.append(bool(gid))
+            wrote.append(outcome(x, gid))
             (created.append((s, gid)) if gid else failed.append({"name": s["name"], "error": ac.error_text(x)}))
     names = {i["name"] for i in _flatten(_tree(gw, port, "project")) if i["type"] == "SectionItem"}
     missing = [s["name"] for s, _ in created if s["name"] not in names]
@@ -357,9 +357,10 @@ def apply_wall_sections_impl(gw, port, story, plan_token_: str, mode="parallel",
             "created": [{"name": s["name"], "wall": s["wall"], "guid": gid} for s, gid in created],
             "write_failed": failed, "read_back_missing": missing, "skipped": p["skipped"],
             "success": not failed and not missing,
-            "note": undo_note(steps, "sections") + (
-                " Another installed add-on can add undo steps of its own after new sections; the count leaves those out, "
-                "so look at the name of the step in Edit > Undo." if steps > 1 else "")}
+            "note": undo_note(wrote, WRITE_BATCH, "sections") + (
+                " Another installed add-on can add undo steps of its own after new sections" +
+                ("; the count leaves those out, so look" if steps > 1 else ", so one Undo may not be enough: look") +
+                " at the name of the step in Edit > Undo." if steps else "")}
 
 
 # ---------------------------------------------------------------- wall thickness dimensions
@@ -581,7 +582,7 @@ def apply_wall_thickness_dimensions_impl(gw, port, story, plan_token_: str, wall
             for r, x in zip(part, out):
                 gid = ac.guid_of(x) if isinstance(x, dict) and "error" not in x else None
                 run.answered(gid)
-                wrote.append(bool(gid))
+                wrote.append(outcome(x, gid))
                 (created.append((r, gid)) if gid else failed.append({"wall": r["wall"], "error": ac.error_text(x)}))
         mismatched = []
         for (r, gid), row in zip(created, ac.details_of(gw, port, [gid for _, gid in created], ["type"])):
@@ -615,7 +616,7 @@ def apply_wall_thickness_dimensions_impl(gw, port, story, plan_token_: str, wall
         status = f"{len(created)} of {len(p['plan'])} dimensions created" + (f"; {values_text}" if created else "")
         steps = undo_steps(wrote, WRITE_BATCH)
         many = steps > 1
-        note = f"{status}. {undo_note(steps, 'dimensions')}"
+        note = f"{status}. {undo_note(wrote, WRITE_BATCH, 'dimensions')}"
         if differ:
             note += (f" {len(differ)} dimension(s) show another value than previewed, see value_mismatch. They are already "
                      "in the model and nothing was deleted or changed: show them to the user, who can take the "

@@ -3,21 +3,47 @@ step for a batch in which every item was refused."""
 
 from __future__ import annotations
 
-from typing import Iterable
+from typing import Any, Iterable
 
 from archicad_study_mcp.archicad import common as ac
 
 NOT_ATOMIC = "Writes are not atomic. Undo in Archicad (Ctrl+Z) if the result is not wanted."
 
 
-def undo_steps(wrote: Iterable[bool], batch_size: int) -> int:
-    """The number of batches that wrote something. wrote says for every item sent, in order, whether it was written."""
+NOTHING_WRITTEN = ("Nothing was written, so there is nothing to undo. Do not press Undo (Ctrl+Z): it would take back earlier "
+                   "work.")
+
+
+def outcome(answer: Any, done: Any) -> bool | None:
+    """What the answer to one item says: True written, False refused, None neither a success nor an error."""
+    if done:
+        return True
+    if isinstance(answer, dict) and ("error" in answer or answer.get("success") is False):
+        return False
+    return None
+
+
+def undo_steps(wrote: Iterable[bool | None], batch_size: int) -> int:
+    """The number of batches that wrote something. wrote gives the outcome of every item sent, in order."""
     return sum(any(part) for part in ac.chunks(list(wrote), batch_size))
 
 
-def undo_note(steps: int, what: str) -> str:
-    if steps <= 1:
-        return NOT_ATOMIC
-    return (f"Writes are not atomic. The {what} went out in several batches and each is its own undo step. Press Undo "
-            f"(Ctrl+Z) {steps} times in Archicad if the result is not wanted: pressed once, it only takes back the "
-            "last batch.")
+def undo_note(wrote: Iterable[bool | None], batch_size: int, what: str) -> str:
+    wrote = list(wrote)
+    steps = undo_steps(wrote, batch_size)
+    # in a batch with something written an unknown item adds no step; without, the batch itself may be a step
+    unknown = sum(part.count(None) for part in ac.chunks(wrote, batch_size) if not any(part))
+    if steps > 1:
+        note = (f"Writes are not atomic. The {what} went out in several batches and each is its own undo step. Press Undo "
+                f"(Ctrl+Z) {steps} times in Archicad if the result is not wanted: pressed once, it only takes back the "
+                "last batch.")
+    elif steps:
+        note = NOT_ATOMIC
+    elif unknown:
+        note = f"Writes are not atomic. None of the {what} is confirmed as written."
+    else:
+        return NOTHING_WRITTEN
+    if unknown:
+        note += (f" The result of {unknown} item(s) is unknown, so there may be more undo steps than that: check the model, "
+                 "and look at the name of the step in Edit > Undo before each Undo.")
+    return note

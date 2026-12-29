@@ -17,7 +17,7 @@ from archicad_study_mcp.tools.write_previews import (
 from archicad_study_mcp.tools.edits import TOL, _results, plan_token
 from archicad_study_mcp.tools.stories import resolve_story
 from archicad_study_mcp.tools.takeoff import _on_story
-from archicad_study_mcp.tools.undo import NOT_ATOMIC, undo_note, undo_steps
+from archicad_study_mcp.tools.undo import NOT_ATOMIC, outcome, undo_note
 
 STRUCTURAL_IFC = ["IfcBeam", "IfcColumn", "IfcMember", "IfcSlab", "IfcFooting", "IfcPile", "IfcWall"]
 BEAM_BATCH = 100
@@ -117,7 +117,7 @@ def apply_beam_slab_alignment_impl(gw, port, story, plan_token_: str, max_gap_m=
         res = gw.tapir(port, "ModifyBeams", {"beamsWithDetails": [
             {"elementId": {"guid": r["guid"]}, "level": r["new_level_m"]} for r in part]})
         for r, x in zip(part, _results(res, len(part), "ModifyBeams")):
-            wrote.append(bool(x.get("success")))
+            wrote.append(outcome(x, x.get("success")))
             if not x.get("success"):
                 failed.append({"beam": r["beam"], "error": ac.error_text(x)})
     ids = [r["guid"] for r in p["plan"]]
@@ -128,7 +128,7 @@ def apply_beam_slab_alignment_impl(gw, port, story, plan_token_: str, max_gap_m=
             mismatched.append({"beam": r["beam"], "expected": r["new_level_m"], "read_back": got})
     return {"story": p["story"], "attempted": len(ids), "write_failed": failed, "read_back_mismatch": mismatched,
             "skipped": p["skipped"], "success": not failed and not mismatched,
-            "note": undo_note(undo_steps(wrote, BEAM_BATCH), "beams")}
+            "note": undo_note(wrote, BEAM_BATCH, "beams")}
 
 
 # ---------------------------------------------------------------- IFC structural review
