@@ -11,6 +11,14 @@ STORY_2 = "MCP-LIVE-02"
 STORY_3 = "MCP-LIVE-03"
 STORY_4 = "MCP-LIVE-04"
 ZONE = "MCP-LIVE-ZONE"
+EXIT_DOOR = "MCP-LIVE-EXIT"
+EXT_DOOR = "MCP-LIVE-EXT"
+NO_DOOR = "MCP-LIVE-NO-DOOR"
+WALK_ZONE = "301 MCP-LIVE-WALK"
+# Stand for values the runner reads from the model: GUIDs and library part names are not written in the cases or records.
+EXT_GUID = "（MCP-LIVE-EXT 的 GUID）"
+SW_DOOR_GUID = "（MCP-LIVE-SW 牆上那扇門的 GUID）"
+EXT_LIBPART = "（MCP-LIVE-EXT 的圖庫元件名稱）"
 
 
 @dataclass(frozen=True)
@@ -24,14 +32,43 @@ class Scenario:
     # Project the named rows out of lists that also include template defaults.
     rows: dict[str, tuple[str, tuple[str, ...]]] = field(default_factory=dict)
     adapter: str = ""
+    name: str = ""  # tells apart the cases of one tool
 
     @property
     def id(self) -> str:
-        return self.tool
+        return f"{self.tool}:{self.name}" if self.name else self.tool
 
     @property
     def tools(self) -> list[str]:
         return [self.tool]
+
+
+# MCP-LIVE-03: a west door at (-0.2, 1.5) and an east door at (10.2, 3.0), both with Zone 301 on one side only.
+WALK_DOORS = {EXIT_DOOR: (-0.2, 1.5), EXT_DOOR: (10.2, 3.0)}
+WALK_MODEL = (
+    "MCP-LIVE-03 只有矩形 Zone 301 MCP-LIVE-WALK (0,0)–(10,4)。西牆 MCP-LIVE-WW 參考線 (-0.2,0)→(-0.2,4)、"
+    "東牆 MCP-LIVE-WE 參考線 (10.2,0)→(10.2,4)，都厚 0.2、牆體在參考線與 Zone 之間。WW 上的門 MCP-LIVE-EXIT "
+    "中心距牆起點 1.5 m，WE 上的門 MCP-LIVE-EXT 中心距牆起點 3.0 m，兩扇都寬 1 m、只有 Zone 301 一側。"
+)
+
+
+def door_at(door: str) -> dict:
+    x, y = WALK_DOORS[door]
+    return {"id": door, "x": x, "y": y, "zones": [WALK_ZONE]}
+
+
+def walk_result(worst: float, over: float | None, farthest: tuple, exits: dict, blocked: str | None = None) -> dict:
+    """What the walking cases compare. exits is {door: basis}; blocked is the door that is not designated."""
+    return {
+        "story": {"index": 2, "name": STORY_3}, "cell_m": 0.25, "grid_allowance_m": 0.354,
+        "zones": [{"zone": WALK_ZONE, "max_walking_m": worst, "over_limit_by_m": over,
+                   "farthest_point": {"x": farthest[0], "y": farthest[1]}}],
+        "exits": [{"kind": "door", "id": door, "basis": [exits[door]], "auto_detected": False}
+                  for door in WALK_DOORS if door in exits],
+        "doors": [{"id": door, "exit": door in exits, "blocked": door == blocked} for door in WALK_DOORS],
+        "stair_zones": [], "undesignated_exterior_doors": [door_at(blocked)] if blocked else [],
+        "overlapping_zones": [], "unreadable": 0,
+    }
 
 
 SCENARIOS = (
@@ -41,9 +78,9 @@ SCENARIOS = (
               "verification": {"25": "offline", "26": "offline", "27": "offline", "28": "partial-windows",
                                "29": "offline"}},
              adapter="no_gateway"),
-    Scenario("get_model_summary", "完整測試模型：6 道牆、5 個 Zone（其他類型的元件不核對）。", {},
-             "牆：W1、W2、WW、SW、DIM、FW 共 6；Zone：101、ZA、ZB、ZC、301 共 5。帷幕牆是另一種類型。",
-             {"by_type": [{"elementType": "Wall", "count": 6}, {"elementType": "Zone", "count": 5}]},
+    Scenario("get_model_summary", "完整測試模型：7 道牆、5 個 Zone（其他類型的元件不核對）。", {},
+             "牆：W1、W2、WW、WE、SW、DIM、FW 共 7；Zone：101、ZA、ZB、ZC、301 共 5。帷幕牆是另一種類型。",
+             {"by_type": [{"elementType": "Wall", "count": 7}, {"elementType": "Zone", "count": 5}]},
              rows={"by_type": ("elementType", ("Wall", "Zone"))}),
     Scenario("check_zone_area_definitions",
              "建立兩個面積型自訂屬性 MCP-LIVE/Area A、Area B 供 Zone 使用，預設值都是 1.0 m²；"
@@ -129,19 +166,53 @@ SCENARIOS = (
                                     "flag": "closer than 0.6 m to the zone boundary"},
                                    {"detector": "D1", "wall_distance_m": 0.3, "nearest_outlet_m": 1.0,
                                     "flag": "closer than 1.5 m to an air outlet"}]}]}, 0.001),
-    Scenario("check_walking_distance",
-             "MCP-LIVE-03 只有矩形 Zone 301 MCP-LIVE-WALK (0,0)–(10,4)；牆 MCP-LIVE-WW 參考線 (-0.2,0)→(-0.2,4)，"
-             "厚 0.2、牆體在參考線與 Zone 之間；牆上唯一的門 MCP-LIVE-EXIT 寬 1 m、中心距牆起點 1.5 m。",
-             {"story": STORY_3, "cell_m": 0.25, "limit_m": 10.0, "exit_doors": ["MCP-LIVE-EXIT"]},
-             "網格原點 (-1, -1)、格 0.25。Zone 佔 40 × 16 格。出口線在 x = -0.2（欄 3），寬度內為列 8–11；"
-             "進入 Zone 第一欄 0.25 m。最遠格在欄 43、列 19：橫 39 格、縱 8 格，八方向距離 "
-             "0.25 × (31 + 8√2) = 10.578；加 0.25 與一格對角 0.354 = 11.18 m。上限 10 m 是測試輸入、不是法規值，超過 1.18 m。",
-             {"story": {"index": 2, "name": STORY_3}, "cell_m": 0.25, "grid_allowance_m": 0.354,
-              "zones": [{"zone": "301 MCP-LIVE-WALK", "max_walking_m": 11.18, "over_limit_by_m": 1.18,
-                         "farthest_point": {"x": 9.88, "y": 3.88}}],
-              "exits": [{"kind": "door", "id": "MCP-LIVE-EXIT", "basis": ["exit_doors"], "auto_detected": False}],
-              "stair_zones": [], "undesignated_exterior_doors": [], "overlapping_zones": [], "unreadable": 0},
+    Scenario("check_walking_distance", WALK_MODEL,
+             {"story": STORY_3, "cell_m": 0.25, "limit_m": 10.0, "exit_doors": [EXIT_DOOR]},
+             "網格原點 (-1, -1)、格 0.25。Zone 佔欄 4–43、列 4–19（40 × 16 格）。指定的西門出口線在 x = -0.2（欄 3），"
+             "寬度內為列 8–11。最遠格在欄 43、列 19：出口線到 Zone 第一欄 1 格，再走橫 39 格、縱 8 格（31 直 + 8 斜），"
+             "0.25 × (32 + 8√2) = 10.828；加一格對角 0.354 = 11.18 m。上限 10 m 是測試輸入、不是法規值，超過 1.18 m。"
+             "東門沒有指定，要阻斷並列出；它若被當成出口，距離會變成兩個出口案例的 6.14 m。",
+             walk_result(11.18, 1.18, (9.88, 3.88), {EXIT_DOOR: "exit_doors"}, blocked=EXT_DOOR),
              0.011, adapter="walking"),
+    Scenario("check_walking_distance", WALK_MODEL,
+             {"story": STORY_3, "cell_m": 0.25, "limit_m": 10.0, "exit_doors": [EXT_GUID]},
+             "只指定東門。出口線在 x = 10.2（欄 44），門中心 y = 3.0，寬度內為列 14–17。最遠格在欄 4、列 4：出口線到欄 43 "
+             "1 格，再走橫 39 格、縱 10 格（29 直 + 10 斜），0.25 × (30 + 10√2) = 11.036；加 0.354 = 11.39 m，"
+             "超過 1.39 m。格子中心 (0.125, 0.125) 取兩位小數。西門這次沒有指定，要阻斷並列出。",
+             walk_result(11.39, 1.39, (0.12, 0.12), {EXT_DOOR: "exit_doors"}, blocked=EXIT_DOOR),
+             0.011, adapter="walking", name="exit_by_guid"),
+    Scenario("check_walking_distance", WALK_MODEL + "兩扇門用不同的圖庫元件，東門的名稱不包含在西門的名稱裡。",
+             {"story": STORY_3, "cell_m": 0.25, "limit_m": 10.0, "exit_door_keywords": [EXT_LIBPART]},
+             "關鍵字是東門的圖庫元件名稱（腳本從模型讀出），只認東門，距離與用 GUID 指定東門相同："
+             "0.25 × (30 + 10√2) + 0.354 = 11.39 m，超過 1.39 m。basis 是 exit_door_keywords 加命中的關鍵字。",
+             walk_result(11.39, 1.39, (0.12, 0.12), {EXT_DOOR: "exit_door_keywords:" + EXT_LIBPART},
+                         blocked=EXIT_DOOR),
+             0.011, adapter="walking", name="exit_by_keyword"),
+    Scenario("check_walking_distance", WALK_MODEL + "兩扇門用不同的圖庫元件，東門的名稱不包含在西門的名稱裡。",
+             {"story": STORY_3, "cell_m": 0.25, "limit_m": 10.0, "exit_doors": [EXIT_DOOR],
+              "exit_door_keywords": [EXT_LIBPART]},
+             "西門用 Element ID、東門用關鍵字指定，各自的 basis 不同。每格取兩個出口較近的一個，最遠格在欄 25、列 4："
+             "到東門是 1 格加橫 18、縱 10（8 直 + 10 斜），0.25 × (9 + 10√2) = 5.786，比到西門的 "
+             "0.25 × (18 + 4√2) = 5.914 近；加 0.354 = 6.14 m，沒有超過 10 m。最遠格中心 (5.375, 0.125) 取兩位小數。",
+             walk_result(6.14, None, (5.38, 0.12),
+                         {EXIT_DOOR: "exit_doors", EXT_DOOR: "exit_door_keywords:" + EXT_LIBPART}),
+             0.011, adapter="walking", name="two_exits"),
+    Scenario("check_walking_distance", WALK_MODEL, {"story": STORY_3, "cell_m": 0.25},
+             "沒有指定出口、Zone 名稱不含樓梯字樣，工具要報錯。兩扇門都只有一側有 Zone，都要列為候選："
+             "西門中心 (-0.2, 1.5)、東門中心 (10.2, 3.0)。",
+             {"refused": True, "message": "No designated exits found on this story.",
+              "candidates": [door_at(EXIT_DOOR), door_at(EXT_DOOR)]},
+             0.001, adapter="walking_refused", name="no_designated_exit"),
+    Scenario("check_walking_distance", WALK_MODEL + "MCP-LIVE-04 的牆 MCP-LIVE-SW 上恰有一扇門。",
+             {"story": STORY_3, "cell_m": 0.25, "exit_doors": [SW_DOOR_GUID]},
+             "指定的門在 MCP-LIVE-04（index 3），不在檢討的 MCP-LIVE-03（index 2），整個呼叫要失敗。",
+             {"refused": True, "message": "is on story MCP-LIVE-04 (index 3), not on MCP-LIVE-03 (index 2)."},
+             adapter="walking_refused", name="door_on_other_story"),
+    Scenario("check_walking_distance", WALK_MODEL + "模型沒有 Element ID 為 MCP-LIVE-NO-DOOR 的門。",
+             {"story": STORY_3, "cell_m": 0.25, "exit_doors": [EXIT_DOOR, NO_DOOR]},
+             "第一個指定有效、第二個找不到，整個呼叫要失敗，不能略過找不到的門繼續算。",
+             {"refused": True, "message": "Exit door 'MCP-LIVE-NO-DOOR' not found on story MCP-LIVE-03 (index 2)."},
+             adapter="walking_refused", name="door_not_found"),
     # Long previews: more rows than the 60 a preview lists. Nothing is applied and the tokens are dropped.
     Scenario("preview_create_columns",
              "MCP-LIVE-04 與建材 MCP-LIVE-MATERIAL 存在。只預覽，不套用。",
