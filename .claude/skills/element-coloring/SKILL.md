@@ -19,7 +19,7 @@ Method: `domain/element-highlight-by-value.md`.
 1. Get element GUIDs with the `element-query` skill (`find_elements`).
 2. Pick the property with `list_properties`.
 3. `highlight_elements_by_value(port, element_guids, property_ref)`.
-4. Show the legend (value, count, colour). Deep purple "(empty)" covers empty and undefined values, black is unreadable (`not_available` counts those the property does not exist for). A typed text that equals a label is shown in quotation marks, e.g. `"(empty)"`; it is a real value. Mention merged "other" values if present.
+4. Show the legend (value, count, colour). Deep purple "(empty)" covers empty and undefined values, black is unreadable (`not_available` counts those the property does not exist for). If a legend value is a quoted label such as `"(empty)"`, read `domain/element-highlight-by-value.md` section 方法 point 4 before reading that row. Mention merged "other" values if present.
 5. When done, or before a new highlight, `clear_highlight(port)`.
 
 ## Rules

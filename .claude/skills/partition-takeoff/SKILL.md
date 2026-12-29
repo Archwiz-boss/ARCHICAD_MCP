@@ -20,7 +20,7 @@ Method: `domain/partition-takeoff-archicad.md`.
 2. Ask how partitions are identified in this project. Use `list_properties` (e.g. search "複合", "composite", "分類") and `get_element_table` on a few walls to show candidate values, then agree the property and include/exclude keywords.
 3. `get_wall_takeoff(port, story, filter_property, include_keywords, exclude_keywords, group_property)`.
 4. Present `groups` (walls, length, gross, openings, net), then per-wall rows if asked.
-5. Report `skipped` (hotlinked, not matching), walls with `warnings`, and `unreadable`. Relay the top-level `warnings`: walls whose property could not be read are not walls without a value. A typed text that equals a label is shown in quotation marks, e.g. `"(empty)"`; it is a real value.
+5. Report `skipped` (hotlinked, not matching), walls with `warnings`, and `unreadable`. Relay the top-level `warnings`: walls whose property could not be read are not walls without a value. If a group is `(empty)`, `(unreadable)` or a quoted label such as `"(empty)"`, read `domain/partition-takeoff-archicad.md` section 怎麼認出輕隔間牆 before using the totals.
 6. Explain that length is the reference line, not a face length.
 
 ## Rules
