@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "樓梯檢討資料（Archicad）"
 status: draft
-generated: { by: claude-code/claude-fable-5-2, at: "2026-12-29T00:00:00Z" }
+generated: { by: codex, at: "2026-12-29T15:25:29Z" }
 sources:
   - id: bim-stair-compliance-check
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/stair-compliance-check.md
@@ -186,7 +186,7 @@ metadata:
 | 樓梯分流規則 B：房間命名分流（備援）。上游的預設關鍵字：無障礙樓梯是「無障礙樓梯」、`Accessible Stair`；一般樓梯是「樓梯」「梯間」、`Stair`；同時命中時優先無障礙；未命中時列入人工複核 | `unsupported` | 本條目沒有以 Zone 名稱分流的步驟。分不出來的樓梯列為未分類。 |
 | 分流邏輯：類型參數與房間名稱兩種判定交叉檢核；互相衝突時立即問使用者並暫停該樓梯的自動分類；最終為人工複核的不得直接視為合格 | `approximate` | 只用使用者指定的一種區分方式，沒有交叉檢核。未分類的分開列，不當成合格。 |
 | 步驟 -1：收集使用者分流定義。用白話問、一次最多 1 到 2 題、每題附選項；提問腳本 Q1 到 Q7（用途、單一或混合用途、是否另做最嚴格門檻的內控檢查、面積條件與資料來源、地下層快速判定、檢查範圍、怎麼分一般與無障礙樓梯、怎麼標示不合法規處、是否開始） | `approximate` | 見上方「開始前先問」。沒有問「地下層快速判定」與「怎麼標示」兩題，因為本專案沒有這兩項功能。 |
-| 步驟 0：確認模型內有可檢查對象 | `direct` | 用 `find_elements` 找出 Stair。 |
+| 步驟 0：確認模型內有可檢查對象 | `approximate` | `find_elements` 可查專案、指定樓層或目前選取的 Stair，Zone 可另查。沒有上游的按視圖取品類範圍或逐視圖抽樣。 |
 | 步驟 1：建立樓梯檢查母集合。先取得樓梯的參數名稱（禁止猜測參數名）；依檢查範圍查詢；全專案範圍要逐視圖查詢、合併後去重，並在報告標示來源視圖數量；未指定範圍就停在步驟 -1 | `approximate` | 用 `list_properties` 查屬性名稱，不用猜的。範圍是全專案或目前選取的樓梯，不是「目前作用視圖」，也不逐視圖查詢。 |
 | 步驟 2A：類型參數分流，分成一般樓梯、無障礙樓梯、未分類 | `discover` | 同分流規則 A。 |
 | 步驟 2B：房間命名分流（備援） | `unsupported` | 同分流規則 B。 |
