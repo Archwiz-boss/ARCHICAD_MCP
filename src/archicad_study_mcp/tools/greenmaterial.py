@@ -282,9 +282,18 @@ def _shown_value(cell: dict) -> str:
     """Quotation marks tell text such as <Undefined> or an empty text from a value that is not there."""
     if cell.get("undefined"):
         return "(undefined)"
-    exact = cell.get("exact")
-    return json.dumps(cell.get("value"), ensure_ascii=False) + (
-        f" (exactly {exact})" if exact is not None and str(exact) != cell.get("value") else "")
+    text, exact = cell.get("value"), cell.get("exact")
+    if exact is not None and (str(exact) == text or _has_more_digits(text, exact)):
+        exact = None
+    return json.dumps(text, ensure_ascii=False) + (f" (exactly {exact})" if exact is not None else "")
+
+
+def _has_more_digits(text, exact) -> bool:
+    """Whether the typed number is only the text rounded: Archicad 28 gives typed numbers with 9 decimals."""
+    try:
+        return float(text) != float(exact) and round(float(text), 9) == float(exact)
+    except (TypeError, ValueError, OverflowError):
+        return False
 
 
 def _check_old_values(old: dict, now: dict) -> None:

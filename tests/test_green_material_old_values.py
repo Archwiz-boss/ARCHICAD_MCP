@@ -107,6 +107,29 @@ def test_a_change_hidden_by_rounding_is_seen(model, monkeypatch):
     assert 'was "0.30" (exactly 0.301) at preview, is now "0.30" (exactly 0.304)' in text
 
 
+@pytest.mark.parametrize("old, new, was, now", [
+    ("0.30099999999999999", "0.3010000001", '"0.30099999999999999" (exactly 0.301)', '"0.3010000001"'),
+    ("0.3010000001", "0.3010000002", '"0.3010000001"', '"0.3010000002"'),
+    ("0", "0.0000000001", '"0" (exactly 0.0)', '"0.0000000001"'),
+])
+def test_a_typed_value_with_fewer_digits_is_not_called_exact(model, monkeypatch, old, new, was, now):
+    """Archicad 28 gives the text in full and rounds the typed number to 9 decimals."""
+    typed = model._t_GetTypedPropertyValuesOfElements
+
+    def rounded(p):
+        out = typed(p)
+        for row in out["propertyValuesForElements"]:
+            for cell in row["propertyValues"]:
+                cell["propertyValue"]["value"] = round(float(cell["propertyValue"]["value"]), 9)
+        return out
+
+    monkeypatch.setattr(model, "_t_GetTypedPropertyValuesOfElements", rounded)
+    model.elements[g(1)]["props"][RATIO] = old
+    token = preview(model, recycled_ratio=0.5)["plan_token"]
+    model.elements[g(1)]["props"][RATIO] = new
+    assert f"was {was} at preview, is now {now}. Nothing" in refused(model, token, recycled_ratio=0.5)
+
+
 @pytest.mark.parametrize("case", ["read error", "not available", "element gone", "status unknown", "no exact number",
                                   "command failed"])
 def test_unreadable_old_value_is_refused_with_its_place(model, case, monkeypatch):
