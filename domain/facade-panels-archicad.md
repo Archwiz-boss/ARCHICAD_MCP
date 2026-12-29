@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "立面板件陣列（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-30T01:38:00Z" }
 sources:
   - id: bim-facade
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/facade-generation.md
@@ -15,10 +15,10 @@ description: "在一道直牆的一側，以造型（Morph）方塊建立格狀�
 metadata:
   version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-29"
+  updated: "2026-12-30"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  related: [curtain-wall-pattern-archicad.md]
+  related: [curtain-wall-pattern-archicad.md, write-preview-archicad.md]
   tags: [立面, facade, morph, 板件, 格柵]
 ---
 
@@ -51,16 +51,14 @@ Revit 版以照片分析得出五種幾何（弧形板、斜切凹窗、傾斜�
 - 不在牆上開洞、不避開窗戶；有窗的牆面請先縮小範圍（bottom／top）或分段處理。
 - 弧牆、熱連結內的牆不處理。
 
-## 只可套用一次的預覽（Archicad 28 已實測）
+## 只可套用一次的預覽
 
-在已儲存且可辨識位置的專案預覽，請使用者確認後再套用。每份 `plan_token` 綁定伺服器行程、連接埠、專案、預覽方案與所有會影響結果的設定，開始派送前即消耗。設定要在預覽時就給；套用只交連接埠與 `plan_token`，另外再附設定會被拒絕，要改設定就重新預覽。
-
-若逾時、寫入或讀回中斷，錯誤訊息會列出已確認寫入的數量與識別碼（最多 50 個，並註明省略幾個）、結果不明的是哪一批與幾個，以及還沒送出的數量（中斷時的回報只有離線測試）。結果不明的不能當成成功或失敗。先檢查模型，再重新預覽並請使用者確認。
+單次預覽憑證的專案前提、套用規則、拒絕或重啟後處理與中斷回報，見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#單次預覽與套用規則) 與 [寫入中斷與結果不明](write-preview-archicad.md#寫入中斷與結果不明)（實測與離線測試範圍見 [測試狀態](write-preview-archicad.md#測試狀態)）。
 
 **綁定的設定**：牆與其樓層、每片板的位置與尺寸（板寬、板高、間隙、深度、側別、離牆距離、上下範圍都算入）、方向、造型喜好設定（`favorite_name`）、圖層（`layer_index`）。
 
 ## 已知限制：不擋重複的板件
 
-預覽之後、套用之前，如果別人在模型裡加了同樣的東西（同一道牆已多了板件），工具仍會照預覽套用，不會拒絕，結果會多出重複或重疊的板件。同一道牆預覽兩次、各套用一次也一樣。套用後請檢查模型；不要的可以在 Archicad 用復原退回，次數見下面。
+同一道牆在預覽後已多了板件，或對同一道牆預覽兩次、各套用一次時，套用仍會照預覽建立而不會拒絕，共通說明見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#重複套用不會被擋)。套用後請檢查模型；不要的可以在 Archicad 用復原退回，次數見下面。
 
 **復原**：每 100 片送出一批，每一批是一個復原步驟。超過一批時，`note` 會寫要按幾次復原；只按一次只會退回最後一批（Archicad 28、Tapir 3.2.0 已實測，次數相符）。整批都沒有寫入的不算，但有寫入的批次又有整批被拒絕時，會補一句：通常不留復原步驟，仍可能已經改動，實際步驟可能更多；沒有東西要寫時，`note` 會說不需要復原；每一筆都被拒絕時，會請使用者先檢查模型並看復原步驟名稱，因為依 Tapir 原始碼判斷，被拒絕的項目仍可能已經改動（沒有實機重現）；有整批結果不明時，會說可能還有復原步驟。以上幾種情況只有離線測試。

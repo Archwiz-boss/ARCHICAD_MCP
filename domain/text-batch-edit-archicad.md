@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "文字批次修改與平移（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-30T01:38:00Z" }
 sources:
   - id: bim-text-note
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/.claude/skills/text-note-batch/SKILL.md
@@ -15,10 +15,10 @@ description: "依內容搜尋 Archicad Text 元件，批次取代文字、平移
 metadata:
   version: "1.0"
   created: "2026-12-21"
-  updated: "2026-12-21"
+  updated: "2026-12-30"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  related: [zone-numbering.md, element-query.md]
+  related: [zone-numbering.md, element-query.md, write-preview-archicad.md]
   tags: [text, 文字, 附註, 批次, replace, move, read-back]
 ---
 
@@ -44,7 +44,7 @@ Revit TextNote → Archicad Text 元件（Tapir `TextDetails`：text、rawText�
 
 1. **自動文字不改內容**：rawText 與 text 不同，代表元件含自動文字（例如 `<PROJECTNAME>`）。直接改顯示文字會把自動文字變成死文字，所以只平移、不取代，並列在 skipped。
 2. **可編輯過濾**：熱連結內與不可編輯的元件列為 skipped。
-3. **預覽**：`ModifyTexts` 沒有 dryRun，預覽由讀取算出，附只能用一次的 plan_token，專案要先儲存才能預覽；套用只交連接埠與 plan_token，寫入前用預覽時的設定重算，和預覽不同就拒絕。
+3. **預覽**：`ModifyTexts` 沒有 dryRun，預覽由讀取算出，附單次 `plan_token`；套用只交連接埠與 `plan_token`，寫入前用預覽時的設定重算，和預覽不同就拒絕。專案前提、憑證規則與中斷處理見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#單次預覽與套用規則)。
 4. **寫入後讀回**：逐筆比對文字與位置，不符的列在 read_back_mismatch。
 
 ## 輸出
