@@ -13,8 +13,14 @@ Sources of truth:
 README buttons and badges are written to docs/img/readme/*.svg. The README banners are not generated here:
 their sources are site/readme/banner.html and site/readme/banner-en.html.
 
-Never hand-edit the generated pages. `--check` exits 1 when a page differs
-from what the sources produce, or when a generated page has no source any more.
+The site pages (docs/*.html, docs/d, docs/s, docs/p, docs/en, docs/site.css, docs/.nojekyll) are not
+committed: .gitignore lists them and the pages workflow generates them when it deploys. Run this script to
+preview the site locally, then open docs/index.html. The README images stay committed, because the README on
+GitHub shows them.
+
+`--check` writes nothing. It renders the whole site and exits 1 when a required page or a page of a source
+is missing, a page is empty or cut off, an internal link, image or section link points nowhere, or a
+committed README image differs from what the sources produce.
 """
 
 from __future__ import annotations
@@ -39,6 +45,9 @@ BLOB = REPO_URL + "/blob/main/"
 sys.path.insert(0, str(ROOT / "src"))
 
 GENERATED_DIRS = ("d", "s", "p", "en")
+COMMITTED = "img/readme/"  # generated and committed; every other generated file is ignored by git
+REQUIRED = ("index.html", "en/index.html", "domain.html", "skills.html", "tools.html", "principles.html",
+            "platform.html", "site.css", ".nojekyll")
 LINK = re.compile(r"^\s*\*\s*\[[^\]]+\]\(([^)]+)\)")
 HEAD = re.compile(r"^#\s+(.+)$")
 H1 = re.compile(r"^#\s+.+\n+", re.M)
@@ -899,40 +908,86 @@ def render() -> dict[str, str]:
     return pages
 
 
-def orphans(pages: dict[str, str]) -> list[str]:
+def orphans(pages: dict[str, str], out: Path = OUT) -> list[str]:
     found = []
     for d in GENERATED_DIRS:
-        for p in sorted((OUT / d).glob("*.html")) if (OUT / d).exists() else []:
-            rel = p.relative_to(OUT).as_posix()
+        for p in sorted((out / d).glob("*.html")) if (out / d).exists() else []:
+            rel = p.relative_to(out).as_posix()
             if rel not in pages:
                 found.append(rel)
     return found
 
 
-def main() -> int:
-    check = "--check" in sys.argv
-    pages = render()
-    stale = []
+def expected_pages() -> list[str]:
+    """The pages the sources call for, counted from the files and not from the rendered site."""
+    skip = ("index.md", "log.md", "README.md")
+    pages = list(REQUIRED) + [page for _, page, _, _ in GUIDES]
+    pages += [f"d/{p.stem}.html" for p in sorted((ROOT / "domain").glob("*.md")) if p.name not in skip]
+    pages += [f"p/{p.stem}.html" for p in sorted((ROOT / "principles").glob("*.md")) if p.name not in skip]
+    pages += [f"s/{p.parent.name}.html" for p in sorted((ROOT / ".claude" / "skills").glob("*/SKILL.md"))]
+    return pages
+
+
+def problems(pages: dict[str, str], static: Path = OUT) -> list[str]:
+    """What is wrong with the rendered site. `static` holds the committed images the pages use."""
+    from urllib.parse import unquote
+
+    found = [f"missing page {name}" for name in expected_pages() if name not in pages]
+    site_pages = [name for name in pages if not name.startswith(COMMITTED)]
+    wanted = len(set(expected_pages()))
+    if len(site_pages) != wanted:
+        found.append(f"{len(site_pages)} site files rendered, the sources call for {wanted}")
+    html_pages = {name: content for name, content in pages.items() if name.endswith(".html")}
+    ids = {name: set(re.findall(r'\bid="([^"]+)"', content)) for name, content in html_pages.items()}
+    for name, content in html_pages.items():
+        if not content.lstrip().lower().startswith("<!doctype html>") or not content.rstrip().endswith("</html>"):
+            found.append(f"{name} is empty or cut off")
+        here = posixpath.dirname(name)
+        for href in re.findall(r'href="([^"#:]+)(?:#[^"]*)?"', content):
+            if posixpath.normpath(posixpath.join(here, href)) not in pages:
+                found.append(f"{name} links to missing {href}")
+        for href, anchor in re.findall(r'href="([^"#:]*)#([^"]+)"', content):
+            target = posixpath.normpath(posixpath.join(here, href)) if href else name
+            if target in ids and unquote(html.unescape(anchor)) not in ids[target]:
+                found.append(f"{name}: no section {anchor} in {target}")
+        for src in re.findall(r'(?:src|srcset)="([^":]+)"', content):
+            target = posixpath.normpath(posixpath.join(here, src))
+            if target not in pages and not (static / target).is_file():
+                found.append(f"{name} shows missing image {src}")
+    if not pages.get("site.css", "").strip():
+        found.append("site.css is empty")
     for name, content in pages.items():
-        path = OUT / name
-        if check:
+        if name.startswith(COMMITTED):
+            path = static / name
             if not path.exists() or path.read_text(encoding="utf-8") != content:
-                stale.append(name)
-        else:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
-    extra = orphans(pages)
-    if check:
-        if stale or extra:
-            if stale:
-                print("stale site pages (run python scripts/gen_site.py):", ", ".join(stale))
-            if extra:
-                print("generated pages without a source (run python scripts/gen_site.py):", ", ".join(extra))
-            return 1
-        print("site up to date")
-        return 0
+                found.append(f"committed README image {name} is stale (run python scripts/gen_site.py and commit it)")
+    return found
+
+
+def write(pages: dict[str, str], out: Path = OUT) -> list[str]:
+    """Write every generated file below `out` and remove pages whose source is gone."""
+    for name, content in pages.items():
+        path = out / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    extra = orphans(pages, out)
     for rel in extra:
-        (OUT / rel).unlink()
+        (out / rel).unlink()
+    return extra
+
+
+def main() -> int:
+    pages = render()
+    if "--check" in sys.argv:
+        found = problems(pages)
+        for line in found:
+            print(line)
+        if found:
+            return 1
+        count = sum(not name.startswith(COMMITTED) for name in pages)
+        print(f"site builds: {count} site files, links and images resolve, README images up to date")
+        return 0
+    extra = write(pages)
     print(f"wrote {len(pages)} files to docs/" + (f", removed {len(extra)}" if extra else ""))
     return 0
 
