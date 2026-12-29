@@ -319,12 +319,13 @@ def _check_old_values(old: dict, now: dict) -> None:
 def preview_green_material_write_impl(gw, port, element_guids, certified=None, recycled_ratio=None,
                                       acoustic_nrc=None, slots=None, as_of=None) -> dict:
     project = project_identity(gw, port)
-    p = build_gm_plan(gw, port, element_guids, certified, recycled_ratio, acoustic_nrc, slots, as_of)
+    inputs = (element_guids, certified, recycled_ratio, acoustic_nrc, slots, as_of)
+    p = build_gm_plan(gw, port, *inputs)
     dry = ac.set_property_values(gw, port, p["items"], True) if p["items"] else []
     fails = [{"guid": i[0], "error": ac.error_text(x)} for i, x in zip(p["items"], dry) if not x.get("success")]
     old = _old_values(gw, port, p)
     unread = _unreadable(old)
-    token = None if unread else issue_preview(gw, port, project, (p["plan_token"], old))
+    token = None if unread else issue_preview(gw, port, project, "green_material_write", inputs, (p, old))
     items = p.pop("items")
     del p["value_types"]
     if unread:
@@ -341,19 +342,18 @@ def preview_green_material_write_impl(gw, port, element_guids, certified=None, r
                          "approves them (allow_expired=true).") if p["expired_licences"] else "Tapir dryRun; nothing changed.") + SINGLE_USE_NOTE}
 
 
-def apply_green_material_write_impl(gw, port, element_guids, plan_token_: str, certified=None, recycled_ratio=None,
-                                    acoustic_nrc=None, slots=None, as_of=None, allow_expired: bool = False) -> dict:
-    with apply_preview(gw, port, plan_token_) as run:
-        p = build_gm_plan(gw, port, element_guids, certified, recycled_ratio, acoustic_nrc, slots, as_of)
+def apply_green_material_write_impl(gw, port, plan_token_: str, *, allow_expired: bool = False) -> dict:
+    with apply_preview(gw, port, plan_token_, "green_material_write") as run:
+        p = build_gm_plan(gw, port, *run.inputs)
         confirmation_error = None
         if p["expired_licences"] and not allow_expired:
             confirmation_error = (f"Expired licences: {p['expired_licences']}. Ask the user; apply again with "
                                   "allow_expired=true only on their explicit approval.")
         now = _old_values(gw, port, p)
-        previewed = run.previewed()
-        if previewed and previewed[0] == p["plan_token"]:  # same request: say which field is in the way
-            _check_old_values(previewed[1], now)
-        run.consume((p["plan_token"], now), writes=len(p["items"]), confirmation_error=confirmation_error)
+        previous_plan, previous_values = run.previewed()
+        if previous_plan["items"] == p["items"]:
+            _check_old_values(previous_values, now)
+        run.consume((p, now), writes=len(p["items"]), confirmation_error=confirmation_error)
         res = []
         for part in ac.chunks(p["items"]):
             run.sending(len(part))
@@ -400,16 +400,12 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         return preview_green_material_write_impl(gateway_provider(), port, element_guids, certified, recycled_ratio,
                                                  acoustic_nrc, slots, as_of)
 
-    def apply_green_material_write(port: int, element_guids: list[str], plan_token: str, certified: bool | None = None,
-                                   recycled_ratio: float | None = None, acoustic_nrc: float | None = None,
-                                   slots: dict[str, dict] | None = None, as_of: str | None = None,
-                                   allow_expired: bool = False) -> dict:
-        """Write the green material data previewed by preview_green_material_write. Call only after the user
-        confirmed that preview. Refuses expired licences unless allow_expired is set on the user's explicit approval.
-        Refuses when a field to write changed since the preview or cannot be read; preview again then.
-        Reads every value back."""
-        return apply_green_material_write_impl(gateway_provider(), port, element_guids, plan_token, certified,
-                                               recycled_ratio, acoustic_nrc, slots, as_of, allow_expired)
+    def apply_green_material_write(port: int, plan_token: str, allow_expired: bool = False) -> dict:
+        """Apply the preview from preview_green_material_write using its single-use plan_token and the same port.
+        Call only after the user confirmed that preview. Refuses expired licences unless allow_expired is set on the
+        user's explicit approval. Refuses when a field to write changed since the preview or cannot be read; preview
+        again then. Reads every value back."""
+        return apply_green_material_write_impl(gateway_provider(), port, plan_token, allow_expired=allow_expired)
 
     return add_tools(server, [
         (check_green_material_schema, "Check Green Material Schema"),

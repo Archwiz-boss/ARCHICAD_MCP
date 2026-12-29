@@ -55,10 +55,8 @@ def test_write_blocks_expired(model):
     assert p["expired_licences"][0]["cert_no"] == "GBM0000009" and p["skipped_not_editable"] == [g(4)]
     assert p["writes"] == 5 and not model.writes
     with pytest.raises(ArchicadDataError, match="Expired"):
-        gm.apply_green_material_write_impl(model, 1, [g(3), g(4)], p["plan_token"], certified=True, slots=slots,
-                                           as_of="2026-12-21")
-    out = gm.apply_green_material_write_impl(model, 1, [g(3), g(4)], p["plan_token"], certified=True, slots=slots,
-                                             as_of="2026-12-21", allow_expired=True)
+        gm.apply_green_material_write_impl(model, 1, p["plan_token"])
+    out = gm.apply_green_material_write_impl(model, 1, p["plan_token"], allow_expired=True)
     assert out["success"] and out["written_with_expired_licence"]
     assert model.elements[g(3)]["props"][model.pids["GreenMaterial_Mat1_TVOC"]] == "0.01"
 

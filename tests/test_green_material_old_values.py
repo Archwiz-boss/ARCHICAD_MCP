@@ -28,8 +28,8 @@ def preview(m, elements=(1,), **args):
 
 
 def apply(m, token, elements=(1,), allow_expired=False, **args):
-    return gm.apply_green_material_write_impl(m, 1, [g(n) for n in elements], token, allow_expired=allow_expired,
-                                              **(args or ARGS))
+    """elements and args repeat those of the preview for the reader. Apply takes the token and the approval only."""
+    return gm.apply_green_material_write_impl(m, 1, token, allow_expired=allow_expired)
 
 
 def refused(m, token, elements=(1,), **args):
