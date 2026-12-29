@@ -10,6 +10,7 @@ from typing import Callable
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
+from archicad_study_mcp.tools.dxf import plan_listing
 from archicad_study_mcp.tools.write_previews import (
     SINGLE_USE_NOTE, PreviewInputError, apply_preview, issue_preview, project_identity, with_preview_result,
 )
@@ -339,9 +340,11 @@ def preview_facade_panels_impl(gw, port, wall_guid, panel_width_m, panel_height_
               favorite_name, layer_index)
     p = build_facade_plan(gw, port, *inputs)
     token = issue_preview(gw, port, project, "facade_panels", inputs, p)
-    return p | {"plan_token": token, "plan": p["plan"][:60], "panel_count": len(p["plan"]), "preview_only": True,
+    listing, omitted_note = plan_listing(p["plan"], lambda r: (
+        ("width_m", r["size"]["x"]), ("height_m", r["size"]["z"]), ("depth_m", r["size"]["y"])))
+    return p | listing | {"plan_token": token, "panel_count": len(p["plan"]), "preview_only": True,
                 "note": ("Nothing changed. Panels are box morphs centred along the wall, offset from the reference "
-                         "line by face_offset_m on the chosen side (default: the wall face on that side plus 0.02 m); depths repeat in order. Openings are not cut.") + SINGLE_USE_NOTE}
+                         "line by face_offset_m on the chosen side (default: the wall face on that side plus 0.02 m); depths repeat in order. Openings are not cut.") + omitted_note + SINGLE_USE_NOTE}
 
 
 def apply_facade_panels_impl(gw, port, plan_token_: str) -> dict:

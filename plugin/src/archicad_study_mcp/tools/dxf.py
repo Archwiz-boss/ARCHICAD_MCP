@@ -23,7 +23,7 @@ from archicad_study_mcp.tools.undo import outcome, undo_note
 UNIT_SCALE = {1: 0.0254, 2: 0.3048, 4: 0.001, 5: 0.01, 6: 1.0}  # $INSUNITS -> metres
 MAX_ITEMS = 2000
 WRITE_BATCH = 200
-SHOWN_ROWS = 60  # rows of the plan a preview lists; count gives the total and apply writes all of them
+SHOWN_ROWS = 60  # rows of the plan a preview lists; apply writes all of them
 SIZE_TOL = 1e-4
 
 
@@ -140,6 +140,28 @@ def read_dxf_beams_impl(path: str, layer: str, unit_scale: float | None = None, 
 
 # ---------------------------------------------------------------- creation
 
+def plan_listing(plan: list[dict], size_of: Callable[[dict], tuple]) -> tuple[dict, str]:
+    """What a preview says about its plan: the first rows, how many are left out, and every row counted by size.
+
+    size_of gives a row's size as (field, value) pairs. The sizes are never cut. The second value is the sentence for
+    the note, empty when every row is listed."""
+    listed = plan[:SHOWN_ROWS]
+    omitted = len(plan) - len(listed)
+    sizes = [dict(size) | {"count": n} for size, n in Counter(map(size_of, plan)).most_common()]
+    note = (f" Apply writes all {len(plan)} items, but plan lists only the first {len(listed)}; {omitted} are not "
+            "listed. Before asking the user to confirm, tell them the total, how many are not listed, and the count "
+            "of each size in sizes (it covers all items).") if omitted else ""
+    return {"plan": listed, "plan_total": len(plan), "plan_listed": len(listed), "plan_omitted": omitted,
+            "sizes": sizes}, note
+
+
+def _column_size(c: dict, height_m: float) -> tuple:
+    if c["round"] and c["width"] == c["depth"]:
+        section = (("shape", "round"), ("diameter_m", c["width"]))
+    else:
+        section = (("shape", "round" if c["round"] else "rectangular"), ("width_m", c["width"]), ("depth_m", c["depth"]))
+    return section + (("height_m", height_m),)
+
 def _story_level(gw, port, story) -> tuple[int, float, str | None]:
     st = resolve_story(gw, port, story)
     return int(st["index"]), float(st.get("level") or 0.0), st.get("name")
@@ -194,7 +216,8 @@ def preview_create_columns_impl(gw, port, story, columns: list[dict], height_m: 
     inputs = (story, columns, height_m, dx_m, dy_m, favorite_name, building_material)
     plan = _build_columns_plan(gw, port, *inputs)
     token = issue_preview(gw, port, project, "create_columns", inputs, plan)
-    return plan | {"plan": plan["plan"][:SHOWN_ROWS], "plan_token": token, "note": plan["note"] + SINGLE_USE_NOTE}
+    listing, omitted_note = plan_listing(plan["plan"], lambda c: _column_size(c, plan["height_m"]))
+    return plan | listing | {"plan_token": token, "note": plan["note"] + omitted_note + SINGLE_USE_NOTE}
 
 
 def apply_create_columns_impl(gw, port, plan_token_: str) -> dict:
@@ -274,7 +297,8 @@ def preview_create_beams_impl(gw, port, story, beams: list[dict], level_m: float
     inputs = (story, beams, level_m, width_m, height_m, dx_m, dy_m, favorite_name, building_material)
     plan = _build_beams_plan(gw, port, *inputs)
     token = issue_preview(gw, port, project, "create_beams", inputs, plan)
-    return plan | {"plan": plan["plan"][:SHOWN_ROWS], "plan_token": token, "note": plan["note"] + SINGLE_USE_NOTE}
+    listing, omitted_note = plan_listing(plan["plan"], lambda b: (("width_m", b["width"]), ("height_m", b["height"])))
+    return plan | listing | {"plan_token": token, "note": plan["note"] + omitted_note + SINGLE_USE_NOTE}
 
 
 def apply_create_beams_impl(gw, port, plan_token_: str) -> dict:

@@ -41,8 +41,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "read_dxf_columns", "read_dxf_beams", "check_wall_orientation", "get_green_material_info",
                      "count_openings_by_zone", "get_stories", "list_properties", "get_element_table",
                      "check_duplicate_marks", "highlight_elements_by_value", "clear_highlight", "get_zone_takeoff",
-                     "get_exterior_openings_by_zone", "preview_create_columns", "preview_create_beams",
-                     "preview_create_grids", "preview_facade_panels", "preview_place_views",
+                     "get_exterior_openings_by_zone", "preview_create_grids", "preview_place_views",
                      "preview_green_material_write", "preview_wall_thickness_dimensions",
                      "get_curtain_wall_panels"), "passed"),
     **dict.fromkeys(("get_version_support", "get_model_summary", "check_zone_area_definitions",
@@ -62,6 +61,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "preview_zone_numbering", "preview_finish_code_remap", "preview_beam_slab_alignment",
                      "preview_wall_sections", "preview_curtain_panel_pattern", "preview_text_edits",
                      "preview_layer_visibility", "preview_table_worksheet", "preview_command_batch"), "retest"),
+    # These previews now also say how many rows they leave out and count every row by size.
+    **dict.fromkeys(("preview_create_columns", "preview_create_beams", "preview_facade_panels"), "retest"),
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that
