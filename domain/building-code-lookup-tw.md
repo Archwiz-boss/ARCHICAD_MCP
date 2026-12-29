@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "建築法規查證入口（台灣）"
 status: draft
-generated: { by: claude-code/claude-fable-5-2, at: "2026-12-29T00:00:00Z" }
+generated: { by: codex, at: "2026-12-29T15:25:29Z" }
 sources:
   - id: bim-building-code-tw
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/references/building-code-tw.md
@@ -39,7 +39,7 @@ AI 不可憑記憶引用法規數值。
 
 ## 主題與條號
 
-條號都屬於**建築技術規則建築設計施工編**。2026-12-22 依全國法規資料庫核對過各條的主題，沒有核對適用條件。
+建築設計施工編各列的條號主題於 2026-12-22 依全國法規資料庫核對過，適用條件仍須核驗。偵煙探測器一列引用上游 `smoke-detector-check.md`（提交 `031580c`）列的法源，須核驗條號、篇章及適用性。
 
 | 主題 | 先查 | 本 repo 的方法 |
 |---|---|---|
@@ -57,6 +57,7 @@ AI 不可憑記憶引用法規數值。
 | 防火間隔 | 第 110 條 | [外牆開口距離檢討資料](exterior-wall-opening-distance-archicad.md) |
 | 容積率、容積總樓地板面積 | 第 161、162 條 | [容積與樓地板面積檢討資料](floor-area-review-archicad.md) |
 | 無障礙設施 | 第 167 條起，另查建築物無障礙設施設計規範 | [樓梯檢討資料](stair-review-archicad.md) |
+| 偵煙探測器設置 | 上游列「消防法施行細則 附表五」與「建築技術規則 §127（天花板高度限制）」，須核驗 | [偵煙探測器檢討資料](smoke-detector-check-archicad.md) |
 
 都市計畫、土地使用分區管制與地方自治條例可能更嚴格，要另外查。
 
