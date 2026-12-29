@@ -51,14 +51,15 @@
 - 第十三輪（2026-12-29）用 **Tapir 3.2.0** 抽測 commit c65ad2b：55 支唯讀工具各至少呼叫一次，並測 9 組寫入，沒有發現退步；當時帷幕牆的 3 支因為模型沒有帷幕牆，沒有測到。範圍見[第十三輪的範圍](#第十三輪的範圍)。
 - 第十四輪（2026-12-29）用 **Tapir 3.2.0** 測 commit 0621372 的復原次數與復原後留下的東西、內建圖層名稱、碰撞檢查不列出的牆，以及帷幕牆的 3 支。`get_curtain_wall_panels` 由「未核對」改為通過，另外 2 支維持通過。範圍見[第十四輪的範圍](#第十四輪的範圍)。
 - 之後（2026-12-30）寫入工具的套用改為只交連接埠與預覽憑證，不再重給設定。17 支套用工具與 10 支預覽工具改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
+- 之後（2026-12-30）建柱、建梁、立面板的預覽加上沒列出的筆數與各尺寸數量，這 3 支改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 
 第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 測過第十輪的 2 支、第十一輪的 14 支（其中牆厚標註 2 支在第十二輪重測），以及第十三、十四輪的抽測。抽測只確認下面列出的情境，不等於每支工具都在 3.2.0 完整重測。
 
-### 通過（29 支）
+### 通過（26 支）
 
 讀取結果與已知答案一致，或寫入後讀回正確：
 
-`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`check_wall_orientation`、`get_green_material_info`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`check_duplicate_marks`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`、`get_exterior_openings_by_zone`、`preview_create_columns`、`preview_create_beams`、`preview_create_grids`、`preview_facade_panels`、`preview_place_views`、`preview_green_material_write`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`
+`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`check_wall_orientation`、`get_green_material_info`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`check_duplicate_marks`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`、`get_exterior_openings_by_zone`、`preview_create_grids`、`preview_place_views`、`preview_green_material_write`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`
 
 有些情境沒有測到：
 
@@ -70,7 +71,7 @@
 
 下列工具仍標為通過，但有些行為是在實機測試之後才改的，或實機沒有遇到，**這些部分只有離線測試**：
 
-- `preview_create_columns`、`preview_create_beams`、`preview_create_grids`、`preview_facade_panels`、`preview_place_views`、`preview_green_material_write`、`preview_wall_thickness_dimensions`：它們的套用工具改為只交連接埠與預覽憑證，已改回待重測。預覽本身改的是伺服器記下的內容（設定與計畫）和備註的最後一句；向 Archicad 讀取的指令與回傳的其他欄位，用同樣的假模型逐項比對過，和改動前相同（清單超過 60 筆的情況也比過）。這項比對只有離線測試，所以維持通過是判斷，不是實測結果。
+- `preview_create_grids`、`preview_place_views`、`preview_green_material_write`、`preview_wall_thickness_dimensions`：它們的套用工具改為只交連接埠與預覽憑證，已改回待重測。預覽本身改的是伺服器記下的內容（設定與計畫）和備註的最後一句；向 Archicad 讀取的指令與回傳的其他欄位，用同樣的假模型逐項比對過，和改動前相同。這項比對只有離線測試，所以維持通過是判斷，不是實測結果。
 - `preview_green_material_write`：綠建材欄位讀取失敗時不發憑證。
 - `preview_wall_thickness_dimensions`：複合結構讀不到或各層相加不等於牆厚。Tapir 3.0.0 沒有實機比對。
 - `list_layers`：沒有屬性 ID 時的圖層名稱顯示是在實機測試之後才改的（commit 51b9165），只有離線測試。
@@ -93,13 +94,13 @@
 - `check_detectors_by_zone` 只測到「數量不足」，沒有測到距離檢查。
 - `check_parking_spaces`、`find_tall_walls` 這一輪改了讀不到屬性時的處理。`find_tall_walls` 新舊版在實機比較過，有填值的結果相同，但數值沒有逐一核對；第八輪的模型沒有車位；之後另放 6 個車位補測，分組、數量與寬長不足都和手算相同，熱連結與讀不到尺寸的車位沒有測到，所以維持未核對。
 
-### 待重測（28 支）
+### 待重測（31 支）
 
 **寫入工具的套用改為只交連接埠與預覽憑證（27 支）。** 預覽時伺服器記下這次的設定與計畫，套用只收連接埠與預覽給的憑證，再附上其他設定會被拒絕；套用前用記下的設定重讀模型、重算計畫，和預覽不同就不寫入。憑證只能用一次，伺服器重啟後失效。改動後還沒有在實機 Archicad 重測，目前只有離線測試；本頁各輪記錄的寫入結果，測的都是改動前「套用時再給一次設定」的版本。
 
 - 套用工具 17 支，呼叫方式都改了：`apply_zone_heights`、`apply_zone_numbering`、`apply_finish_code_remap`、`apply_beam_slab_alignment`、`apply_wall_sections`、`apply_curtain_panel_pattern`、`apply_text_edits`、`apply_layer_visibility`、`apply_table_worksheet`、`apply_command_batch`、`apply_create_columns`、`apply_create_beams`、`apply_create_grids`、`apply_facade_panels`、`apply_place_views`、`apply_green_material_write`、`apply_wall_thickness_dimensions`
 - 預覽工具 10 支，行為跟著改：憑證改為只能用一次，並且要在已儲存的專案才能預覽：`preview_zone_heights`、`preview_zone_numbering`、`preview_finish_code_remap`、`preview_beam_slab_alignment`、`preview_wall_sections`、`preview_curtain_panel_pattern`、`preview_text_edits`、`preview_layer_visibility`、`preview_table_worksheet`、`preview_command_batch`
-- 另外 7 支預覽（建柱、建梁、軸線、立面板、放置視圖、綠建材寫入、牆厚標註）維持通過，理由見上面「通過」一節。
+- 另外 4 支預覽（軸線、放置視圖、綠建材寫入、牆厚標註）維持通過，理由見上面「通過」一節。
 
 這些工具先前實測沒有測到、或只有離線測試的部分，照舊列在這裡：
 
@@ -109,6 +110,10 @@
 - `preview_table_worksheet`：沒有屬性 ID 時的圖層名稱顯示是在實機測試之後才改的（commit 51b9165），只有離線測試。
 - 建柱、建梁、軸線、立面板、放置視圖、綠建材寫入的套用：寫入中斷時的數量回報，以及綠建材欄位讀取失敗時的拒絕，只有離線測試。
 - 牆厚標註的套用：讀回的數字和預期不同、讀回指令失敗、標註讀不到或顯示自訂文字、多批中有一批全部沒有建立，以及寫入中斷時的回報，只有離線測試。Tapir 3.0.0 沒有實機比對。
+
+**建柱、建梁、立面板的預覽輸出改了（3 支）。** 清單照舊只列前 60 筆，另外回傳總數、列出與沒列的筆數，以及全部元件各尺寸的數量；超過 60 筆時，備註要求 AI 在請使用者確認前先說明這些數字。套用與憑證沒有改。改動後還沒有在實機 Archicad 重測，只有離線測試。
+
+- `preview_create_columns`、`preview_create_beams`、`preview_facade_panels`
 
 **步行距離（1 支）。**
 
