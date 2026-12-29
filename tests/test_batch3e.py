@@ -45,7 +45,7 @@ def test_curtain_wall(cw):
     assert out["rows"] == 2 and out["cols"] == 3 and out["grid_top_down"][0] == ["Glass"] * 3
     p = design.preview_curtain_panel_pattern_impl(cw, 1, g(1), [["Glass", "Solid"], ["Solid"]])
     assert {(r["row"], r["col"]) for r in p["plan"]} == {(0, 1), (1, 0), (1, 1), (1, 2)} and p["unchanged"] == 2
-    res = design.apply_curtain_panel_pattern_impl(cw, 1, g(1), [["Glass", "Solid"], ["Solid"]], p["plan_token"])
+    res = design.apply_curtain_panel_pattern_impl(cw, 1, p["plan_token"])
     assert res["success"] and res["method"] == "whole wall" and not res["grid_changed"]
     sent = cw.writes[-1]["ModifyCurtainWalls"]
     assert sent["primaryPattern"] == {"sizes": [1.5] * 3, "logic": "BestDivision", "origin": "StartWithPattern",
@@ -60,16 +60,16 @@ def test_curtain_wall(cw):
 def test_curtain_wall_whole_unit_and_refusals(cw):
     p = design.preview_curtain_panel_pattern_impl(cw, 1, g(1), [["Solid"]])
     assert p["method"] == "pattern unit" and p["blocked"] is None and not [k for k in p if k[0] == "_"]
-    assert design.apply_curtain_panel_pattern_impl(cw, 1, g(1), [["Solid"]], p["plan_token"])["success"]
+    assert design.apply_curtain_panel_pattern_impl(cw, 1, p["plan_token"])["success"]
     assert cw.writes[-1]["ModifyCurtainWalls"]["cells"] == [{"columnIndex": 0, "rowIndex": 0, "panelClassIndex": 2}]
     cw.silently_drop_writes = True
     p = design.preview_curtain_panel_pattern_impl(cw, 1, g(1), [["Glass"]])
-    out = design.apply_curtain_panel_pattern_impl(cw, 1, g(1), [["Glass"]], p["plan_token"])
+    out = design.apply_curtain_panel_pattern_impl(cw, 1, p["plan_token"])
     assert not out["success"] and len(out["read_back_mismatch"]) == 6
     del cw.elements[g(1)]["details"]["primaryPattern"]
     p = design.preview_curtain_panel_pattern_impl(cw, 1, g(1), [["Glass"]])
     with pytest.raises(ArchicadDataError, match="does not return the pattern"):
-        design.apply_curtain_panel_pattern_impl(cw, 1, g(1), [["Glass"]], p["plan_token"])
+        design.apply_curtain_panel_pattern_impl(cw, 1, p["plan_token"])
 
 
 def test_facade_panels(cw):
@@ -78,7 +78,7 @@ def test_facade_panels(cw):
     first = p["plan"][0]
     assert first["base"] == {"x": 0.1, "y": -0.22, "z": 0.0} and first["size"]["y"] == 0.05
     assert p["plan"][1]["depth_m"] == 0.15
-    out = design.apply_facade_panels_impl(cw, 1, g(2), 1.0, 1.4, p["plan_token"], gap_m=0.2, depths_m=[0.05, 0.15])
+    out = design.apply_facade_panels_impl(cw, 1, p["plan_token"])
     assert out["success"] and out["created"] == 10
     assert cw.writes[-1]["CreateMorphs"]["morphsData"][0]["yAxis"] == {"x": 0.0, "y": -1.0, "z": 0.0}
     with pytest.raises(ArchicadDataError):

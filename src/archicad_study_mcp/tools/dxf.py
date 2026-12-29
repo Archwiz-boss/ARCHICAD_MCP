@@ -23,6 +23,7 @@ from archicad_study_mcp.tools.undo import outcome, undo_note
 UNIT_SCALE = {1: 0.0254, 2: 0.3048, 4: 0.001, 5: 0.01, 6: 1.0}  # $INSUNITS -> metres
 MAX_ITEMS = 2000
 WRITE_BATCH = 200
+SHOWN_ROWS = 60  # rows of the plan a preview lists; count gives the total and apply writes all of them
 SIZE_TOL = 1e-4
 
 
@@ -180,7 +181,7 @@ def _build_columns_plan(gw, port, story, columns: list[dict], height_m: float, d
         plan.append({"x": p["x"], "y": p["y"], "width": c["width"], "depth": c["depth"], "angle": c.get("angle", 0.0),
                      "round": bool(c.get("round")), "id": c.get("label") or c.get("id")})
     token = plan_token("cols", idx, lvl, height_m, favorite_name, mat, plan)
-    return {"story": {"index": idx, "name": name, "level_m": lvl}, "count": len(plan), "plan": plan[:60],
+    return {"story": {"index": idx, "name": name, "level_m": lvl}, "count": len(plan), "plan": plan,
             "height_m": height_m, "favorite_name": favorite_name, "building_material": mat, "plan_token": token, "preview_only": True,
             "note": "Nothing changed. Apply switches Archicad to this story. Columns stand on the story level; check the offset (dx_m, dy_m) aligns the DXF "
                     "with the model grid before applying."}
@@ -190,33 +191,29 @@ def preview_create_columns_impl(gw, port, story, columns: list[dict], height_m: 
                                 dy_m: float = 0.0, favorite_name: str | None = None,
                                 building_material: str | None = None) -> dict:
     project = project_identity(gw, port)
-    plan = _build_columns_plan(gw, port, story, columns, height_m, dx_m, dy_m, favorite_name,
-                               building_material)
-    plan["plan_token"] = issue_preview(gw, port, project, plan["plan_token"])
-    plan["note"] += SINGLE_USE_NOTE
-    return plan
+    inputs = (story, columns, height_m, dx_m, dy_m, favorite_name, building_material)
+    plan = _build_columns_plan(gw, port, *inputs)
+    token = issue_preview(gw, port, project, "create_columns", inputs, plan)
+    return plan | {"plan": plan["plan"][:SHOWN_ROWS], "plan_token": token, "note": plan["note"] + SINGLE_USE_NOTE}
 
 
-def apply_create_columns_impl(gw, port, story, columns, height_m, plan_token_: str, dx_m=0.0, dy_m=0.0,
-                              favorite_name=None, building_material=None) -> dict:
-    with apply_preview(gw, port, plan_token_) as run:
-        prev = _build_columns_plan(gw, port, story, columns, height_m, dx_m, dy_m, favorite_name,
-                                           building_material)
+def apply_create_columns_impl(gw, port, plan_token_: str) -> dict:
+    with apply_preview(gw, port, plan_token_, "create_columns") as run:
+        prev = _build_columns_plan(gw, port, *run.inputs)
         idx, lvl = prev["story"]["index"], prev["story"]["level_m"]
         data = []
-        for c in columns:
-            p = _shift(c, dx_m, dy_m)
-            it = {"coordinates": {"x": p["x"], "y": p["y"], "z": lvl}, "floorIndex": idx, "height": height_m,
-                  "width": c["width"], "depth": c["depth"], "axisRotationAngle": c.get("angle", 0.0),
-                  "circleBased": bool(c.get("round"))}
-            if c.get("label") or c.get("id"):
-                it["id"] = str(c.get("label") or c.get("id"))
-            if favorite_name:
-                it["favoriteName"] = favorite_name
+        for c in prev["plan"]:
+            it = {"coordinates": {"x": c["x"], "y": c["y"], "z": lvl}, "floorIndex": idx,
+                  "height": prev["height_m"], "width": c["width"], "depth": c["depth"],
+                  "axisRotationAngle": c["angle"], "circleBased": c["round"]}
+            if c["id"]:
+                it["id"] = str(c["id"])
+            if prev["favorite_name"]:
+                it["favoriteName"] = prev["favorite_name"]
             if prev["building_material"]:
                 it["buildingMaterialId"] = {"guid": prev["building_material"]["guid"]}
             data.append(it)
-        run.consume(prev["plan_token"], writes=len(data))
+        run.consume(prev, writes=len(data))
         return with_preview_result(_create(run, gw, port, "CreateColumns", "columnsData", data, "Column", idx, _column_differences))
 
 
@@ -262,7 +259,7 @@ def _build_beams_plan(gw, port, story, beams: list[dict], level_m: float, width_
              "width": b.get("width") or width_m, "height": b.get("height") or height_m, "id": b.get("id")}
             for b in beams]
     token = plan_token("beams", idx, lvl, level_m, favorite_name, mat, plan)
-    return {"story": {"index": idx, "name": name, "level_m": lvl}, "count": len(plan), "plan": plan[:60],
+    return {"story": {"index": idx, "name": name, "level_m": lvl}, "count": len(plan), "plan": plan,
             "reference_line_m": round(lvl + level_m, 6), "favorite_name": favorite_name, "building_material": mat,
             "plan_token": token, "preview_only": True,
             "note": "Nothing changed. Apply switches Archicad to this story. Without building_material a profile in "
@@ -274,32 +271,28 @@ def preview_create_beams_impl(gw, port, story, beams: list[dict], level_m: float
                               dx_m: float = 0.0, dy_m: float = 0.0, favorite_name: str | None = None,
                               building_material: str | None = None) -> dict:
     project = project_identity(gw, port)
-    plan = _build_beams_plan(gw, port, story, beams, level_m, width_m, height_m, dx_m, dy_m, favorite_name,
-                               building_material)
-    plan["plan_token"] = issue_preview(gw, port, project, plan["plan_token"])
-    plan["note"] += SINGLE_USE_NOTE
-    return plan
+    inputs = (story, beams, level_m, width_m, height_m, dx_m, dy_m, favorite_name, building_material)
+    plan = _build_beams_plan(gw, port, *inputs)
+    token = issue_preview(gw, port, project, "create_beams", inputs, plan)
+    return plan | {"plan": plan["plan"][:SHOWN_ROWS], "plan_token": token, "note": plan["note"] + SINGLE_USE_NOTE}
 
 
-def apply_create_beams_impl(gw, port, story, beams, level_m, width_m, height_m, plan_token_: str, dx_m=0.0, dy_m=0.0,
-                            favorite_name=None, building_material=None) -> dict:
-    with apply_preview(gw, port, plan_token_) as run:
-        prev = _build_beams_plan(gw, port, story, beams, level_m, width_m, height_m, dx_m, dy_m, favorite_name,
-                                         building_material)
+def apply_create_beams_impl(gw, port, plan_token_: str) -> dict:
+    with apply_preview(gw, port, plan_token_, "create_beams") as run:
+        prev = _build_beams_plan(gw, port, *run.inputs)
         idx, z = prev["story"]["index"], prev["reference_line_m"]
         data = []
-        for b in beams:
-            it = {"begCoordinate": _shift(b["start"], dx_m, dy_m), "endCoordinate": _shift(b["end"], dx_m, dy_m),
-                  "floorIndex": idx, "zCoordinate": z, "width": b.get("width") or width_m,
-                  "height": b.get("height") or height_m}
+        for b in prev["plan"]:
+            it = {"begCoordinate": b["start"], "endCoordinate": b["end"], "floorIndex": idx,
+                  "zCoordinate": z, "width": b["width"], "height": b["height"]}
             if b.get("id"):
                 it["id"] = str(b["id"])
-            if favorite_name:
-                it["favoriteName"] = favorite_name
+            if prev["favorite_name"]:
+                it["favoriteName"] = prev["favorite_name"]
             if prev["building_material"]:
                 it["buildingMaterialId"] = {"guid": prev["building_material"]["guid"]}
             data.append(it)
-        run.consume(prev["plan_token"], writes=len(data))
+        run.consume(prev, writes=len(data))
         return with_preview_result(_create(run, gw, port, "CreateBeams", "beamsData", data, "Beam", idx, _beam_differences))
 
 
@@ -359,13 +352,11 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         return preview_create_columns_impl(gateway_provider(), port, story, columns, height_m, dx_m, dy_m,
                                            favorite_name, building_material)
 
-    def apply_create_columns(port: int, story: str, columns: list[dict], height_m: float, plan_token: str,
-                             dx_m: float = 0.0, dy_m: float = 0.0, favorite_name: str | None = None,
-                             building_material: str | None = None) -> dict:
-        """Create the columns previewed by preview_create_columns. Call only after the user confirmed that preview.
-        Switches Archicad to that story, then reads size, shape, height and position back."""
-        return apply_create_columns_impl(gateway_provider(), port, story, columns, height_m, plan_token, dx_m, dy_m,
-                                         favorite_name, building_material)
+    def apply_create_columns(port: int, plan_token: str) -> dict:
+        """Apply the preview from preview_create_columns using its single-use plan_token and the same port.
+        Call only after the user confirmed that preview. Switches Archicad to that story, then reads size, shape,
+        height and position back."""
+        return apply_create_columns_impl(gateway_provider(), port, plan_token)
 
     def preview_create_beams(port: int, story: str, beams: list[dict], level_m: float, width_m: float,
                              height_m: float, dx_m: float = 0.0, dy_m: float = 0.0,
@@ -375,13 +366,11 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         return preview_create_beams_impl(gateway_provider(), port, story, beams, level_m, width_m, height_m, dx_m,
                                          dy_m, favorite_name, building_material)
 
-    def apply_create_beams(port: int, story: str, beams: list[dict], level_m: float, width_m: float, height_m: float,
-                           plan_token: str, dx_m: float = 0.0, dy_m: float = 0.0,
-                           favorite_name: str | None = None, building_material: str | None = None) -> dict:
-        """Create the beams previewed by preview_create_beams. Call only after the user confirmed that preview.
-        Switches Archicad to that story, then reads section size, axis and level back."""
-        return apply_create_beams_impl(gateway_provider(), port, story, beams, level_m, width_m, height_m, plan_token,
-                                       dx_m, dy_m, favorite_name, building_material)
+    def apply_create_beams(port: int, plan_token: str) -> dict:
+        """Apply the preview from preview_create_beams using its single-use plan_token and the same port.
+        Call only after the user confirmed that preview. Switches Archicad to that story, then reads section size,
+        axis and level back."""
+        return apply_create_beams_impl(gateway_provider(), port, plan_token)
 
     return add_tools(server, [
         (read_dxf_layers, "Read DXF Layers"),

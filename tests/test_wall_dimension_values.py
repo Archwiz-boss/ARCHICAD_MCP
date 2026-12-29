@@ -31,8 +31,8 @@ def preview(gw, *walls):
     return sheets.preview_wall_thickness_dimensions_impl(gw, 1, "1F", list(walls) or None)
 
 
-def apply(gw, p, *walls):
-    return sheets.apply_wall_thickness_dimensions_impl(gw, 1, "1F", p["plan_token"], list(walls) or None)
+def apply(gw, p):
+    return sheets.apply_wall_thickness_dimensions_impl(gw, 1, p["plan_token"])
 
 
 def sent(gw):

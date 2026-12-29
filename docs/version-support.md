@@ -50,29 +50,30 @@
 - 第十二輪（2026-12-29）用 **Tapir 3.2.0** 重測牆厚標註的 2 支：全部項目在 commit ebb726b 測，只有一項和預期不同：超過 50 道時要復原好幾次，訊息沒有寫。訊息在 f0473f1 修正並重跑，次數相符。2 支改回通過。範圍見[第十二輪的範圍](#第十二輪的範圍)。
 - 第十三輪（2026-12-29）用 **Tapir 3.2.0** 抽測 commit c65ad2b：55 支唯讀工具各至少呼叫一次，並測 9 組寫入，沒有發現退步；當時帷幕牆的 3 支因為模型沒有帷幕牆，沒有測到。範圍見[第十三輪的範圍](#第十三輪的範圍)。
 - 第十四輪（2026-12-29）用 **Tapir 3.2.0** 測 commit 0621372 的復原次數與復原後留下的東西、內建圖層名稱、碰撞檢查不列出的牆，以及帷幕牆的 3 支。`get_curtain_wall_panels` 由「未核對」改為通過，另外 2 支維持通過。範圍見[第十四輪的範圍](#第十四輪的範圍)。
+- 之後（2026-12-30）寫入工具的套用改為只交連接埠與預覽憑證，不再重給設定。17 支套用工具與 10 支預覽工具改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 
 第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 測過第十輪的 2 支、第十一輪的 14 支（其中牆厚標註 2 支在第十二輪重測），以及第十三、十四輪的抽測。抽測只確認下面列出的情境，不等於每支工具都在 3.2.0 完整重測。
 
-### 通過（56 支）
+### 通過（29 支）
 
 讀取結果與已知答案一致，或寫入後讀回正確：
 
-`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`preview_zone_heights`、`apply_zone_heights`、`preview_zone_numbering`、`apply_zone_numbering`、`preview_finish_code_remap`、`apply_finish_code_remap`、`preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`check_wall_orientation`、`get_green_material_info`、`preview_wall_sections`、`apply_wall_sections`、`get_curtain_wall_panels`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_text_edits`、`apply_text_edits`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_table_worksheet`、`apply_table_worksheet`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`check_duplicate_marks`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`、`get_exterior_openings_by_zone`、`preview_command_batch`、`apply_command_batch`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_create_grids`、`apply_create_grids`、`preview_facade_panels`、`apply_facade_panels`、`preview_place_views`、`apply_place_views`、`preview_green_material_write`、`apply_green_material_write`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions`
+`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`check_wall_orientation`、`get_green_material_info`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`check_duplicate_marks`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`、`get_exterior_openings_by_zone`、`preview_create_columns`、`preview_create_beams`、`preview_create_grids`、`preview_facade_panels`、`preview_place_views`、`preview_green_material_write`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`
 
 有些情境沒有測到：
 
 - 依類型列出元件的工具，需要平面圖或 3D 視窗在前景；前景是其他視窗時會停止並提示。
-- `get_curtain_wall_panels`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`：只測單段直線的帷幕牆。沒有測手動改過的框料、多段或弧形帷幕牆，以及預覽就該擋下的情況。Tapir 3.2.0 改過的框料保留方式沒有另外核對。
-- `apply_wall_sections`：剖面的高度限制正確，但放到圖紙上的圖面高度沒有變小，原因未查。
-- `apply_table_worksheet`：文字是否看得見，用 API 的可見性篩選確認，沒有用眼睛確認。
+- `get_curtain_wall_panels`：只測單段直線的帷幕牆，沒有測多段或弧形帷幕牆。
 - `check_wall_orientation`：真實樓層的結果沒有逐一核對。
 - `get_exterior_openings_by_zone`：高度帶的跨樓層換算與錨定方式只用窗、直牆核對，沒有測門、斜牆與牆頂連結樓層的牆。換算用的樓層標高只在公制專案實測，英制專案未實測。真實樓層的結果沒有逐一核對。
 - `get_zone_takeoff`：用關鍵字排除重疊 Zone 中的一個，只用模擬名稱測過。真實模型裡每一對的兩個 Zone 名稱相同，關鍵字無法只排除其中一個，要先在 Archicad 改名或刪除。真實樓層的結果沒有逐一核對。
 
 下列工具仍標為通過，但有些行為是在實機測試之後才改的，或實機沒有遇到，**這些部分只有離線測試**：
 
-- 建柱、建梁、軸線、立面板、放置視圖、綠建材寫入：寫入中斷時的數量回報，以及綠建材欄位讀取失敗時的拒絕。
-- 牆厚標註：讀回的數字和預期不同、讀回指令失敗、標註讀不到或顯示自訂文字、複合結構讀不到或各層相加不等於牆厚、多批中有一批全部沒有建立，以及寫入中斷時的回報。Tapir 3.0.0 沒有實機比對。
+- `preview_create_columns`、`preview_create_beams`、`preview_create_grids`、`preview_facade_panels`、`preview_place_views`、`preview_green_material_write`、`preview_wall_thickness_dimensions`：它們的套用工具改為只交連接埠與預覽憑證，已改回待重測。預覽本身改的是伺服器記下的內容（設定與計畫）和備註的最後一句；向 Archicad 讀取的指令與回傳的其他欄位，用同樣的假模型逐項比對過，和改動前相同（清單超過 60 筆的情況也比過）。這項比對只有離線測試，所以維持通過是判斷，不是實測結果。
+- `preview_green_material_write`：綠建材欄位讀取失敗時不發憑證。
+- `preview_wall_thickness_dimensions`：複合結構讀不到或各層相加不等於牆厚。Tapir 3.0.0 沒有實機比對。
+- `list_layers`：沒有屬性 ID 時的圖層名稱顯示是在實機測試之後才改的（commit 51b9165），只有離線測試。
 - `count_openings_by_zone`：天窗的各 Zone 數量，以及沒有 ID 或圖庫元件名稱的門窗分組。
 - `get_green_material_info`：整列讀取失敗的元件改計入「資料不明」；部分欄位讀不到時的合併。
 - `highlight_elements_by_value`：輸入的文字剛好等於圖例「其他」那一列時，分開顯示。
@@ -92,7 +93,24 @@
 - `check_detectors_by_zone` 只測到「數量不足」，沒有測到距離檢查。
 - `check_parking_spaces`、`find_tall_walls` 這一輪改了讀不到屬性時的處理。`find_tall_walls` 新舊版在實機比較過，有填值的結果相同，但數值沒有逐一核對；第八輪的模型沒有車位；之後另放 6 個車位補測，分組、數量與寬長不足都和手算相同，熱連結與讀不到尺寸的車位沒有測到，所以維持未核對。
 
-### 待重測（1 支）
+### 待重測（28 支）
+
+**寫入工具的套用改為只交連接埠與預覽憑證（27 支）。** 預覽時伺服器記下這次的設定與計畫，套用只收連接埠與預覽給的憑證，再附上其他設定會被拒絕；套用前用記下的設定重讀模型、重算計畫，和預覽不同就不寫入。憑證只能用一次，伺服器重啟後失效。改動後還沒有在實機 Archicad 重測，目前只有離線測試；本頁各輪記錄的寫入結果，測的都是改動前「套用時再給一次設定」的版本。
+
+- 套用工具 17 支，呼叫方式都改了：`apply_zone_heights`、`apply_zone_numbering`、`apply_finish_code_remap`、`apply_beam_slab_alignment`、`apply_wall_sections`、`apply_curtain_panel_pattern`、`apply_text_edits`、`apply_layer_visibility`、`apply_table_worksheet`、`apply_command_batch`、`apply_create_columns`、`apply_create_beams`、`apply_create_grids`、`apply_facade_panels`、`apply_place_views`、`apply_green_material_write`、`apply_wall_thickness_dimensions`
+- 預覽工具 10 支，行為跟著改：憑證改為只能用一次，並且要在已儲存的專案才能預覽：`preview_zone_heights`、`preview_zone_numbering`、`preview_finish_code_remap`、`preview_beam_slab_alignment`、`preview_wall_sections`、`preview_curtain_panel_pattern`、`preview_text_edits`、`preview_layer_visibility`、`preview_table_worksheet`、`preview_command_batch`
+- 另外 7 支預覽（建柱、建梁、軸線、立面板、放置視圖、綠建材寫入、牆厚標註）維持通過，理由見上面「通過」一節。
+
+這些工具先前實測沒有測到、或只有離線測試的部分，照舊列在這裡：
+
+- `preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`：只測單段直線的帷幕牆。沒有測手動改過的框料、多段或弧形帷幕牆，以及預覽就該擋下的情況。Tapir 3.2.0 改過的框料保留方式沒有另外核對。
+- `apply_wall_sections`：剖面的高度限制正確，但放到圖紙上的圖面高度沒有變小，原因未查。
+- `apply_table_worksheet`：文字是否看得見，用 API 的可見性篩選確認，沒有用眼睛確認。
+- `preview_table_worksheet`：沒有屬性 ID 時的圖層名稱顯示是在實機測試之後才改的（commit 51b9165），只有離線測試。
+- 建柱、建梁、軸線、立面板、放置視圖、綠建材寫入的套用：寫入中斷時的數量回報，以及綠建材欄位讀取失敗時的拒絕，只有離線測試。
+- 牆厚標註的套用：讀回的數字和預期不同、讀回指令失敗、標註讀不到或顯示自訂文字、多批中有一批全部沒有建立，以及寫入中斷時的回報，只有離線測試。Tapir 3.0.0 沒有實機比對。
+
+**步行距離（1 支）。**
 
 - `check_walking_distance`：行為已改為只認指定出口，不再把只有一側有 Zone 的門一律視為出口；改為可依門的 GUID 或 Element ID 逐扇指定出口門並驗證同層與唯一性，未指定的單側外門於計算期間阻斷並另列候選清單，且結果會標明出口認定依據。改動後尚未在實機 Archicad 重測，目前只有離線測試。先前實測未涵蓋的情境仍未實測：前後兩層牆各有一扇門、逐一以量測工具核對距離，以及 Zone 只有一部分走不到時的拆分顯示。
 

@@ -10,27 +10,23 @@ from __future__ import annotations
 import copy
 import math
 import re
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
-from threading import Lock
 from typing import Any, Callable
-from uuid import uuid4
 
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
-from archicad_study_mcp.tools.edits import plan_token
+from archicad_study_mcp.tools.write_previews import (
+    CHECK_MODEL, SINGLE_USE_NOTE, STALE_PREVIEW, PreviewTokens, apply_preview, issue_preview,
+    project_identity as _project,
+)
 
 MAX_COMMANDS = 50
 SHOWN = 100
 FIELDS = ["type", "id", "floorIndex", "layerIndex", "details", "hotlinkId"]
 DEFAULT_UNDO_NAME = "Archwiz Bridge batch"
-MAX_PENDING_PREVIEWS = 256
-# token: fingerprint, story current at preview if bound to it, placement, stories, request (project and commands), walls
-_previews: dict[str, tuple] = {}
-_preview_lock = Lock()
-_STALE_PREVIEW = ("The plan_token is used, unknown, or no longer matches the project, port, commands or model. "
-                  f"An older preview may have been evicted at the limit of {MAX_PENDING_PREVIEWS} pending previews. "
-                  "Check the model for previous changes, then preview again and ask for confirmation.")
+_previews = PreviewTokens()
 _STORY_UNREADABLE = ("Could not read the current story, which this batch depends on. The batch was not applied. Check "
                      "that Archicad has the project open and answers, then preview again.")
 _RESULT_OF_GUIDANCE = ("Use a zero-based commandIndex pointing to an earlier command, with dot-separated keys "
@@ -610,34 +606,20 @@ def _same_model(a, b) -> bool:
     return all(a[key] == b[key] for key in ("compared", "properties", "project"))
 
 
-def _project(gw, port):
-    info = gw.tapir(port, "GetProjectInfo", {})
-    if not isinstance(info.get("isUntitled"), bool) or not isinstance(info.get("isTeamwork"), bool):
-        raise ac.ArchicadDataError("Archicad did not return the current project identity. Preview again.")
-    location, path, name = (info.get(key) for key in ("projectLocation", "projectPath", "projectName"))
-    if info["isUntitled"] or not (location or (path and not info["isTeamwork"])):
-        raise ac.ArchicadDataError("Archicad did not provide a stable project identity. Open a saved project "
-                                   "whose location Archicad can read, then preview again.")
-    return info["isTeamwork"], location, path, name
+@dataclass
+class _BatchPlan:
+    commands: list
+    undo_name: str
+    elements: dict
+    elevations: list
+    properties: dict
+    story: int | None = field(compare=False)  # checked on its own, so that the refusal can name the stories
+    stories: list = field(compare=False)  # for diagnostics; only the bound story and elevations decide placement
 
 
-def _fingerprint(port, project, undo_name, commands, state):
-    return plan_token("batch", port, project, undo_name, commands, state["compared"], state["elevations"],
-                      sorted((e, p, v) for (e, p), v in state["properties"].items()))
-
-
-def _request(port, project, undo_name, commands):
-    """What was asked for, without the state of the model: tells a changed model from another batch or project."""
-    return plan_token("batch request", port, project, undo_name, commands)
-
-
-def _issue_token(*preview):
-    token = uuid4().hex
-    with _preview_lock:
-        if len(_previews) >= MAX_PENDING_PREVIEWS:
-            del _previews[next(iter(_previews))]
-        _previews[token] = preview
-    return token
+def _batch_plan(commands, undo_name, state):
+    return _BatchPlan(commands, undo_name, state["compared"], state["elevations"], state["properties"],
+                      state["story"] if state["bound"] else None, state["stories"])
 
 
 def _resolved(value, answers, command_index):
@@ -675,7 +657,7 @@ def _prepare(gw, port, commands, undo_name) -> tuple[list[dict], str, dict]:
     project = _project(gw, port)
     state = _state(gw, port, commands)
     if _project(gw, port) != project:
-        raise ac.ArchicadDataError(_STALE_PREVIEW)
+        raise ac.ArchicadDataError(STALE_PREVIEW)
     state["project"] = project
     missing = [g for g, r in state["elements"].items() if "error" in r]
     if missing:
@@ -785,14 +767,12 @@ def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[di
         return out | {"failure": res.get("failure"), "plan_token": None,
                       "note": ("The trial run failed and was rolled back; nothing changed. Fix the command and "
                                "preview again." + _result_of_failure_note(res) + omitted_note)}
-    return out | {"plan_token": _issue_token(_fingerprint(port, before["project"], undo_name, commands, before),
-                                               before["story"] if before["bound"] else None,
-                                               before["elevations"], before["stories"],
-                                               _request(port, before["project"], undo_name, commands),
-                                               {g: before["compared"][g] for g in before["hosts"]}),
+    plan = _batch_plan(commands, undo_name, before)
+    token = issue_preview(gw, port, before["project"], "command_batch", (commands, undo_name), plan, store=_previews)
+    return out | {"plan_token": token,
                   "note": ("Archicad ran the batch and rolled it back; nothing changed. GUIDs in trial_answers no longer "
-                           "exist. Show the user what will change and call apply_command_batch with the same commands "
-                           "and plan_token only after confirmation."
+                           "exist. Show the user what will change. apply_command_batch runs the commands of this "
+                           "preview and takes none itself." + SINGLE_USE_NOTE
                            + story_note + omitted_note + delete_note)}
 
 
@@ -936,53 +916,43 @@ def _verify(gw, port, commands, before, answers):
                             "compared one by one.")}
 
 
-def apply_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[dict], plan_token_: str,
-                             undo_name: str | None = None, allow_delete: bool = False) -> dict:
-    commands = _validate(commands)
-    with _preview_lock:
-        if plan_token_ not in _previews:
-            raise ac.ArchicadDataError(_STALE_PREVIEW)
-    try:
-        commands, undo_name, before = _prepare(gw, port, commands, undo_name)
-    except ac.ArchicadDataError:
-        with _preview_lock:
-            _previews.pop(plan_token_, None)
-        raise
-    fingerprint = _fingerprint(port, before["project"], undo_name, commands, before)
-    with _preview_lock:
-        expected, previewed_story, placement, previewed_stories, request, previewed_walls = _previews.get(
-            plan_token_, (None, None, [], [], None, {}))
-        if expected != fingerprint:
-            _previews.pop(plan_token_, None)
-            reasons = []
-            if request == _request(port, before["project"], undo_name, commands):  # the refusal names what changed
-                walls = {g: row for g, row in previewed_walls.items() if before["compared"][g] != row}
-                if walls:
-                    reasons.append(_host_walls_changed(walls, before["compared"], previewed_stories, before["stories"]))
-                if placement != before["elevations"]:
-                    reasons.append(_placement_changed(placement, previewed_stories, before["elevations"],
-                                                      before["stories"]))
-            if reasons:
-                raise ac.ArchicadDataError(" ".join(reasons))
-            raise ac.ArchicadDataError(_STALE_PREVIEW)
-        if before["bound"] and before["story"] != previewed_story:
-            del _previews[plan_token_]
-            _check_story(previewed_story, before["story"], before["stories"])
+def apply_command_batch_impl(gw: ArchicadGateway, port: int, plan_token_: str, *, allow_delete: bool = False) -> dict:
+    with apply_preview(gw, port, plan_token_, "command_batch", store=_previews) as run:
+        commands, undo_name, before = _prepare(gw, port, *run.inputs)
+        expected = run.previewed()
+        reasons = []  # the refusal names what changed
+        walls = {g: expected.elements[g] for g in before["hosts"] if before["compared"][g] != expected.elements[g]}
+        if walls:
+            reasons.append(_host_walls_changed(walls, before["compared"], expected.stories, before["stories"]))
+        if expected.elevations != before["elevations"]:
+            reasons.append(_placement_changed(expected.elevations, expected.stories, before["elevations"],
+                                              before["stories"]))
+        if reasons:
+            raise ac.ArchicadDataError(" ".join(reasons))
+        plan = _batch_plan(commands, undo_name, before)
+        if plan != expected:
+            raise ac.ArchicadDataError(STALE_PREVIEW)
+        if before["bound"]:
+            _check_story(expected.story, before["story"], before["stories"])
+        confirmation_error = None
         if any(c["command"].startswith("Delete") for c in commands) and not allow_delete:
-            raise ac.ArchicadDataError("The batch deletes data. Ask the user to approve the deletion explicitly, then "
-                                       "pass allow_delete=true.")
-        del _previews[plan_token_]
+            confirmation_error = ("The batch deletes data. Ask the user to approve the deletion explicitly, then "
+                                  "pass allow_delete=true.")
+        run.consume(plan, writes=len(commands), confirmation_error=confirmation_error)
+    # The token is claimed: from here on nothing makes it usable again, and a refusal says that it is used up.
     if before["bound"] or before["elevations"]:  # Tapir cannot do this check inside the write batch.
         current, stories = _story_settings(gw, port)
         if before["bound"]:
-            _check_story(previewed_story, current, stories)
+            _check_story(expected.story, current, stories)
         now = _elevation_snapshot(commands, stories)
         if now != before["elevations"]:
-            raise ac.ArchicadDataError(_placement_changed(before["elevations"], previewed_stories, now, stories))
+            raise ac.ArchicadDataError(_placement_changed(before["elevations"], expected.stories, now, stories))
+    return _execute(gw, port, commands, undo_name, before)
 
+
+def _execute(gw, port, commands, undo_name, before):
     params = {"commands": commands, "undoName": undo_name}
-    check_model = ("The preview has been used. Check the model for changes before running a new preview and asking "
-                   "for confirmation again.")
+    check_model = CHECK_MODEL
     try:
         res = gw.tapir(port, "ExecuteCommands", params)
     except Exception as error:  # the write may have reached Archicad
@@ -1039,14 +1009,13 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         by the same batch is named by owner_wall_command_index and is not checked. When another command of the batch,
         before or after, touches a new element (changed_by_command_indexes) or its host wall
         (owner_wall_changed_by_command_indexes), story is null and was not checked. The returned commands are names.
-        Review the original commands input for full details.
+        Review the original commands input for full details: apply runs exactly those and takes none itself.
         Its single-use plan_token binds this project, port and server process.
         Prefer the dedicated preview tools when one fits."""
         _validate(commands)  # before the gateway: creating it can already query Archicad
         return preview_command_batch_impl(gateway_provider(), port, commands, undo_name)
 
-    def apply_command_batch(port: int, commands: list[dict[str, Any]], plan_token: str, undo_name: str | None = None,
-                            allow_delete: bool = False) -> dict[str, Any]:
+    def apply_command_batch(port: int, plan_token: str, allow_delete: bool = False) -> dict[str, Any]:
         """Run a batch exactly as previewed, as one undo step, then read the elements back. Call only after the user
         confirmed the preview. The plan_token is consumed before dispatch. If the write result is unknown, check
         the model before previewing again. Check verification first. Incomplete read-back keeps the batch response
@@ -1054,8 +1023,7 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         user what copies_not_checked says. Refused when the current story, the story elevations deciding where new
         elements go, or a host wall changed since the preview.
         Set allow_delete only when the user explicitly approved deleting."""
-        _validate(commands)  # before the gateway: creating it can already query Archicad
-        return apply_command_batch_impl(gateway_provider(), port, commands, plan_token, undo_name, allow_delete)
+        return apply_command_batch_impl(gateway_provider(), port, plan_token, allow_delete=allow_delete)
 
     return add_tools(server, [
         (preview_command_batch, "Preview Command Batch"),

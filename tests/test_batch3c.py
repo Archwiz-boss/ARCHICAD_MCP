@@ -41,14 +41,14 @@ def test_beam_alignment(model):
     reasons = {s["beam"]: s["reason"] for s in p["skipped"]}
     assert reasons["B4"].startswith("no slab") and reasons["B5"].startswith("no slab")
     assert reasons["B6"].startswith("slanted") and reasons["B7"].startswith("not editable")
-    out = structure.apply_beam_slab_alignment_impl(model, 1, "1F", p["plan_token"])
+    out = structure.apply_beam_slab_alignment_impl(model, 1, p["plan_token"])
     assert out["success"] and model.elements[g(10)]["details"]["level"] == 3.35
 
 
 def test_beam_alignment_silent_failure(model):
     model.silently_drop_writes = True
     p = structure.preview_beam_slab_alignment_impl(model, 1, "1F")
-    out = structure.apply_beam_slab_alignment_impl(model, 1, "1F", p["plan_token"])
+    out = structure.apply_beam_slab_alignment_impl(model, 1, p["plan_token"])
     assert not out["success"] and out["read_back_mismatch"]
 
 
@@ -63,11 +63,12 @@ def test_grids(model):
     p = structure.preview_create_grids_impl(model, 1, [6, 6], [8], extension_m=1, label_parameter="AC_MarkerText")
     assert [r["label"] for r in p["plan"]] == ["1", "2", "3", "A", "B"]
     assert p["plan"][2]["start"] == {"x": 12.0, "y": -1.0} and p["plan"][4]["end"] == {"x": 13.0, "y": 8.0}
-    out = structure.apply_create_grids_impl(model, 1, [6, 6], [8], p["plan_token"], extension_m=1,
-                                            label_parameter="AC_MarkerText")
+    out = structure.apply_create_grids_impl(model, 1, p["plan_token"])
     assert out["success"] and len(out["created"]) == 5
     assert structure.get_grids_impl(model, 1)["count"] == 5
-    with pytest.raises(ArchicadDataError):
-        structure.apply_create_grids_impl(model, 1, [6, 6], [8], p["plan_token"])
+    # Apply takes the token only, so other settings cannot be sent with it; a used token is refused.
+    with pytest.raises(ArchicadDataError, match="plan_token"):
+        structure.apply_create_grids_impl(model, 1, p["plan_token"])
+    assert structure.get_grids_impl(model, 1)["count"] == 5
     with pytest.raises(ArchicadDataError):
         structure.preview_create_grids_impl(model, 1, [6], [8], x_labels=["1"])

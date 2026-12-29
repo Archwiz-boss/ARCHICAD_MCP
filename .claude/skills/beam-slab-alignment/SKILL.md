@@ -18,8 +18,8 @@ Method: `domain/beam-slab-alignment-archicad.md`.
 
 1. `archicad-connect` → `port`; resolve the story.
 2. `preview_beam_slab_alignment(port, story, max_gap_m)`; show each beam's old → new level, shift, slab, warnings; `unchanged`; `skipped`.
-3. Calibrate: pick one beam, preview and apply with `beam_guids=[guid]`, ask the user to check it in a section.
-4. After the user confirms the calibration and the batch: preview again for the full story and apply with its `plan_token`.
+3. Calibrate: pick one beam, preview with `beam_guids=[guid]`, show it, and after the user confirms apply with its `plan_token`; ask the user to check it in a section.
+4. After the user confirms the calibration: preview again for the full story and show it. After confirmation of that preview: `apply_beam_slab_alignment(port, plan_token)`. Apply takes only `port` and `plan_token` and writes what the preview showed. The token works once and preview needs a saved project; to change a setting, or after a refusal or a server restart, preview again and get a new confirmation.
 5. Report `success`, `write_failed`, `read_back_mismatch`. When `note` gives a number of times to press Undo, relay it: every 100 beams are one undo step, so one Undo takes back only the last batch. Also relay any warning in `note` about refused batches or unknown results.
 
 ## Never

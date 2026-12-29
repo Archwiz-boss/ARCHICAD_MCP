@@ -6,6 +6,7 @@ import base64
 import copy
 from collections import Counter
 
+from archicad_study_mcp.archicad.common import ArchicadDataError
 from archicad_study_mcp.tools import checks, consistency, edits, library, official, review, sheets, structure
 from archicad_study_mcp.tools.registry import TOOL_POLICY
 
@@ -38,8 +39,22 @@ class MissingFixture(Exception):
     """A known fixture prerequisite is absent."""
 
 
-def call_tool(name, gw, params, **extra):
-    return TOOLS[name](gw, gw.port, **params, **extra)
+def call_tool(name, gw, params):
+    return TOOLS[name](gw, gw.port, **params)
+
+
+def apply_tool(name, gw, token):
+    """An apply tool takes the port and the token of its preview only: the settings are those of the preview."""
+    return TOOLS[name](gw, gw.port, token)
+
+
+def reuse_refused(name, gw, token) -> bool:
+    """The token is single-use. No write is approved here, so a second write would stop the run at the gateway."""
+    try:
+        apply_tool(name, gw, token)
+    except ArchicadDataError:
+        return True
+    return False
 
 
 def raw_elements(gw, kind, fields):
@@ -186,7 +201,7 @@ def write_scenario(gw, case, row, confirm):
     command, key = {"Zone": ("ModifyZones", "zonesWithDetails"), "Text": ("ModifyTexts", "textsWithDetails")}[kind]
     payload = {key: [{"elementId": {"guid": guid}, prop: case.expected["after"]}]}
     row["reason"] = "可能已變更測試副本。請檢查副本；腳本不存檔或自動復原。"
-    response = gw.apply(lambda: call_tool(case.tool, gw, case.inputs, plan_token_=preview["plan_token"]), command, payload)
+    response = gw.apply(lambda: apply_tool(case.tool, gw, preview["plan_token"]), command, payload)
     gw.check_anchor()
     observed["after"] = raw_detail(gw, guid, ["details"])["details"][prop]
     observed["tool_attempted"] = response.get("attempted")
@@ -194,6 +209,11 @@ def write_scenario(gw, case, row, confirm):
     if not gw.write_dispatched or response.get("attempted") != 1 or response.get("write_failed"):
         return FAILED
     if not compare(case.expected["after"], observed["after"], case.tolerance) or response.get("success") is not True:
+        return MISMATCH
+    observed["token_reuse_refused"] = reuse_refused(case.tool, gw, preview["plan_token"])
+    gw.check_anchor()
+    if not observed["token_reuse_refused"]:
+        row["reason"] = "同一張憑證第二次套用沒有被拒絕。"
         return MISMATCH
     row["reason"] = "變更留在未存檔的測試副本。"
     return MATCH
@@ -205,7 +225,8 @@ def initial_row(case: Scenario) -> dict:
     if case.preview:
         inputs["target_element_id"] = case.target[1]
         expected["preview"] = [expected["preview"]]
-        expected.update(after_preview=expected["before"], tool_attempted=1, tool_write_failed=0)
+        expected.update(after_preview=expected["before"], tool_attempted=1, tool_write_failed=0,
+                        token_reuse_refused=True)
     return {"id": case.tool, "tools": case.tools, "preconditions": case.preconditions, "input": inputs,
             "oracle": case.oracle, "tolerance": case.tolerance, "expected": expected, "observed": None,
             "status": SKIPPED, "reason": None}

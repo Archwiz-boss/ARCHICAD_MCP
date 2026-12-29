@@ -7,8 +7,6 @@ Method: domain/zone-numbering.md. Two mandatory gates on every write:
 
 from __future__ import annotations
 
-import hashlib
-import json
 import re
 from typing import Callable
 
@@ -17,6 +15,7 @@ from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.stories import resolve_story
 from archicad_study_mcp.tools.undo import outcome, undo_note
+from archicad_study_mcp.tools.write_previews import apply_preview, issue_preview, project_identity, with_preview_result
 
 DEFAULT_NUMBER_PROPERTY = "BuiltIn:Zone_ZoneNumber"
 NUMBER_RE = re.compile(r"^(.*?)(\d+)$")
@@ -62,12 +61,6 @@ def order_rows(rows: list[dict], y_tolerance_m: float) -> list[dict]:
     for band in bands:
         out.extend(sorted(band, key=lambda r: r["x"]))
     return out
-
-
-def _plan_token(port: int, story_index: int, prop_guid: str, plan: list[dict]) -> str:
-    payload = json.dumps({"port": port, "story": story_index, "prop": prop_guid,
-                          "plan": [(p["guid"], p["old_number"], p["new_number"]) for p in plan]}, sort_keys=True)
-    return hashlib.sha256(payload.encode()).hexdigest()[:16]
 
 
 def build_plan(gw: ArchicadGateway, port: int, story: str | int, start_number: str, y_tolerance_m: float = 3.0,
@@ -126,12 +119,14 @@ def build_plan(gw: ArchicadGateway, port: int, story: str | int, start_number: s
 
 def preview_zone_numbering_impl(gw: ArchicadGateway, port: int, story: str | int, start_number: str,
                                 y_tolerance_m: float = 3.0, number_property: str = DEFAULT_NUMBER_PROPERTY) -> dict:
-    p = build_plan(gw, port, story, start_number, y_tolerance_m, number_property)
+    project = project_identity(gw, port)
+    inputs = (story, start_number, y_tolerance_m, number_property)
+    p = build_plan(gw, port, *inputs)
     changes = [r for r in p["plan"] if r["new_number"] != r["old_number"]]
     dry = ac.set_property_values(gw, port, [(r["guid"], p["property"]["guid"], r["new_number"]) for r in changes], True)
     would_fail = [{"guid": r["guid"], "new_number": r["new_number"], "error": ac.error_text(x)}
                   for r, x in zip(changes, dry) if not x.get("success")]
-    token = _plan_token(port, p["story"]["index"], p["property"]["guid"], p["plan"])
+    token = None if would_fail else issue_preview(gw, port, project, "zone_numbering", inputs, p)
     return {
         "story": p["story"],
         "number_property": p["property"]["ref"],
@@ -145,41 +140,46 @@ def preview_zone_numbering_impl(gw: ArchicadGateway, port: int, story: str | int
         "dry_run_failures": would_fail,
         "plan_token": token,
         "next": ("Show this plan to the user. Only after they confirm, call apply_zone_numbering with the same "
-                 "arguments and this plan_token." if not (p["conflicts"] or would_fail)
+                 "port and this single-use plan_token." if not (p["conflicts"] or would_fail)
                  else "Resolve conflicts / dry-run failures before applying; apply will refuse."),
     }
 
 
-def apply_zone_numbering_impl(gw: ArchicadGateway, port: int, story: str | int, start_number: str, plan_token: str,
-                              y_tolerance_m: float = 3.0, number_property: str = DEFAULT_NUMBER_PROPERTY) -> dict:
-    p = build_plan(gw, port, story, start_number, y_tolerance_m, number_property)
-    token = _plan_token(port, p["story"]["index"], p["property"]["guid"], p["plan"])
-    if token != plan_token:
-        raise ac.ArchicadDataError("The model changed since the preview (plan_token differs). Run preview_zone_numbering again.")
-    if p["conflicts"]:
-        raise ac.ArchicadDataError("Plan has numbering conflicts; resolve them first.")
-    changes = [r for r in p["plan"] if r["new_number"] != r["old_number"]]
-    prop_guid = p["property"]["guid"]
-    results = ac.set_property_values(gw, port, [(r["guid"], prop_guid, r["new_number"]) for r in changes], False)
-    failed = [{"guid": r["guid"], "new_number": r["new_number"], "error": ac.error_text(x)}
-              for r, x in zip(changes, results) if not x.get("success")]
+def apply_zone_numbering_impl(gw: ArchicadGateway, port: int, plan_token_: str) -> dict:
+    with apply_preview(gw, port, plan_token_, "zone_numbering") as run:
+        p = build_plan(gw, port, *run.inputs)
+        if p["conflicts"]:
+            raise ac.ArchicadDataError("Plan has numbering conflicts; resolve them first.")
+        changes = [r for r in p["plan"] if r["new_number"] != r["old_number"]]
+        prop_guid = p["property"]["guid"]
+        run.consume(p, writes=len(changes))
+        results = []
+        for part in ac.chunks(changes):
+            run.sending(len(part))
+            rows = ac.set_property_values(gw, port, [(r["guid"], prop_guid, r["new_number"]) for r in part], False)
+            for r, row in zip(part, rows):
+                run.answered(r["guid"] if row.get("success") else None)
+            results.extend(rows)
+        failed = [{"guid": r["guid"], "new_number": r["new_number"], "error": ac.error_text(x)}
+                  for r, x in zip(changes, results) if not x.get("success")]
 
-    readback = ac.property_values(gw, port, [r["guid"] for r in changes], [prop_guid], si_units=False)
-    mismatched = []
-    for r, cells in zip(changes, readback):
-        got = cells[0].get("value")
-        if got != r["new_number"]:
-            mismatched.append({"guid": r["guid"], "expected": r["new_number"], "read_back": got, "error": cells[0].get("error")})
-    return {
-        "story": p["story"],
-        "attempted": len(changes),
-        "write_failed": failed,
-        "read_back_ok": len(changes) - len(mismatched),
-        "read_back_mismatch": mismatched,
-        "skipped": p["skipped"],
-        "success": not failed and not mismatched,
-        "note": undo_note((outcome(x, x.get("success")) for x in results), ac.BATCH, "zone numbers"),
-    }
+        readback = ac.property_values(gw, port, [r["guid"] for r in changes], [prop_guid], si_units=False)
+        mismatched = []
+        for r, cells in zip(changes, readback):
+            got = cells[0].get("value")
+            if got != r["new_number"]:
+                mismatched.append({"guid": r["guid"], "expected": r["new_number"], "read_back": got,
+                                   "error": cells[0].get("error")})
+        return with_preview_result({
+            "story": p["story"],
+            "attempted": len(changes),
+            "write_failed": failed,
+            "read_back_ok": len(changes) - len(mismatched),
+            "read_back_mismatch": mismatched,
+            "skipped": p["skipped"],
+            "success": not failed and not mismatched,
+            "note": undo_note((outcome(x, x.get("success")) for x in results), ac.BATCH, "zone numbers"),
+        })
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
@@ -190,11 +190,11 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         numbers used elsewhere. Returns a plan_token that apply_zone_numbering requires."""
         return preview_zone_numbering_impl(gateway_provider(), port, story, start_number, y_tolerance_m, number_property)
 
-    def apply_zone_numbering(port: int, story: str, start_number: str, plan_token: str, y_tolerance_m: float = 3.0,
-                             number_property: str = DEFAULT_NUMBER_PROPERTY) -> dict:
-        """Write the zone numbers previewed by preview_zone_numbering. Call only after the user confirmed that preview.
+    def apply_zone_numbering(port: int, plan_token: str) -> dict:
+        """Write the zone numbers from preview_zone_numbering using its single-use plan_token and the same port.
+        Call only after the user confirmed that preview.
         Refuses if the model changed since the preview. Checks every per-element result and reads the values back."""
-        return apply_zone_numbering_impl(gateway_provider(), port, story, start_number, plan_token, y_tolerance_m, number_property)
+        return apply_zone_numbering_impl(gateway_provider(), port, plan_token)
 
     return add_tools(server, [
         (preview_zone_numbering, "Preview Zone Numbering"),

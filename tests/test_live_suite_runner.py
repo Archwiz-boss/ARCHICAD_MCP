@@ -193,8 +193,37 @@ def test_confirmed_writes_read_back_independently(model):
         row = scenario(report, name)
         assert row["status"] == MATCH and row["observed"] == row["expected"]
         assert row["observed"]["preview"] == preview
+        assert row["observed"]["token_reuse_refused"] is True
     assert model.commands.count("ModifyZones") == model.commands.count("ModifyTexts") == 1
     assert not {"ChangeWindow", "SaveProject", "Quit"}.intersection(model.commands)
+
+
+def test_apply_takes_the_token_only(model, monkeypatch):
+    """The runner hands an apply tool the port and the token: the settings must come from the stored preview."""
+    seen = []
+    for name in ("apply_zone_heights", "apply_text_edits"):
+        real = runner.TOOLS[name]
+        monkeypatch.setitem(runner.TOOLS, name, lambda *args, real=real, **kwargs: (
+            seen.append((len(args), kwargs)), real(*args, **kwargs))[1])
+    report = run_fake(model, write=True, selected=["apply_zone_heights", "apply_text_edits"], confirm=lambda *_: True)
+    assert [scenario(report, name)["status"] for name in ("apply_zone_heights", "apply_text_edits")] == [MATCH, MATCH]
+    assert seen == [(3, {})] * 4  # gateway, port and token; each case applies once and tries the token once more
+
+
+def test_reusable_token_is_a_mismatch_and_cannot_write_twice(model, monkeypatch):
+    """A tool that accepted its token a second time would try to write again. The gateway has no approval left for
+    that, so the run stops there; a tool that answers without an error is reported as a mismatch."""
+    real, calls = runner.TOOLS["apply_zone_heights"], []
+
+    def accepts_again(*args, **kwargs):
+        calls.append(1)
+        return real(*args, **kwargs) if len(calls) == 1 else {"success": True, "attempted": 1}
+
+    monkeypatch.setitem(runner.TOOLS, "apply_zone_heights", accepts_again)
+    report = run_fake(model, write=True, selected=["apply_zone_heights"], confirm=lambda *_: True)
+    row = scenario(report, "apply_zone_heights")
+    assert row["status"] == MISMATCH and row["observed"]["token_reuse_refused"] is False
+    assert model.commands.count("ModifyZones") == 1 and report["stop_reason"]
 
 
 def test_success_response_cannot_hide_dropped_write(model):

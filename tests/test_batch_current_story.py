@@ -24,7 +24,8 @@ def preview(gw, commands):
 
 
 def apply(gw, commands, token, **kw):
-    return batch.apply_command_batch_impl(gw, 1, commands, token, **kw)
+    """commands repeats the batch of the preview for the reader. Apply takes the token and the approval only."""
+    return batch.apply_command_batch_impl(gw, 1, token, **kw)
 
 
 def refused(gw, commands, token, match="plan_token"):
