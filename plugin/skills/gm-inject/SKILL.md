@@ -24,7 +24,7 @@ Method: `references/green-material-properties-archicad.md`.
 6. Expired licences: stop and ask. Only on the user's explicit approval pass `allow_expired=true`.
 7. After confirmation: `apply_green_material_write(port, plan_token)`; add `allow_expired=true` only with the approval from step 6. Apply takes only `port` and `plan_token` (plus `allow_expired=true` when approved); to change a setting, preview again and get a new confirmation. If apply is refused, interrupted, or its result cannot be verified, read `references/write-preview-archicad.md` section 單次預覽與套用規則 and section 寫入中斷與結果不明.
 8. If apply refuses because fields changed or could not be read, nothing was written: relay the elements, fields and both values, then preview again and get a new confirmation.
-9. Report `success`, failures, mismatches and `written_with_expired_licence`. When `note` gives a number of times to press Undo, relay it: every 500 values are one undo step, so one Undo takes back only the last batch. Also relay any warning in `note` about refused batches or unknown results.
+9. Report `success`, failures, mismatches and `written_with_expired_licence`. When `note` gives a number of times to press Undo, relay it (every 500 values are one undo step, so one Undo takes back only the last batch). Relay any warning in `note` too (`references/write-preview-archicad.md` section 分批寫入與復原).
 
 ## Never
 

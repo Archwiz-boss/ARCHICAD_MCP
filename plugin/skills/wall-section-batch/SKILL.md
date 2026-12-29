@@ -22,7 +22,7 @@ Method: `references/wall-section-batch-archicad.md`.
 4. Show the list: name, wall, openings covered; `skipped` with reasons; `name_conflicts`. If there are conflicts, ask for another prefix or start number and preview again.
 5. Ask for explicit confirmation; the write is not atomic.
 6. After confirmation only: `apply_wall_sections(port, plan_token)`. Apply takes only `port` and `plan_token`; to change a setting, preview again and get a new confirmation. If apply is refused, interrupted, or its result cannot be verified, read `references/write-preview-archicad.md` section 單次預覽與套用規則 and section 寫入中斷與結果不明.
-7. Report `created`, `write_failed` and `read_back_missing`. When `note` gives a number of times to press Undo, relay it: every 50 sections are one undo step, so one Undo takes back only the last batch. Also relay any warning in `note` about refused batches or unknown results. Another installed add-on can add undo steps of its own after new sections, also after a single batch: ask the user to look at the name of the step in Edit > Undo.
+7. Report `created`, `write_failed` and `read_back_missing`. When `note` gives a number of times to press Undo, relay it (every 50 sections are one undo step, so one Undo takes back only the last batch). Relay any warning in `note` too (`references/write-preview-archicad.md` section 分批寫入與復原). Another installed add-on can add undo steps of its own after new sections, also after a single batch: ask the user to look at the name of the step in Edit > Undo.
 
 ## Never
 
