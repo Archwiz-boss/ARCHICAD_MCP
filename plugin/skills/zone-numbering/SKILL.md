@@ -21,7 +21,7 @@ Method: `references/zone-numbering.md`. Read it first; it defines the two mandat
 3. Show the user: resolved story, count, number range, the ordered list (name, old → new), `skipped` with reasons, `conflicts`, `dry_run_failures`.
 4. If `conflicts` or `dry_run_failures` are non-empty, stop and ask how to resolve. Do not apply.
 5. Ask for explicit confirmation. State that the batch write is not atomic and can be undone in Archicad. After apply: when `note` gives a number of times to press Undo, relay it: every 500 zones are one undo step, so one Undo takes back only the last batch. Also relay any warning in `note` about refused batches or unknown results.
-6. After confirmation only: `apply_zone_numbering(port, plan_token)`. Apply takes only `port` and `plan_token` and writes what the preview showed. The token works once and preview needs a saved project; to change a setting, or after a refusal or a server restart, preview again and get a new confirmation.
+6. After confirmation only: `apply_zone_numbering(port, plan_token)`. Apply takes only `port` and `plan_token`; to change a setting, preview again and get a new confirmation. If apply is refused, interrupted, or its result cannot be verified, read `references/write-preview-archicad.md` section 單次預覽與套用規則 and section 寫入中斷與結果不明.
 7. Report `success`. If false, list `write_failed` and `read_back_mismatch` element by element. Never claim success from the call returning.
 
 ## Never

@@ -21,7 +21,7 @@ Method: `references/zone-height-batch-archicad.md`. Read it first.
 3. `preview_zone_heights(port, story, rules, default_height_m)`.
 4. Show the user: resolved story, each planned zone (number/name, old → new height, rule), `unchanged` count, `skipped` with reasons, and every top-link warning.
 5. Ask for explicit confirmation. Say the write unlinks linked zone tops and is not atomic (undo in Archicad). After apply: when `note` gives a number of times to press Undo, relay it: every 100 zones are one undo step, so one Undo takes back only the last batch. Also relay any warning in `note` about refused batches or unknown results.
-6. After confirmation only: `apply_zone_heights(port, plan_token)`. Apply takes only `port` and `plan_token` and writes what the preview showed. The token works once and preview needs a saved project; to change a setting, or after a refusal or a server restart, preview again and get a new confirmation.
+6. After confirmation only: `apply_zone_heights(port, plan_token)`. Apply takes only `port` and `plan_token`; to change a setting, preview again and get a new confirmation. If apply is refused, interrupted, or its result cannot be verified, read `references/write-preview-archicad.md` section 單次預覽與套用規則 and section 寫入中斷與結果不明.
 7. Report `success`; if false, list `write_failed` and `read_back_mismatch` element by element.
 
 ## Never

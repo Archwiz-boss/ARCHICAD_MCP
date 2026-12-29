@@ -19,14 +19,6 @@ Method: `references/dxf-column-beam-import-archicad.md`.
 1. `read_dxf_layers(path)`; pick the beam layer per batch; check the unit.
 2. `read_dxf_beams(path, layer, min_length_m)`; show count and skipped shapes; double-line beams need centrelines first.
 3. Agree alignment offset, reference level above the story and section (width, height) for this batch.
-4. `archicad-connect` → `port`; `preview_create_beams(port, story, beams, level_m, width_m, height_m, dx_m, dy_m, favorite_name, building_material)`. Pass a building material unless the user wants the profile of a favorite.
-5. After confirmation: `apply_create_beams(port, plan_token)`.
-6. Report created count and every `read_back_mismatch`; a mismatch is a failure; offer `beam-slab-alignment` afterwards; ask before the next batch.
-
-## Single-use preview (live-tested on Archicad 28 before apply took the token alone; that change and the report of an interrupted write have offline tests only)
-
-Preview in a saved project with a readable location and get confirmation. The plan token is bound to the server process, port, project, plan and every setting that affects the result, and is consumed before dispatch. Give all settings at preview. Apply takes only `port` and `plan_token` and refuses any other argument; to change a setting, preview again and get a new confirmation. If a write times out, fails partway or cannot be verified, relay what the error says: confirmed count and identifiers, the batch whose result is unknown, and what was not sent. Never call the unknown batch written or failed. Inspect the model first, then preview again and get a new confirmation.
-
-## Known limit: duplicates are not refused
-
-If someone added beams at the same position after the preview, apply still writes what was previewed, so the model ends up with duplicate or overlapping elements. Tell the user before applying, ask them to check the model afterwards, and mention that Archicad's undo takes the write back. When `note` gives a number of times to press Undo, relay it: every 200 beams are one undo step, so one Undo takes back only the last batch. Also relay any warning in `note` about refused batches or unknown results.
+4. `archicad-connect` → `port`; `preview_create_beams(port, story, beams, level_m, width_m, height_m, dx_m, dy_m, favorite_name, building_material)`. Pass a building material unless the user wants the profile of a favorite. If `plan_omitted` is above 0, the preview lists only the first `plan_listed` rows: before asking for confirmation, tell the user `plan_total`, `plan_omitted` and the count of each size in `sizes`. Show the preview and warn that duplicates added after the preview are not refused (read `references/write-preview-archicad.md` section 重複套用不會被擋).
+5. After confirmation: `apply_create_beams(port, plan_token)`. Apply takes only `port` and `plan_token`; to change a setting, preview again and get a new confirmation. If apply is refused, interrupted, or its result cannot be verified, read `references/write-preview-archicad.md` section 單次預覽與套用規則 and section 寫入中斷與結果不明.
+6. Report created count and every `read_back_mismatch`; a mismatch is a failure; ask the user to check the model afterwards, offer `beam-slab-alignment` afterwards, and ask before the next batch. When `note` gives a number of times to press Undo, relay it: every 200 beams are one undo step, so one Undo takes back only the last batch. Also relay any warning in `note` about refused batches or unknown results.

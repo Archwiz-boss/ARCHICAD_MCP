@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "視圖放上圖紙與排列（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+generated: { by: gemini-4-neon, at: "2026-12-30T01:38:00Z" }
 sources:
   - id: bim-sheet
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/sheet-viewport-management.md
@@ -18,10 +18,10 @@ description: "把一組視圖依格狀排列放上一張 Archicad 圖紙：先�
 metadata:
   version: "1.2"
   created: "2026-12-21"
-  updated: "2026-12-29"
+  updated: "2026-12-30"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  related: [layout-book-archicad.md]
+  related: [layout-book-archicad.md, write-preview-archicad.md]
   tags: [drawing, viewport, 視埠, 排版, layout, 圖紙]
 ---
 
@@ -60,16 +60,14 @@ Revit Viewport → Archicad 圖面（Drawing 元件），放在圖紙的資料�
 - 不搬移既有圖面、不改圖面標題樣式。
 - 不做 Revit 版的裝箱（bin packing）自動排版；格狀排列是可預期、可重現的替代方案。
 
-## 只可套用一次的預覽（Archicad 28 已實測）
+## 只可套用一次的預覽
 
-在已儲存且可辨識位置的專案預覽，請使用者確認後再套用。每份 `plan_token` 綁定伺服器行程、連接埠、專案、預覽方案與所有會影響結果的設定，開始派送前即消耗。設定要在預覽時就給；套用只交連接埠與 `plan_token`，另外再附設定會被拒絕，要改設定就重新預覽。
-
-若逾時、寫入或讀回中斷，錯誤訊息會列出已確認寫入的數量與識別碼（最多 50 個，並註明省略幾個）、結果不明的是哪一批與幾個，以及還沒送出的數量（中斷時的回報只有離線測試）。結果不明的不能當成成功或失敗。先檢查模型，再重新預覽並請使用者確認。
+單次預覽憑證的專案前提、套用規則、拒絕或重啟後處理與中斷回報，見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#單次預覽與套用規則) 與 [寫入中斷與結果不明](write-preview-archicad.md#寫入中斷與結果不明)（實測與離線測試範圍見 [測試狀態](write-preview-archicad.md#測試狀態)）。
 
 **綁定的設定**：圖紙、視圖與順序、每個圖面的位置（欄數、格子大小、原點都算入）、縮放（`scale`）。
 
 ## 已知限制：不擋重複的圖面
 
-預覽之後、套用之前，如果別人在同一張圖紙加了圖面，即使是同一個視圖、同一個位置，工具仍會照預覽套用，不會拒絕，結果會多出重複或重疊的圖面。套用後的重疊回報會比對圖紙上原有的圖面，包括預覽後才加的；但它只在寫入後回報，不會阻擋，也不會特別指出是同一個視圖，讀不到範圍的圖面則無法比對。套用後請檢查圖紙；不要的可以在 Archicad 用復原退回，次數見下面。
+預覽之後、套用之前，如果別人在同一張圖紙加了圖面（即使是同一個視圖、同一個位置），工具仍會照預覽套用而不會拒絕，共通說明見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#重複套用不會被擋)。套用後的重疊回報會比對圖紙上原有的圖面，包括預覽後才加的；但它只在寫入後回報，不會阻擋，也不會特別指出是同一個視圖，讀不到範圍的圖面則無法比對。套用後請檢查圖紙；不要的可以在 Archicad 用復原退回，次數見下面。
 
 **復原**：每 50 個圖面送出一批，每一批是一個復原步驟。超過一批時，`note` 會寫要按幾次復原；只按一次只會退回最後一批（Archicad 28、Tapir 3.2.0 已實測，次數相符）。整批都沒有寫入的不算，但有寫入的批次又有整批被拒絕時，會補一句：通常不留復原步驟，仍可能已經改動，實際步驟可能更多；沒有東西要寫時，`note` 會說不需要復原；每一筆都被拒絕時，會請使用者先檢查模型並看復原步驟名稱，因為依 Tapir 原始碼判斷，被拒絕的項目仍可能已經改動（沒有實機重現）；有整批結果不明時，會說可能還有復原步驟。以上幾種情況只有離線測試。
