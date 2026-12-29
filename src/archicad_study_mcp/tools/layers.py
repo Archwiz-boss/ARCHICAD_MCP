@@ -21,10 +21,26 @@ def _layers(gw, port) -> list[dict]:
     return [r for r in rows if isinstance(r, dict) and "error" not in r]
 
 
+def _with_official_names(gw, port, rows: list[dict]) -> list[dict]:
+    """Archicad gives add-ons, and so Tapir, only a control character as the name of its built-in layer. The official
+    JSON API gives the name Archicad shows. Without that answer the rows stay as they are."""
+    odd = [r for r in rows if not any(c.isprintable() and not c.isspace() for c in r.get("name") or "")]
+    if not odd:
+        return rows
+    try:
+        found = gw.official(port, "API.GetLayerAttributes", {"attributeIds": [{"attributeId": r["attributeId"]}
+                                                                              for r in odd]})["attributes"]
+        names = {x["layerAttribute"]["attributeId"]["guid"].lower(): x["layerAttribute"]["name"]
+                 for x in found if "layerAttribute" in x}
+    except Exception:  # only the name is missing; the layer states were read
+        return rows
+    return [r | {"name": names.get(r["attributeId"]["guid"].lower()) or r.get("name")} for r in rows]
+
+
 def list_layers_impl(gw: ArchicadGateway, port: int, keyword: str | None = None) -> dict:
     rows = [{"index": r.get("index"), "name": r.get("name"), "hidden": r.get("isHidden"), "locked": r.get("isLocked"),
              "wireframe": r.get("isWireframe"), "intersection_group": r.get("intersectionGroupNr")}
-            for r in _layers(gw, port) if not keyword or keyword_hit(r.get("name"), [keyword])]
+            for r in _with_official_names(gw, port, _layers(gw, port)) if not keyword or keyword_hit(r.get("name"), [keyword])]
     return {"layers": rows, "count": len(rows), "hidden": sum(1 for r in rows if r["hidden"]),
             "note": "Hidden/locked is the layer state of the window in front; other windows can differ. "
                     "Saved layer combinations are managed in Archicad."}
@@ -117,7 +133,7 @@ def preview_table_worksheet_impl(gw, port, name, reference_id, rows, col_widths_
         hit = next((r for r in _layers(gw, port) if r.get("index") == layer_index), None)
         if hit is None:
             raise ac.ArchicadDataError(f"No layer with index {layer_index}; see list_layers.")
-        layer = {"index": layer_index, "name": hit.get("name"), "hidden_in_this_window": hit.get("isHidden")}
+        layer = {"index": layer_index, "name": _with_official_names(gw, port, [hit])[0].get("name"), "hidden_in_this_window": hit.get("isHidden")}
     existing = [d for d in gw.tapir(port, "GetDatabases", {}).get("databases") or []
                 if d.get("name") == name or d.get("referenceId") == reference_id]
     return {"worksheet": {"name": name, "reference_id": reference_id}, "rows": len(rows),

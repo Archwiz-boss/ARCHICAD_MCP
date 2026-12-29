@@ -590,6 +590,12 @@ class FakeArchicad:
             {"propertyValues": [cell(self.elements[i["elementId"]["guid"]], self._prop_key(x["propertyId"]["guid"]))
                                 for x in p["properties"]]} for i in p["elements"]]}
 
+    def _o_GetLayerAttributes(self, p):
+        names = getattr(self, "official_layer_names", {})
+        return {"attributes": [{"layerAttribute": {"attributeId": a["attributeId"],
+                                                   "name": names[a["attributeId"]["guid"]]}}
+                               for a in p["attributeIds"]]}
+
     def _o_GetTypesOfElements(self, p):
         out = []
         for i in p["elements"]:

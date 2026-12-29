@@ -206,6 +206,24 @@ def test_layer_visibility_says_undo_does_not_work_and_how_to_go_back(layered):
     assert {r["name"]: r["isHidden"] for r in layered.layers} == before
 
 
+def test_built_in_layer_gets_its_official_name(layered):
+    assert [r["name"] for r in layers.list_layers_impl(layered, 1)["layers"]][-1] == "Archicad Layer"
+    assert layers.list_layers_impl(layered, 1, "archicad")["count"] == 1
+    p = layers.preview_table_worksheet_impl(layered, 1, "T", "T1", [["a"]], [0.1], 0.01, layer_index=4)
+    assert p["layer"]["name"] == "Archicad Layer"
+
+
+def test_failed_official_read_keeps_the_layer_list(layered):
+    layered.failing.add("API.GetLayerAttributes")
+    assert [r["name"] for r in layers.list_layers_impl(layered, 1)["layers"]][-1] == BUILT_IN
+
+
+def test_readable_layer_names_need_no_official_call(layered):
+    layered.failing.add("API.GetLayerAttributes")
+    layered.layers[-1]["name"] = "Archicad"
+    assert layers.list_layers_impl(layered, 1)["layers"][-1]["name"] == "Archicad"
+
+
 # ---- table worksheet -------------------------------------------------------
 
 @pytest.mark.parametrize("cell, times", [("a", "2 times"), ("", "1 time")], ids=["lines-and-texts", "lines-only"])
