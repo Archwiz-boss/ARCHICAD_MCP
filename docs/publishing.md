@@ -25,6 +25,10 @@
 | 11 | 擁有者 | 用官方的 `mcp-publisher` 送出 `server.json`。它的 `validate` 指令也會把內容傳到登記處，準備好要送件再執行。 |
 | 12 | 維護者 | 到登記處查 `net.archwiz/bridge`，核對名稱、版本、網址與雜湊。 |
 
+## 待辦
+
+- 圖示：等擁有者提供圖檔。拿到之前，`mcpb/manifest.json` 與 `server.json` 都不加圖示欄位。放進 `.mcpb` 的圖示要另外加到 `scripts/build_mcpb.py` 的檔案清單。
+
 ## 填寫 server.json
 
 `server.json` 裡 `TODO-` 開頭的都是暫位字樣。雜湊的暫位值刻意不符合格式，沒填就送會被擋下。
