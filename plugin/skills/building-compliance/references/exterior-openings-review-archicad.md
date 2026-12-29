@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "外部開口檢討資料：採光與排煙（Archicad）"
 status: draft
-generated: { by: claude-code/claude-fable-5-2, at: "2026-12-29T00:00:00Z" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-29T16:30:00Z" }
 sources:
   - id: bim-daylight
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/daylight-area-check.md
@@ -16,9 +16,9 @@ sources:
 name: exterior-openings-review-archicad
 description: "從 Archicad 取得各 Zone 的外部門窗證據，供居室採光與排煙有效開口的設計檢討：哪些開口算外部、怎麼判斷、面積與高度帶怎麼算，以及為什麼結果一律是待核驗資料而不是合規結論。使用者要檢討採光、排煙窗、無窗居室時讀這份。"
 metadata:
-  version: "1.3"
+  version: "1.4"
   created: "2026-12-21"
-  updated: "2026-12-29"
+  updated: "2026-12-30"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [wall-interior-exterior-candidates.md, zone-takeoff-archicad.md, archicad-terminology-map.md]
@@ -44,7 +44,9 @@ Archicad 的牆沒有可靠的「外牆」屬性。本方法用兩個訊號判�
 | 只成立一個 | 不確定，列出但標示 |
 | 都不成立 | 內部開口，不列入，只計數 |
 
-Archicad 把兩側都回報為同一個 Zone 的開口，判斷條件不變，在該 Zone 最多只算一次面積，並另外列在 `same_zone_both_sides`，附 GUID、寬、高、面積與所屬 Zone，請使用者確認。清單最多 300 筆，總數看 `count`。
+### 兩側是同一個 Zone 的開口
+
+Archicad 把兩側都回報為同一個 Zone 的開口，判斷條件不變，在該 Zone 最多只算一次面積，並另外列在 `same_zone_both_sides`，附 GUID、元件 ID、寬、高、面積與所屬 Zone，請使用者確認。清單最多 300 筆，總數看 `count`。
 
 這份清單**不代表已經計入**。`skipped_as_interior` 只說明上表的篩選結果：true 是歸為內部開口，沒有計入；false 是留在候選，有沒有計入還要看尺寸和高度帶：
 
@@ -53,7 +55,11 @@ Archicad 把兩側都回報為同一個 Zone 的開口，判斷條件不變，�
 - 缺窗台高度、牆底，或牆在另一樓層而缺樓層標高：該開口的高度帶面積留空並附警告。
 - 讀不到 Zone 頂部標高，或讀到的不是明確的有限數值（例如 NaN、含逗號的 `1,000`）：這個 Zone 的頂部與各開口的高度帶面積都留空並附警告。
 
+### 算不出高度帶面積的開口
+
 只要有一樘算不出來，整區的 `band_area_m2` 與 `band_ratio` 就留空，表示未知，**不是 0**。算得出來的部分另外放在 `band_area_known_m2`，`band_openings_unknown` 是算不出來的樘數；報告要寫明只算了部分。
+
+### 別層開口
 
 開口依自己的始位樓層篩選。可能漏算的開口不計入，另外列在 `other_story_openings` 並附警告，請使用者確認。`reason` 說明原因：
 
@@ -72,6 +78,10 @@ Zone 本身讀不到時，不知道屬於哪一層，結果沒有它，別層開
 開口本身讀不到時，不知道屬於哪一層，結果與這份清單都沒有它；樘數記在 `unreadable.openings` 並附警告。
 
 這份清單只是提醒。它需要的資料讀取失敗，或因為 Zone 讀不到而沒有任何 Zone 可以比對時，開口面積等主要結果照常提供，`other_story_openings` 的樘數與清單留空（不是 0），`not_checked` 與警告寫明原因。Zone 頂部標高讀取失敗時，仍依上述方式判斷並附警告。Zone 是否在隱藏圖層的檢查讀取失敗時，也只附警告。
+
+**回報方式**：`other_story_openings` 的樘數 `count` 是 0 以外的數字時，這些開口沒有計入，逐筆列出並附 `reason`，請使用者確認哪些屬於這一層。`height_unknown` 不是 0 時，說明有這麼多樘別層開口無法判斷。`wall_story_unknown` 不是 0 時，說明本層有這麼多樘門窗沒有 Zone、所在的牆又讀不到，所以不知道結果有沒有漏掉它們。`count` 是 null 或出現 `not_checked` 時，說明別層開口沒有檢查並寫出原因，不可寫成 0 或「沒有」。
+
+### 其他不列入面積的情況
 
 開口兩側都沒有 Zone 的不列入面積，樘數記在 `openings_without_zone`。帷幕牆板與天窗目前不在範圍內，要另行處理。
 

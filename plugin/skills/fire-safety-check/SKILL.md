@@ -26,7 +26,7 @@ Methods: `references/element-highlight-by-value.md`, `references/exterior-openin
 
 ## Exterior openings
 
-`get_exterior_openings_by_zone(port, story)` lists exterior opening candidates per zone for a manual review. If `same_zone_both_sides.count` is not 0, list those openings (GUID, ID, width, height, area, zone) and ask the user to check them. The list shows at most 300 (`count` has them all) and does not say what was counted: `skipped_as_interior` only tells whether the exterior filter left the opening out. An opening that stayed counts once in `opening_area_m2`, only when its width and height are known. Do not guess the reason or what it means for the code.
+`get_exterior_openings_by_zone(port, story)` lists exterior opening candidates per zone for a manual review. If `same_zone_both_sides.count` is not 0, read `references/exterior-openings-review-archicad.md` section 兩側是同一個 Zone 的開口 before reporting them, then list those openings and ask the user to check them. Do not guess the reason or what it means for the code.
 
 ## Not supported
 

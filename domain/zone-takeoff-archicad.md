@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "以 Zone 為基礎的數量計算"
 status: draft
-generated: { by: codex, at: "2026-12-29T15:25:29Z" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-29T16:30:00Z" }
 sources:
   - id: bim-qto
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/quantity-takeoff-excel.md
@@ -16,9 +16,9 @@ sources:
 name: zone-takeoff-archicad
 description: "以 Archicad Zone 為基礎的數量計算共通方法：逐區保留來源、周長、面積、高度、邊界牆與邊界上的門窗，推出踢腳、內牆粉刷、室內施工架，每個數字都附算式與來源。使用者要算踢腳、粉刷、空間表、室內施工架時讀這份。"
 metadata:
-  version: "1.4"
+  version: "1.5"
   created: "2026-12-21"
-  updated: "2026-12-29"
+  updated: "2026-12-30"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [archicad-terminology-map.md, opening-count-by-zone.md, partition-takeoff-archicad.md, floor-level-ordering.md]
@@ -87,6 +87,8 @@ Archicad 28 的 Zone 設定列出 Measured、Measured Net、Reduced、Calculated
 
 同一樘門窗在同一個 Zone 只扣一次。兩側是不同 Zone 時，各自依上面兩個條件扣除。
 
+### 別層門窗
+
 因為樓層而可能漏扣的門窗不會扣除，另外列在 `other_story_openings` 並附警告，採用數量前先請使用者確認。`reason` 說明原因：
 
 - `related_zone`：始位樓層是別層，但 Archicad 把它關聯到這一層的 Zone。
@@ -105,7 +107,11 @@ Zone 本身讀不到時，不知道屬於哪一層，結果沒有它，別層門
 
 這份清單只是提醒。它需要的資料讀取失敗，或因為 Zone 讀不到而沒有任何 Zone 可以比對時，數量照常提供，`other_story_openings` 的樘數與清單留空（不是 0），`not_checked` 與警告寫明原因；這時不可當作沒有漏扣。Zone 頂部標高讀取失敗時，仍依上述方式判斷並附警告。Zone 是否在隱藏圖層的檢查讀取失敗時，也只附警告。
 
-Archicad 把兩側都回報為同一個 Zone 的門窗，另外列在 `same_zone_both_sides`，附 GUID、寬、高、面積與所屬 Zone，請使用者確認。清單最多 300 筆，總數看 `count`。
+**回報方式**：`other_story_openings` 的樘數 `count` 是 0 以外的數字時，這些門窗因為本身或所在牆的樓層而沒有扣除，逐筆列出並附 `reason`，採用數量前先問使用者。`height_unknown` 不是 0 時，說明有這麼多樘別層門窗無法判斷。`wall_story_unknown` 不是 0 時，說明本層有這麼多樘門窗沒有 Zone、所在的牆又讀不到，所以不知道結果有沒有漏掉它們。`count` 是 null 或出現 `not_checked` 時，說明別層門窗沒有檢查並寫出原因，不可寫成 0 或「沒有」。
+
+### 兩側是同一個 Zone 的門窗
+
+Archicad 把兩側都回報為同一個 Zone 的門窗，另外列在 `same_zone_both_sides`，附 GUID、元件 ID、寬、高、面積與所屬 Zone，請使用者確認。清單最多 300 筆，總數看 `count`。
 
 這份清單**不代表已經扣除**。`on_boundary` 只說明所在的牆是不是這個 Zone 的邊界牆；有沒有扣，要看工項和尺寸：
 
@@ -113,6 +119,10 @@ Archicad 把兩側都回報為同一個 Zone 的門窗，另外列在 `same_zone
 - 門有寬度，踢腳才扣寬度；窗不扣踢腳。
 - 寬、高都有，粉刷才扣面積。缺高的門只扣踢腳，寬、高都缺就完全沒扣。
 - 該 Zone 的踢腳或粉刷留空時，那一項沒有算出數量，也就談不上扣除。
+
+說某個開口已經扣除之前，先看該 Zone 的 `warnings`。
+
+### 圓形開口與缺尺寸
 
 圓形開口（圖庫元件名稱含「圓」、round、Ø）用 `π × 寬 × 高 ÷ 4`，不用 `寬 × 高`，否則多扣約 27%。缺寬或缺高的門窗不扣粉刷面積；門只要有寬度，踢腳照扣。兩種情況都列入警告。
 

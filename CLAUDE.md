@@ -22,6 +22,7 @@ One approved exception: `site/platform/` introduces the upcoming Archwiz Platfor
 - Every tool is declared in `tools/registry.py::TOOL_POLICY` with access `read` / `visual` / `write`. The server refuses to start otherwise. Annotations (`readOnlyHint`, `destructiveHint`) are derived from that policy, never hand-set.
 - Write tools must offer a preview (dry-run) mode and must not be called without the user's confirmation of that preview.
 - Version support lives only in `versions.py`. A version is `offline` until verified on a live Archicad; never upgrade a verification level without live evidence recorded in `docs/version-support.md`. Per-tool live results live in `versions.py::LIVE_TOOLS`; set a tool back to `retest` when its behaviour changes.
+- `tests/test_tool_status_guard.py` checks every `passed` tool (and its reachable helpers) against `tests/tool_status_baseline.json`. When a `passed` tool's code changes, either set it back to `retest` or record a `no_behaviour_change` reason via `python scripts/check_tool_status.py --no-behaviour-change --reason "..."`. After a live retest with evidence in `docs/version-support.md`, update the live baseline with `python scripts/check_tool_status.py --record-live <tool>`.
 - One MCP server, one entry point. Add capabilities as tool modules, not new servers.
 
 ## Tool call data honesty
@@ -53,7 +54,7 @@ If a skill and a domain file disagree on method, the domain file wins.
 - When reporting a number or review result, cite the Domain file and the step used.
 - If tool output lacks a field required by the Domain method, stop and obtain the missing data or say that the data is insufficient. Do not fill the gap with general knowledge.
 
-`domain/`, `.claude/skills/` and `principles/` are OKF v0.3 bundles (see `domain/README.md`). Every concept carries OKF keys (`type`, `status`, `generated`, `sources`, and `title` for domain entries) plus the BIM_MCP_study keys (`name`, `description`, `metadata`). Adding or removing a concept means updating that bundle's `index.md` and `log.md`. Never write `verified` without live or human evidence; AI-written content gets `generated`, not `verified`.
+`domain/`, `.claude/skills/` and `principles/` are OKF v0.3 bundles (see `domain/README.md`). Every concept carries OKF keys (`type`, `status`, `generated`, `sources`, and `title` for domain entries) plus the BIM_MCP_study keys (`name`, `description`, `metadata`). Adding, removing or renaming a concept means updating that bundle's `index.md` and `log.md`; content edits are not logged. Never write `verified` without live or human evidence; AI-written content gets `generated`, not `verified`.
 
 ## Upstream relationships
 

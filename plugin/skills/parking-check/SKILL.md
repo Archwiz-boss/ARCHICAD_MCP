@@ -19,7 +19,7 @@ Method: `references/parking-space-check-archicad.md`.
 1. `archicad-connect` → `port`.
 2. Confirm how spaces are modelled: library part keywords (default 停車, 車位, parking), accessible keywords, and any category property (find it with `list_properties`). Confirm the minimum sizes to review against.
 3. `check_parking_spaces(port, story, libpart_keywords, min_width_m, min_length_m, accessible_keywords, accessible_min_width_m, group_property)`.
-4. Present `groups`, `total`, `below_minimum` (with required sizes) and `size_unknown`. Relay `warnings`; the group `(unreadable)` is not `(empty)`. A typed text that equals a label is shown in quotation marks, e.g. `"(empty)"`; it is a real value.
+4. Present `groups`, `total`, `below_minimum` (with required sizes) and `size_unknown`. Relay `warnings`. If a group is `(empty)`, `(unreadable)` or a quoted label such as `"(empty)"`, read `references/parking-space-check-archicad.md` section 分類 before comparing or adding groups.
 5. Offer `highlight_elements_by_value` on the category property to review visually; remind to `clear_highlight`.
 
 ## Rules

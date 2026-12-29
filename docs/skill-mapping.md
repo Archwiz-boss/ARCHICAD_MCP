@@ -12,7 +12,9 @@
 
 **Tapir 指令名稱只代表「有對應入口」，不代表行為已驗證。** Tapir 有 92 個指令的說明提到版本限制，每支工具都要在 AC25–29 分別確認。
 
-## 第一批（6 支，0.2.0 已實作，僅離線測試）
+**實機驗證狀態不寫在本文件。** 下面的「已實作」只表示功能寫好了。哪些工具實測過、用什麼版本、哪些情境沒有測到，見 [version-support.md](version-support.md)；程式端正本是 `src/archicad_study_mcp/versions.py` 的 `LIVE_TOOLS`。
+
+## 第一批（6 支，0.2.0 已實作）
 
 挑選原則：已有上游實機證據或方法簡單、以唯讀為主、Tapir 有直接入口、對台灣事務所日常有用、能當後續工作流的地基。
 
@@ -35,40 +37,42 @@
 
 | 小批 | Skill | 工具 | 狀態 |
 |---|---|---|---|
-| 2a 碰撞與門窗 | `detect-clashes`、`threshold-opening-takeoff` | `check_collisions`、`count_openings_by_zone` | 0.3.0 已實作，僅離線測試 |
-| 2b 算量 | `quantity-takeoff-excel`（本 repo 名為 `quantity-takeoff`）、`partition-takeoff`、`scaffold-takeoff` | `get_zone_takeoff`、`get_wall_takeoff` | 0.4.0 已實作，僅離線測試；寫入既有 Excel 不在範圍內 |
-| 2c 法規檢討 | `building-compliance`、`fire-safety-check`、`smoke-exhaust`、`parking-check` | `get_exterior_openings_by_zone`、`check_parking_spaces` | 0.5.0 已實作，僅離線測試；輸出一律待核驗；鄰地距離、淨高、走廊不支援 |
-| 2d 寫入與資料 | `batch-room-height`、`text-note-batch`（`GM_query`、`GM_inject` 延後） | `preview_zone_heights`、`apply_zone_heights`、`preview_text_edits`、`apply_text_edits` | 0.6.0 已實作，僅離線測試；GM 兩支移到 3d |
-| 2e 圖紙 | `sheet-management`、`viewport-arrangement`、`auto-dimension`、`wall-section-batch` | `get_layout_book`、`list_views`、`preview_place_views`、`apply_place_views`、`preview_wall_sections`、`apply_wall_sections`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions` | 0.7.0 已實作，僅離線測試；圖號改號與重排、裝箱排版、淨寬與軸線串接尺寸不在範圍內 |
+| 2a 碰撞與門窗 | `detect-clashes`、`threshold-opening-takeoff` | `check_collisions`、`count_openings_by_zone` | 0.3.0 已實作 |
+| 2b 算量 | `quantity-takeoff-excel`（本 repo 名為 `quantity-takeoff`）、`partition-takeoff`、`scaffold-takeoff` | `get_zone_takeoff`、`get_wall_takeoff` | 0.4.0 已實作；寫入既有 Excel 不在這一批（後來由 3f 的 `excel-workbook-update` 處理） |
+| 2c 法規檢討 | `building-compliance`、`fire-safety-check`、`smoke-exhaust`、`parking-check` | `get_exterior_openings_by_zone`、`check_parking_spaces` | 0.5.0 已實作；輸出一律待核驗；鄰地距離、淨高、走廊不支援 |
+| 2d 寫入與資料 | `batch-room-height`、`text-note-batch`（`GM_query`、`GM_inject` 延後） | `preview_zone_heights`、`apply_zone_heights`、`preview_text_edits`、`apply_text_edits` | 0.6.0 已實作；GM 兩支移到 3d |
+| 2e 圖紙 | `sheet-management`、`viewport-arrangement`、`auto-dimension`、`wall-section-batch` | `get_layout_book`、`list_views`、`preview_place_views`、`apply_place_views`、`preview_wall_sections`、`apply_wall_sections`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions` | 0.7.0 已實作；圖號改號與重排、裝箱排版、淨寬與軸線串接尺寸不在範圍內 |
 
 ## 第三批分小批（2026-12-21 起）
 
-使用者決定所有批次做完再進行實機驗證。
+使用者當時決定所有批次做完再進行實機驗證；實測結果見 [version-support.md](version-support.md)。
 
 | 小批 | Skill | 工具 | 狀態 |
 |---|---|---|---|
-| 3a 檢討 | `smoke-detector-check`、`tall-partition-index`、`finish-schedule-governance`、`qa-review` | `check_detectors_by_zone`、`find_tall_walls`、`check_finish_codes`、`preview_finish_code_remap`、`apply_finish_code_remap`、`get_model_summary` | 0.8.0 已實作，僅離線測試；梁下距離、區格未檢查 |
-| 3b 屬性與圖庫 | `batch-material`、`family-inventory-cleanup`、`mep-settings-curation` | `get_library_part_usage`、`get_unused_attributes`、`list_building_materials`、`get_mep_preference_tables` | 0.9.0 已實作，僅離線測試；全部唯讀，刪除與改表留給 Archicad 對話框，白模改走圖形取代 |
-| 3c 結構與對位 | `beam-slab-alignment`、`ifc-structural-sync`、`cad-floor-grid-align` | `preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`find_ifc_structural_candidates`、`get_grids`、`preview_create_grids`、`apply_create_grids` | 0.10.0 已實作，僅離線測試；IFC 候選改建原生、讀 DWG 內容不做 |
-| 3d 綠建材 | `GM_query`、`GM_inject`（`GM_import`、`GM_set`、`GM_update` 沿用上游） | `check_green_material_schema`、`get_green_material_info`、`preview_green_material_write`、`apply_green_material_write` | 0.11.0 已實作，僅離線測試；資料流定為「Archicad 自訂屬性沿用上游 v5 欄位名」，屬性由使用者建立；不收錄 TABC 資料 |
-| 3e 幾何與路徑 | `curtain-wall`、`facade-generation`、`walking-egress-review` | `get_curtain_wall_panels`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_facade_panels`、`apply_facade_panels`、`check_walking_distance` | 0.12.0 已實作，僅離線測試；立面只做平板方塊；步行距離為網格近似，不繪製路徑 |
-| 3f 其餘 | `revit-excel-workbook-update`（本 repo 名為 `excel-workbook-update`）、評估 4 支：`view-category-visibility`、`excel-to-legend`、`dwg-column-import`、`dwg-beam-import` | `list_layers`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_table_worksheet`、`apply_table_worksheet`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams` | 0.13.0 已實作，僅離線測試；評估 4 支翻案為可轉；共用工具類 4 支（`claude-md-sync`、`domain-diagram`、`hj-pr-proposal`、`loop-up`）屬上游 repo 流程，不轉 |
+| 3a 檢討 | `smoke-detector-check`、`tall-partition-index`、`finish-schedule-governance`、`qa-review` | `check_detectors_by_zone`、`find_tall_walls`、`check_finish_codes`、`preview_finish_code_remap`、`apply_finish_code_remap`、`get_model_summary` | 0.8.0 已實作；梁下距離、區格未檢查 |
+| 3b 屬性與圖庫 | `batch-material`、`family-inventory-cleanup`、`mep-settings-curation` | `get_library_part_usage`、`get_unused_attributes`、`list_building_materials`、`get_mep_preference_tables` | 0.9.0 已實作；全部唯讀，刪除與改表留給 Archicad 對話框，白模改走圖形取代 |
+| 3c 結構與對位 | `beam-slab-alignment`、`ifc-structural-sync`、`cad-floor-grid-align` | `preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`find_ifc_structural_candidates`、`get_grids`、`preview_create_grids`、`apply_create_grids` | 0.10.0 已實作；IFC 候選改建原生、讀 DWG 內容不做 |
+| 3d 綠建材 | `GM_query`、`GM_inject`（`GM_import`、`GM_set`、`GM_update` 沿用上游） | `check_green_material_schema`、`get_green_material_info`、`preview_green_material_write`、`apply_green_material_write` | 0.11.0 已實作；資料流定為「Archicad 自訂屬性沿用上游 v5 欄位名」，屬性由使用者建立；不收錄 TABC 資料 |
+| 3e 幾何與路徑 | `curtain-wall`、`facade-generation`、`walking-egress-review` | `get_curtain_wall_panels`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_facade_panels`、`apply_facade_panels`、`check_walking_distance` | 0.12.0 已實作；立面只做平板方塊；步行距離為網格近似，不繪製路徑 |
+| 3f 其餘 | `revit-excel-workbook-update`（本 repo 名為 `excel-workbook-update`）、評估 4 支：`view-category-visibility`、`excel-to-legend`、`dwg-column-import`、`dwg-beam-import` | `list_layers`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_table_worksheet`、`apply_table_worksheet`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams` | 0.13.0 已實作；評估 4 支翻案為可轉；共用工具類 4 支（`claude-md-sync`、`domain-diagram`、`hj-pr-proposal`、`loop-up`）屬上游 repo 流程，不轉 |
 
 2a 補充：Tapir 3.0 的 `GetDetailsOfElements` 有 `hotlinkId`，可以直接判斷元件是否來自熱連結，所以上游擔心的「熱連結歸屬」改成預設排除、使用者要求才納入。門窗兩側的 Zone 取自 `GetRelationsOfElements` 的 `openingRelations`。
 
-## 第二批候選
+## 第二批候選（2026-12-21 的評估紀錄）
 
-| Skill | 分級 | Archicad 路線 | 為何延後 |
+以下是盤點當時的判斷，所列項目後來都已在第二、三批實作，範圍見上面各批的表。
+
+| Skill | 分級 | Archicad 路線 | 當時延後的理由與後來的版本 |
 |---|:-:|---|---|
 | `detect-clashes` | B | `GetCollisions`（`settings` 三欄必填） | 上游已知 Hotlink 不回 GUID 歸屬，需先設計排除規則 |
 | `quantity-takeoff-excel` | B | Zone 屬性 + `wallParts` 證據鏈 | 上游停在 approximate mapping，Zone 面積定義要先統一（第一批第 6 支會先抓出來） |
 | `partition-takeoff`、`threshold-opening-takeoff`、`scaffold-takeoff` | B | 牆、門窗與 Zone 關係 | 依賴 quantity-takeoff 的共用證據鏈 |
 | `building-compliance`、`fire-safety-check`、`smoke-exhaust`、`parking-check` | B | 法規公式共用，模型資料走 Zone／Opening 屬性 | 先有第一批的查詢與上色才做得動；Zone 面積不得當送審依據 |
-| `batch-room-height` | B | Zone 高度屬性 / `ModifyZones` | 寫入，等共用寫入元件穩定；0.6.0 `preview/apply_zone_heights` | 2d 
+| `batch-room-height` | B | Zone 高度屬性 / `ModifyZones` | 寫入，等共用寫入元件穩定；0.6.0 `preview/apply_zone_heights`（2d） |
 | `sheet-management`、`viewport-arrangement` | B | Tapir 3.0 新增 `CreateLayout`、`CreateDrawings`、`ChangeDrawingLink` | Layout Book 語意與 Revit 不同，需另寫 domain |
-| `auto-dimension` | B | `CreateAssociativeDimensions`、`CreateWallThicknessDimensions` | 標註見證點要重新設計；0.7.0 牆厚標註 | 2e 
-| `wall-section-batch` | B | `CreateSections` | 同上；0.7.0 `preview/apply_wall_sections` | 2e 
-| `text-note-batch` | B | `ModifyTexts`、`MeasureTexts` | 價值中等；0.6.0 `preview/apply_text_edits` | 2d 
+| `auto-dimension` | B | `CreateAssociativeDimensions`、`CreateWallThicknessDimensions` | 標註見證點要重新設計；0.7.0 牆厚標註（2e） |
+| `wall-section-batch` | B | `CreateSections` | 同上；0.7.0 `preview/apply_wall_sections`（2e） |
+| `text-note-batch` | B | `ModifyTexts`、`MeasureTexts` | 價值中等；0.6.0 `preview/apply_text_edits`（2d） |
 | `GM_query`、`GM_inject` | B *新分級* | 綠建材共享參數 → Property；材料 → Building Material / Surface | 台灣在地價值高，但 GM 資料流要先拆出不綁 Revit 的部分 |
 
 ## 全部 70 支
@@ -145,7 +149,7 @@
 
 **2026-12-21 狀態：所有批次完成（0.13.0，69 支工具），當時全部只跑過離線測試。**
 
-**2026-12-29 狀態：** AC28 Windows 已實測十四輪，批次寫入另外分四次測，75 支工具中 57 支通過，18 支可執行但數值未核對，0 支待重測，逐支結果見 [version-support.md](version-support.md)。批次寫入的 2 支改了樓層標高、宿主牆與 Zone 樓層的判斷後，第十輪用 Tapir 3.2.0 重測通過；建柱、建梁、軸線、立面板、放置視圖與綠建材寫入在第十一輪、牆厚標註在第十二輪用 3.2.0 重測通過，帷幕牆的 3 支在第十四輪用 3.2.0 測試通過；其他工具只在第十三、十四輪用 3.2.0 抽測，完整的實測用的是 Tapir 3.0.0。其他版本與 macOS 還沒有測。
+**實機狀態：** 通過、只確認可執行與待重測的工具、逐輪範圍與使用的 Tapir 版本，一律看 [version-support.md](version-support.md)。
 
 ## 驗證計畫
 
