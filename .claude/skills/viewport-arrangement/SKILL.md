@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/drawing-placement-archicad.md
     title: "Archwiz Bridge domain/drawing-placement-archicad.md"
 name: viewport-arrangement
-description: Places a list of Archicad views on one layout in a grid (row by row from the top-left, cell sizes in paper metres) with a computed preview, user confirmation, read-back and an overlap check from drawing content boxes. Use for 放到圖紙, 排列視埠, 視圖上圖, place views on layout, viewport arrangement.
+description: Places views on a layout in a grid. Writes after preview and confirmation. 觸發條件：放到圖紙、排列視埠、視圖上圖、place views on layout、viewport arrangement。
 ---
 
 # Viewport arrangement (Archicad)
