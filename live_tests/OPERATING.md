@@ -11,6 +11,7 @@
 
 | 來源 | 案例 | 改了什麼 |
 | --- | --- | --- |
+| 門窗編號比對照上游 | `check_duplicate_marks`、`check_duplicate_marks:elements` | 新增；舊的模型副本要在 `MCP-LIVE-W2` 補四扇窗 |
 | PR 36 | `apply_table_worksheet` | 一併比對每個文字的座標、錨點與角度 |
 | PR 36 | `apply_command_batch` | GUID 比對改為不分大小寫（寫入案例共用這個比對）；這支的套用還沒跑到過 |
 | PR 37 | `apply_command_batch_wall`、`reject_batch_unknown_story` | 新增 |
@@ -103,6 +104,7 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 | 物件 `MCP-LIVE-PARKING` | 任意空白處 | 尺寸 5.5 × 2.4 |
 | Morph | 任意空白處 | IFC 類別 IfcBeam |
 | 軸線一條 | (0,10)→(6,10)，不延伸 | 整個模型只有這一條 |
+| 窗四扇 | 在牆 `MCP-LIVE-W2` 上，中心距牆起點 0.8、2.4、3.8、5.2，高 1.0；寬依序 1.0、1.2、0.8、0.8；同一個內建窗元件 | Element ID 依序 `MCP-LIVE-D1`、`mcp-live-d 1`（中間一個空白）、`MCP-LIVE-D2`、`MCP-LIVE-D2`；整個模型只有這四扇窗 |
 
 物件的名稱是庫件名稱（另存成自訂庫件）。
 

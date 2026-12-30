@@ -150,6 +150,11 @@ def model():
     ac.databases[layout["navigatorItemId"]["guid"]] = g(700)
     views = ac.add_nav("PublicViewMap", "FolderItem", "MCP-LIVE-VIEWS")
     ac.add_nav("PublicViewMap", "StoryItem", "MCP-LIVE-PLAN", "LIVE", parent=views)
+    ac.add_property(g(124), "ID", "Element ID", builtin="General_ElementID")
+    for n, (mark, width) in enumerate([("MCP-LIVE-D1", 1.0), ("mcp-live-d 1", 1.2), ("MCP-LIVE-D2", 0.8),
+                                       ("MCP-LIVE-D2", 0.8)]):
+        ac.add_element(g(91 + n), "Window", 0, {"libPart": {"name": "Window"}, "ownerElementId": {"guid": g(3)},
+                                                "width": width, "height": 1.0}, eid=mark, props={g(124): mark})
     add_write_fixtures(ac)
     return ac
 
