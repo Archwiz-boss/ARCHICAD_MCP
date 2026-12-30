@@ -61,7 +61,7 @@ metadata:
 | 上游（Revit）的步驟 | 本專案（Archicad）現況 | 差異的原因 | 說明 |
 |---|---|---|---|
 | 目的：查出內外方向顛倒的牆（影響 Exterior／Interior 面標記、飾面錯側、容積邊界判斷） | `unsupported` | 還沒做 | 本條目只分內外牆候選，不檢查牆的方向。「沒有列出問題」不代表方向正確。 |
-| Step 1 `classify_walls(level)`：逐樓層區分內牆與外牆 | `approximate` | 見下三列 | `check_wall_orientation` 逐樓層執行。 |
+| Step 1 `classify_walls(level)`：逐樓層區分內牆與外牆 | `approximate` | 刻意改（走上游 Archicad 邊界建議的路線，細項見下三列） | `check_wall_orientation` 逐樓層執行。 |
 | 判斷：牆的 Function 參數 | `unsupported` | 原因不明 | Archicad 元件有可設定的 Position（室內／室外），不是軟體沒有（[Graphisoft 說明](https://help.graphisoft.com/AC/27/INT/_AC27_Help/121_IFC/121_IFC-3.htm)）；本工具沒有讀它。 |
 | 判斷：牆是否接觸建築外皮 | `approximate` | 刻意改（上游 Archicad 邊界建議走 Zone 的 `wallParts` 關係） | 改用 Zone 在牆的哪一側；沒放 Zone 的區域判不出來。 |
 | 判斷：牆的類型名稱 | `unsupported` | 原因不明 | Archicad 沒有牆類型；也沒有改用複合結構名稱等屬性。 |
