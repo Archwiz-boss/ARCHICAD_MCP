@@ -11,6 +11,7 @@
 
 | 來源 | 案例 | 改了什麼 |
 | --- | --- | --- |
+| 軸線字母照上游 | `preview_create_grids:letters` | 新增；只預覽 26 條橫向軸線的字母 |
 | PR 36 | `apply_table_worksheet` | 一併比對每個文字的座標、錨點與角度 |
 | PR 36 | `apply_command_batch` | GUID 比對改為不分大小寫（寫入案例共用這個比對）；這支的套用還沒跑到過 |
 | PR 37 | `apply_command_batch_wall`、`reject_batch_unknown_story` | 新增 |
