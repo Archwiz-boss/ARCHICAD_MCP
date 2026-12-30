@@ -3,10 +3,14 @@
 Cells are 0.25 m and separation_m is 2.0 m unless said otherwise. Expected values are the walk up to the fork plus
 the 2.0 m that still counts after it, read along grid moves plus one cell diagonal (0.354 m)."""
 
+import math
+import random
+from types import SimpleNamespace
+
 import pytest
 
 from archicad_study_mcp.archicad.common import ArchicadDataError
-from archicad_study_mcp.tools import egress
+from archicad_study_mcp.tools import egress, egress_repeat
 from fake_archicad import FakeArchicad, g
 
 
@@ -211,7 +215,8 @@ def test_ways_that_part_and_come_together_again_count_both_times():
     p.door("D-S", wall, 3.4, "環廊", "南梯間")
     p.door("D-N", wall, 4.6, "環廊", "北梯間")
     r = repeated(p.run(exclude_zone_keywords=["環廊"]), "起點")
-    assert r["rejoined_m"] > 0.5 and r["max_repeated_m"] > r["rejoined_m"] + 1.5
+    # About 2 m and the cell allowance at the start, then what comes within 2 m again near the two doors, on top.
+    assert r["rejoined_m"] > 0.5 and r["max_repeated_m"] - r["rejoined_m"] > 2.3
     assert r["max_repeated_m"] < 8.0 and min(r["path_lengths_m"]) > 14
     tight = repeated(p.run(exclude_zone_keywords=["環廊"], repeat_separation_m=0.5), "起點")
     assert tight["rejoined_m"] == 0 and tight["max_repeated_m"] < r["max_repeated_m"]
@@ -246,11 +251,21 @@ def test_a_dead_end_that_reaches_only_one_stair_is_not_zero():
     assert r["status"] == "one_stair" and "max_repeated_m" not in r
 
 
-def test_a_zone_partly_without_two_stairs_is_incomplete():
+def test_a_zone_that_reaches_no_stair_has_no_length():
     p = corridor_plan()
     p.zone("儲藏", 20, 0, 22, 2)
     r = repeated(p.run(), "儲藏")
     assert r["status"] == "no_stair" and "max_repeated_m" not in r
+
+
+def test_a_zone_partly_without_two_stairs_is_incomplete():
+    """A partition without a door cuts the east end of a room off."""
+    p = room_between(corridor_plan())
+    p.wall(1.5, 2.2, 1.5, 6)
+    r = repeated(p.run(), "房間")
+    assert r["status"] == "incomplete" and "not a pass" in r["reason"]
+    assert r["cells_without_two_stairs"] > 0 and r["point_without_two_stairs"]["x"] > 1.5
+    assert r["max_repeated_m"] > 5
 
 
 def exit_doors_only():
@@ -364,3 +379,59 @@ def test_result_does_not_depend_on_the_order_elements_are_read_in():
 def test_refusals(kw, message):
     with pytest.raises(ArchicadDataError, match=message):
         corridor_plan().run(**kw)
+
+
+def test_ways_on_two_sides_of_a_wall_are_not_the_same_way():
+    """Two 1.2 m corridors with a wall between them lead from one room to the two stairs: 1.4 m apart, never shared."""
+    p = Plan()
+    p.zone("房間", 0, 0, 3, 2.6)
+    p.zone("南廊", 3.2, 0, 15, 1.2)
+    p.zone("北廊", 3.2, 1.4, 15, 2.6)
+    p.zone("南梯間", 15.2, 0, 18, 1.2)
+    p.zone("北梯間", 15.2, 1.4, 18, 2.6)
+    p.wall(3.2, 1.3, 18, 1.3)
+    near, far = p.wall(3.1, 0, 3.1, 2.6), p.wall(15.1, 0, 15.1, 2.6)
+    p.door("D-1", near, 0.6, "房間", "南廊")
+    p.door("D-2", near, 2.0, "房間", "北廊")
+    p.door("D-3", far, 0.6, "南廊", "南梯間")
+    p.door("D-4", far, 2.0, "北廊", "北梯間")
+    r = repeated(p.run(), "房間")
+    assert r["status"] == "computed" and r["max_repeated_m"] < 6.0 and r["rejoined_m"] == 0
+    assert min(r["path_lengths_m"]) > 15
+
+
+def test_stair_zones_that_touch_with_no_wall_between_are_undetermined():
+    p = Plan()
+    p.zone("走廊", 0, 0, 10, 2)
+    p.zone("安全梯", 10.2, 0, 13, 1)
+    p.zone("梯間", 10.2, 1, 13, 2)
+    wall = p.wall(10.1, 0, 10.1, 2)
+    p.door("D-1", wall, 0.5, "走廊", "安全梯", width=0.7)
+    p.door("D-2", wall, 1.5, "走廊", "梯間", width=0.7)
+    out = p.run()
+    assert repeated(out, "走廊")["status"] == "undetermined" and len(out["repeated_distance"]["stairs"]) == 1
+
+
+def test_skipping_far_cells_finds_the_same_near_cells_as_comparing_all():
+    rng = random.Random(95)
+    owner = {(x, y): "z" for x in range(60) for y in range(60)}
+    blocked = {((29, y), (30, y)) for y in range(40)} | {((30, y), (29, y)) for y in range(40)}
+    grid = egress_repeat.Grid(0.25, 0, 0, owner, {}, blocked, {}, lambda node: [])
+
+    def walk():
+        x, y = rng.randrange(60), rng.randrange(60)
+        cells = [(x, y)]
+        dx, dy = rng.choice((-1, 0, 1)), rng.choice((-1, 1))
+        for _ in range(80):
+            if rng.random() < 0.15:
+                dx, dy = rng.choice((-1, 0, 1)), rng.choice((-1, 0, 1))
+            x, y = min(max(x + dx, 0), 59), min(max(y + dy, 0), 59)
+            cells.append((x, y))
+        return cells
+
+    for reach in (1.0, 4.0, 8.0):
+        pair = SimpleNamespace(s=SimpleNamespace(grid=grid, reach=reach))
+        for _ in range(150):
+            a, b = walk(), walk()
+            expected = [any(math.dist(c, v) <= reach and grid.clear(c, v) for v in b) for c in a]
+            assert egress_repeat._Pair._near(pair, a, b) == expected
