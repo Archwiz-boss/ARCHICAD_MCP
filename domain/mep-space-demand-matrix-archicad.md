@@ -2,15 +2,18 @@
 type: Knowledge Entry
 title: "機電空間需求矩陣（Archicad）"
 status: draft
-generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T00:38:46+08:00" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T01:40:00+08:00" }
 sources:
   - id: bim-mep-space-demand-matrix
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/mep-space-demand-matrix.md
     title: "BIM_MCP_study MEP 空間需求矩陣"
+  - id: tw-building-design-construction
+    resource: https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0070115
+    title: "建築技術規則建築設計施工編"
 name: mep-space-demand-matrix-archicad
 description: "前期用 Zone 清單整理各空間的機電需求，再推算容量與機房空間，並記錄每個數字的來源與狀態。使用者在規劃或基本設計階段談機電需求時讀這份。"
 metadata:
-  version: "1.1"
+  version: "1.2"
   created: "2026-12-22"
   updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
@@ -105,7 +108,7 @@ Revit 有 Room 與 Space 兩種元件，Archicad 只有 Zone。需求欄位可�
 | 單位凍結、工具限制 L-A 到 L-F、批次填值分工、明細表公式與條件格式 | `unsupported` | 刻意改（上方「來源」：Revit API 與工具部分改寫） | |
 | Space 垂直範圍：`Upper Limit`／`Limit Offset`，天花進場要撤掉假設偏移 | `unsupported` | 軟體不同（Revit Space 的上界參數） | Archicad 側同理要注意高度是 Zone 設定值、不是量到的天花高度。 |
 | 前期沒有天花板，體積偏大、ACH 偏低（上游記：高度通常差 1.4～1.7 倍） | `direct` | 無 | |
-| 天花高度＝樓層高度−結構深度−天花內淨空；法定下限居室 2.1 m、浴廁廚房 2.0 m（建技規 §36）；不要照抄示範模型的天花高度 | `approximate`：只有算式 | 原因不明 | 下限須核驗現行條文；用下限當高度時要標明是佔位值。 |
+| 天花高度＝樓層高度−結構深度−天花內淨空；法定下限居室 2.1 m、浴廁廚房 2.0 m（建技規 §36）；不要照抄示範模型的天花高度 | `approximate`：只有算式 | 原因不明 | 下限須核驗現行條文；用下限當高度時要標明是佔位值。現行[建築設計施工編第 32 條](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=D0070115&flno=32)（民國 115 年 2 月 23 日修正，查詢日期 2026-12-31）是其他居室及浴廁 2.1 m 以上（廚房屬居室；天花板高低不同時另有規定，學校教室 3 m），上游的「浴廁廚房 2.0 m（§36）」值和條號都不同，**偏寬**。適用與否由建築師核對。 |
 | 通風款別決定值進「送風」或「排風」，款別要雙向記錄；未判定留 0 且看得出是判定結果 | `approximate`：只要求「0」與「還沒填」分得出來 | 原因不明 | |
 | 交叉驗算必須獨立於原表；驗算抓不到分派錯誤 | `approximate`：要求另一種方法重算，沒有後半句 | 原因不明 | |
 | 迭代表：面積、淨高、位置、相鄰關係、機房縮小（**不得**縮容量）、樓層或結構各自要重檢什麼；每次留版本與理由 | `approximate`：依變更內容重算並記版本與理由，沒有對照表 | 原因不明 | |
