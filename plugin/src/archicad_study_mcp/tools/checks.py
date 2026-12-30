@@ -25,7 +25,10 @@ from archicad_study_mcp.tools.write_previews import (
 
 DETECTOR_KEYWORDS = ["偵煙", "探測器", "smoke detector", "detector"]
 OUTLET_KEYWORDS = ["出風口", "風口", "diffuser", "air outlet", "supply air"]
-CODE_RE = re.compile(r"^([A-Za-z]+)[-_ ]?(\d+)$")
+CODE_RE = re.compile(r"^([A-Za-z]+)[-_ \u3000]?(\d+)$")
+# One code in a property value. "+" joins codes; the other separators are accepted too. The one space between
+# the letters and the number belongs to the code ("W 12" is one code, "W01 W02" are two).
+CODE_TOKEN_RE = re.compile(r"(?<![^+,;/、，\s])[A-Za-z]+[ \u3000]\d+(?![^+,;/、，\s])|[^+,;/、，\s]+")
 
 
 def _zone_label(d: dict) -> str:
@@ -164,7 +167,7 @@ def _zone_codes(gw, port, story, code_properties: list[str], availability: bool 
 
 
 def split_codes(value: str | None) -> list[str]:
-    return [c.strip() for c in re.split(r"[,;/、，\s]+", value or "") if c.strip()]
+    return CODE_TOKEN_RE.findall(value or "")
 
 
 def check_finish_codes_impl(gw: ArchicadGateway, port: int, code_properties: list[str],
@@ -199,9 +202,10 @@ def check_finish_codes_impl(gw: ArchicadGateway, port: int, code_properties: lis
                            "zones_per_code": {f"{prefix}{n:02d}": len(nums[n]) for n in ks}}
     return {"zones_checked": len(zones), "by_prefix": summary, "malformed": malformed, "missing": missing,
             "unreadable": unreadable,
-            "note": "Codes are read as <letters><number>, e.g. F01, W-12. Several codes in one value may be separated "
-                    "by comma, slash, semicolon or space. In unreadable, not_available means the property does not "
-                    "exist for that zone; the others were not evaluated or failed to read."}
+            "note": "Codes are read as <letters><number>, e.g. F01, W-12 or W 12. Several codes in one value are "
+                    "joined with +, e.g. W01+W02; comma, slash, semicolon or space also separate them. In unreadable, "
+                    "not_available means the property does not exist for that zone; the others were not evaluated or "
+                    "failed to read."}
 
 
 def build_remap_plan(gw, port, code_properties: list[str], mapping: dict[str, str], story=None) -> dict:
@@ -218,13 +222,11 @@ def build_remap_plan(gw, port, code_properties: list[str], mapping: dict[str, st
                                    "error": cell["error"]})
                 continue
             old = cell.get("value") or ""
-            codes = split_codes(old)
-            if not any(c in mapping for c in codes):
+            if not any(c in mapping for c in split_codes(old)):
                 continue
-            new = old
-            for c in codes:  # replace whole codes only
-                if c in mapping:
-                    new = re.sub(rf"(?<![A-Za-z0-9]){re.escape(c)}(?![A-Za-z0-9])", mapping[c], new)
+            # One pass over whole codes: each code is renamed once (F04 -> F03 -> F02 cannot chain) and every
+            # "+" or other separator stays where it was.
+            new = CODE_TOKEN_RE.sub(lambda m: mapping.get(m[0], m[0]), old)
             item = {"guid": z, "zone": label, "property": prop.get("name") or prop["ref"], "property_guid":
                     prop["guid"], "old": old, "new": new}
             (plan if z in editable else skipped).append(item if z in editable else item | {"reason": "not editable"})
@@ -316,8 +318,9 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
 
     def preview_finish_code_remap(port: int, code_properties: list[str], mapping: dict[str, str],
                                   story: str | None = None) -> dict:
-        """Preview renaming finish codes in zone properties, e.g. {"F03": "F02"}; whole codes only. Tapir dryRun,
-        nothing changes. Returns a plan_token."""
+        """Preview renaming finish codes in zone properties, e.g. {"F03": "F02"}; whole codes only, each renamed
+        once, "+" and other separators kept. Write mapping keys as they appear in the value ("W 12" is not "W12").
+        Tapir dryRun, nothing changes. Returns a plan_token."""
         return preview_finish_code_remap_impl(gateway_provider(), port, code_properties, mapping, story)
 
     def apply_finish_code_remap(port: int, plan_token: str) -> dict:
