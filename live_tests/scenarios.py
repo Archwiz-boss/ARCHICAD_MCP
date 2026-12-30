@@ -213,6 +213,16 @@ SCENARIOS = (
              "第一個指定有效、第二個找不到，整個呼叫要失敗，不能略過找不到的門繼續算。",
              {"refused": True, "message": "Exit door 'MCP-LIVE-NO-DOOR' not found on story MCP-LIVE-03 (index 2)."},
              adapter="walking_refused", name="door_not_found"),
+    Scenario("check_finish_codes",
+             "自訂文字屬性 MCP-LIVE/Wall Finish 可用於 Zone：MCP-LIVE-02 的 ZA 為 W01+W02、ZB 為 W 04（中間一個空白）、"
+             "ZC 為 W05。在寫入案例之前執行。",
+             {"code_properties": ["MCP-LIVE/Wall Finish"], "story": STORY_2},
+             "W01+W02 是兩個代碼、W 04 是一個代碼，所以用到 W01、W02、W04、W05，跳號只有 W03，各用在 1 個 Zone，"
+             "沒有格式錯誤或缺漏。",
+             {"zones_checked": 3,
+              "by_prefix": {"W": {"codes": ["W01", "W02", "W04", "W05"], "count": 4, "gaps": ["W03"],
+                                  "zones_per_code": {"W01": 1, "W02": 1, "W04": 1, "W05": 1}}},
+              "malformed": [], "missing": [], "unreadable": []}),
     # Long previews: more rows than the 60 a preview lists. Nothing is applied and the tokens are dropped.
     Scenario("preview_create_columns",
              "MCP-LIVE-04 與建材 MCP-LIVE-MATERIAL 存在。只預覽，不套用。",

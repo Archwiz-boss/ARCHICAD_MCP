@@ -159,13 +159,15 @@ def add_write_fixtures(ac):
     ac.add_property(g(120), "Zone", "Zone Number", builtin="Zone_ZoneNumber")
     ac.add_property(g(121), "MCP-LIVE", "Finish")
     ac.add_property(g(122), "GreenMaterial", "GreenMaterial_Certified", value_type="Boolean")
+    ac.add_property(g(123), "MCP-LIVE", "Wall Finish")
 
     zones = [("ZA", "901", "F01", box(0, 6, 4, 9)), ("ZB", "902", "F02", box(5, 6, 9, 9)),
              ("ZC", "903", "F01", box(0, 0, 4, 3))]
     for n, (name, number, finish, outline) in enumerate(zones):
         ac.add_element(g(20 + n), "Zone", 1, {"name": f"MCP-LIVE-{name}", "numberStr": number, "height": 3.0,
                                               "polygonOutline": outline}, eid=f"MCP-LIVE-{name}",
-                       props={"num": number, g(121): finish, g(110): "1.0", g(111): "1.0"})
+                       props={"num": number, g(121): finish, g(110): "1.0", g(111): "1.0",
+                              g(123): ("W01+W02", "W 04", "W05")[n]})
     ac.add_element(g(30), "Zone", 2, {"name": "MCP-LIVE-WALK", "numberStr": "301", "height": 3.0,
                                       "polygonOutline": box(0, 0, 10, 4)}, props={g(110): "1.0", g(111): "1.0"})
     ac.add_element(g(31), "Wall", 2, straight((-0.2, 0), (-0.2, 4)), eid="MCP-LIVE-WW")
