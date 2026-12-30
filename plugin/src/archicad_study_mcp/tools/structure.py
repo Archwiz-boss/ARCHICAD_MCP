@@ -34,6 +34,7 @@ BEAM_SAMPLES = 9  # upstream beamSampleCount
 END_INSET = 0.05  # share of the beam length left out at each end; upstream asks for an inset but gives no number
 SIDE_OUT_M = 0.05  # how far outside the two sides of the beam a slab is looked for (slab_top)
 SAME_HEIGHT_M = 0.001  # slabs whose heights differ by no more than this count as one height
+MIN_POINTS = BEAM_SAMPLES // 2 + 1  # on one line: less than this is not the slab along the beam
 # Values of the element category Structural Function. The names follow the language of Archicad, the GUIDs do not
 # (Tapir 3.2.0, archicad-addon/Sources/GraphicOverrideCriterion.cpp, kStructuralFunctionValues).
 STRUCTURAL_FUNCTIONS = {
@@ -183,16 +184,21 @@ def _read_structural_functions(gw, port, guids: list[str]) -> list[tuple[str | N
 def _filter_slabs(gw, port, slabs: list[dict], structural_layers: list[str] | None, load_bearing_only: bool,
                   tally: bool) -> dict:
     """Set status match, excluded or unreadable on every slab, and count them. A slab has to meet every condition given; a
-    condition that cannot be read is never met. tally reads both values whatever the conditions, to show the choices."""
+    condition that cannot be read is never met. tally reads both values whatever the conditions, to show the choices.
+    The layer name is always read, because the preview shows it; only a filter by layer needs it."""
     wanted = {str(n).strip().lower() for n in structural_layers or [] if str(n).strip()}
-    if wanted or tally:
+    try:
         names = {int(r["index"]): r.get("name") for r in _with_official_names(gw, port, _layers(gw, port))
                  if _number(r.get("index"))}
-        if missing := sorted(wanted - {(n or "").strip().lower() for n in names.values()}):
-            raise ac.ArchicadDataError(f"No layer named {', '.join(missing)}. Give the whole layer names, as list_layers "
-                                    "shows them.")
-        for s in slabs:
-            s["layer"] = names.get(int(s["layer_index"])) if _number(s["layer_index"]) else None
+    except Exception:
+        if wanted or tally:
+            raise
+        names = {}
+    if missing := sorted(wanted - {(n or "").strip().lower() for n in names.values()}):
+        raise ac.ArchicadDataError(f"No layer named {', '.join(missing)}. Give the whole layer names, as list_layers "
+                                   "shows them.")
+    for s in slabs:
+        s["layer"] = names.get(int(s["layer_index"])) if _number(s["layer_index"]) else None
     if load_bearing_only or tally:
         for s, (value, why) in zip(slabs, _read_structural_functions(gw, port, [s["guid"] for s in slabs])):
             s["function"], s["function_error"] = value, why
@@ -217,11 +223,17 @@ def _filter_slabs(gw, port, slabs: list[dict], structural_layers: list[str] | No
                        ).items(), key=str)]}
 
 
-def _slab_hits(slab: dict, points: dict[str, list[tuple[float, float]]]) -> dict[str, int]:
-    """How many of the sample points of each line lie on the slab."""
+def _slab_hits(slab: dict, points: dict[str, list[tuple[float, float]]]) -> dict[str, set[int]]:
+    """Which sample points of each line lie on the slab."""
     x0, y0, x1, y1 = slab["box"]
-    return {name: sum(1 for x, y in line if x0 <= x <= x1 and y0 <= y <= y1 and geo.inside_region(x, y, slab["edges"]))
+    return {name: {i for i, (x, y) in enumerate(line)
+                   if x0 <= x <= x1 and y0 <= y <= y1 and geo.inside_region(x, y, slab["edges"])}
             for name, line in points.items()}
+
+
+def _covered(hits: list[dict]) -> dict[str, int]:
+    """How many sample points of each line lie on at least one of these slabs."""
+    return {name: len(set().union(*(h["hits"][name] for h in hits))) for name in hits[0]["hits"]}
 
 
 def _upstream_order(hit: dict) -> tuple:
@@ -233,13 +245,14 @@ def _upstream_order(hit: dict) -> tuple:
 
 def _describe(hit: dict, alignment: str) -> dict:
     s = hit["slab"]
-    return {"slab": s["id"] or s["guid"], "slab_guid": s["guid"], f"{alignment}_m": round(hit["height"], 6),
-            "points": hit["points"], "points_by_line": hit["hits"], "shift_m": round(hit["move"], 6)}
+    return {"slab": s["id"] or s["guid"], "slab_guid": s["guid"], "slab_layer": s["layer"],
+            f"{alignment}_m": round(hit["height"], 6), "points": hit["points"],
+            "points_by_line": {name: len(found) for name, found in hit["hits"].items()}, "shift_m": round(hit["move"], 6)}
 
 
 def _choose_slab(alignment: str, hits: list[dict], max_gap_m: float, search_m: float) -> tuple[list[dict], str | None]:
-    """(slabs, None) with the slabs at the target height, the leading one first, (slabs, 'decide') when their heights
-    differ, or ([], reason). hits holds the structural slabs at the sample points."""
+    """(slabs, None) with the slabs at the target height, the leading one first; (slabs, reason) when the user has to
+    decide; or ([], reason) when no slab can be used. hits holds the structural slabs at the sample points."""
     if alignment == "slab_bottom":
         near = sorted((h for h in hits if abs(h["move"]) <= search_m + TOL), key=_upstream_order)
     else:
@@ -257,41 +270,60 @@ def _choose_slab(alignment: str, hits: list[dict], max_gap_m: float, search_m: f
         return [], (f"the slab over most of the beam is {first['slab']['id'] or first['slab']['guid']} "
                     f"({first['slab']['guid']}), {first['move']:+.3f} m away, more than max_gap_m {max_gap_m}")
     if max(h["height"] for h in reachable) - min(h["height"] for h in reachable) > SAME_HEIGHT_M:
-        return reachable, "decide"
+        order = "; the candidates are in the order of the upstream rule, and none is chosen"
+        return reachable, "the structural slabs at this beam have different heights" + (
+            order if alignment == "slab_bottom" else "")
+    # An edge beam has a slab on one side only, so the better covered line counts, not both together.
+    if (most := max(_covered(reachable).values())) < MIN_POINTS and abs(reachable[0]["move"]) > TOL:
+        return reachable, (f"the structural slabs {where} lie on only {most} of {BEAM_SAMPLES} sample points of a line, "
+                           f"fewer than {MIN_POINTS}; too little to move the beam without the user's decision")
     return reachable, None
 
 
-def _beam_row(b: str, label: str, alignment: str, geometry: dict, hits: list[dict], chosen: list[dict], by_user: bool,
-              slabs: list[dict], max_gap_m: float) -> dict:
-    """One line of the preview: heights before and after, the slab they come from, and what was not certain. Slabs
-    beyond max_gap_m, such as those of the next story, are not mentioned."""
-    lead, points = chosen[0], geometry["points"]
-    s = lead["slab"]
-    warnings = list(geometry["warnings"])
-    covered = {name: sum(h["hits"][name] for h in chosen) for name in points}
-    if thin := [f"{name} {n} of {BEAM_SAMPLES}" for name, n in covered.items() if n < BEAM_SAMPLES]:
-        warnings.append(f"not every sample point lies on a slab at this height ({', '.join(thin)})")
-    if by_user and s["status"] != "match":
-        warnings.append("the slab named in target_slabs does not meet the filter" if s["status"] == "excluded" else
-                        "whether the slab named in target_slabs meets the filter could not be read"
-                        if s["status"] == "unreadable" else "no filter was given; the slab named in target_slabs is used")
-    if other := [h for h in hits if h["slab"]["status"] == "match" and abs(h["move"]) <= max_gap_m + TOL
-                 and abs(h["height"] - lead["height"]) > SAME_HEIGHT_M]:
-        warnings.append(f"{len(other)} other structural slab(s) at the sample points at another height, not used")
+def _unreadable_note(alignment: str, geometry: dict, slabs: list[dict]) -> list[str]:
+    """What to say about slabs at the sample points of which it is not known whether they are structural, however far
+    from the beam top they are. The nearest three are named."""
     side = "top" if alignment == "slab_top" else "bottom"
-    if unread := [x for x in slabs if x["status"] == "unreadable" and abs(x[side] - geometry["top"]) <= max_gap_m + TOL
-                  and any(_slab_hits(x, points).values())]:
-        warnings.append(f"{len(unread)} slab(s) at the sample points could not be checked against the filter, not used")
-    if alignment == "slab_top" and s["composite"]:
-        warnings.append("composite slab: its top is that of the whole slab, finishes included")
-    new_level = geometry["level"] + lead["move"]
-    item = {"guid": b, "beam": label, "basis": alignment, "chosen_by": "user" if by_user else "rule",
-            "slab": s["id"] or s["guid"], "slab_guid": s["guid"], "old_level_m": geometry["level"],
-            "new_level_m": round(new_level, 6), "shift_m": round(lead["move"], 6),
+    found = sorted((abs(s[side] - geometry["top"]), s["guid"], s) for s in slabs if s["status"] == "unreadable"
+                   and any(_slab_hits(s, geometry["points"]).values()))
+    if not found:
+        return []
+    names = [f"{s['id'] or guid} ({guid}, layer {s['layer'] or 'unreadable'}, {side} {s[side] - geometry['top']:+.3f} m "
+             "from the beam top)" for _, guid, s in found[:3]]
+    return [f"{len(found)} slab(s) at the sample points could not be checked against the filter, not used: "
+            + ", ".join(names) + (f" and {len(found) - 3} more" if len(found) > 3 else "")]
+
+
+def _slab_warnings(alignment: str, hits: list[dict], chosen: list[dict], by_user: bool, max_gap_m: float) -> list[str]:
+    """What is not certain about the slabs used for a beam. Structural slabs beyond max_gap_m, such as those of the
+    next story, are not mentioned."""
+    s, height, out = chosen[0]["slab"], chosen[0]["height"], []
+    if thin := [f"{name} {n} of {BEAM_SAMPLES}" for name, n in _covered(chosen).items() if n < BEAM_SAMPLES]:
+        out.append(f"not every sample point lies on a slab at this height ({', '.join(thin)})")
+    if by_user and s["status"] != "match":
+        out.append("the slab named in target_slabs does not meet the filter" if s["status"] == "excluded" else
+                   "whether the slab named in target_slabs meets the filter could not be read"
+                   if s["status"] == "unreadable" else "no filter was given; the slab named in target_slabs is used")
+    if other := [h for h in hits if h["slab"]["status"] == "match" and abs(h["move"]) <= max_gap_m + TOL
+                 and abs(h["height"] - height) > SAME_HEIGHT_M]:
+        out.append(f"{len(other)} other structural slab(s) at the sample points at another height, not used")
+    if composite := [h["slab"]["id"] or h["slab"]["guid"] for h in chosen if h["slab"]["composite"]]:
+        out.append(f"composite slab ({', '.join(composite)}): its {'top' if alignment == 'slab_top' else 'underside'} is "
+                   "that of the whole slab, finishes included")
+    return out
+
+
+def _beam_row(b: str, label: str, alignment: str, geometry: dict, chosen: list[dict], by_user: bool) -> dict:
+    """One line of the preview: heights before and after, and the slab they come from."""
+    lead = chosen[0]
+    s = lead["slab"]
+    return {"guid": b, "beam": label, "basis": alignment, "chosen_by": "user" if by_user else "rule",
+            "slab": s["id"] or s["guid"], "slab_guid": s["guid"], "slab_layer": s["layer"],
+            "old_level_m": geometry["level"], "new_level_m": round(geometry["level"] + lead["move"], 6),
+            "shift_m": round(lead["move"], 6),
             "beam_top_m": round(geometry["top"], 6), "new_beam_top_m": round(lead["height"], 6),
             "slab_top_m": round(s["top"], 6), "slab_bottom_m": round(s["bottom"], 6),
             "points_per_line": BEAM_SAMPLES, "slabs": [_describe(h, alignment) for h in chosen]}
-    return item | ({"warning": "; ".join(warnings)} if warnings else {})
 
 
 def _target_slabs(target_slabs: dict[str, str] | None, beams: list[str], slabs: list[dict]) -> dict[str, dict]:
@@ -335,7 +367,7 @@ def build_beam_alignment_plan(gw, port, story, alignment: str, structural_layers
     st, levels = _beam_stories(gw, port, story)
     idx = int(st["index"])
     beams, brows, bbad = _on_story(gw, port, "Beam", idx, ["type", "id", "floorIndex", "details", "hotlinkId"])
-    plan, skipped, decide, state, unchanged = [], [], [], [], 0
+    plan, skipped, decide, state, unchanged, aligned = [], [], [], [], 0, []
     if beam_guids:
         wanted, here = {b.lower(): b for b in beam_guids}, {b.lower() for b in beams}
         skipped += [{"beam": b, "guid": b, "reason": "no readable beam with this GUID has this home story"}
@@ -366,7 +398,7 @@ def build_beam_alignment_plan(gw, port, story, alignment: str, structural_layers
         for s in slabs:
             if s["status"] == "match" or s is named.get(b):
                 found = _slab_hits(s, geometry["points"])
-                if n := sum(found.values()):
+                if n := sum(len(x) for x in found.values()):
                     height = s["top" if alignment == "slab_top" else "bottom"]
                     hits.append({"slab": s, "hits": found, "points": n, "height": height,
                                  "move": height - geometry["top"]})
@@ -379,25 +411,28 @@ def build_beam_alignment_plan(gw, port, story, alignment: str, structural_layers
                                    f"away, more than max_gap_m {max_gap_m}")
         else:
             chosen, why = _choose_slab(alignment, hits, max_gap_m, search_distance_m)
-        if why == "decide":
+        warnings = list(geometry["warnings"])
+        if chosen and not why:
+            warnings += _slab_warnings(alignment, hits, chosen, b in named, max_gap_m)
+        warnings += _unreadable_note(alignment, geometry, [s for s in slabs if s is not named.get(b)])
+        noted = {"warning": "; ".join(warnings)} if warnings else {}
+        if chosen and why:
             decide.append({"beam": label, "guid": b, "old_level_m": geometry["level"],
-                           "beam_top_m": round(geometry["top"], 6), "points_per_line": BEAM_SAMPLES,
-                           "reason": "the structural slabs at this beam have different heights" + (
-                               "; the candidates are in the order of the upstream rule, and none is chosen"
-                               if alignment == "slab_bottom" else ""),
-                           "candidates": [_describe(h, alignment) for h in chosen]})
+                           "beam_top_m": round(geometry["top"], 6), "points_per_line": BEAM_SAMPLES, "reason": why,
+                           "candidates": [_describe(h, alignment) for h in chosen]} | noted)
         elif why:
-            skipped.append({"beam": label, "guid": b, "reason": why})
+            skipped.append({"beam": label, "guid": b, "reason": why} | noted)
         elif abs(chosen[0]["move"]) <= TOL:
             unchanged += 1
+            aligned += [{"beam": label, "guid": b} | noted] if noted else []
         else:
-            plan.append(_beam_row(b, label, alignment, geometry, hits, chosen, b in named, slabs, max_gap_m))
+            plan.append(_beam_row(b, label, alignment, geometry, chosen, b in named) | noted)
     ac.explain_not_editable(gw, port, "Beam", skipped)
     token = plan_token("beams", idx, alignment, max_gap_m, search_distance_m, filtered, state, slabs,
                        {b: s["guid"] for b, s in named.items()}, [(r["guid"], r["new_level_m"]) for r in plan])
     return {"story": {"index": idx, "name": st.get("name")}, "alignment": alignment, "slab_filter": filtered,
             "plan": plan, "needs_decision": decide, "skipped": skipped, "unchanged": unchanged,
-            "unreadable": bbad + sbad, "plan_token": token}
+            "unchanged_warnings": aligned, "unreadable": bbad + sbad, "plan_token": token}
 
 
 def preview_beam_slab_alignment_impl(gw, port, story, alignment=None, structural_layers=None, load_bearing_only=False,
@@ -422,8 +457,8 @@ def preview_beam_slab_alignment_impl(gw, port, story, alignment=None, structural
     return p | {"plan_token": token, "preview_only": True,
                 "note": ("Computed from a read of the model; nothing changed (ModifyBeams has no dryRun). Only the beams in "
                          "plan are written. Beams in needs_decision are not: show the candidates, and preview again with "
-                         "the slab the user picks in target_slabs. Check slab_filter with the user. Check one calibration "
-                         "beam in Archicad before the batch.") + SINGLE_USE_NOTE}
+                         "the slab the user picks in target_slabs. Show every warning, those in unchanged_warnings too. "
+                         "Check slab_filter with the user. Check one calibration beam in Archicad before the batch.") + SINGLE_USE_NOTE}
 
 
 def apply_beam_slab_alignment_impl(gw, port, plan_token_: str) -> dict:
@@ -601,9 +636,10 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         recognised: structural_layers (whole layer names), load_bearing_only (Structural Function), or both. Without
         these choices the answer is needs_choice, without a plan_token; never choose for the user.
         plan: old and new level, shift, target slab and basis per beam. slab_filter: slabs matched, excluded, unreadable.
-        needs_decision: beams whose structural slabs have different heights; preview again with target_slabs
-        {beam GUID: slab GUID} for the slab the user picks. max_gap_m: largest shift. search_distance_m: how far
-        slab_bottom looks for slabs."""
+        needs_decision: beams whose structural slabs have different heights or lie on too few sample points; preview
+        again with target_slabs {beam GUID: slab GUID} for the slab the user picks. Any of these rows can carry a
+        warning, and beams that are already aligned have theirs in unchanged_warnings: show them all.
+        max_gap_m: largest shift. search_distance_m: how far slab_bottom looks for slabs."""
         return preview_beam_slab_alignment_impl(gateway_provider(), port, story, alignment, structural_layers,
                                                 load_bearing_only, target_slabs, max_gap_m, search_distance_m, beam_guids)
 

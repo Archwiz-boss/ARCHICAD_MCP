@@ -150,7 +150,7 @@ def test_the_anchor_gives_the_beam_top(flush, anchor, up):
 def test_slabs_of_the_other_stories_do_not_count(flush):
     flush.add_story(1, "2F", 3.2)
     slab(flush, g(7), "2F-SLAB", 3.2 + 3.0, rect(0, 0, 10, 10), story=1)
-    slab(flush, g(8), "GROUND", 0.0, rect(0, 0, 10, 10), function=None)
+    slab(flush, g(8), "GROUND", 0.0, rect(0, 0, 10, 10))
     row = only(preview(flush)["plan"])
     assert row["new_level_m"] == 3.0 and "warning" not in row
 
@@ -265,7 +265,151 @@ def test_holes_and_arcs_of_the_slab_are_followed():
     assert only(preview(gw, "slab_bottom")["plan"])["slabs"][0]["points"] == 9
 
 
+# ---- too few sample points ----
+
+def test_a_small_slab_at_one_sample_point_does_not_move_the_beam(flush):
+    del flush.elements[LEFT], flush.elements[RIGHT]
+    slab(flush, g(4), "STUB", 2.4, rect(0.4, 5.2, 0.6, 5.5))
+    p = preview(flush)
+    assert p["plan"] == [] and p["skipped"] == []
+    row = only(p["needs_decision"])
+    assert "only 1 of 9" in row["reason"]
+    assert [(c["slab_guid"], c["points"], c["slab_top_m"]) for c in row["candidates"]] == [(g(4), 1, 2.4)]
+    assert apply(flush, p)["attempted"] == 0 and flush.elements[BEAM]["details"]["level"] == 2.9
+
+    row = only(preview(flush, load_bearing_only=True, target_slabs={BEAM: g(4)})["plan"])
+    assert (row["new_level_m"], row["chosen_by"]) == (2.4, "user") and "left 1 of 9" in row["warning"]
+
+
+@pytest.mark.parametrize("alignment, y0", [("slab_top", 5.2), ("slab_bottom", 0)])
+@pytest.mark.parametrize("end, moved", [(4.0, False), (5.1, True)])  # 4 and 5 of the 9 points, at x 0.5, 1.625, ... 9.5
+def test_more_than_half_of_the_points_of_one_line_are_needed(alignment, y0, end, moved):
+    gw = project()
+    slab(gw, LEFT, "S", 3.0, rect(0, y0, end, 10))
+    beam(gw, level=2.7)
+    p = preview(gw, alignment)
+    assert (len(p["plan"]), len(p["needs_decision"])) == ((1, 0) if moved else (0, 1))
+
+
+def test_points_on_two_slabs_or_on_both_sides_are_not_counted_twice():
+    gw = project()
+    slab(gw, LEFT, "S", 3.0, rect(0, 0, 4, 10))
+    slab(gw, RIGHT, "SAME PLACE", 3.0, rect(0, 0, 4, 10))
+    beam(gw)
+    for alignment in ("slab_top", "slab_bottom"):
+        assert "only 4 of 9" in only(preview(gw, alignment)["needs_decision"])["reason"]
+
+
+def test_several_slabs_of_one_height_count_together():
+    gw = project()
+    for i in range(5):
+        slab(gw, g(i + 1), f"S{i}", 3.0, rect(2 * i, 5.2, 2 * i + 2, 10))
+    beam(gw)
+    assert len(only(preview(gw)["plan"])["slabs"]) == 5
+
+
+def test_an_aligned_beam_with_few_points_stays_unchanged_with_a_warning(flush):
+    """Otherwise a beam the user has decided on would come back as undecided after every apply."""
+    del flush.elements[LEFT], flush.elements[RIGHT]
+    slab(flush, g(4), "STUB", 2.9, rect(0.4, 5.2, 0.6, 5.5))
+    p = preview(flush)
+    assert p["unchanged"] == 1 and p["needs_decision"] == []
+    row = only(p["unchanged_warnings"])
+    assert row["guid"] == BEAM and "left 1 of 9" in row["warning"]
+
+
+# ---- what the rows say about the slabs ----
+
+@pytest.mark.parametrize("settings", [
+    {"load_bearing_only": True}, {"structural_layers": ["結構 - 樓板"]},
+    {"structural_layers": ["結構 - 樓板"], "load_bearing_only": True},
+    {"target_slabs": {BEAM: LEFT}, "beam_guids": [BEAM]}])
+def test_the_layer_is_named_whatever_the_filter(flush, settings):
+    row = only(preview(flush, **settings)["plan"])
+    assert row["slab_layer"] == "結構 - 樓板" and {s["slab_layer"] for s in row["slabs"]} == {"結構 - 樓板"}
+
+
+def test_the_layer_of_a_finish_marked_load_bearing_and_of_candidates_is_shown(flush):
+    flush.elements[FINISH]["function"] = "load_bearing"
+    p = preview(flush)
+    assert {(c["slab"], c["slab_layer"]) for c in only(p["needs_decision"])["candidates"]} == {
+        ("S-LEFT", "結構 - 樓板"), ("S-RIGHT", "結構 - 樓板"), ("FINISH", "完成面 - 樓板")}
+    assert {r["layer"] for r in p["slab_filter"]["groups"]} == {"結構 - 樓板", "完成面 - 樓板"}
+    del flush.elements[LEFT], flush.elements[RIGHT]
+    assert only(preview(flush)["plan"])["slab_layer"] == "完成面 - 樓板"
+
+
+@pytest.mark.parametrize("alignment, face", [("slab_top", "top"), ("slab_bottom", "underside")])
+@pytest.mark.parametrize("composite", [LEFT, RIGHT])
+def test_any_composite_slab_that_is_used_is_warned_about(composite, alignment, face):
+    gw = project()
+    slab(gw, LEFT, "A", 3.0, rect(0, 0, 10, 10))
+    slab(gw, RIGHT, "B", 3.0, rect(0, 0, 10, 10))
+    beam(gw, level=2.7)
+    assert "warning" not in only(preview(gw, alignment)["plan"])
+    gw.elements[composite]["details"]["structureType"] = "Composite"
+    warning = only(preview(gw, alignment)["plan"])["warning"]
+    assert f"composite slab ({gw.elements[composite]['id']}): its {face}" in warning
+
+
 # ---- structural slabs that cannot be told ----
+
+UNREAD = "could not be checked against the filter"
+
+
+def test_unreadable_slab_beside_an_aligned_beam(flush):  # review case A
+    flush.elements[BEAM]["details"]["level"] = 3.0
+    flush.elements[RIGHT]["function"] = None
+    flush.elements[RIGHT]["details"]["level"] = 2.8
+    p = preview(flush)
+    assert (p["plan"], p["needs_decision"], p["skipped"], p["unchanged"]) == ([], [], [], 1)
+    row = only(p["unchanged_warnings"])
+    assert row["guid"] == BEAM and UNREAD in row["warning"]
+    assert RIGHT in row["warning"] and "結構 - 樓板" in row["warning"] and "-0.200 m" in row["warning"]
+
+
+def test_unreadable_slab_beside_a_beam_the_user_decides_on(flush):  # review case B
+    flush.elements[RIGHT]["details"]["level"] = 2.8
+    slab(flush, g(4), "UNREAD", 2.7, rect(0, 0, 10, 10), function=None)
+    row = only(preview(flush)["needs_decision"])
+    assert UNREAD in row["warning"] and g(4) in row["warning"]
+    assert g(4) not in [c["slab_guid"] for c in row["candidates"]]
+
+
+def test_unreadable_slab_beside_a_skipped_beam(flush):  # review case C
+    del flush.elements[LEFT]
+    flush.elements[RIGHT]["function"] = None
+    row = only(preview(flush)["skipped"])
+    assert "no slab" in row["reason"] and UNREAD in row["warning"] and RIGHT in row["warning"]
+
+
+def test_unreadable_slab_further_than_the_largest_shift(flush):  # review case D
+    flush.elements[RIGHT]["function"] = None
+    flush.elements[RIGHT]["details"]["level"] = 1.8
+    row = only(preview(flush)["plan"])
+    assert "right 0 of 9" in row["warning"] and UNREAD in row["warning"] and "-1.100 m" in row["warning"]
+
+
+def test_only_unreadable_slabs_at_the_sample_points_are_mentioned(flush):
+    slab(flush, g(4), "ELSEWHERE", 3.0, rect(20, 0, 30, 10), function=None)
+    assert "warning" not in only(preview(flush)["plan"])
+    for i in range(5, 10):
+        slab(flush, g(i), f"U{i}", 3.0 + i, rect(0, 0, 10, 10), function=None)
+    warning = only(preview(flush)["plan"])["warning"]
+    assert "5 slab(s)" in warning and "U5" in warning and "U8" not in warning and "and 2 more" in warning
+
+
+def test_an_unreadable_slab_the_user_named_is_not_called_unused(flush):
+    flush.elements[RIGHT]["function"] = None
+    row = only(preview(flush, load_bearing_only=True, target_slabs={BEAM: RIGHT})["plan"])
+    assert "meets the filter could not be read" in row["warning"] and UNREAD not in row["warning"]
+
+
+def test_an_aligned_beam_without_doubt_has_no_warning(flush):
+    flush.elements[BEAM]["details"]["level"] = 3.0
+    p = preview(flush)
+    assert p["unchanged"] == 1 and p["unchanged_warnings"] == []
+
 
 def test_a_slab_whose_function_cannot_be_read_never_counts_as_structural(flush):
     flush.elements[RIGHT]["function"] = None
