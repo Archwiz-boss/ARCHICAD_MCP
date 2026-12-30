@@ -77,15 +77,18 @@ def test_a_date_in_the_write_replaces_the_existing_one(model):
 
 
 def test_a_valid_existing_date_passes(model):
+    """The date belongs to the certificate that is written: the same number, or none given."""
     model.elements[g(1)]["props"][UNTIL] = FUTURE
-    out = preview(model, NEW)
-    assert out["expired_licences"] == out["unknown_validity"] == out["unparsed_validity"] == []
+    for data in ({"CertNo": "GBM-OLD", "Name": "New board"}, {"CertNo": " GBM-OLD "}, {"Name": "New board"}):
+        out = preview(model, {"Mat1": data})
+        assert out["expired_licences"] == out["unknown_validity"] == out["unparsed_validity"] == []
+        assert "validity" not in out["note"]
     assert apply(model, out)["success"]
 
 
 def test_elements_are_grouped_by_their_own_date(model):
-    model.add_element(g(3), "Wall", 0, {}, {CERT: "X", NAME: "", UNTIL: FUTURE})
-    model.add_element(g(4), "Wall", 0, {}, {CERT: "X", NAME: "", UNTIL: "someday"})
+    model.add_element(g(3), "Wall", 0, {}, {CERT: "GBM-NEW", NAME: "", UNTIL: FUTURE})
+    model.add_element(g(4), "Wall", 0, {}, {CERT: "GBM-NEW", NAME: "", UNTIL: "someday"})
     model.add_element(g(5), "Wall", 0, {}, {CERT: "X", NAME: "", UNTIL: ""})
     model.add_element(g(6), "Wall", 0, {}, {CERT: "X", NAME: "", UNTIL: PAST}, editable=False)  # not written
     out = preview(model, NEW, (1, 2, 3, 4, 5, 6))
@@ -102,6 +105,85 @@ def test_no_date_on_either_side_is_reported_as_unknown(model, value):
                                         "guids": [g(1)]}]
     assert out["expired_licences"] == [] and "unknown" in out["note"]
     assert apply(model, out)["success"]  # reported, not refused: a missing date is no expired licence
+
+
+@pytest.mark.parametrize("blank", ["", " "])
+@pytest.mark.parametrize("data, number", [({}, "GBM-OLD"), ({"CertNo": "GBM-NEW"}, "GBM-NEW"),
+                                          ({"CertNo": "GBM-OLD"}, "GBM-OLD")])
+@pytest.mark.parametrize("held", [FUTURE, "someday"])
+def test_a_date_that_the_write_empties_is_unknown(model, blank, data, number, held):
+    """The date is gone after the write, whatever the element held."""
+    model.elements[g(1)]["props"][UNTIL] = held
+    out = preview(model, {"Mat1": data | {"ValidUntil": blank}})
+    assert out["unknown_validity"] == [{"slot": "Mat1", "cert_no": number, "reason": "erased", "element_valid_until": held,
+                                        "elements": 1, "guids": [g(1)]}]
+    assert out["expired_licences"] == out["unparsed_validity"] == [] and "unknown_validity" in out["note"]
+    assert apply(model, out)["success"]
+
+
+def test_emptying_an_expired_date_is_still_refused(model):
+    out = preview(model, {"Mat1": {"ValidUntil": ""}})
+    assert [e["valid_until"] for e in out["expired_licences"]] == [PAST] and out["unknown_validity"] == []
+    with pytest.raises(ArchicadDataError, match="Expired"):
+        apply(model, out)
+    assert not model.writes
+
+
+@pytest.mark.parametrize("held, old", [(FUTURE, "GBM-OLD"), ("someday", "GBM-OLD"), (FUTURE, ""), (FUTURE, None)])
+def test_the_date_of_another_certificate_does_not_vouch_for_the_new_one(model, held, old):
+    model.elements[g(1)]["props"] |= {UNTIL: held, CERT: old}
+    out = preview(model, NEW)
+    assert out["unknown_validity"] == [{"slot": "Mat1", "cert_no": "GBM-NEW", "reason": "other_certificate",
+                                        "element_valid_until": held, "element_cert_no": old,
+                                        "elements": 1, "guids": [g(1)]}]
+    assert out["expired_licences"] == out["unparsed_validity"] == [] and "unknown_validity" in out["note"]
+    assert apply(model, out)["success"]
+
+
+def test_elements_are_grouped_by_the_certificate_they_hold(model):
+    for n, number in ((1, "GBM-OLD"), (2, "GBM-NEW"), (3, "GBM-OLD"), (4, "GBM-OTHER")):
+        model.add_element(g(n), "Wall", 0, {}, {CERT: number, NAME: "", UNTIL: FUTURE})
+    out = preview(model, NEW, (1, 2, 3, 4))
+    assert [(e["element_cert_no"], e["guids"]) for e in out["unknown_validity"]] == [
+        ("GBM-OLD", [g(1), g(3)]), ("GBM-OTHER", [g(4)])]
+
+
+def test_a_certificate_changed_after_the_preview_is_refused(model):
+    model.elements[g(1)]["props"][UNTIL] = FUTURE
+    out = preview(model, NEW)
+    model.elements[g(1)]["props"][CERT] = "GBM-NEW"  # the date would now belong to the certificate that is written
+    with pytest.raises(ArchicadDataError, match="Mat1_CertNo: was \"GBM-OLD\" at preview"):
+        apply(model, out)
+    assert not model.writes
+
+
+def test_the_certificate_the_date_belongs_to_is_part_of_the_judging_data(model):
+    """Bound by the judgement itself, not only because the number is also a field to write."""
+    read = gm.build_gm_plan(model, 1, [g(1)], slots=NEW)["validity_read"]
+    assert read[g(1), "GreenMaterial_Mat1_CertNo"]["value"] == "GBM-OLD"
+
+
+def test_a_certificate_that_cannot_be_read_gives_no_token_or_is_refused(model):
+    model.elements[g(1)]["props"][UNTIL] = FUTURE
+    out = preview(model, NEW)
+    model.read_errors.add((g(1), CERT))
+    with pytest.raises(ArchicadDataError, match="could not be read"):
+        apply(model, out)
+    assert not model.writes
+    out = preview(model, NEW)
+    assert out["plan_token"] is None and out["unreadable_total"] == 1 and out["unknown_validity"] == []
+    assert [(u["property"], u["reason"]) for u in out["unreadable_fields"]] == [
+        ("GreenMaterial_Mat1_CertNo", "read_failed")]
+
+
+@pytest.mark.parametrize("data, held", [({"CertNo": "GBM-NEW", "ValidUntil": "next year"}, FUTURE),
+                                        ({"Name": "Only the name"}, "next year")])
+def test_a_date_that_cannot_be_understood_is_in_the_note(model, data, held):
+    model.elements[g(1)]["props"][UNTIL] = held
+    out = preview(model, {"Mat1": data})
+    assert [e["valid_until"] for e in out["unparsed_validity"]] == ["next year"]
+    assert "unparsed_validity" in out["note"] and "unknown_validity" not in out["note"]
+    assert apply(model, out)["success"]
 
 
 def test_a_date_property_that_does_not_exist_is_unknown(model):
