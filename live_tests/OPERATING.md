@@ -77,8 +77,7 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 | `apply_place_views` | 復原一次 | 無；畫面可能停在圖紙 |
 | `apply_table_worksheet` | 復原兩次（線、文字） | 空的工作圖 `MCP-LIVE-TABLE`，手動刪除 |
 | `apply_layer_visibility` | 不在復原清單；到圖層設定把 `MCP-LIVE-HIDE` 改回顯示 | 不改回就維持隱藏 |
-| `apply_green_material_write`、`apply_beam_slab_alignment`、`apply_command_batch`、`apply_finish_code_remap`、`apply_finish_code_remap_joined`、`apply_zone_numbering`、`apply_text_edits`、`apply_zone_heights`、`apply_zone_numbering_property` | 各復原一次 | 無 |
-| `apply_green_material_write`、`apply_beam_slab_alignment`、`apply_command_batch`、`apply_finish_code_remap`、`apply_zone_numbering`、`apply_text_edits_all_stories`、`apply_text_edits`、`apply_zone_heights` | 各復原一次 | 無 |
+| `apply_green_material_write`、`apply_beam_slab_alignment`、`apply_command_batch`、`apply_finish_code_remap`、`apply_finish_code_remap_joined`、`apply_zone_numbering`、`apply_text_edits`、`apply_zone_heights`、`apply_zone_numbering_property`、`apply_text_edits_all_stories` | 各復原一次 | 無 |
 
 寫入後的副本不能直接重跑：建立類案例會發現同名元件或原值不符而略過，軸線等計數也會改變。重跑前用乾淨副本。
 
