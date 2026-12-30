@@ -19,6 +19,7 @@
 | PR 37 | `apply_command_batch_wall`、`reject_batch_unknown_story` | 新增 |
 | PR 40 | `check_walking_distance` 的 `exit_by_guid`、`exit_by_keyword`、`two_exits`、`no_designated_exit`、`door_on_other_story`、`door_not_found` | 新增 |
 | PR 40 | `check_walking_distance`（原案例）、`get_model_summary` | 測試模型多一道牆與一扇門，預期值跟著改 |
+| Zone 號碼屬性修正 | `apply_zone_numbering_property` | 新增：用自訂屬性 `MCP-LIVE/Finish` 編號，接在裝修代碼案例之後 |
 
 本目錄另有離線測試（`tests/fake_archicad.py` 的假 gateway）。本文的數值是依測試模型手算的預期值，不是實機讀回值。
 
@@ -57,7 +58,7 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 6. Archicad 跳出對話框時，由你處理。腳本停在「請先開啟平面圖」時，切回平面圖，用 `--tool` 重跑還沒跑的案例。
 7. 看完「畫面核對」各項後復原：最簡單是不存檔關閉，重新開啟乾淨副本。
 
-寫入順序：Zone 高度、文字、Zone 編號、裝修代碼、批次、梁貼板、綠建材、圖層、表格、視圖上圖、帷幕面板、牆剖面、牆厚標註、柱、梁、軸線、立面板、批次建牆。
+寫入順序：Zone 高度、文字、Zone 編號、裝修代碼、Zone 編號（自訂屬性）、批次、梁貼板、綠建材、圖層、表格、視圖上圖、帷幕面板、牆剖面、牆厚標註、柱、梁、軸線、立面板、批次建牆。
 
 ## 復原與殘留
 
@@ -74,7 +75,7 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 | `apply_place_views` | 復原一次 | 無；畫面可能停在圖紙 |
 | `apply_table_worksheet` | 復原兩次（線、文字） | 空的工作圖 `MCP-LIVE-TABLE`，手動刪除 |
 | `apply_layer_visibility` | 不在復原清單；到圖層設定把 `MCP-LIVE-HIDE` 改回顯示 | 不改回就維持隱藏 |
-| `apply_green_material_write`、`apply_beam_slab_alignment`、`apply_command_batch`、`apply_finish_code_remap`、`apply_finish_code_remap_joined`、`apply_zone_numbering`、`apply_text_edits`、`apply_zone_heights` | 各復原一次 | 無 |
+| `apply_green_material_write`、`apply_beam_slab_alignment`、`apply_command_batch`、`apply_finish_code_remap`、`apply_finish_code_remap_joined`、`apply_zone_numbering`、`apply_text_edits`、`apply_zone_heights`、`apply_zone_numbering_property` | 各復原一次 | 無 |
 
 寫入後的副本不能直接重跑：建立類案例會發現同名元件或原值不符而略過，軸線等計數也會改變。重跑前用乾淨副本。
 

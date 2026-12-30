@@ -18,6 +18,7 @@ from archicad_study_mcp.tools.undo import outcome, undo_note
 from archicad_study_mcp.tools.write_previews import apply_preview, issue_preview, project_identity, with_preview_result
 
 DEFAULT_NUMBER_PROPERTY = "BuiltIn:Zone_ZoneNumber"
+SHOWN_UNREADABLE = 50
 NUMBER_RE = re.compile(r"^(.*?)(\d+)$")
 
 
@@ -63,6 +64,15 @@ def order_rows(rows: list[dict], y_tolerance_m: float) -> list[dict]:
     return out
 
 
+def number_state(cell: dict) -> str | None:
+    """Why a property_values cell holds no number: undefined, not_available or read_failed. None if it holds one."""
+    if "error" in cell:
+        return "not_available" if cell.get("not_available") else "read_failed"
+    if cell.get("undefined"):
+        return "undefined"
+    return "read_failed" if cell.get("value") is None else None
+
+
 def build_plan(gw: ArchicadGateway, port: int, story: str | int, start_number: str, y_tolerance_m: float = 3.0,
                number_property: str = DEFAULT_NUMBER_PROPERTY) -> dict:
     st = resolve_story(gw, port, story)
@@ -73,29 +83,50 @@ def build_plan(gw: ArchicadGateway, port: int, story: str | int, start_number: s
     editable = set(ac.elements_by_type(gw, port, "Zone", ["IsEditable"]))
     details = ac.details_of(gw, port, zones, ["floorIndex", "details"])
 
-    rows, skipped, others_numbers = [], [], {}
-    for g, d in zip(zones, details):
+    # Old numbers and conflicts come from the property that is written; numberStr is always the built-in number.
+    cells = ac.property_values(gw, port, zones, [prop["guid"]], si_units=False, availability=True)
+
+    rows, skipped, used_by = [], [], {}  # used_by: number -> the zones this plan does not number
+    read = dict.fromkeys(("undefined", "not_available", "read_failed"), 0)
+    unreadable = []  # zones whose number has to be known before anything may be written
+
+    def left_out(guid, number):
+        if number:
+            used_by.setdefault(number, []).append(guid)
+
+    for g, d, (cell,) in zip(zones, details, cells):
+        number, state = cell.get("value"), number_state(cell)
+        shown = {"number": number} | ({"number_state": state} if state else {})
+        det = d.get("details") or {}
+        if state:
+            read[state] += 1
+        if state == "read_failed":
+            unreadable.append({"guid": g, "name": det.get("name"), "reason": state,
+                               "error": cell.get("error") or "Archicad gave neither a value nor an error"})
         if "error" in d:
-            skipped.append({"guid": g, "reason": f"unreadable: {ac.error_text(d)}"})
+            skipped.append({"guid": g} | shown | {"reason": f"unreadable: {ac.error_text(d)}"})
+            left_out(g, number)
             continue
         if d.get("floorIndex") is None or int(d["floorIndex"]) != story_index:
-            num = (d.get("details") or {}).get("numberStr")
-            if num:
-                others_numbers.setdefault(num, []).append(g)
+            left_out(g, number)
             continue
-        det = d.get("details") or {}
         c = polygon_centroid(det.get("polygonOutline") or [])
         if c is None:
             ref = det.get("referencePosition") or det.get("stampPosition")
             c = (ref["x"], ref["y"]) if ref else None
         if c is None:
-            skipped.append({"guid": g, "name": det.get("name"), "reason": "no position"})
+            skipped.append({"guid": g, "name": det.get("name")} | shown | {"reason": "no position"})
+            left_out(g, number)
             continue
         if g not in editable:
-            skipped.append({"guid": g, "name": det.get("name"), "number": det.get("numberStr"),
-                            "reason": "not editable (locked story, Teamwork reservation or hotlink)"})
+            skipped.append({"guid": g, "name": det.get("name")} | shown | {
+                "reason": "not editable (locked story, Teamwork reservation or hotlink)"})
+            left_out(g, number)
             continue
-        rows.append({"guid": g, "name": det.get("name"), "old_number": det.get("numberStr"), "x": c[0], "y": c[1]})
+        if state == "not_available":  # elsewhere such a zone cannot hold a number; here it could not be written
+            unreadable.append({"guid": g, "name": det.get("name"), "reason": state, "error": cell["error"]})
+        rows.append({"guid": g, "name": det.get("name"), "old_number": number, "x": c[0], "y": c[1]}
+                    | ({"old_number_state": state} if state else {}))
 
     ac.explain_not_editable(gw, port, "Zone", skipped)
     ordered = order_rows(rows, y_tolerance_m)
@@ -104,17 +135,11 @@ def build_plan(gw: ArchicadGateway, port: int, story: str | int, start_number: s
         r["x"], r["y"] = round(r["x"], 3), round(r["y"], 3)
 
     # Conflicts: new numbers already used by zones outside this plan (other stories or skipped zones).
-    planned = {r["guid"] for r in ordered}
-    skipped_numbers = {s.get("number"): s["guid"] for s in skipped if s.get("number")}
-    conflicts = []
-    for r in ordered:
-        clash = others_numbers.get(r["new_number"], []) + ([skipped_numbers[r["new_number"]]] if r["new_number"] in skipped_numbers else [])
-        clash = [c for c in clash if c not in planned]
-        if clash:
-            conflicts.append({"new_number": r["new_number"], "guid": r["guid"], "already_used_by": clash})
+    conflicts = [{"new_number": r["new_number"], "guid": r["guid"], "already_used_by": used_by[r["new_number"]]}
+                 for r in ordered if r["new_number"] in used_by]
 
     return {"story": {"index": story_index, "name": st.get("name")}, "property": prop, "plan": ordered,
-            "skipped": skipped, "conflicts": conflicts}
+            "skipped": skipped, "conflicts": conflicts, "number_read": read, "number_unreadable": unreadable}
 
 
 def preview_zone_numbering_impl(gw: ArchicadGateway, port: int, story: str | int, start_number: str,
@@ -126,7 +151,19 @@ def preview_zone_numbering_impl(gw: ArchicadGateway, port: int, story: str | int
     dry = ac.set_property_values(gw, port, [(r["guid"], p["property"]["guid"], r["new_number"]) for r in changes], True)
     would_fail = [{"guid": r["guid"], "new_number": r["new_number"], "error": ac.error_text(x)}
                   for r, x in zip(changes, dry) if not x.get("success")]
-    token = None if would_fail else issue_preview(gw, port, project, "zone_numbering", inputs, p)
+    unread = p["number_unreadable"]
+    token = None if would_fail or unread else issue_preview(gw, port, project, "zone_numbering", inputs, p)
+    if unread:
+        next_step = (f"This preview cannot be applied: the number of {len(unread)} zone(s) in the property to write "
+                     "could not be read, so neither the old numbers nor the conflicts are certain. number_unreadable "
+                     f"lists the first {SHOWN_UNREADABLE} at most. not_available: the property does not exist for that "
+                     "zone; make it available in Archicad or choose another property. read_failed: Archicad did not "
+                     "give the value; check the zone. Then preview again.")
+    elif p["conflicts"] or would_fail:
+        next_step = "Resolve conflicts / dry-run failures before applying; apply will refuse."
+    else:
+        next_step = ("Show this plan to the user. Only after they confirm, call apply_zone_numbering with the same "
+                     "port and this single-use plan_token.")
     return {
         "story": p["story"],
         "number_property": p["property"]["ref"],
@@ -137,11 +174,12 @@ def preview_zone_numbering_impl(gw: ArchicadGateway, port: int, story: str | int
         "plan": p["plan"],
         "skipped": p["skipped"],
         "conflicts": p["conflicts"],
+        "number_read": p["number_read"],
+        "number_unreadable": unread[:SHOWN_UNREADABLE],
+        "number_unreadable_total": len(unread),
         "dry_run_failures": would_fail,
         "plan_token": token,
-        "next": ("Show this plan to the user. Only after they confirm, call apply_zone_numbering with the same "
-                 "port and this single-use plan_token." if not (p["conflicts"] or would_fail)
-                 else "Resolve conflicts / dry-run failures before applying; apply will refuse."),
+        "next": next_step,
     }
 
 
@@ -150,6 +188,9 @@ def apply_zone_numbering_impl(gw: ArchicadGateway, port: int, plan_token_: str) 
         p = build_plan(gw, port, *run.inputs)
         if p["conflicts"]:
             raise ac.ArchicadDataError("Plan has numbering conflicts; resolve them first.")
+        if p["number_unreadable"]:
+            raise ac.ArchicadDataError(f"The number of {len(p['number_unreadable'])} zone(s) in the property to write "
+                                       "could not be read, so conflicts cannot be ruled out. Nothing was written.")
         changes = [r for r in p["plan"] if r["new_number"] != r["old_number"]]
         prop_guid = p["property"]["guid"]
         run.consume(p, writes=len(changes))
@@ -187,7 +228,9 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                                number_property: str = DEFAULT_NUMBER_PROPERTY) -> dict:
         """Preview renumbering the Zones of one story: top-to-bottom, then left-to-right, starting at start_number
         (e.g. 'B134'). Uses Tapir's dryRun, so nothing changes. Lists skipped (non-editable) zones and conflicts with
-        numbers used elsewhere. Returns a plan_token that apply_zone_numbering requires."""
+        numbers used elsewhere. Old numbers and conflicts are read from number_property, the property that is written.
+        plan_token is null when that number cannot be read (number_unreadable). Returns a plan_token that
+        apply_zone_numbering requires."""
         return preview_zone_numbering_impl(gateway_provider(), port, story, start_number, y_tolerance_m, number_property)
 
     def apply_zone_numbering(port: int, plan_token: str) -> dict:

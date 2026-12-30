@@ -77,7 +77,7 @@ def zone_model(n):
     for i in range(n):
         gw.add_element(g(100 + i), "Zone", 0, {
             "name": "Room", "numberStr": f"old{i}", "height": 2.8, "relativeTopStory": 0,
-            "referencePosition": {"x": i, "y": 0}, "stampPosition": {"x": i, "y": 0}})
+            "referencePosition": {"x": i, "y": 0}, "stampPosition": {"x": i, "y": 0}}, {"num": f"old{i}"})
     return gw
 
 
