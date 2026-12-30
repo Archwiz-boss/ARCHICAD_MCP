@@ -12,6 +12,7 @@ from typing import Callable
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.archicad import geometry as geo
 from archicad_study_mcp.connection import ArchicadGateway
+from archicad_study_mcp.tools import egress_repeat
 from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.openings import keyword_hit
 from archicad_study_mcp.tools.review import STATUS
@@ -228,9 +229,18 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                                 exit_door_keywords: list[str] | None = None,
                                 exit_doors: list[str] | None = None,
                                 exclude_zone_keywords: list[str] | None = None,
-                                passages: list[dict] | None = None) -> dict:
+                                passages: list[dict] | None = None, repeated_distance: bool = False,
+                                stair_groups: list[dict] | None = None, repeat_limit_m: float | None = None,
+                                repeat_separation_m: float = 2.0) -> dict:
     if cell_m < 0.1:
         raise ac.ArchicadDataError("cell_m must be at least 0.1 m.")
+    if not repeated_distance and (stair_groups is not None or repeat_limit_m is not None or repeat_separation_m != 2.0):
+        raise ac.ArchicadDataError("stair_groups, repeat_limit_m and repeat_separation_m belong to the repeated "
+                                   "distance: set repeated_distance to true.")
+    if repeat_limit_m is not None and not repeat_limit_m > 0:
+        raise ac.ArchicadDataError("repeat_limit_m must be greater than 0.")
+    if not repeat_separation_m >= cell_m:
+        raise ac.ArchicadDataError("repeat_separation_m must be at least cell_m.")
     table = ac.stories(gw, port)
     st = resolve_story(gw, port, story, table)
     idx = int(st["index"])
@@ -313,6 +323,7 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                     set(zones) | {z for _, c0 in front.values() for z in cell_zones[c0]})
 
     ways: list[_Way] = []
+    exit_ways: list[egress_repeat.Exit] = []
     door_report = []
     undesignated_exterior_doors = []
     doors_without_zone_relation = []
@@ -373,6 +384,9 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
             undesignated_exterior_doors.append(listed)
         else:
             ways.append(way)
+            if is_exit:
+                leads = [s for s in sides if s in stairs] or ([] if sides else [s for s in way.zones if s in stairs])
+                exit_ways.append(egress_repeat.Exit("door", dgid, door_id, way, set(leads)))
 
         entry = {"door": dgid, "id": door_id, "libpart": libpart, "x": px, "y": py,
                  "exit": is_exit, "zones": door_zones}
@@ -416,6 +430,7 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         passage_report.append({"x": x, "y": y, "width_m": width, "exit": way.exit, "assumed": True,
                                "zones": pzones})
         if way.exit:
+            exit_ways.append(egress_repeat.Exit("passage", n, "", way, way.zones & stairs))
             exits_report.append({
                 "kind": "passage",
                 "x": x,
@@ -455,10 +470,9 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
     heap = [(0.0, i, n) for i, n in enumerate(start)]  # i keeps the heap from comparing ways
     count = len(heap)
     moves = [(1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0)] + [(a, b, math.sqrt(2)) for a in (1, -1) for b in (1, -1)]
-    while heap:
-        dcur, _, node = heapq.heappop(heap)
-        if dcur > best.get(node, math.inf):
-            continue
+
+    def steps_from(node: tuple) -> list[tuple[float, tuple]]:
+        """The next places a path can go from a node, with the length of the step in cells."""
         (x, y), way = node
         steps = []
         if way is None:
@@ -475,8 +489,15 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                 continue  # no corner cutting through walls
             if way is None and ((x, y), nb) in blocked:
                 continue  # zones that touch along a wall are still connected only through its doors
-            steps.append((w * cell_m, (nb, way)))
-        for length, nxt in steps:
+            steps.append((w, (nb, way)))
+        return steps
+
+    while heap:
+        dcur, _, node = heapq.heappop(heap)
+        if dcur > best.get(node, math.inf):
+            continue
+        for w, nxt in steps_from(node):
+            length = w * cell_m
             if dcur + length < best.get(nxt, math.inf):
                 best[nxt] = dcur + length
                 count += 1
@@ -540,7 +561,15 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
             "the door in plan. Distances may be too long, or a path missing. Pass a door that is a way out in "
             "exit_doors. For one that people walk through inside the building, fix the zones and run again, or give its "
             "x, y and width_m in passages.")
-    return {"story": {"index": idx, "name": st.get("name")}, "status": STATUS, "cell_m": cell_m, "limit_m": limit_m,
+    repeated = None
+    if repeated_distance:
+        grid = egress_repeat.Grid(cell_m, xmin, ymin, owner, zone_cells, blocked, at_cell, steps_from)
+        repeated, per_zone = egress_repeat.repeated_distances(
+            grid, ways, {z: zinfo[z]["label"] for z in stairs}, exit_ways, [r["guid"] for r in rows], same_zone,
+            stair_groups, limit_m, repeat_limit_m, repeat_separation_m)
+        for row in rows:
+            row["repeated"] = per_zone[row["guid"]]
+    out = {"story": {"index": idx, "name": st.get("name")}, "status": STATUS, "cell_m": cell_m, "limit_m": limit_m,
             "grid_allowance_m": round(allowance, 3),
             "warnings": ac.zone_layer_warnings(gw, port, idx) + overlap_warnings + door_warnings,
             "overlapping_zones": overlaps,
@@ -565,6 +594,9 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                      "(opening_elements_ignored). A passage is the user's assumption: whether the model has an "
                      "opening there is not checked, and it is an exit only with exit true. Furniture, corridor width and "
                      "code-specific measuring rules are not applied; error is about one cell per turn.")}
+    if repeated is not None:
+        out["repeated_distance"] = repeated
+    return out
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
@@ -573,7 +605,9 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                                exit_door_keywords: list[str] | None = None,
                                exit_doors: list[str] | None = None,
                                exclude_zone_keywords: list[str] | None = None,
-                               passages: list[dict] | None = None) -> dict:
+                               passages: list[dict] | None = None, repeated_distance: bool = False,
+                               stair_groups: list[dict] | None = None, repeat_limit_m: float | None = None,
+                               repeat_separation_m: float = 2.0) -> dict:
         """Walking distance review data for one story: approximate shortest path on a grid from every part of each
         zone, through interior doors, to the nearest designated exit only (stair zones matched by stair_zone_keywords
         or default stair keywords, doors into them, doors designated via exit_doors by GUID or Element ID, doors whose
@@ -583,9 +617,20 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         in doors_without_zone_relation; ask the user about them and do not call them exterior. exits lists every
         recognized exit and its basis. Reports the worst distance per zone and the farthest point, flagged against limit_m if given. passages
         ([{"x", "y", "width_m", "exit"}], project metres) adds ways through a wall that are not doors; exit true
-        when it leads outside. They are the user's assumption and are not checked against the model. Read-only;
-        status is always pending, never a verdict."""
+        when it leads outside. They are the user's assumption and are not checked against the model.
+
+        repeated_distance true adds, per zone and in repeated_distance, the repeated walking distance to two stairs
+        (建築技術規則建築設計施工編第 95 條第 2 項; ask the user whether it applies): the longest length that the paths
+        from one place to two different stairs share, also beyond the room door. Each stair zone is one stair with all
+        its doors. Designated exits that lead into no stair zone, and stair zones that open into each other, are
+        undetermined until stair_groups says which belong together:
+        [{"name", "zones": [label or GUID], "doors": [GUID or Element ID], "passages": [index from 0]}].
+        The repeated limit is repeat_limit_m, else limit_m / 2, else none. repeat_separation_m: paths closer than
+        this with no wall between still count as repeated. Fewer than two stairs is reported as a status, never as 0.
+
+        Read-only; status is always pending, never a verdict."""
         return check_walking_distance_impl(gateway_provider(), port, story, cell_m, limit_m, stair_zone_keywords,
-                                           exit_door_keywords, exit_doors, exclude_zone_keywords, passages)
+                                           exit_door_keywords, exit_doors, exclude_zone_keywords, passages,
+                                           repeated_distance, stair_groups, repeat_limit_m, repeat_separation_m)
 
     return add_tools(server, [(check_walking_distance, "Check Walking Distance")])
