@@ -39,7 +39,7 @@ uv run python -m live_tests --write
 uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_edits
 ```
 
-不加 `--write` 只跑唯讀案例，包含三個只預覽、不套用的長清單案例，和兩個只預覽的梁頂對齊樓板案例。
+不加 `--write` 只跑唯讀案例，包含三個只預覽、不套用的長清單案例、一個只預覽的軸線字母案例，和兩個只預覽的梁頂對齊樓板案例。
 
 ## 安全閘門
 
