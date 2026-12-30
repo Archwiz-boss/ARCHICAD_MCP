@@ -76,8 +76,10 @@ def raise_story(gw):
 
 
 def zone_numbering():
+    def renumber(gw):
+        gw.elements[g(100)]["props"]["num"] = "changed"
     return from_builder(
-        models.numbering, detail(g(100), "numberStr", "changed"),
+        models.numbering, renumber,
         lambda p: [(r["guid"], models.PROP, r["new_number"]) for r in p["plan"] if r["new_number"] != r["old_number"]],
         property_rows)
 
