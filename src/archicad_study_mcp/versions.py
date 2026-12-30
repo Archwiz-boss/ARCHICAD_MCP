@@ -41,7 +41,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "read_dxf_columns", "read_dxf_beams", "check_wall_orientation", "get_green_material_info",
                      "count_openings_by_zone", "get_stories", "list_properties", "get_element_table",
                      "check_duplicate_marks", "highlight_elements_by_value", "clear_highlight", "get_zone_takeoff",
-                     "get_exterior_openings_by_zone", "preview_create_grids", "preview_place_views",
+                     "get_exterior_openings_by_zone", "preview_place_views",
                      "preview_green_material_write", "preview_wall_thickness_dimensions",
                      "get_curtain_wall_panels"), "passed"),
     # live_tests read-only run of 2026-12-30 (commit 8ccb8b0, Tapir 3.2.0) matched the known answers.
@@ -52,8 +52,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "preview_zone_numbering", "apply_zone_numbering", "preview_beam_slab_alignment",
                      "apply_beam_slab_alignment",
                      "preview_layer_visibility", "apply_layer_visibility", "preview_create_columns",
-                     "apply_create_columns", "preview_create_beams", "apply_create_beams", "apply_create_grids",
-                     "preview_curtain_panel_pattern", "apply_curtain_panel_pattern", "preview_wall_sections",
+                     "apply_create_columns", "preview_create_beams", "apply_create_beams", "preview_curtain_panel_pattern", "apply_curtain_panel_pattern", "preview_wall_sections",
                      "apply_wall_sections", "apply_wall_thickness_dimensions", "preview_facade_panels",
                      "apply_facade_panels", "apply_place_views", "apply_green_material_write"), "passed"),
     # Rerun after their path fix (commit a1e8397, Tapir 3.2.0).
@@ -68,6 +67,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "apply_command_batch"), "retest"),
     # Finish codes joined by "+" or written with a space, and one-pass renaming, are offline-tested only.
     **dict.fromkeys(("check_finish_codes", "preview_finish_code_remap", "apply_finish_code_remap"), "retest"),
+    # Default grid letters skip I and O and go on as AA, AB after Z; offline-tested only.
+    **dict.fromkeys(("preview_create_grids", "apply_create_grids"), "retest"),
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that
