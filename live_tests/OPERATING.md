@@ -18,6 +18,8 @@
 | PR 36 | `apply_command_batch` | GUID 比對改為不分大小寫（寫入案例共用這個比對）；這支的套用還沒跑到過 |
 | PR 37 | `apply_command_batch_wall`、`reject_batch_unknown_story` | 新增 |
 | PR 40 | `check_walking_distance` 的 `exit_by_guid`、`exit_by_keyword`、`two_exits`、`no_designated_exit`、`door_on_other_story`、`door_not_found` | 新增 |
+| 梁頂對齊結構樓板 | `apply_beam_slab_alignment` | 改用新設定；上面多一片完成面樓板 |
+| 梁頂對齊結構樓板 | `apply_beam_slab_alignment_flush`、`apply_beam_slab_alignment_named_slab`、`preview_beam_slab_alignment`、`preview_beam_slab_alignment:no_choice` | 新增 |
 | PR 40 | `check_walking_distance`（原案例）、`get_model_summary` | 測試模型多一道牆與一扇門，預期值跟著改 |
 | Zone 號碼屬性修正 | `apply_zone_numbering_property` | 新增：用自訂屬性 `MCP-LIVE/Finish` 編號，接在裝修代碼案例之後 |
 | 綠建材效期修正 | `reject_green_past_as_of`、`reject_green_existing_expired` | 新增；後者需要測試模型多兩個自訂屬性，沒有就記「沒測」 |
@@ -37,7 +39,7 @@ uv run python -m live_tests --write
 uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_edits
 ```
 
-不加 `--write` 只跑唯讀案例，包含三個只預覽、不套用的長清單案例。
+不加 `--write` 只跑唯讀案例，包含三個只預覽、不套用的長清單案例，和兩個只預覽的梁頂對齊樓板案例。
 
 ## 安全閘門
 
@@ -56,12 +58,12 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 1. 依「建立測試模型」做好副本，停在 `MCP-LIVE-01` 平面圖。
 2. 先跑一次唯讀（不加 `--write`），修正模型到唯讀案例都相符。
 3. 跑 `--write`。唯讀案例與六個拒絕案例先跑，不需要輸入。
-4. 依序看 21 份預覽，每份輸入 `APPLY`（輸入別的字就略過該案例）。
+4. 依序看 23 份預覽，每份輸入 `APPLY`（輸入別的字就略過該案例）。
 5. 第一個批次案例之前，腳本會請你把畫面切到 `MCP-LIVE-02` 平面圖再按 Enter（輸入 `s` 跳過）。最後的批次建牆需要 `MCP-LIVE-04`；完整執行時前面的案例已停在這一層，只有用 `--tool` 單獨跑時才會請你切換。
 6. Archicad 跳出對話框時，由你處理。腳本停在「請先開啟平面圖」時，切回平面圖，用 `--tool` 重跑還沒跑的案例。
 7. 看完「畫面核對」各項後復原：最簡單是不存檔關閉，重新開啟乾淨副本。
 
-寫入順序：Zone 高度、文字、文字（不給樓層）、Zone 編號、裝修代碼、Zone 編號（自訂屬性）、批次、梁貼板、綠建材、圖層、表格、視圖上圖、帷幕面板、牆剖面、牆厚標註、柱、梁、軸線、立面板、批次建牆。
+寫入順序：Zone 高度、文字、文字（不給樓層）、Zone 編號、裝修代碼、Zone 編號（自訂屬性）、批次、梁對齊樓板（三支梁）、綠建材、圖層、表格、視圖上圖、帷幕面板、牆剖面、牆厚標註、柱、梁、軸線、立面板、批次建牆。
 
 ## 復原與殘留
 
@@ -78,7 +80,7 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 | `apply_place_views` | 復原一次 | 無；畫面可能停在圖紙 |
 | `apply_table_worksheet` | 復原兩次（線、文字） | 空的工作圖 `MCP-LIVE-TABLE`，手動刪除 |
 | `apply_layer_visibility` | 不在復原清單；到圖層設定把 `MCP-LIVE-HIDE` 改回顯示 | 不改回就維持隱藏 |
-| `apply_green_material_write`、`apply_beam_slab_alignment`、`apply_command_batch`、`apply_finish_code_remap`、`apply_finish_code_remap_joined`、`apply_zone_numbering`、`apply_text_edits`、`apply_zone_heights`、`apply_zone_numbering_property`、`apply_text_edits_all_stories` | 各復原一次 | 無 |
+| `apply_green_material_write`、`apply_beam_slab_alignment` 的三個案例、`apply_command_batch`、`apply_finish_code_remap`、`apply_finish_code_remap_joined`、`apply_zone_numbering`、`apply_text_edits`、`apply_zone_heights`、`apply_zone_numbering_property`、`apply_text_edits_all_stories` | 各復原一次 | 無 |
 
 寫入後的副本不能直接重跑：建立類案例會發現同名元件或原值不符而略過，軸線等計數也會改變。重跑前用乾淨副本。
 
@@ -123,9 +125,12 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | Zone ZA | (0,6)–(4,9) | 名稱與 ID `MCP-LIVE-ZA`、號碼 901、固定高度 3、頂部不連結、`Finish` = `F01` |
 | Zone ZB | (5,6)–(9,9) | 名稱與 ID `MCP-LIVE-ZB`、號碼 902、固定高度 3、頂部不連結、`Finish` = `F02` |
 | Zone ZC | (0,0)–(4,3) | 名稱與 ID `MCP-LIVE-ZC`、號碼 903、固定高度 3、頂部不連結、`Finish` = `F01` |
-| 梁 `MCP-LIVE-BEAM` | (21,12)→(27,12)，寬 0.3、高 0.6 | 水平直梁、錨點上緣置中、相對樓層高度 2.5（梁頂標高 5.5） |
+| 梁 `MCP-LIVE-BEAM` | (21,12)→(27,12)，寬 0.3、高 0.6 | 水平直梁、錨點上緣置中、參考線偏移 0、相對樓層高度 2.5（梁頂標高 5.5） |
+| 梁 `MCP-LIVE-BEAM-FLUSH` | (21,22)→(27,22)，寬 0.3、高 0.6 | 同上 |
+| 梁 `MCP-LIVE-BEAM-STEP` | (21,32)→(27,32)，寬 0.3、高 0.6 | 同上 |
+| 梁 `MCP-LIVE-BEAM-ARC` | (21,40)→(27,40)，寬 0.3、高 0.6 | 平面弧形梁，弧角約 57°（1 弧度），其餘同上 |
 
-這一層只有這三個 Zone。沒有內容為 `MCP-LIVE-BATCH-NEW` 的文字。
+這一層只有這三個 Zone、這四支梁。沒有內容為 `MCP-LIVE-BATCH-NEW` 的文字。
 
 ### `MCP-LIVE-03`
 
@@ -136,7 +141,15 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | 牆 `MCP-LIVE-WE` | 參考線 (10.2,0)→(10.2,4)，厚 0.2、高 3 | 直牆；牆體在參考線與 Zone 之間（內面是 x = 10） |
 | 門 `MCP-LIVE-EXIT` | 在 WW 上，中心距牆起點 1.5，寬 1.0、高 2.1（中心 (-0.2, 1.5)） | 內建圖庫的門 |
 | 門 `MCP-LIVE-EXT` | 在 WE 上，中心距牆起點 3.0，寬 1.0、高 2.1（中心 (10.2, 3.0)） | 和 `MCP-LIVE-EXIT` 不同的內建圖庫門元件 |
-| 樓板 `MCP-LIVE-SLAB` | (20,10)–(28,14)，厚 0.2 | 頂面對齊本層標高 6（板底 5.8） |
+| 樓板 `MCP-LIVE-SLAB` | (20,10)–(28,14)，厚 0.2 | 承重；頂面對齊本層標高 6（板底 5.8） |
+| 樓板 `MCP-LIVE-FIN-1` | (20,10)–(28,14)，厚 0.05 | 非承重（完成面），蓋在 `MCP-LIVE-SLAB` 上；頂 6.05 |
+| 樓板 `MCP-LIVE-SF-N`、`MCP-LIVE-SF-S` | (20,22.15)–(28,26)、(20,18)–(28,21.85)，厚 0.2 | 承重，貼著梁 `MCP-LIVE-BEAM-FLUSH` 的兩側；頂 5.9 |
+| 樓板 `MCP-LIVE-FIN-2` | (20,18)–(28,26)，厚 0.05 | 非承重（完成面），蓋在上面兩片與梁的位置上；頂 5.95 |
+| 樓板 `MCP-LIVE-SS-N` | (20,32.15)–(28,36)，厚 0.2 | 承重，貼著梁 `MCP-LIVE-BEAM-STEP` 的北側；頂 5.9 |
+| 樓板 `MCP-LIVE-SS-S` | (20,28)–(28,31.85)，厚 0.2 | 承重，貼著同一支梁的南側；頂 5.7 |
+| 樓板 `MCP-LIVE-SA` | (20,38)–(28,44)，厚 0.2 | 承重，蓋過弧形梁；頂 6.0 |
+
+承重、非承重是元件設定「分類與屬性」裡的結構功能。整個模型只有這 8 片樓板。舊的模型副本要補上三支梁與七片樓板，並把 `MCP-LIVE-SLAB` 設為承重，否則梁的案例記「沒測」或「不符」。
 
 這一層只有一個 Zone、兩道牆、兩扇門。兩道牆與兩扇門的 Element ID 要和上表完全一致。
 

@@ -58,14 +58,15 @@
 - 之後（2026-12-31）綠建材寫入改了過期標章的判定，這 2 支改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 - 之後（2026-12-31）文字批次修改的範圍改成和文件一致，這 2 支改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 - 之後（2026-12-31）讀 DXF 柱外框改為只認封閉的矩形，`read_dxf_columns` 改回待重測，只有離線測試。範圍見下面「待重測」一節。
+- 之後（2026-12-31）梁頂對齊樓板改寫了對齊方式、結構樓板篩選與取樣，2 支改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 
 第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 測過第十輪的 2 支、第十一輪的 14 支（其中牆厚標註 2 支在第十二輪重測），第十三、十四輪的抽測，以及第十五輪的案例。抽測與第十五輪只確認下面列出的情境，不等於每支工具都在 3.2.0 完整重測。
 
-### 通過（47 支）
+### 通過（45 支）
 
 讀取結果與已知答案一致，或寫入後讀回正確：
 
-`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_beams`、`check_wall_orientation`、`get_green_material_info`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`、`get_exterior_openings_by_zone`、`preview_place_views`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`、`check_zone_area_definitions`、`check_detectors_by_zone`、`list_building_materials`、`get_attribute_folders`、`get_classification_tree`、`get_grids`、`preview_zone_heights`、`apply_zone_heights`、`preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_wall_sections`、`apply_wall_sections`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`apply_place_views`、`get_layout_book`、`list_views`
+`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_beams`、`check_wall_orientation`、`get_green_material_info`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`、`get_exterior_openings_by_zone`、`preview_place_views`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`、`check_zone_area_definitions`、`check_detectors_by_zone`、`list_building_materials`、`get_attribute_folders`、`get_classification_tree`、`get_grids`、`preview_zone_heights`、`apply_zone_heights`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_wall_sections`、`apply_wall_sections`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`apply_place_views`、`get_layout_book`、`list_views`
 
 有些情境沒有測到：
 
@@ -116,7 +117,7 @@
 - `get_library_part_usage`：只核對已放置的物件；未使用的圖庫元件沒有核對。
 - `get_zone_contents`：只有一個 Zone 的一道牆，預期值也由同一個官方 API 讀出；家具、燈具等沒有核對。
 
-### 待重測（18 支）
+### 待重測（20 支）
 
 **粉刷代碼（3 支）。** `check_finish_codes`、`preview_finish_code_remap`、`apply_finish_code_remap`：通過之後改了代碼拆解與改號方式：`+` 串接視為多個代碼；字首與數字之間的一個空白算同一個代碼；改號改為每個代碼只換一次（原本連續遞補或互換的對照表會寫錯值）。只有離線測試。本頁先前各輪這 3 支的結果是舊做法。
 
@@ -132,6 +133,8 @@
 
 **DXF 柱外框（1 支）。** `read_dxf_columns`：先前實測的圖都是封閉的矩形與圓，結果相符。之後修正一個錯誤：沒有封閉的四點折線、梯形與平行四邊形也會當成矩形柱。已改為要封閉、四個角都接近直角、對邊等長，不符的列出原因與數量。修正後只有離線測試。這支只讀 DXF 檔，不讀模型；實機測試腳本已加上案例，還沒跑過。
 
+
+
 **工作圖表格（2 支）。** `preview_table_worksheet`、`apply_table_worksheet`：第十五輪（commit e5ff509、Tapir 3.2.0）套用後工作圖、線與文字的數量和內容相符，但畫面上文字低一格：座標是按文字左下算的，送出時沒有指定錨點，實際用了文字工具預設的左上。已改為每個文字指定左下錨點、不旋轉，套用後讀回錨點、座標與角度比對；修正後只有離線測試。
 
 - 先前實測的可見性是用 API 的可見性篩選確認的。
@@ -146,6 +149,16 @@
 - 批次建牆的預覽列出每面牆的牆底絕對高程與分組數量；算不出來的給空值與原因。這些牆寫明的樓層標高改變或讀不到，套用拒絕並列出前後標高。寫入後讀回牆底比對，不符、讀不到或預覽就沒有高程的，都不算成功。
 - 緣由：直接用 Tapir 的建牆指令在 Archicad 28 build 3001、Tapir 3.2.0 建測試模型時，寫了樓層又填樓層標高，牆浮高了一個樓層標高，之後把牆的底部偏移改為 0 才修正。那是建模型的步驟，只說明 Tapir 的算法和原始碼一致，不算這兩支工具的實測。
 - 實機測試腳本已加上一個批次建牆案例與一個不存在樓層的拒絕案例，還沒在實機跑過。
+
+**梁頂對齊樓板（2 支）。** `preview_beam_slab_alignment`、`apply_beam_slab_alignment`：第十五輪（commit e5ff509、Tapir 3.2.0）測的是舊做法：只看梁中點、所有樓板都算、取最近的一片，一支梁上移 0.3 m 相符。之後改了下列各項，都只有離線測試：
+
+- 對齊方式由使用者選：樓板頂（樓板貼著梁邊）或樓板底（樓板蓋過梁）。沒選就不給憑證。
+- 結構樓板用圖層名稱、結構功能認。結構功能用 Tapir 的 GetCategoryValuesOfElements 讀，還沒在實機讀過。
+- 沿梁取 9 點，兩端內縮；樓板頂在梁兩側外取樣，會算梁寬、參考線偏移與錨點。偏移不是 0、錨點在左右緣的梁還沒在實機核對過。
+- 高度不同，或同一條取樣線命中不到 5 點時，不自動挑，由使用者指定樓板。
+- 看不出是不是結構樓板的樓板在取樣點上時，要寫入、要決定、略過與已對齊的梁都附警告；採用的樓板有複合樓板時附警告；梁列與候選樓板列出圖層名稱。
+- 平面弧形梁、斷面旋轉的梁略過並附原因。
+- 實機測試腳本已加上兩種畫法、完成面樓板蓋在上面、兩側不同高、弧形梁與沒選設定的案例，還沒在實機跑過。
 
 **步行距離（1 支）。**
 
@@ -376,7 +389,7 @@
 | `preview_text_edits`、`apply_text_edits` | e5ff509 | 一個文字改內容，讀回相符 |
 | `preview_zone_numbering`、`apply_zone_numbering` | e5ff509 | 3 個 Zone 改號 201–203，讀回相符 |
 | `preview_finish_code_remap`、`apply_finish_code_remap` | e5ff509 | F01 → F09 兩筆，另一筆不變 |
-| `preview_beam_slab_alignment`、`apply_beam_slab_alignment` | e5ff509 | 一支梁上移 0.3 m，梁頂貼齊板底（3D 範圍） |
+| `preview_beam_slab_alignment`、`apply_beam_slab_alignment` | e5ff509 | 一支梁上移 0.3 m，梁頂貼齊板底（3D 範圍）；之後做法改寫，現為待重測 |
 | `preview_layer_visibility`、`apply_layer_visibility` | e5ff509 | 隱藏一個圖層 |
 | `preview_green_material_write`、`apply_green_material_write` | e5ff509 | 一道牆一個是／否欄位 |
 | `preview_place_views`、`apply_place_views` | e5ff509 | 一個視圖放到空圖紙，左下角 (0.02, 0.02) m，畫面上看過 |

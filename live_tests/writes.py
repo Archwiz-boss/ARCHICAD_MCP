@@ -252,22 +252,29 @@ def prepare_batch_wall(read: Reader) -> Plan:
 
 # -- beam to slab ----------------------------------------------------------
 
-def prepare_beam_slab(read: Reader) -> Plan:
-    index = read.story(STORY_2)[0]
-    beam, row = read.one("Beam", "MCP-LIVE-BEAM")
-    slab, slab_row = read.one("Slab", "MCP-LIVE-SLAB")
-    d = row["details"]
-    require(row["floorIndex"] == index and d.get("anchorPoint", "TopCenter").startswith("Top")
-            and slab_row["floorIndex"] == read.story("MCP-LIVE-03")[0], "梁或樓板的樓層、梁的錨點不符合測試模型。")
+def prepare_beam_slab(beam_id: str, slab_id: str, level: float, settings: dict, named: bool = False):
+    """The level the beam has to get, and the settings the user would choose. The other slabs of the fixture, the floor
+    finishes among them, stay in the model: the tool has to leave them out by itself."""
+    def prepare(read: Reader) -> Plan:
+        index = read.story(STORY_2)[0]
+        beam, row = read.one("Beam", beam_id)
+        slab, slab_row = read.one("Slab", slab_id)
+        d = row["details"]
+        require(row["floorIndex"] == index and d.get("anchorPoint") == "TopCenter" and not d.get("offset")
+                and slab_row["floorIndex"] == read.story("MCP-LIVE-03")[0], "梁或樓板的樓層、梁的錨點或偏移不符合測試模型。")
+        require(read.load_bearing([slab]) == [True], f"{slab_id} 的結構功能要設為承重。")
 
-    def state():
-        beam_box, slab_box = read.boxes([beam, slab])
-        return {"level_m": read.detail(beam)["details"]["level"], "beam_top_m": beam_box["zMax"],
-                "slab_bottom_m": slab_box["zMin"]}
+        def state():
+            beam_box, slab_box = read.boxes([beam, slab])
+            return {"level_m": read.detail(beam)["details"]["level"], "beam_top_m": beam_box["zMax"],
+                    "slab_top_m": slab_box["zMax"], "slab_bottom_m": slab_box["zMin"]}
 
-    return Plan({"story": STORY_2, "max_gap_m": 1.0, "beam_guids": [beam]}, state,
-                [Approval("ModifyBeams", {"beamsWithDetails": [element(beam) | {"level": 2.8}]})],
-                lambda p: same_ids(guids(p, "plan"), [beam]))
+        inputs = {"story": STORY_2, "max_gap_m": 1.0, "beam_guids": [beam]} | settings
+        return Plan(inputs | ({"target_slabs": {beam: slab}} if named else {}), state,
+                    [Approval("ModifyBeams", {"beamsWithDetails": [element(beam) | {"level": level}]})],
+                    lambda p: same_ids(guids(p, "plan"), [beam])
+                    and (not named or same_ids(guids(p, "plan", key="slab_guid"), [slab])))
+    return prepare
 
 
 # -- green material --------------------------------------------------------
@@ -560,6 +567,8 @@ def story_row(index, name):
     return {"index": index, "name": name}
 
 
+SLAB_COUNTS = {"matched": 6, "excluded": 2, "unreadable": 0}  # the slabs of MCP-LIVE-03
+
 WRITE_CASES = (
     WriteCase(
         "apply_zone_heights", "Zone 101 高度 3 → 3.25 m",
@@ -656,17 +665,54 @@ WRITE_CASES = (
          "apply": {"stories_checked": 1, "story_mismatch": [], "story_unreadable": []}},
         prepare_command_batch, stale=True, story=STORY_2),
     WriteCase(
-        "apply_beam_slab_alignment", "梁 MCP-LIVE-BEAM 升到樓板 MCP-LIVE-SLAB 底",
+        "apply_beam_slab_alignment", "梁 MCP-LIVE-BEAM 升到樓板 MCP-LIVE-SLAB 底（樓板蓋過梁）",
         "MCP-LIVE-02 的水平梁 MCP-LIVE-BEAM (21,12)–(27,12)，高 0.6 m、錨點上緣、相對樓層高度 2.5 m；"
-        "MCP-LIVE-03 的樓板 MCP-LIVE-SLAB (20,10)–(28,14)，厚 0.2 m、頂面對齊該樓層標高 6 m。",
-        {"story": STORY_2, "max_gap_m": 1.0, "beam_guids": ["MCP-LIVE-BEAM"]},
-        "梁頂 = 3 + 2.5 = 5.5；板底 = 6 − 0.2 = 5.8；新的相對高度 = 5.8 − 3 = 2.8，位移 0.3 m。"
-        "前後都用 Get3DBoundingBoxes 核對梁頂與板底。", UNDO_ONE,
+        "MCP-LIVE-03 的承重樓板 MCP-LIVE-SLAB (20,10)–(28,14)，厚 0.2 m、頂面對齊該樓層標高 6 m；"
+        "上面蓋著非承重的完成面樓板 MCP-LIVE-FIN-1，厚 0.05 m、頂 6.05。",
+        {"story": STORY_2, "max_gap_m": 1.0, "beam_guids": ["MCP-LIVE-BEAM"], "alignment": "slab_bottom",
+         "load_bearing_only": True},
+        "梁頂 = 3 + 2.5 = 5.5；板底 = 6 − 0.2 = 5.8；新的相對高度 = 5.8 − 3 = 2.8，位移 0.3 m。沿梁 9 點都在樓板內。"
+        "承重樓板 6 片、完成面 2 片。前後都用 Get3DBoundingBoxes 核對梁頂與板底。", UNDO_ONE,
         {"preview": {"plan": [{"old_level_m": 2.5, "new_level_m": 2.8, "shift_m": 0.3, "beam_top_m": 5.5,
-                               "slab_bottom_m": 5.8}], "skipped": [], "unchanged": 0, "unreadable": 0},
-         "before": {"level_m": 2.5, "beam_top_m": 5.5, "slab_bottom_m": 5.8},
-         "after": {"level_m": 2.8, "beam_top_m": 5.8, "slab_bottom_m": 5.8}},
-        prepare_beam_slab, tolerance=0.001, stale=True),
+                               "slab": "MCP-LIVE-SLAB", "slab_bottom_m": 5.8, "basis": "slab_bottom",
+                               "slabs": [{"slab": "MCP-LIVE-SLAB", "points": 9}]}],
+                     "slab_filter": SLAB_COUNTS, "needs_decision": [], "skipped": [], "unchanged": 0, "unreadable": 0},
+         "before": {"level_m": 2.5, "beam_top_m": 5.5, "slab_top_m": 6.0, "slab_bottom_m": 5.8},
+         "after": {"level_m": 2.8, "beam_top_m": 5.8, "slab_top_m": 6.0, "slab_bottom_m": 5.8}},
+        prepare_beam_slab("MCP-LIVE-BEAM", "MCP-LIVE-SLAB", 2.8, {"alignment": "slab_bottom", "load_bearing_only": True}),
+        tolerance=0.001, stale=True),
+    WriteCase(
+        "apply_beam_slab_alignment", "梁 MCP-LIVE-BEAM-FLUSH 升到兩側結構樓板頂（樓板貼著梁邊）",
+        "MCP-LIVE-02 的梁 MCP-LIVE-BEAM-FLUSH (21,22)–(27,22)，寬 0.3 m、高 0.6 m、錨點上緣置中、相對樓層高度 2.5 m；"
+        "MCP-LIVE-03 的承重樓板 MCP-LIVE-SF-N、MCP-LIVE-SF-S 貼著梁的兩側，厚 0.2 m、頂 5.9；"
+        "上面蓋著非承重的完成面樓板 MCP-LIVE-FIN-2，厚 0.05 m、頂 5.95。",
+        {"story": STORY_2, "max_gap_m": 1.0, "beam_guids": ["MCP-LIVE-BEAM-FLUSH"], "alignment": "slab_top",
+         "load_bearing_only": True},
+        "梁側 = 22 ± 0.15，取樣在側面外 0.05 m（y = 22.2 與 21.8），兩側各 9 點都在樓板內；梁中線上沒有承重樓板。"
+        "新的相對高度 = 5.9 − 3 = 2.9，位移 0.4 m。完成面的頂 5.95 不可被選到。", UNDO_ONE,
+        {"preview": {"plan": [{"old_level_m": 2.5, "new_level_m": 2.9, "shift_m": 0.4, "beam_top_m": 5.5,
+                               "slab_top_m": 5.9, "basis": "slab_top", "slabs": [{"points": 9}, {"points": 9}]}],
+                     "slab_filter": SLAB_COUNTS, "needs_decision": [], "skipped": [], "unchanged": 0, "unreadable": 0},
+         "before": {"level_m": 2.5, "beam_top_m": 5.5, "slab_top_m": 5.9, "slab_bottom_m": 5.7},
+         "after": {"level_m": 2.9, "beam_top_m": 5.9, "slab_top_m": 5.9, "slab_bottom_m": 5.7}},
+        prepare_beam_slab("MCP-LIVE-BEAM-FLUSH", "MCP-LIVE-SF-N", 2.9,
+                          {"alignment": "slab_top", "load_bearing_only": True}),
+        tolerance=0.001, stale=True, case_id="apply_beam_slab_alignment_flush"),
+    WriteCase(
+        "apply_beam_slab_alignment", "梁 MCP-LIVE-BEAM-STEP 兩側不同高，指定對齊南側樓板 MCP-LIVE-SS-S",
+        "MCP-LIVE-02 的梁 MCP-LIVE-BEAM-STEP (21,32)–(27,32)，尺寸同上、相對樓層高度 2.5 m；"
+        "MCP-LIVE-03 的承重樓板 MCP-LIVE-SS-N（頂 5.9）與 MCP-LIVE-SS-S（頂 5.7）貼著梁的兩側，厚 0.2 m。",
+        {"story": STORY_2, "max_gap_m": 1.0, "beam_guids": ["MCP-LIVE-BEAM-STEP"], "alignment": "slab_top",
+         "load_bearing_only": True, "target_slabs": {"MCP-LIVE-BEAM-STEP": "MCP-LIVE-SS-S"}},
+        "使用者指定的樓板頂 5.7；新的相對高度 = 5.7 − 3 = 2.7，位移 0.2 m。", UNDO_ONE,
+        {"preview": {"plan": [{"old_level_m": 2.5, "new_level_m": 2.7, "shift_m": 0.2, "beam_top_m": 5.5,
+                               "slab": "MCP-LIVE-SS-S", "slab_top_m": 5.7, "basis": "slab_top", "chosen_by": "user"}],
+                     "needs_decision": [], "skipped": [], "unchanged": 0, "unreadable": 0},
+         "before": {"level_m": 2.5, "beam_top_m": 5.5, "slab_top_m": 5.7, "slab_bottom_m": 5.5},
+         "after": {"level_m": 2.7, "beam_top_m": 5.7, "slab_top_m": 5.7, "slab_bottom_m": 5.5}},
+        prepare_beam_slab("MCP-LIVE-BEAM-STEP", "MCP-LIVE-SS-S", 2.7,
+                          {"alignment": "slab_top", "load_bearing_only": True}, named=True),
+        tolerance=0.001, stale=True, case_id="apply_beam_slab_alignment_named_slab"),
     WriteCase(
         "apply_green_material_write", "牆 MCP-LIVE-DIM 的 GreenMaterial_Certified 設為是",
         "自訂是／否屬性 GreenMaterial_Certified 可用於牆，MCP-LIVE-DIM 的值為否。",

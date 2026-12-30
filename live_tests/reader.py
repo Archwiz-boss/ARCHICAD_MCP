@@ -72,6 +72,15 @@ class Reader:
             raise ValueError("3D boxes not aligned")
         return [row["boundingBox3D"] for row in rows]
 
+    def load_bearing(self, guids) -> list[bool]:
+        """Whether the Structural Function is Load-Bearing. Archicad uses one GUID for that value in every language."""
+        rows = self.tapir("GetCategoryValuesOfElements", {"elements": [{"elementId": {"guid": g}} for g in guids],
+                                                          "categories": ["StructuralFunction"]})["categoryValuesOfElements"]
+        if len(rows) != len(guids):
+            raise ValueError("category rows not aligned")
+        return [any(v["categoryValueId"]["guid"].upper() == "C852BD7D-1198-2802-7E37-E4925B997B8B"
+                    for v in row.get("categoryValues") or []) for row in rows]
+
     # -- stories, attributes, properties ----------------------------------
 
     def stories(self) -> dict:
