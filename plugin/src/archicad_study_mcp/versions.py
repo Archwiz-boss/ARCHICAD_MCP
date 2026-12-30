@@ -40,7 +40,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "check_collisions", "check_green_material_schema", "read_dxf_layers",
                      "read_dxf_columns", "read_dxf_beams", "check_wall_orientation", "get_green_material_info",
                      "count_openings_by_zone", "get_stories", "list_properties", "get_element_table",
-                     "check_duplicate_marks", "highlight_elements_by_value", "clear_highlight", "get_zone_takeoff",
+                     "highlight_elements_by_value", "clear_highlight", "get_zone_takeoff",
                      "get_exterior_openings_by_zone", "preview_place_views",
                      "preview_green_material_write", "preview_wall_thickness_dimensions",
                      "get_curtain_wall_panels"), "passed"),
@@ -69,6 +69,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("check_finish_codes", "preview_finish_code_remap", "apply_finish_code_remap"), "retest"),
     # Default grid letters skip I and O and go on as AA, AB after Z; offline-tested only.
     **dict.fromkeys(("preview_create_grids", "apply_create_grids"), "retest"),
+    # Marks are compared after NFKC, without spaces and in upper case, by a reading the user chooses; offline only.
+    **dict.fromkeys(("check_duplicate_marks",), "retest"),
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that

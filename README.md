@@ -23,7 +23,7 @@
 
 Archwiz Bridge 是供 Graphisoft® Archicad® 軟體使用的開源 MCP 伺服器，讓 AI 在 Archicad 裡完成具體的建築工作流。本專案是 [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) 的 Archicad 對應版：同樣用「domain SOP + skill + 具名工具」三層，把建築師的作業方法交給 AI 執行。
 
-> **狀態：0.20.0，所有批次完成，Archicad 28 部分工具通過實機測試。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（加上批次寫入閘門與官方 API 補充工具，共 75 支工具）已完成。Archicad 28（Windows）有 55 支通過，10 支可以執行但數值未核對，10 支待重測。待重測的是：工作圖表格（預覽與套用），實機上文字低一格，已改為指定文字錨點，修正後只有離線測試；批次寫入（`preview_command_batch`、`apply_command_batch`），改了套用方式與新元件樓層規則後，實機案例因比對腳本出錯沒有跑到套用；步行距離（`check_walking_distance`），實機案例只有一扇門，沒有測到阻斷未指定的單側外門；粉刷代碼（`check_finish_codes`、`preview_finish_code_remap`、`apply_finish_code_remap`），改了 `+` 串接、含空白代碼的拆解與改號方式，只有離線測試；建立軸線（`preview_create_grids`、`apply_create_grids`），預設字母改為略過 I、O 並在 Z 之後接 AA，只有離線測試。寫入工具的套用只交連接埠與預覽憑證（`plan_token`），表格與批次以外的已用 Tapir 3.2.0 重測通過，每支只測一組小型案例，這次沒有測復原。牆厚標註（預覽與套用）在複合牆上標到的是核心厚度，不是總厚；預覽會標出複合牆與預期的標註值，套用後讀回數字核對，數字不同或無法核對都不算成功，已用 Tapir 3.2.0 重測通過，其中讀回數字不同與讀取失敗的處理只有離線測試。2026-12-30 重測的案例用 Tapir 3.2.0；其他工具的完整實測多用 Tapir 3.0.0，3.2.0 只抽測過。踢腳、粉刷算量（`get_zone_takeoff`）、外部開口（`get_exterior_openings_by_zone`）與隔間牆算量（`get_wall_takeoff`）改版後已重測，和手算相符；讀取失敗與缺資料時的處理只有離線測試。Archicad 25、26、27、29 與 macOS 只跑過離線測試。逐支結果見 [docs/version-support.md](docs/version-support.md)。
+> **狀態：0.20.0，所有批次完成，Archicad 28 部分工具通過實機測試。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（加上批次寫入閘門與官方 API 補充工具，共 75 支工具）已完成。Archicad 28（Windows）有 54 支通過，10 支可以執行但數值未核對，11 支待重測。待重測的是：工作圖表格（預覽與套用），實機上文字低一格，已改為指定文字錨點，修正後只有離線測試；批次寫入（`preview_command_batch`、`apply_command_batch`），改了套用方式與新元件樓層規則後，實機案例因比對腳本出錯沒有跑到套用；步行距離（`check_walking_distance`），實機案例只有一扇門，沒有測到阻斷未指定的單側外門；粉刷代碼（`check_finish_codes`、`preview_finish_code_remap`、`apply_finish_code_remap`），改了 `+` 串接、含空白代碼的拆解與改號方式，只有離線測試；建立軸線（`preview_create_grids`、`apply_create_grids`），預設字母改為略過 I、O 並在 Z 之後接 AA，只有離線測試；門窗編號重複（`check_duplicate_marks`），改了編號正規化與判定方式，只有離線測試。寫入工具的套用只交連接埠與預覽憑證（`plan_token`），表格與批次以外的已用 Tapir 3.2.0 重測通過，每支只測一組小型案例，這次沒有測復原。牆厚標註（預覽與套用）在複合牆上標到的是核心厚度，不是總厚；預覽會標出複合牆與預期的標註值，套用後讀回數字核對，數字不同或無法核對都不算成功，已用 Tapir 3.2.0 重測通過，其中讀回數字不同與讀取失敗的處理只有離線測試。2026-12-30 重測的案例用 Tapir 3.2.0；其他工具的完整實測多用 Tapir 3.0.0，3.2.0 只抽測過。踢腳、粉刷算量（`get_zone_takeoff`）、外部開口（`get_exterior_openings_by_zone`）與隔間牆算量（`get_wall_takeoff`）改版後已重測，和手算相符；讀取失敗與缺資料時的處理只有離線測試。Archicad 25、26、27、29 與 macOS 只跑過離線測試。逐支結果見 [docs/version-support.md](docs/version-support.md)。
 
 ## 架構
 
@@ -124,7 +124,7 @@ Tapir 安裝程式、各 client 設定檔位置、macOS、DXF 選用套件與疑
 | `check_wall_orientation` | read | 依 Zone 邊界判定內牆／外牆候選 | `wall-orientation-check` |
 | `highlight_elements_by_value` | visual | 依屬性值暫時高亮，回傳圖例 | `element-coloring` |
 | `clear_highlight` | visual | 清除高亮 | `element-coloring` |
-| `check_duplicate_marks` | read | 同類型門窗編號重複 | `model-consistency-checks` |
+| `check_duplicate_marks` | read | 門窗編號重複（判定方式要先選：同號不同類型，或同號多個元件） | `model-consistency-checks` |
 | `check_zone_area_definitions` | read | Zone 兩種面積定義不一致 | `model-consistency-checks` |
 | `check_collisions` | read | 兩組元件的碰撞配對，依嚴重度排序，排除熱連結 | `detect-clashes` |
 | `count_openings_by_zone` | read | 依兩側 Zone 統計門窗，套用排除規則與分組 | `threshold-opening-takeoff` |

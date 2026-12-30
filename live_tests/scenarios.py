@@ -51,6 +51,12 @@ WALK_MODEL = (
     "中心距牆起點 1.5 m，WE 上的門 MCP-LIVE-EXT 中心距牆起點 3.0 m，兩扇都寬 1 m、只有 Zone 301 一側。"
 )
 
+WINDOW_MODEL = (
+    "整個模型只有四扇窗，都在 MCP-LIVE-01 的牆 MCP-LIVE-W2 上、同一個內建窗圖庫元件、高 1.0："
+    "Element ID MCP-LIVE-D1（寬 1.0）、mcp-live-d 1（小寫、d 與 1 之間一個空白，寬 1.2）、"
+    "兩扇 MCP-LIVE-D2（寬都是 0.8）。"
+)
+
 
 def door_at(door: str) -> dict:
     x, y = WALK_DOORS[door]
@@ -89,6 +95,21 @@ SCENARIOS = (
              "其他 4 個 Zone 兩值相同；Zone 101 手算差 0.5 m²，超過 0.01 m²。",
              {"zones": 5, "consistent": 4, "inconsistent": [{"a_m2": 24.0, "b_m2": 23.5, "diff_m2": 0.5}],
               "unreadable": []}, 0.0001),
+    Scenario("check_duplicate_marks", WINDOW_MODEL,
+             {"element_types": ["Window"], "judgement": "types"},
+             "正規化後 MCP-LIVE-D1 與 mcp-live-d 1 相同、開口寬不同，是兩種類型；兩扇 MCP-LIVE-D2 尺寸相同，不算重複。",
+             {"judgement": "types",
+              "by_type": {"Window": {"elements": 4, "duplicates": [
+                  {"mark": "MCP-LIVE-D1", "original_marks": ["MCP-LIVE-D1", "mcp-live-d 1"], "count": 2,
+                   "type_count": 2}], "type_undetermined": [], "empty_mark": [], "unreadable": []}}}),
+    Scenario("check_duplicate_marks", WINDOW_MODEL,
+             {"element_types": ["Window"], "judgement": "elements"},
+             "每個元件一號的讀法：正規化後的兩組各有 2 扇。",
+             {"judgement": "elements",
+              "by_type": {"Window": {"elements": 4, "duplicates": [
+                  {"mark": "MCP-LIVE-D1", "original_marks": ["MCP-LIVE-D1", "mcp-live-d 1"], "count": 2},
+                  {"mark": "MCP-LIVE-D2", "original_marks": ["MCP-LIVE-D2"], "count": 2}],
+                  "empty_mark": [], "unreadable": []}}}, name="elements"),
     Scenario("check_parking_spaces", "測試樓層有一個名稱含 MCP-LIVE-PARKING 的非無障礙物件，尺寸 5.5 × 2.4 m。",
              {"story": STORY, "libpart_keywords": ["MCP-LIVE-PARKING"], "min_width_m": 2.5, "min_length_m": 5.5},
              "手算短邊是寬度，2.4 m 小於 2.5 m。",
