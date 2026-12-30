@@ -1,6 +1,7 @@
-"""A slow, independent answer for the repeated distance in one rectangular room with thin walls and two stair doors on
-its east side, worked out in the continuous plane without the grid: routes are shortest paths that turn at wall ends,
-and every few centimetres of one route is checked for a point of the other within reach and in sight."""
+"""A slow, independent answer for the repeated distance in a rectangle with two stair doors on its east side, worked
+out in the continuous plane without the grid: routes are shortest paths that turn at wall ends, and every few
+centimetres of one route is checked for a point of the other within reach and in sight. A wall with a thickness is
+given as the outline of its body: faces and jambs."""
 
 import heapq
 import math
@@ -119,3 +120,39 @@ def random_case(seed: int):
     first = rng.randrange(3, 4 * h // 2 - 3) / 4
     second = rng.randrange(4 * h // 2 + 3, 4 * h - 3) / 4
     return w, h, walls, (first, second)
+
+
+def corridor_case(seed: int) -> dict:
+    """A room over a corridor with an inner door between them, a slanted wall in the corridor and the two stair doors
+    at its east end. No size is a multiple of the cell."""
+    rng = random.Random(seed)
+
+    def size(low: float, high: float) -> float:
+        return round(rng.uniform(low, high), 2)
+
+    width, split, top = size(8, 12), size(2.9, 3.8), size(2.2, 3.4)
+    door_width = size(0.8, 1.2)
+    door = size(1.0, width * 0.45)
+    first = size(0.65, split / 2 - 0.6)
+    second = size(split / 2 + 0.6, split - 0.75)
+    x, y = size(width * 0.5, width - 2.0), size(0.6, split - 1.2)
+    angle, length = rng.uniform(0.25, 1.3) * rng.choice([1, -1]), size(0.8, 2.0)
+    end = (round(x + length * math.cos(angle), 2), round(min(max(y + length * math.sin(angle), 0.45), split - 0.45), 2))
+    return {"width": width, "split": split, "height": round(split + 0.2 + top, 2), "door": door,
+            "door_width": door_width, "exits": (first, second), "slant": ((x, y), end)}
+
+
+def corridor_room(case: dict) -> Room:
+    width, split, height = case["width"], case["split"], case["height"]
+    left, right = case["door"] - case["door_width"] / 2, case["door"] + case["door_width"] / 2
+    walls = [case["slant"]]
+    for face in (split, split + 0.2):  # the inner wall: its two faces
+        walls += [((0, face), (left, face)), ((right, face), (width, face))]
+    walls += [((left, split), (left, split + 0.2)), ((right, split), (right, split + 0.2))]  # jambs of the inner door
+    openings = [(c - 0.45, c + 0.45) for c in case["exits"]]
+    done = 0.0
+    for low, high in openings:  # the inner face of the east wall and the jambs of the exit doors
+        walls += [((width, done), (width, low)), ((width, low), (width + 0.1, low)), ((width, high), (width + 0.1, high))]
+        done = high
+    walls.append(((width, done), (width, height)))  # up to the top: the strip beyond it is only for the doors
+    return Room(width + 0.1, height, walls, [(width + 0.1, low, high) for low, high in openings])

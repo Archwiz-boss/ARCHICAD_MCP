@@ -15,6 +15,7 @@ from archicad_study_mcp.archicad import geometry as geo
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools import egress_repeat
 from archicad_study_mcp.tools.base import add_tools
+from archicad_study_mcp.tools.egress_paths import same_wall
 from archicad_study_mcp.tools.openings import keyword_hit
 from archicad_study_mcp.tools.review import STATUS
 from archicad_study_mcp.tools.stories import resolve_story
@@ -93,19 +94,6 @@ class _Way:
         return abs(ux * vy - uy * vx) < 0.2 and abs(dx * uy - dy * ux) > 0.02 and shared > 0.3
 
 
-def _same_wall(host: tuple, other: tuple) -> bool:
-    """Whether a wall is the host itself as far as an opening goes: parallel, and either on the same line (the host
-    continued, or drawn twice) or with the two bodies overlapping. Walls that only touch side by side are two walls."""
-    (b, e, thick), (b2, e2, thick2) = host, other
-    ln = math.hypot(e["x"] - b["x"], e["y"] - b["y"]) or 1.0
-    ux, uy = (e["x"] - b["x"]) / ln, (e["y"] - b["y"]) / ln
-    ln2 = math.hypot(e2["x"] - b2["x"], e2["y"] - b2["y"]) or 1.0
-    if abs(ux * (e2["y"] - b2["y"]) - uy * (e2["x"] - b2["x"])) / ln2 > 0.02:
-        return False
-    off = max(abs(ux * (p["y"] - b["y"]) - uy * (p["x"] - b["x"])) for p in (b2, e2))
-    return off <= max(0.02, (thick + thick2) / 2 - 0.01)
-
-
 def _wall_crossings(segs: list, cell_m: float, xmin: float, ymin: float, walk: set,
                     passable: Callable | None = None) -> set:
     """Moves between neighbouring cells that cross the reference line of a wall. passable(wall number, point) says
@@ -161,7 +149,7 @@ def _strip_crossings(way: _Way, segs: list, cell_m: float, xmin: float, ymin: fl
     near = [w for w in segs
             if min(w[0]["x"], w[1]["x"]) - w[2] <= high[0] and max(w[0]["x"], w[1]["x"]) + w[2] >= low[0]
             and min(w[0]["y"], w[1]["y"]) - w[2] <= high[1] and max(w[0]["y"], w[1]["y"]) + w[2] >= low[1]
-            and not _same_wall(way.host, w)]
+            and not same_wall(way.host, w)]
     if not near:
         return set()
     # A wall that stops at another one is continued through it, so every wall is needed to work out the ends.
@@ -171,7 +159,7 @@ def _strip_crossings(way: _Way, segs: list, cell_m: float, xmin: float, ymin: fl
         wall = segs[number]
         if id(wall) not in keep:
             return True
-        return any(_same_wall(other.host, wall)
+        return any(same_wall(other.host, wall)
                    and abs((point[0] - other.at[0]) * other.dir[0] + (point[1] - other.at[1]) * other.dir[1])
                    <= other.width / 2 + cell_m / 2 for other in way.facing)
 
@@ -636,15 +624,18 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
             "x, y and width_m in passages.")
     repeated = None
     if repeated_distance:
-        grid = egress_repeat.Grid(cell_m, xmin, ymin, owner, zone_cells, blocked, at_cell, steps_from)
+        outlines = {z: ([(p["x"] - xmin, p["y"] - ymin) for p in i["outline"]],
+                        [[(p["x"] - xmin, p["y"] - ymin) for p in h] for h in i["holes"] if len(h) >= 3])
+                    for z, i in zinfo.items()}
+        grid = egress_repeat.Grid(cell_m, xmin, ymin, owner, zone_cells, blocked, at_cell, steps_from, outlines, segs)
         repeated, per_zone = egress_repeat.repeated_distances(
             grid, ways, {z: zinfo[z]["label"] for z in stairs}, exit_ways, [r["guid"] for r in rows], same_zone,
             stair_groups, limit_m, repeat_limit_m, repeat_separation_m)
         for row in rows:
             row["repeated"] = per_zone[row["guid"]]
         repeated["zones_lacking_a_second_stair"] = [
-            row["zone"] for row in rows
-            if row["repeated"]["points_with_two_stairs"] < row["repeated"]["sample_points"]]
+            row["zone"] for row in rows  # a zone too small to have a sample point has not been checked either
+            if row["repeated"]["points_with_two_stairs"] < max(row["repeated"]["sample_points"], 1)]
     out = {"story": {"index": idx, "name": st.get("name")}, "status": STATUS, "cell_m": cell_m, "limit_m": limit_m,
             "grid_allowance_m": round(allowance, 3),
             "warnings": ac.zone_layer_warnings(gw, port, idx) + overlap_warnings + door_warnings,
@@ -698,7 +689,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
 
         repeated_distance true adds, per zone and in repeated_distance, the repeated walking distance to two stairs
         (建築技術規則建築設計施工編第 95 條第 2 項; ask the user whether it applies). From each place the shortest routes to
-        two stairs are straight where the line is free and turn at corners; what lies within repeat_separation_m
+        two stairs are straight where the line is free and turn at the drawn wall ends, zone corners and door edges
+        (points_on_grid_route, if present, counts places that had to take the grid path); what lies within repeat_separation_m
         (default 2 m, a project default, not in the code) of the other route with no wall between counts, also after
         they have parted and beyond the room door. Stairs farther than limit_m (the 第 93 條 walking limit; equal is
         within) are not paired: places with only one or no stair are counted and listed, get no length, and the zone

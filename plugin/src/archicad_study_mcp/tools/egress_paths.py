@@ -1,163 +1,410 @@
-"""Routes as a person walks them over the walking grid, for the repeated distance: straight wherever the line is free,
-turning only at corners. Lengths are in cells; a point (x, y) lies in the cell (int(x), int(y))."""
+"""Routes as a person walks them, for the repeated distance: straight wherever the line is free, turning only at the
+real ends of walls, corners of zones and jambs of openings. Everything here is in metres on the real geometry; the
+walking grid only says where the start points are.
+
+Where one can walk is the zones and the openings of doors and passages. Outlines bound it and walls, taken as their
+reference lines, cross it; a door or passage opens the wall it is in."""
 
 from __future__ import annotations
 
 import heapq
 import math
-from typing import Callable
 
 SIDES = ((1, 0), (-1, 0), (0, 1), (0, -1))
-DIAGONALS = ((1, 1), (1, -1), (-1, 1), (-1, -1))
+OFF = 0.001  # a turn point stands this far off its corner
+TOUCH = 0.01  # outlines closer than this count as touching
+BUCKET = 1.0  # side of the squares the obstacles are sorted into
+FEW = 48  # up to this many obstacles they are all tried
 MAX_ROUTES = 3  # routes of about equal length kept for one start, e.g. round either end of a wall
-SAMPLE = 1.0  # cells between the places where a wall between two routes is looked for
-# A route over the 8 grid directions is at most this much longer than the straight one, apart from a few cells of slack.
-OCTILE, SLACK = 1.0824, 3.0
-TURN = 0.49  # cells from a cell centre towards the obstacle where a route turns
-JAMB = 1.5  # cells from an opening within which a turn belongs to its jamb
-BITS = {side: 1 << i for i, side in enumerate(SIDES)}
+SAME_WAY = 0.35  # two routes to one exit whose corners lie this close to each other are one way, whatever is between
+FINER = 5  # parts a step is cut into where sight of the other route ends
+TRIES = 12  # points of a chord tried for a way past the end of a wall when the nearest one is hidden
 
 
-class Space:
-    """Where one can walk: the zone cells and the strips of doors and passages, minus what is closed."""
+def same_wall(host: tuple, other: tuple) -> bool:
+    """Whether a wall is the host itself as far as an opening goes: parallel, and either on the same line (the host
+    continued, or drawn twice) or with the two bodies overlapping. Walls that only touch side by side are two walls.
+    A wall is (begin, end, thickness) with the ends as {"x", "y"}."""
+    (b, e, thick), (b2, e2, thick2) = host, other
+    ln = math.hypot(e["x"] - b["x"], e["y"] - b["y"]) or 1.0
+    ux, uy = (e["x"] - b["x"]) / ln, (e["y"] - b["y"]) / ln
+    ln2 = math.hypot(e2["x"] - b2["x"], e2["y"] - b2["y"]) or 1.0
+    if abs(ux * (e2["y"] - b2["y"]) - uy * (e2["x"] - b2["x"])) / ln2 > 0.02:
+        return False
+    off = max(abs(ux * (p["y"] - b["y"]) - uy * (p["x"] - b["x"])) for p in (b2, e2))
+    return off <= max(0.02, (thick + thick2) / 2 - 0.01)
 
-    def __init__(self, grid, closed_cells: set = frozenset(), closed_ways: set = frozenset()):
-        self.owner, self.blocked = grid.owner, grid.blocked
-        self.ways = {c: [w for w in ways if w not in closed_ways] for c, ways in grid.at_cell.items()}
-        self.cells = (set(self.owner) | {c for c, ways in self.ways.items() if ways}) - set(closed_cells)
-        self._clearance: dict | None = None
-        self.open = {(x, y): sum(bit for (dx, dy), bit in BITS.items() if self._moves((x, y), (x + dx, y + dy)))
-                     for x, y in self.cells}
 
-    def _moves(self, a: tuple, b: tuple) -> bool:
-        if b not in self.cells:
-            return False
-        own_a, own_b = self.owner.get(a), self.owner.get(b)
-        if own_a is not None and own_b is not None and (a, b) not in self.blocked:
-            return True
-        # A strip is entered and left only from the zones it connects.
-        return any(b in way.cells and (a, b) not in way.blocked
-                   and (own_a is None or own_a in way.zones) and (own_b is None or own_b in way.zones)
-                   for way in self.ways.get(a, ()))
+def _squares(ax: float, ay: float, bx: float, by: float) -> list:
+    """The squares of side BUCKET that a segment passes."""
+    if bx < ax:
+        ax, ay, bx, by = bx, by, ax, ay
+    floor = math.floor
+    first, last = floor((ax - 1e-6) / BUCKET), floor((bx + 1e-6) / BUCKET)
+    low, high = (ay, by) if ay <= by else (by, ay)
+    bottom, top = floor((low - 1e-6) / BUCKET), floor((high + 1e-6) / BUCKET)
+    if first == last:
+        return [(first, j) for j in range(bottom, top + 1)]
+    if bottom == top or bx - ax <= 1e-9:
+        return [(i, j) for i in range(first, last + 1) for j in range(bottom, top + 1)]
+    slope = (by - ay) / (bx - ax)
+    out = []
+    for i in range(first, last + 1):
+        x0, x1 = i * BUCKET - 1e-6, (i + 1) * BUCKET + 1e-6
+        y0 = ay + slope * ((x0 if x0 > ax else ax) - ax)
+        y1 = ay + slope * ((x1 if x1 < bx else bx) - ax)
+        if y1 < y0:
+            y0, y1 = y1, y0
+        out += [(i, j) for j in range(floor((y0 - 1e-6) / BUCKET), floor((y1 + 1e-6) / BUCKET) + 1)]
+    return out
 
-    def step(self, a: tuple, b: tuple) -> bool:
-        """Whether one gets from a cell straight into the next one."""
-        return bool(self.open.get(a, 0) & BITS[(b[0] - a[0], b[1] - a[1])])
 
-    def _around(self, c: tuple, dx: int, dy: int) -> bool:
-        """Whether both ways round a grid corner into the diagonal neighbour are open."""
-        open_, x_bit, y_bit = self.open, BITS[(dx, 0)], BITS[(0, dy)]
-        first = open_.get(c, 0)
-        return bool(first & x_bit and first & y_bit and open_.get((c[0] + dx, c[1]), 0) & y_bit
-                    and open_.get((c[0], c[1] + dy), 0) & x_bit)
+def _sorted_by_square(segments: list) -> dict:
+    found: dict = {}
+    for s in segments:
+        (ax, ay), (bx, by) = s
+        for key in _squares(ax, ay, bx, by):
+            found.setdefault(key, []).append(s)
+    return found
 
-    def corners(self) -> dict:
-        """Cells at the free end of something in the way, where alone a shortest route turns, each with the point it
-        turns at: the grid corner next to the obstacle, just inside the cell. The cell centre would be up to a cell
-        out from the wall end, which bends both routes apart and reports the repeated length too short."""
-        found = {}
-        for c in sorted(self.cells):
-            past = [(dx, dy) for dx, dy in DIAGONALS
-                    if self.step(c, (c[0] + dx, c[1])) and self.step(c, (c[0], c[1] + dy))
-                    and not self._around(c, dx, dy)]
-            if past:
-                dx, dy = (sum(d[i] for d in past) / len(past) for i in (0, 1))
-                found[c] = (c[0] + 0.5 + TURN * dx, c[1] + 0.5 + TURN * dy)
-        return found
 
-    @property
-    def clearance(self) -> dict:
-        """For every cell how many cells away the nearest cell is that has something next to it."""
-        if self._clearance is None:
-            tight = [c for c in self.cells if self.open[c] != 15
-                     or not all(self._around(c, dx, dy) for dx, dy in DIAGONALS)]
-            far, ring, n = dict.fromkeys(tight, 0), tight, 0
-            while ring:
-                n += 1
-                following = []
-                for x, y in ring:
-                    for dx, dy in SIDES + DIAGONALS:
-                        c = (x + dx, y + dy)
-                        if c in self.cells and c not in far:
-                            far[c] = n
-                            following.append(c)
-                ring = following
-            self._clearance = far
-        return self._clearance
+def _inside(x: float, y: float, ring: list) -> bool:
+    inside = False
+    ax, ay = ring[-1]
+    for bx, by in ring:
+        if (ay > y) != (by > y) and x < ax + (y - ay) * (bx - ax) / (by - ay):
+            inside = not inside
+        ax, ay = bx, by
+    return inside
+
+
+class Area:
+    """A union of polygons, each (outline, holes) with rings of (x, y)."""
+
+    def __init__(self, shapes: list):
+        self.shapes = shapes
+        self._near: dict = {}
+        for shape in shapes:
+            xs, ys = [p[0] for p in shape[0]], [p[1] for p in shape[0]]
+            for i in range(math.floor(min(xs) / BUCKET), math.floor(max(xs) / BUCKET) + 1):
+                for j in range(math.floor(min(ys) / BUCKET), math.floor(max(ys) / BUCKET) + 1):
+                    self._near.setdefault((i, j), []).append(shape)
+
+    def covered(self, x: float, y: float) -> bool:
+        return any(_inside(x, y, ring) and not any(_inside(x, y, hole) for hole in holes)
+                   for ring, holes in self._near.get((math.floor(x / BUCKET), math.floor(y / BUCKET)), ()))
+
+
+def _edges(shapes: list) -> list:
+    return [(ring[i - 1], ring[i]) for outline, holes in shapes for ring in [outline, *holes]
+            for i in range(len(ring)) if math.dist(ring[i - 1], ring[i]) > 1e-9]
+
+
+def _pieces(edges: list, others: list, reach: float) -> list:
+    """The edges cut where another edge crosses them or has an end within reach."""
+    near = _sorted_by_square(others)
+    out = []
+    for a, b in edges:
+        (ax, ay), (bx, by) = a, b
+        dx, dy = bx - ax, by - ay
+        square = dx * dx + dy * dy
+        cuts = [0.0, 1.0]
+        keys = set(_squares(ax, ay, bx, by))
+        if reach > 1e-3:
+            keys = {(i + p, j + q) for i, j in keys for p in (-1, 0, 1) for q in (-1, 0, 1)}
+        for c, d in {s for key in keys for s in near.get(key, ())}:
+            (cx, cy), (ex, ey) = c, d
+            fx, fy = ex - cx, ey - cy
+            den = dx * fy - dy * fx
+            if abs(den) > 1e-12:
+                t = ((cx - ax) * fy - (cy - ay) * fx) / den
+                u = ((cx - ax) * dy - (cy - ay) * dx) / den
+                if 0 < t < 1 and -1e-9 <= u <= 1 + 1e-9:
+                    cuts.append(t)
+            for px, py in (c, d):
+                t = ((px - ax) * dx + (py - ay) * dy) / square
+                if 0 < t < 1 and math.hypot(px - ax - dx * t, py - ay - dy * t) <= reach:
+                    cuts.append(t)
+        cuts.sort()
+        length = math.sqrt(square)
+        for low, high in zip(cuts, cuts[1:]):
+            if (high - low) * length > 1e-6:
+                out.append(((ax + dx * low, ay + dy * low), (ax + dx * high, ay + dy * high)))
+    return out
+
+
+def _boundary(shapes: list, area: Area, reach: float) -> list:
+    """The edges of the union, each with the unit normal that points out of it."""
+    edges = _edges(shapes)
+    out, seen = [], set()
+    for a, b in _pieces(edges, edges, reach):
+        key = tuple(sorted((tuple(round(v, 6) for v in a), tuple(round(v, 6) for v in b))))
+        if key in seen:
+            continue
+        seen.add(key)
+        length = math.dist(a, b)
+        nx, ny = -(b[1] - a[1]) / length, (b[0] - a[0]) / length
+        mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+        left = area.covered(mx + nx * TOUCH, my + ny * TOUCH)
+        if left != area.covered(mx - nx * TOUCH, my - ny * TOUCH):
+            out.append((a, b, (-nx, -ny) if left else (nx, ny)))
+    return out
+
+
+def _hit(p: tuple, way: tuple, far: float, near: dict) -> float | None:
+    """How far along a unit direction from p the first segment is met, up to far."""
+    q = (p[0] + way[0] * far, p[1] + way[1] * far)
+    found = None
+    for key in _squares(*p, *q):
+        for (ax, ay), (bx, by) in near.get(key, ()):
+            ex, ey = bx - ax, by - ay
+            den = way[0] * ey - way[1] * ex
+            if abs(den) < 1e-12:
+                continue
+            s = ((ax - p[0]) * ey - (ay - p[1]) * ex) / den
+            u = ((ax - p[0]) * way[1] - (ay - p[1]) * way[0]) / den
+            if 1e-9 < s <= far and -1e-9 <= u <= 1 + 1e-9 and (found is None or s < found):
+                found = s
+    return found
+
+
+def wall_lines(walls: list, openings: list, origin: tuple) -> list:
+    """The reference lines of the walls as segments, without the openings. A wall that stops short of another one is
+    carried on to it. openings holds (centre, unit direction along the wall, width, host wall) in project metres."""
+    ox, oy = origin
+    lines = [((b["x"] - ox, b["y"] - oy), (e["x"] - ox, e["y"] - oy), t) for b, e, t in walls]
+    near = _sorted_by_square([(a, b) for a, b, _ in lines])
+    reach = {(a, b): t for a, b, t in lines}
+
+    def carried(end: tuple, other_end: tuple, own: tuple) -> tuple:
+        length = math.dist(end, other_end)
+        ux, uy = (end[0] - other_end[0]) / length, (end[1] - other_end[1]) / length
+        i, j = math.floor(end[0] / BUCKET), math.floor(end[1] / BUCKET)
+        best = 0.0
+        for c, d in {s for p in (-1, 0, 1) for q in (-1, 0, 1) for s in near.get((i + p, j + q), ())}:
+            if (c, d) == own:
+                continue
+            limit = reach[c, d] + 0.05
+            ex, ey = d[0] - c[0], d[1] - c[1]
+            den = ux * ey - uy * ex
+            if abs(den) > 1e-9:  # crossing walls: on to the other one's line, where that is on the other wall
+                s = ((c[0] - end[0]) * ey - (c[1] - end[1]) * ex) / den
+                u = ((c[0] - end[0]) * uy - (c[1] - end[1]) * ux) / den
+                size = math.hypot(ex, ey)
+                if best < s <= limit and -limit / size <= u <= 1 + limit / size:
+                    best = s
+            elif abs((c[0] - end[0]) * uy - (c[1] - end[1]) * ux) <= 0.02:  # in line: close a small gap
+                for q in (c, d):
+                    s = (q[0] - end[0]) * ux + (q[1] - end[1]) * uy
+                    if best < s <= limit:
+                        best = s
+        return (end[0] + ux * best, end[1] + uy * best)
+
+    out = []
+    for (a, b, t), wall in zip(lines, walls):
+        length = math.dist(a, b)
+        if length < 1e-6:
+            continue
+        a2, b2 = carried(a, b, (a, b)), carried(b, a, (a, b))
+        dx, dy = b2[0] - a2[0], b2[1] - a2[1]
+        long = math.hypot(dx, dy)
+        ux, uy = dx / long, dy / long
+        gaps = []
+        for at, along, width, host in openings:
+            if same_wall(host, wall):
+                mid = (at[0] - ox - a2[0]) * ux + (at[1] - oy - a2[1]) * uy
+                gaps.append((mid - width / 2, mid + width / 2))
+        done = 0.0
+        for low, high in sorted(gaps):
+            if low > done and done < long:
+                out.append(((a2[0] + ux * done, a2[1] + uy * done),
+                            (a2[0] + ux * min(low, long), a2[1] + uy * min(low, long))))
+            done = max(done, high)
+        if done < long - 1e-9:
+            out.append(((a2[0] + ux * done, a2[1] + uy * done), b2))
+    return out
+
+
+def _opening_shape(at: tuple, along: tuple, width: float, thickness: float, cap: float, zones: Area,
+                   edges: dict) -> tuple:
+    """The floor of a door or passage: as wide as it is, and across the wall as far as the zones on either side."""
+    nx, ny = -along[1], along[0]
+    depth = []
+    for side in (1, -1):
+        way = (nx * side, ny * side)
+        found = []
+        for k in range(5):
+            s = (width - 0.02) * (k / 4 - 0.5)
+            p = (at[0] + along[0] * s, at[1] + along[1] * s)
+            if zones.covered(p[0] + way[0] * 1e-4, p[1] + way[1] * 1e-4):
+                found.append(0.0)
+            else:
+                d = _hit(p, way, cap, edges)
+                if d is not None:
+                    found.append(d)
+        depth.append((max(found) if found else thickness / 2) + 0.002)
+    ends = [(at[0] + along[0] * s, at[1] + along[1] * s) for s in (-width / 2, width / 2)]
+    return ([(ends[0][0] - nx * depth[1], ends[0][1] - ny * depth[1]),
+             (ends[1][0] - nx * depth[1], ends[1][1] - ny * depth[1]),
+             (ends[1][0] + nx * depth[0], ends[1][1] + ny * depth[0]),
+             (ends[0][0] + nx * depth[0], ends[0][1] + ny * depth[0])], [])
+
+
+def walkable(zones: list, openings: list, walls: list, lines: list, origin: tuple, cell_m: float) -> "Scene":
+    """The space to walk in. zones are (outline, holes) in metres from origin; openings and walls are in project
+    metres, as for wall_lines; lines are the wall lines before any opening is cut. Zones less than a cell apart with
+    no wall between are joined, as the walking grid joins them."""
+    ox, oy = origin
+    zone_area = Area(zones)
+    edges = _sorted_by_square(_edges(zones))
+    shapes = list(zones)
+    for at, along, width, host in openings:
+        shapes.append(_opening_shape((at[0] - ox, at[1] - oy), along, width, host[2], host[2] + 2 * cell_m,
+                                     zone_area, edges))
+    area = Area(shapes)
+    walls_near = _sorted_by_square(lines)
+    every = _sorted_by_square(_edges(shapes))
+    bridges = []
+    for a, b, out in _boundary(shapes, area, cell_m):
+        far = []
+        for part in (0.02, 0.5, 0.98):
+            p = (a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part)
+            met = _hit((p[0] + out[0] * 1e-4, p[1] + out[1] * 1e-4), out, cell_m, every)
+            if met is None or _hit((p[0] - out[0] * 1e-4, p[1] - out[1] * 1e-4), out, met + 2e-4, walls_near) \
+                    is not None:
+                break
+            far.append(met)
+        if len(far) == 3:
+            d = max(far) + 0.002
+            bridges.append(([(a[0] - out[0] * 0.001, a[1] - out[1] * 0.001),
+                             (b[0] - out[0] * 0.001, b[1] - out[1] * 0.001),
+                             (b[0] + out[0] * d, b[1] + out[1] * d), (a[0] + out[0] * d, a[1] + out[1] * d)], []))
+    if bridges:
+        shapes += bridges
+        area = Area(shapes)
+    rim = [(a, b) for a, b, _ in _boundary(shapes, area, 1e-6)]
+    return Scene(rim + wall_lines(walls, openings, origin), area)
+
+
+def open_edges(own: list, others: list, lines: list) -> list:
+    """Where one walks straight from another zone into one of the zones own, with no wall on the line."""
+    mine, beyond = Area(own), Area(others)
+    walls_near = _sorted_by_square(lines)
+    out = []
+    for a, b in _pieces(_edges(own), _edges(others) + _edges(own), 1e-6):
+        length = math.dist(a, b)
+        nx, ny = -(b[1] - a[1]) / length, (b[0] - a[0]) / length
+        mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+        for side in (1, -1):
+            x, y = mx + nx * side * TOUCH, my + ny * side * TOUCH
+            if not mine.covered(x, y) and beyond.covered(x, y):
+                on_wall = any(_from_segment((mx, my), c, d) < 1e-4
+                              for key in _squares(mx, my, mx, my) for c, d in walls_near.get(key, ()))
+                if not on_wall:
+                    out.append((a, b))
+                break
+    return out
+
+
+def _from_segment(p: tuple, a: tuple, b: tuple) -> float:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    square = dx * dx + dy * dy
+    t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / square)) if square else 0.0
+    return math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t)
+
+
+class Scene:
+    """Obstacles that block sight, within an area."""
+
+    def __init__(self, segments: list, area: Area):
+        self.segments, self.area = segments, area
+        self._near: dict = {}
+        items = [(ax, ay, bx - ax, by - ay) for (ax, ay), (bx, by) in segments]
+        for item, ((ax, ay), (bx, by)) in zip(items, segments):
+            for key in _squares(ax, ay, bx, by):
+                self._near.setdefault(key, []).append(item)
+        self._all = items if len(items) <= FEW else None  # few enough to try them all: quicker than sorting them out
+
+    def with_barriers(self, more: list) -> "Scene":
+        return Scene(self.segments + more, self.area)
 
     def sees(self, p: tuple, q: tuple) -> bool:
         """Whether the straight line between two points can be walked."""
-        if q < p:
-            p, q = q, p
-        x, y, ex, ey = int(p[0]), int(p[1]), int(q[0]), int(q[1])
-        if (x, y) == (ex, ey):
-            return True
-        clearance, open_ = self.clearance, self.open
-        dx, dy = q[0] - p[0], q[1] - p[1]
-        sx, sy = 1 if dx > 0 else -1, 1 if dy > 0 else -1
-        x_bit, y_bit = BITS[(sx, 0)], BITS[(0, sy)]
-        per_x, per_y = abs(1 / dx) if dx else math.inf, abs(1 / dy) if dy else math.inf
-        next_x = ((x + 1 - p[0]) if dx > 0 else (p[0] - x)) * per_x if dx else math.inf
-        next_y = ((y + 1 - p[1]) if dy > 0 else (p[1] - y)) * per_y if dy else math.inf
-        while (x, y) != (ex, ey):
-            free = clearance.get((x, y), 0)
-            if free > max(abs(ex - x), abs(ey - y)):
-                return True
-            if free >= 3:  # nothing within this many cells: go on to the edge of that square at once
-                reach = free - 1
-                leave = min(((x + reach + 1 - p[0]) if dx > 0 else (p[0] - x + reach)) * per_x if dx else math.inf,
-                            ((y + reach + 1 - p[1]) if dy > 0 else (p[1] - y + reach)) * per_y if dy else math.inf)
-                leave = min(leave - 1e-9, 1.0)
-                x, y = int(p[0] + dx * leave), int(p[1] + dy * leave)
-                next_x = ((x + 1 - p[0]) if dx > 0 else (p[0] - x)) * per_x if dx else math.inf
-                next_y = ((y + 1 - p[1]) if dy > 0 else (p[1] - y)) * per_y if dy else math.inf
-                if leave == 1.0:
-                    return True
-            if min(next_x, next_y) > 1 + 1e-9:
-                break
-            if abs(next_x - next_y) < 1e-9:
-                if not self._around((x, y), sx, sy):
-                    return False
-                x, y, next_x, next_y = x + sx, y + sy, next_x + per_x, next_y + per_y
-            elif next_x < next_y:
-                if not open_.get((x, y), 0) & x_bit:
-                    return False
-                x, next_x = x + sx, next_x + per_x
-            else:
-                if not open_.get((x, y), 0) & y_bit:
-                    return False
-                y, next_y = y + sy, next_y + per_y
+        px, py = p
+        dx, dy = q[0] - px, q[1] - py
+        squares = (self._all,) if self._all is not None else map(self._near.get, _squares(px, py, q[0], q[1]))
+        for items in squares:
+            for ax, ay, ex, ey in items or ():
+                den = dx * ey - dy * ex
+                if den:
+                    wx, wy = ax - px, ay - py
+                    if 1e-9 < (wx * ey - wy * ex) / den < 1 - 1e-9 and \
+                            -1e-9 <= (wx * dy - wy * dx) / den <= 1 + 1e-9:
+                        return False
         return True
 
+    def empty(self, x0: float, y0: float, x1: float, y1: float) -> bool:
+        """Whether nothing at all stands in a box."""
+        for i in range(math.floor(x0 / BUCKET), math.floor(x1 / BUCKET) + 1):
+            for j in range(math.floor(y0 / BUCKET), math.floor(y1 / BUCKET) + 1):
+                for ax, ay, ex, ey in self._near.get((i, j), ()):
+                    if min(ax, ax + ex) <= x1 and max(ax, ax + ex) >= x0 and min(ay, ay + ey) <= y1 and \
+                            max(ay, ay + ey) >= y0:
+                        return False
+        return True
 
-def centre(c: tuple) -> tuple:
-    return (c[0] + 0.5, c[1] + 0.5)
+    def stands_within(self, ring: list) -> bool:
+        """Whether an end of an obstacle lies inside a closed line of walked points. No walked line crosses an obstacle,
+        so anything between two routes has an end there."""
+        xs, ys = [p[0] for p in ring], [p[1] for p in ring]
+        x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+        for i in range(math.floor(x0 / BUCKET), math.floor(x1 / BUCKET) + 1):
+            for j in range(math.floor(y0 / BUCKET), math.floor(y1 / BUCKET) + 1):
+                for ax, ay, ex, ey in self._near.get((i, j), ()):
+                    for p in ((ax, ay), (ax + ex, ay + ey)):
+                        if x0 < p[0] < x1 and y0 < p[1] < y1 and _inside(p[0], p[1], ring) and \
+                                all(_from_segment(p, a, b) > 1e-4 for a, b in zip(ring, ring[1:] + ring[:1])):
+                            return True
+        return False
 
+    def touches(self, p: tuple) -> bool:
+        key = (math.floor(p[0] / BUCKET), math.floor(p[1] / BUCKET))
+        return any(_from_segment(p, (ax, ay), (ax + ex, ay + ey)) < 1e-6 for ax, ay, ex, ey in self._near.get(key, ()))
 
-def _groups(cells: list, gap: int) -> dict:
-    """Number the clusters of cells that lie within gap cells of each other."""
-    number: dict = {}
-    left = set(cells)
-    for first in sorted(cells):
-        if first not in left:
-            continue
-        left.discard(first)
-        number[first], todo = len(number), [first]
-        while todo:
-            x, y = todo.pop()
-            for dx in range(-gap, gap + 1):
-                for dy in range(-gap, gap + 1):
-                    c = (x + dx, y + dy)
-                    if c in left:
-                        left.discard(c)
-                        number[c] = number[first]
-                        todo.append(c)
-    return number
+    def corners(self) -> list:
+        """The points where alone a shortest route turns: just off every end or corner that sticks into the free
+        space, that is where the obstacles leave more than a half turn open."""
+        ends: dict = {}
+        for a, b in self.segments:
+            for p, q in ((a, b), (b, a)):
+                key = (round(p[0], 5), round(p[1], 5))
+                ends.setdefault(key, (p, []))[1].append(math.atan2(q[1] - p[1], q[0] - p[0]))
+        found = []
+        for key in sorted(ends):
+            p, angles = ends[key]
+            square = (math.floor(p[0] / BUCKET), math.floor(p[1] / BUCKET))
+            for ax, ay, ex, ey in self._near.get(square, ()):  # an end resting on the middle of another line
+                if _from_segment(p, (ax, ay), (ax + ex, ay + ey)) < 1e-5 and \
+                        min(math.dist(p, (ax, ay)), math.dist(p, (ax + ex, ay + ey))) > 1e-5:
+                    angles += [math.atan2(ey, ex), math.atan2(-ey, -ex)]
+            angles.sort()
+            for first, then in zip(angles, angles[1:] + [angles[0] + 2 * math.pi]):
+                gap = then - first
+                if gap > math.pi + 0.01:
+                    # Off a free end one stands to either side, not on the line of the wall: a route along the wall
+                    # then passes another wall that meets it on that side.
+                    turns = (-math.pi / 4, math.pi / 4) if gap > 2 * math.pi - 0.01 else (0.0,)
+                    for turn in turns:
+                        way = first + gap / 2 + turn
+                        w = (p[0] + OFF * math.cos(way), p[1] + OFF * math.sin(way))
+                        if self.area.covered(*w) and not self.touches(w):
+                            found.append(w)
+        return found
 
 
 class Polyline:
-    def __init__(self, points: list, key: tuple = ()):
-        self.points, self.key = points, key  # key: which corners and which exit the route goes by
+    def __init__(self, points: list, key: int = 0):
+        self.points, self.key = points, key  # key: which exit the route ends at
         self.segments = list(zip(points, points[1:]))
         self.at = [0.0]
         for a, b in self.segments:
@@ -175,159 +422,136 @@ class Polyline:
         return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
 
 
-class Routes:
-    """The shortest straightened routes from anywhere in a space to a set of target cells."""
+def _one_way(scene: Scene, a: Polyline, b: Polyline) -> bool:
+    """Whether two routes from one point to one exit are the same way: nothing stands between them (e.g. through either
+    side of one doorway), or they run close together."""
+    if a.key != b.key:
+        return False
+    close = all(min(_from_segment(p, c, d) for c, d in (there.segments or [(there.points[0], there.points[0])]))
+                <= SAME_WAY for here, there in ((a, b), (b, a)) for p in here.points[1:])
+    return close or not scene.stands_within(a.points + b.points[::-1])
 
-    def __init__(self, space: Space, targets: set, bound: dict, grid_route: Callable, tolerance: float,
-                 openings: dict):
-        """bound maps each cell to the length of its grid route, which no shortest route exceeds by more than a
-        little; grid_route gives that route as cells, used when no corner of the graph is in sight. openings maps a
-        target cell of a door or passage to the two ends of its real opening, which the cells only approximate."""
-        self.space, self.bound, self.grid_route, self.tolerance = space, bound, grid_route, tolerance
-        self.openings = openings
-        self.to_go: dict = {t: 0.0 for t in targets}
-        self.via: dict = {t: [] for t in targets}  # the next corners on routes about as short as the shortest one
-        self.turns = space.corners()
-        waiting = [c for c in self.turns if c not in self.to_go and c in bound]
-        self.exits = _groups(list(targets), 1)  # the cells of one door or opening are one exit
-        self.places = _groups(waiting, 3)  # the cells around one end of a wall are one corner
-        heap = [(0.0, t) for t in sorted(targets)]
-        done: set = set()
+
+def _add(scene: Scene, kept: list, line: Polyline) -> None:
+    """Keep the shortest few routes that go different ways."""
+    for i, other in enumerate(kept):
+        if _one_way(scene, line, other):
+            if line.length < other.length:
+                kept[i] = line
+                kept.sort(key=lambda r: r.length)
+            return
+    kept.append(line)
+    kept.sort(key=lambda r: r.length)
+    del kept[MAX_ROUTES:]
+
+
+class Routes:
+    """The shortest routes from anywhere in a scene to a set of target segments."""
+
+    def __init__(self, scene: Scene, targets: list, tie: float):
+        """targets are (from, to) segments to be reached at any point; routes within tie of the shortest are kept."""
+        self.scene, self.targets, self.tie = scene, targets, tie
+        self.turns = scene.corners()
+        direct = [self._straight(v) for v in self.turns]
+        to_go = [min((d for d, _, _ in found), default=math.inf) for found in direct]
+        via: list[list] = [[] for _ in self.turns]
+        heap = [(d, i) for i, d in enumerate(to_go) if d < math.inf]
+        heapq.heapify(heap)
+        done = [False] * len(self.turns)
+        order = []
         while heap:
             d, u = heapq.heappop(heap)
-            if u in done:
+            if done[u]:
                 continue
-            done.add(u)
-            pu, at = centre(u), self.at(u)
-            for v in waiting:
-                if v in done:
+            done[u] = True
+            order.append(u)
+            pu = self.turns[u]
+            for v, pv in enumerate(self.turns):
+                if done[v]:
                     continue
-                new = d + math.dist(at, self.turns[v])
-                best = self.to_go.get(v, math.inf)
-                if (new <= best + tolerance and new <= bound[v] + tolerance + SLACK
-                        and space.sees(pu, centre(v))):
-                    self.via.setdefault(v, []).append((new, u))
-                    if new < best:
-                        self.to_go[v] = new
+                new = d + math.dist(pu, pv)
+                if new <= to_go[v] + tie and scene.sees(pv, pu):
+                    via[v].append((new, u))
+                    if new < to_go[v]:
+                        to_go[v] = new
                         heapq.heappush(heap, (new, v))
-        self.order = sorted(self.to_go, key=lambda v: (self.to_go[v], v))
-        self._tails: dict = {}
-        for v in self.order:  # nearest first, so a long chain of corners needs no deep recursion
-            self._tail(v)
-        self._length: dict = {}  # shortest route length of the starts worked out so far
+        self.to_go, self.order = to_go, order
+        self.tails: list[list] = [[] for _ in self.turns]
+        for v in order:  # nearest first: the tails a tail goes on by are ready
+            kept: list = []
+            here = self.turns[v]
+            for d, q, key in direct[v]:
+                if d <= to_go[v] + tie:
+                    _add(scene, kept, Polyline([here, q], key))
+            for total, u in sorted(via[v]):
+                if total > to_go[v] + tie:
+                    break
+                for tail in self.tails[u]:
+                    line = self._taut([here, *tail.points], tail.key)
+                    if line.length <= to_go[v] + tie:
+                        _add(scene, kept, line)
+            self.tails[v] = kept
 
-    def at(self, v: tuple) -> tuple:
-        """Where a route passes a vertex: a target is the cell itself, elsewhere the turning point."""
-        return centre(v) if v in self.exits else self.turns[v]
-
-    def _tail(self, v: tuple) -> list[tuple]:
-        """Routes from a vertex to a target as (corners and target, key), the shortest first."""
-        if v not in self._tails:
-            found, seen = [], set()
-            for total, u in sorted(self.via.get(v, ())):
-                if total <= self.to_go[v] + self.tolerance and len(found) < MAX_ROUTES:
-                    cells, key = self._tail(u)[0]
-                    # A corner right at the exit is the same way in as going straight to the exit.
-                    if v in self.places and math.dist(v, cells[-1]) > 4:
-                        key = (self.places[v], *key)
-                    if key not in seen:
-                        seen.add(key)
-                        # Turns that are not needed are dropped here, once for all the starts that use this tail.
-                        kept = [v, *cells]
-                        i = 1
-                        while i < len(kept) - 1:
-                            if self.space.sees(centre(kept[i - 1]), centre(kept[i + 1])):
-                                del kept[i]
-                                i = max(i - 1, 1)
-                            else:
-                                i += 1
-                        found.append((kept, key))
-            self._tails[v] = found or [([v], (-1 - self.exits[v],))]
-        return self._tails[v]
-
-    def _pulled(self, cells: list) -> list:
-        """A grid route pulled tight: from each place on to the farthest one of it that is in sight."""
-        points, i = [centre(cells[0])], 0
-        while i < len(cells) - 1:  # a grid route: cell centres throughout
-            j = len(cells) - 1
-            while j > i + 1 and not self.space.sees(points[-1], centre(cells[j])):
-                j = i + max((j - i) * 3 // 4, 1)
-            points.append(centre(cells[j]))
-            i = j
-        return points
-
-    def _line(self, points: list, end: tuple, key: tuple = ()) -> Polyline:
-        """A route whose last leg goes to the nearest point of the opening, not just to a cell centre in it. A turn
-        right at the jamb is left out: it comes from the cells, and bends the line a person would aim at the door."""
-        if len(points) > 1 and end in self.openings:
-            (ax, ay), (bx, by) = self.openings[end]
-            dx, dy = bx - ax, by - ay
-
-            def nearest(px: float, py: float) -> tuple:
-                t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
-                return (ax + dx * t, ay + dy * t)
-
-            def clear(p: tuple) -> bool:
-                """Whether the way from p to the opening is free, the last cells inside the door wall apart."""
-                q = nearest(*p)
-                length = math.dist(p, q)
-                part = max(length - JAMB - 0.5, 0.0) / length if length else 0.0
-                return self.space.sees(p, (p[0] + (q[0] - p[0]) * part, p[1] + (q[1] - p[1]) * part))
-
-            while (len(points) > 2 and math.dist(points[-2], nearest(*points[-2])) <= JAMB
-                   and clear(points[-3])):
-                points = [*points[:-2], points[-1]]
-            if clear(points[-2]):
-                points = [*points[:-1], nearest(*points[-2])]
+    def _taut(self, points: list, key: int) -> Polyline:
+        """A person turns only where the straight line is not free."""
+        while len(points) > 2 and self.scene.sees(points[0], points[2]):
+            del points[1]
         return Polyline(points, key)
 
-    def from_cell(self, start: tuple) -> list[Polyline]:
-        """The shortest route from a cell, and routes by other corners or exits no more than tolerance longer."""
-        here, limit = centre(start), self.bound[start] + self.tolerance + SLACK
-        # No route is shorter than this, so nearer corners are behind something.
-        least = self.bound[start] / OCTILE - SLACK
-        for dx, dy in SIDES:  # one cell further on cannot save more than that one cell
-            near = (start[0] + dx, start[1] + dy)
-            if near in self._length and self.space.step(start, near):
-                least = max(least, self._length[near] - 1.75)
-                limit = min(limit, self._length[near] + 1 + SLACK)
-        options = []
+    def _nearest(self, p: tuple, target: tuple) -> tuple:
+        """(distance, point) of the nearest point of a target, kept just clear of its ends."""
+        (ax, ay), (bx, by) = target
+        dx, dy = bx - ax, by - ay
+        square = dx * dx + dy * dy
+        clear = min(0.003 / math.sqrt(square), 0.5)
+        t = max(clear, min(1 - clear, ((p[0] - ax) * dx + (p[1] - ay) * dy) / square))
+        q = (ax + dx * t, ay + dy * t)
+        return math.dist(p, q), q
+
+    def _straight(self, p: tuple) -> list:
+        """(distance, point, target) for the targets whose nearest point is in sight. Where it is hidden the shortest
+        way turns at a corner, which the graph has, so no other point of the target needs trying."""
+        found = []
+        for key, target in enumerate(self.targets):
+            d, q = self._nearest(p, target)
+            if self.scene.sees(p, q):
+                found.append((d, q, key))
+        return found
+
+    def from_point(self, p: tuple, least: float = 0.0, most: float = math.inf) -> list[Polyline]:
+        """The shortest route from a point, and routes by other ways no more than tie longer; empty if there is none.
+        least and most, if known from a neighbouring point, bound the shortest length and save looking further."""
+        queue = []  # (length, turn or -1, target, point of the target)
+        for key, target in enumerate(self.targets):
+            d, q = self._nearest(p, target)
+            if d <= most + self.tie:
+                queue.append((d, -1, key, q))
         for v in self.order:
             to_go = self.to_go[v]
-            if to_go > limit:
+            if to_go > most + self.tie:
                 break
-            total = math.dist(here, self.at(v)) + to_go
-            if least <= total <= limit:
-                options.append((total, v))
-        options.sort()
-        best, found, seen, exits = math.inf, [], set(), set()
-        for total, v in options:
-            # One cell of slack: going to the real opening changes a length by less than that.
-            if total > best + self.tolerance + 1:
+            total = math.dist(p, self.turns[v]) + to_go
+            if least - 1e-6 <= total <= most + self.tie:
+                queue.append((total, v, -1, None))
+        heapq.heapify(queue)
+        best, found = math.inf, []
+        while queue:
+            total, v, key, q = heapq.heappop(queue)
+            if total > best + self.tie:
                 break
-            # Past the tolerance only another exit can still matter: its real opening may be nearer than its cells.
-            tails = [t for t in self._tail(v) if t[1] not in seen
-                     and (total <= best + self.tolerance or t[1][-1] not in exits)]
-            if not tails or not self.space.sees(here, centre(v)):
-                continue
-            best = min(best, total)
-            for cells, key in tails:
-                seen.add(key)
-                exits.add(key[-1])
-                path = [start] + [c for c in cells if c != start]
-                # A person turns only where the straight line is not free.
-                while len(path) > 2 and self.space.sees(here, centre(path[2])):
-                    del path[1]
-                points = [here] + [self.at(c) for c in path[1:]]
-                if tuple(points) not in seen:
-                    seen.add(tuple(points))
-                    found.append(self._line(points, cells[-1], key))
-        if not found:
-            cells = self.grid_route(start)
-            found = [self._line(self._pulled(cells), cells[-1])]
-        found.sort(key=lambda line: (line.length, line.points))
-        self._length[start] = found[0].length
-        return [line for line in found if line.length <= found[0].length + self.tolerance][:MAX_ROUTES]
+            if v < 0:
+                if self.scene.sees(p, q):
+                    best = min(best, total)
+                    _add(self.scene, found, Polyline([p, q], key))
+            elif self.scene.sees(p, self.turns[v]):
+                for tail in self.tails[v]:
+                    line = self._taut([p, *tail.points], tail.key)
+                    if line.length <= best + self.tie:
+                        best = min(best, line.length)
+                        _add(self.scene, found, line)
+        if not found and (least > 0 or most < math.inf):
+            return self.from_point(p)
+        return [line for line in found if line.length <= best + self.tie]
 
 
 def _reach(a0: tuple, a1: tuple, b0: tuple, b1: tuple, reach: float) -> tuple | None:
@@ -362,7 +586,7 @@ def _reach(a0: tuple, a1: tuple, b0: tuple, b1: tuple, reach: float) -> tuple | 
     return (low, high) if high > low else None
 
 
-def _sighted(space: Space, p: tuple, b0: tuple, b1: tuple, reach: float) -> bool:
+def _sighted(scene: Scene, p: tuple, b0: tuple, b1: tuple, reach: float) -> bool:
     """Whether some point of segment b within reach of p is in sight of it."""
     dx, dy = b1[0] - b0[0], b1[1] - b0[1]
     square = dx * dx + dy * dy
@@ -371,12 +595,13 @@ def _sighted(space: Space, p: tuple, b0: tuple, b1: tuple, reach: float) -> bool
     d = math.dist(p, q)
     if d > reach + 1e-6:
         return False
-    if space.sees(p, q):
+    if scene.sees(p, q):
         return True
     # The nearest point may be behind the end of a wall while one further along is in sight.
     spread = math.sqrt(max(reach * reach - d * d, 0.0) / square) if square else 0.0
-    return bool(spread) and any(space.sees(p, (b0[0] + dx * s, b0[1] + dy * s))
-                                for s in (max(t - spread, 0.0), min(t + spread, 1.0)))
+    low, high = max(t - spread, 0.0), min(t + spread, 1.0)
+    return high > low and any(scene.sees(p, (b0[0] + dx * s, b0[1] + dy * s))
+                              for s in (low + (high - low) * k / TRIES for k in range(TRIES + 1)))
 
 
 def _against(route: Polyline) -> list:
@@ -387,8 +612,8 @@ def _against(route: Polyline) -> list:
 class Comparison:
     """How much of one route lies within reach of another with no wall between."""
 
-    def __init__(self, space: Space, reach: float):
-        self.space, self.reach = space, reach
+    def __init__(self, scene: Scene, reach: float, step: float):
+        self.scene, self.reach, self.step = scene, reach, step  # step: between the places a wall is looked for
         self._kept: dict = {}  # the far ends of routes are shared by many starts
         self._open: dict = {}  # the same without regard to walls
 
@@ -406,20 +631,30 @@ class Comparison:
         def at(t: float) -> tuple:
             return (a0[0] + (a1[0] - a0[0]) * t, a0[1] + (a1[1] - a0[1]) * t)
 
-        half = (high - low) * length / 2
-        middle = at((low + high) / 2)
-        if self.space.clearance.get((int(middle[0]), int(middle[1])), 0) >= half + self.reach + 1:
+        first, last = at(low), at(high)
+        if self.scene.empty(min(first[0], last[0]) - self.reach, min(first[1], last[1]) - self.reach,
+                            max(first[0], last[0]) + self.reach, max(first[1], last[1]) + self.reach):
             return [part]  # nothing anywhere near that could be in between
-        n = max(math.ceil((high - low) * length / SAMPLE), 1)
+        n = max(math.ceil((high - low) * length / self.step), 1)
         marks = [low + (high - low) * i / n for i in range(n + 1)]
-        seen = [_sighted(self.space, at(t), b0, b1, self.reach) for t in marks]
+        seen = [_sighted(self.scene, at(t), b0, b1, self.reach) for t in marks]
         parts: list = []
+
+        def count(low: float, high: float) -> None:
+            if parts and parts[-1][1] >= low:
+                parts[-1] = (parts[-1][0], high)
+            else:
+                parts.append((low, high))
+
         for i in range(n):
-            if seen[i] or seen[i + 1]:
-                if parts and parts[-1][1] >= marks[i]:
-                    parts[-1] = (parts[-1][0], marks[i + 1])
-                else:
-                    parts.append((marks[i], marks[i + 1]))
+            if seen[i] and seen[i + 1]:
+                count(marks[i], marks[i + 1])
+            elif seen[i] or seen[i + 1]:  # sight ends somewhere between: look closer, and count towards too long
+                finer = [marks[i] + (marks[i + 1] - marks[i]) * k / FINER for k in range(FINER + 1)]
+                near = [seen[i], *(_sighted(self.scene, at(t), b0, b1, self.reach) for t in finer[1:-1]), seen[i + 1]]
+                for k in range(FINER):
+                    if near[k] or near[k + 1]:
+                        count(finer[k], finer[k + 1])
         return parts
 
     def at_most(self, route: Polyline, other: Polyline) -> float:
