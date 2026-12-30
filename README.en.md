@@ -169,7 +169,7 @@ The [installation guide](docs/install.md) ([web version](https://mcp.archwiz.net
 | `apply_curtain_panel_pattern` | **write** | Apply and read back confirmed panel class changes in the curtain wall pattern | `curtain-wall` |
 | `preview_facade_panels` | read | Preview an array of facade panels on a wall (needs Tapir 3.2.0 or later) | `facade-generation` |
 | `apply_facade_panels` | **write** | Create the confirmed facade panels | `facade-generation` |
-| `check_walking_distance` | read | Estimate the walking distance from each Zone to designated exits using the shortest path on a grid (pending verification) | `walking-egress-review` |
+| `check_walking_distance` | read | Estimate the walking distance from each Zone to designated exits using the shortest path on a grid, optionally with the repeated walking distance to two stairs (pending verification) | `walking-egress-review` |
 | `list_layers` | read | List layers and their hidden, locked, and wireframe states | `view-category-visibility` |
 | `preview_layer_visibility` | read | Preview showing or hiding layers by keyword | `view-category-visibility` |
 | `apply_layer_visibility` | **write** | Apply and read back confirmed layer visibility changes | `view-category-visibility` |

@@ -368,6 +368,13 @@ def test_result_does_not_depend_on_the_order_elements_are_read_in():
         assert {r["zone"]: r["repeated"] for r in first["zones"]} == {r["zone"]: r["repeated"] for r in again["zones"]}
 
 
+def test_a_floor_too_large_for_the_comparison_is_refused_only_with_it(monkeypatch):
+    monkeypatch.setattr(egress, "MAX_REPEAT_CELLS", 100)
+    with pytest.raises(ArchicadDataError, match="larger cell_m"):
+        corridor_plan().run()
+    assert corridor_plan().run(repeated_distance=False)["zones"]
+
+
 @pytest.mark.parametrize("kw, message", [
     ({"repeated_distance": False, "repeat_limit_m": 10}, "set repeated_distance"),
     ({"repeated_distance": False, "stair_groups": []}, "set repeated_distance"),

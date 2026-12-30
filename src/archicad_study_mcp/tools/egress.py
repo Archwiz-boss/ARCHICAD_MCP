@@ -21,6 +21,7 @@ from archicad_study_mcp.tools.takeoff import _on_story, _relations, _sides, zone
 
 STAIR_KEYWORDS = ["樓梯", "梯間", "安全梯", "特別安全梯", "stair"]
 MAX_CELLS = 400_000
+MAX_REPEAT_CELLS = 80_000  # walkable cells; the repeated distance compares two paths from every one of them
 SILL_MAX_M = 0.05
 HEAD_MIN_M = 1.8
 
@@ -282,6 +283,9 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                     owner.setdefault((gx, gy), z)
                     zone_cells[z].append((gx, gy))
                     cell_zones.setdefault((gx, gy), []).append(z)
+    if repeated_distance and len(owner) > MAX_REPEAT_CELLS:
+        raise ac.ArchicadDataError(f"{len(owner)} walkable cells are too many for the repeated distance; use a larger "
+                                   "cell_m (0.5) or leave repeated_distance off.")
     # doors: bridge cells across the owner wall at the door centre
     other_doors: dict[str, dict] = {}
     doors, door_rows, dbad = _on_story(gw, port, "Door", idx, ["type", "id", "floorIndex", "details"], other_doors)

@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/walking-distance-archicad.md
     title: "Archwiz Bridge domain/walking-distance-archicad.md"
 name: walking-egress-review
-description: Estimates walking distance from each Archicad zone to exits; pending data, no verdict. Read-only. 觸發條件：步行距離、避難步行距離、逃生距離、walking egress。
+description: Estimates walking distance from each Archicad zone to exits; pending data, no verdict. Read-only. 觸發條件：步行距離、避難步行距離、重複步行距離、逃生距離、walking egress。
 ---
 
 # Walking distance review (Archicad)
@@ -24,8 +24,19 @@ Method: `domain/walking-distance-archicad.md`.
 6. Present zones by worst distance with the farthest point; list zones over the limit and zones with no path. For a large zone that no door touches, show its `floor_level_windows`, ask where people walk through and rerun with `passages` (`exit: true` if it leads outside). State that passages are assumptions the user made; shafts are expected to have no path.
 7. Relay `warnings` (hidden layers, overlapping zones) before any number. State the approximation (grid path, cell size, `grid_allowance_m` included) and the pending status.
 
+## Repeated walking distance to two stairs
+
+Method: the section 重複步行距離 of `domain/walking-distance-archicad.md` (建築技術規則建築設計施工編第 95 條第 2 項).
+
+1. Ask whether 第 95 條第 1 項 applies (two or more stairs required). The user decides; do not infer it.
+2. Call `check_walking_distance` with `repeated_distance: true`. Pass the walking limit as `limit_m` (the repeated limit is half of it) or the user's own `repeat_limit_m`; with neither, only lengths are listed. Exclude zones that are not 居室 with `exclude_zone_keywords`.
+3. If `repeated_distance.status` is `undetermined`, show `exits_not_identified_as_stair` and the stairs marked `linked_stair_zones`, ask which belong to the same stair, and rerun with `stair_groups`. Never guess the grouping.
+4. Report per zone `max_repeated_m`, `start_point`, `stairs`, `path_lengths_m` and `separates_at`. `one_stair`, `no_stair`, `incomplete` and `no_separate_route` are findings to report with their `reason`, never a length of 0 and never a pass.
+5. State that the figure errs long in open spaces (8-direction grid), that `separation_m` is this tool's approximation, and list the points the method leaves to the architect (待建築師判斷).
+
 ## Never
 
 - Present the distance as the code-measured value or as compliant.
 - Assume a default walking-distance limit or treat undesignated exterior doors as exits.
+- Present the repeated distance as compliant, or take a zone without a figure as meeting the limit.
 - Call a door with no zone relation an exterior door, or add it to `passages` before the user has confirmed it.
