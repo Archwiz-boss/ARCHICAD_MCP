@@ -238,6 +238,12 @@ def test_two_stair_doors_side_by_side_never_separate():
     assert r["separates_at"] == [None, None]
 
 
+def test_a_stair_next_to_the_start_is_not_called_the_same_way():
+    """From beside one stair door the way to it lies wholly within 2 m of the start; the other way leads far off."""
+    r = repeated(corridor_plan().run(), "走廊")
+    assert r["status"] == "computed" and r["separates_at"].count(None) == 1 and min(r["path_lengths_m"]) < 2.5
+
+
 def test_a_dead_end_that_reaches_only_one_stair_is_not_zero():
     """The second stair lies behind the first: every way to it goes through the first one."""
     p = Plan()
@@ -282,7 +288,7 @@ def test_designated_exits_are_not_taken_for_two_stairs_until_grouped():
     out = p.run(exit_doors=["D-W", "D-E"], limit_m=50)
     r = repeated(out, "走廊")
     assert r["status"] == "undetermined" and "stair_groups" in r["reason"] and "max_repeated_m" not in r
-    assert [e["id"] for e in out["repeated_distance"]["exits_not_identified_as_stair"]] == ["D-W", "D-E"]
+    assert [e["id"] for e in out["repeated_distance"]["exits_not_identified_as_stair"]] == ["D-E", "D-W"]
 
     two = p.run(exit_doors=["D-W", "D-E"], stair_groups=[{"name": "A梯", "doors": ["D-W"]},
                                                           {"name": "B梯", "doors": ["D-E"]}])

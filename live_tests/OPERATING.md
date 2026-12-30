@@ -16,6 +16,7 @@
 | PR 37 | `apply_command_batch_wall`、`reject_batch_unknown_story` | 新增 |
 | PR 40 | `check_walking_distance` 的 `exit_by_guid`、`exit_by_keyword`、`two_exits`、`no_designated_exit`、`door_on_other_story`、`door_not_found` | 新增 |
 | PR 40 | `check_walking_distance`（原案例）、`get_model_summary` | 測試模型多一道牆與一扇門，預期值跟著改 |
+| 重複步行距離 | `check_walking_distance` 的 `repeated_two_stairs`、`repeated_not_grouped` | 新增；測試模型不用改 |
 
 本目錄另有離線測試（`tests/fake_archicad.py` 的假 gateway）。本文的數值是依測試模型手算的預期值，不是實機讀回值。
 
@@ -154,8 +155,10 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | `…:no_designated_exit` | 不指定 | — | — | 報錯，候選列出兩扇門與位置 |
 | `…:door_on_other_story` | `MCP-LIVE-SW` 上那扇門的 GUID | — | — | 報錯，指出門在 `MCP-LIVE-04` |
 | `…:door_not_found` | `MCP-LIVE-EXIT` 加不存在的 ID | — | — | 報錯，不略過找不到的那一個 |
+| `…:repeated_two_stairs` | 兩扇門以 `stair_groups` 當兩座樓梯 | (42, 4) | 東 0.25 × (10 + √2) + 0.354；西 0.25 × (35 + 4√2) + 0.354 | 重複 3.21 m，兩條長 3.21 m、10.52 m |
+| `…:repeated_not_grouped` | 兩扇門都指定、不分組 | — | — | 重複距離 `undetermined`，不給數字 |
 
-表中 `…` 是 `check_walking_distance`。用 `--tool check_walking_distance` 會一次選到這 7 個案例。
+表中 `…` 是 `check_walking_distance`。用 `--tool check_walking_distance` 會一次選到這 9 個案例。
 
 `two_exits` 的 6.14 m 也是「東門被誤當成出口」時第一個案例會得到的值。
 

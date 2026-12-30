@@ -316,10 +316,9 @@ class _Pair:
                           "separates_at": None if first is None else cells[first],
                           "rejoined": 0 if first is None else
                           sum(length for length, hit in zip(lengths[first:], counted[first:]) if hit)})
-        shorter = min(sides, key=lambda s: (s["length"], s["separates_at"] is not None))
         self.after[node] = {"repeated": max(s["repeated"] for s in sides),
                             "rejoined": max(s["rejoined"] for s in sides),
-                            "separates": shorter["separates_at"] is not None, "shorter": shorter["length"],
+                            "separates": any(s["separates_at"] is not None for s in sides),
                             "separates_at": [s["separates_at"] for s in sides]}
         return self.after[node]
 
@@ -370,11 +369,8 @@ class _Solver:
                 repeated = min(repeated, max(length[u], length[v]))
                 rank = (round(repeated, 6), round(max(length[u], length[v]), 6), u, v)
                 if best is None or rank < best["rank"]:
-                    # A way no longer than separation_m from the start cannot be seen to part; it is not called one.
-                    separates = after["separates"] or \
-                        pair.trunk[node] / STRAIGHT + after["shorter"] <= self.reach
                     best = {"rank": rank, "repeated": repeated, "pair": (u, v), "after": after,
-                            "length": (length[u], length[v]), "separates": separates}
+                            "length": (length[u], length[v])}
         return best
 
 
@@ -391,10 +387,11 @@ def repeated_distances(grid: Grid, ways: list, stair_zones: dict[str, str], exit
     else:
         limit, basis = None, None
     listed = [{"name": s.name, "identity": s.identity, "zones": [stair_zones[z] for z in s.zones],
-               "doors": [e.element_id or e.ref for e in s.exits if e.kind == "door"],
+               "doors": sorted(e.element_id or e.ref for e in s.exits if e.kind == "door"),
                "passages": [e.ref for e in s.exits if e.kind == "passage"]} for s in stairs]
     not_told = [{"kind": e.kind, "door": e.ref, "id": e.element_id} if e.kind == "door" else
-                {"kind": e.kind, "passage": e.ref} for e in unknown]
+                {"kind": e.kind, "passage": e.ref}
+                for e in sorted(unknown, key=lambda e: (e.kind, e.element_id, str(e.ref)))]
     ambiguous = bool(unknown) or any(s.identity == "linked_stair_zones" for s in stairs)
     solver = _Solver(grid, stairs, separation_m) if stairs else None
     reasons = {
@@ -417,7 +414,7 @@ def repeated_distances(grid: Grid, ways: list, stair_zones: dict[str, str], exit
             found = solver.cell(c, limit_m) if len(stairs) >= 2 else None
             if found is None:
                 missing.append(c)
-            elif worst is None or found["repeated"] > worst["repeated"]:
+            elif worst is None or round(found["repeated"], 6) > round(worst["repeated"], 6):
                 worst, worst_cell = found, c
         row: dict = {}
         if worst is None:
@@ -439,10 +436,10 @@ def repeated_distances(grid: Grid, ways: list, stair_zones: dict[str, str], exit
                    "path_lengths_m": [round(x, 2) for x in worst["length"]],
                    "separates_at": [None if c is None else grid.point(c) for c in after["separates_at"]],
                    "rejoined_m": round(after["rejoined"] * grid.cell_m, 2)}
-            if not worst["separates"]:
+            if not after["separates"]:
                 row["status"] = "no_separate_route"
-                row["reason"] = ("The two paths never get further apart than separation_m: the whole way to the nearer "
-                                 "of these stairs counts as repeated. This is not a second route.")
+                row["reason"] = ("Neither path ever gets further than separation_m from the other: they count as "
+                                 "repeated all the way. This is not a second route.")
             if limit is not None and worst["repeated"] > limit:
                 row["over_limit_by_m"] = round(worst["repeated"] - limit, 2)
             if limit_m is not None and max(worst["length"]) > limit_m:

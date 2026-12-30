@@ -71,6 +71,20 @@ def walk_result(worst: float, over: float | None, farthest: tuple, exits: dict, 
     }
 
 
+# The two doors of MCP-LIVE-03 taken as two stairs, to check the repeated walking distance on the same model.
+STAIR_W, STAIR_E = "MCP-LIVE-STAIR-W", "MCP-LIVE-STAIR-E"
+REPEAT_INPUTS = {"story": STORY_3, "cell_m": 0.25, "limit_m": 10.0, "exit_doors": [EXIT_DOOR, EXT_DOOR],
+                 "repeated_distance": True}
+
+
+def repeat_result(row: dict, summary: dict) -> dict:
+    """Both doors designated, so the walking distance is that of the case with two exits."""
+    result = walk_result(6.14, None, (5.38, 0.12), {EXIT_DOOR: "exit_doors", EXT_DOOR: "exit_doors"})
+    result["zones"][0]["repeated"] = row
+    result["repeated_distance"] = summary
+    return result
+
+
 SCENARIOS = (
     Scenario("get_version_support", "不讀模型；預期值照 docs/version-support.md 的版本表。", {},
              "版本表寫明支援 25–29、最低 Tapir 3.0.0，只有 28 為部分工具通過。",
@@ -213,6 +227,26 @@ SCENARIOS = (
              "第一個指定有效、第二個找不到，整個呼叫要失敗，不能略過找不到的門繼續算。",
              {"refused": True, "message": "Exit door 'MCP-LIVE-NO-DOOR' not found on story MCP-LIVE-03 (index 2)."},
              adapter="walking_refused", name="door_not_found"),
+    Scenario("check_walking_distance", WALK_MODEL + "兩扇門以 stair_groups 當成兩座樓梯。",
+             REPEAT_INPUTS | {"stair_groups": [{"name": STAIR_W, "doors": [EXIT_DOOR]},
+                                               {"name": STAIR_E, "doors": [EXT_DOOR]}]},
+             "重複最長的起點是 (9.625, 0.125)（欄 42、列 4）。到東門出口線：直 9 格加斜 1 格到欄 43、列 14，再 1 格進線，"
+             "0.25 × (10 + √2) + 0.354 = 3.21 m。到西門出口線：直 35 加斜 4，0.25 × (35 + 4√2) + 0.354 = 10.52 m。"
+             "東門那條整段都在西門那條的 2 m 內，算重複 3.21 m；西門那條在 (7.38, 1.12) 之後離開。重複上限是 10 m 的一半 "
+             "5 m（測試輸入，不是法規值），沒有超過；較長那條超過步行上限 10 m 0.52 m。",
+             repeat_result({"status": "computed", "max_repeated_m": 3.21, "start_point": {"x": 9.62, "y": 0.12},
+                            "stairs": [STAIR_W, STAIR_E], "path_lengths_m": [10.52, 3.21],
+                            "separates_at": [{"x": 7.38, "y": 1.12}, None],
+                            "longer_path_over_walking_limit_by_m": 0.52},
+                           {"status": "computed", "separation_m": 2.0, "limit_m": 5.0}),
+             0.011, adapter="walking", name="repeated_two_stairs"),
+    Scenario("check_walking_distance", WALK_MODEL, REPEAT_INPUTS,
+             "兩扇指定的門都不通往樓梯 Zone，也沒有 stair_groups，不能自行當成兩座樓梯：重複距離回報 undetermined，"
+             "不給數字，兩扇門列在 exits_not_identified_as_stair。步行距離照舊是 6.14 m。",
+             repeat_result({"status": "undetermined"},
+                           {"status": "undetermined", "limit_m": 5.0,
+                            "exits_not_identified_as_stair": [{"id": EXIT_DOOR}, {"id": EXT_DOOR}]}),
+             0.011, adapter="walking", name="repeated_not_grouped"),
     # Long previews: more rows than the 60 a preview lists. Nothing is applied and the tokens are dropped.
     Scenario("preview_create_columns",
              "MCP-LIVE-04 與建材 MCP-LIVE-MATERIAL 存在。只預覽，不套用。",

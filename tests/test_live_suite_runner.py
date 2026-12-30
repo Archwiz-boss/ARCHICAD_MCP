@@ -403,7 +403,8 @@ def test_walking_cases_cover_designation_and_refusals(model):
     report = run_fake(model, selected=["check_walking_distance"])
     rows = {case.id: scenario(report, case.id) for case in WALK_CASES}
     assert set(rows) == {"check_walking_distance"} | {f"check_walking_distance:{name}" for name in (
-        "exit_by_guid", "exit_by_keyword", "two_exits", "no_designated_exit", "door_on_other_story", "door_not_found")}
+        "exit_by_guid", "exit_by_keyword", "two_exits", "no_designated_exit", "door_on_other_story", "door_not_found",
+        "repeated_two_stairs", "repeated_not_grouped")}
     assert all(row["status"] == MATCH for row in rows.values()), rows
     saved = json.dumps(report, ensure_ascii=False)
     assert "Door 28" not in saved and g(34) not in saved and g(61) not in saved
