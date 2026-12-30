@@ -1,7 +1,7 @@
 ---
 type: Skill
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T13:30:00+08:00" }
 sources:
   - id: domain-exterior-openings-review-archicad
     resource: references/exterior-openings-review-archicad.md
@@ -19,7 +19,7 @@ Methods: `references/exterior-openings-review-archicad.md`; zone area limits in 
 
 ## Daylight (採光)
 
-1. `archicad-connect` → `port`; agree stories, habitable-room exclusions (e.g. 浴廁, 儲藏, 管道間, 陽台) and the ratio the user wants to review against (upstream used 1/8 for dwelling rooms; ask the user to confirm the current code).
+1. `archicad-connect` → `port`; agree stories, habitable-room exclusions (e.g. 浴廁, 儲藏, 管道間, 陽台) and the ratio the user wants to review against. Read `references/exterior-openings-review-archicad.md` section 現行條文 first: Article 41 lists ratios only for certain uses (other uses have none there), area below 75 cm does not count, and openings must be within the effective daylight range. The tool applies none of these three.
 2. `get_exterior_openings_by_zone(port, story, exclude_zone_keywords, required_ratio)`.
 3. Table per zone: area, exterior openings, opening area, ratio, `below_required`. Mark `uncertain` openings.
 4. Say clearly: nominal opening area, not glazing; status pending; a professional must verify.
@@ -29,7 +29,7 @@ Methods: `references/exterior-openings-review-archicad.md`; zone area limits in 
 ## Preliminary floor area (容積、樓地板面積)
 
 1. `get_zone_takeoff(port, story)` per story; sum `polygon_area_m2` (or the agreed area property). If `overlapping_zones` is not empty, name the pairs and settle them with the user before summing (read `references/zone-takeoff-archicad.md` section Zone 不可重疊).
-2. Present only as a preliminary massing check. Never as permit area, FAR result or compliance.
+2. Present only to spot early that FAR may be exceeded; not exceeding proves nothing. Do not judge building coverage ratio (建蔽率) from zone areas (`references/archicad-terminology-map.md` section 4). Never as permit area, FAR result or compliance.
 
 ## Parking
 

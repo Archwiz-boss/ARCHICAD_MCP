@@ -1,7 +1,7 @@
 ---
 type: Skill
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T13:30:00+08:00" }
 sources:
   - id: domain-exterior-openings-review-archicad
     resource: references/exterior-openings-review-archicad.md
@@ -16,7 +16,7 @@ Method: `references/exterior-openings-review-archicad.md`, section 高度帶.
 
 ## Steps
 
-1. `archicad-connect` → `port`; agree stories, excluded zones, band depth (default suggestion 0.8 m, confirm with the user) and the ratio to compare against.
+1. `archicad-connect` → `port`; agree stories, excluded zones, band depth (default suggestion 0.8 m, confirm with the user) and the ratio to compare against. Two rule sets apply different room thresholds (`references/exterior-openings-review-archicad.md` section 現行條文): do not drop rooms only because they are 50 ㎡ or less.
 2. `get_exterior_openings_by_zone(port, story, exclude_zone_keywords, required_ratio, band_below_top_m)`.
 3. Table per zone: area, band opening area, band ratio; list openings with `opening_bottom_m` / `opening_top_m` and `zone_top_m`.
 4. Flag a zone as "no effective opening found (pending)" only when `band_area_m2` is the number 0. When it is null the band area is unknown: say so, give `band_area_known_m2` as a partial figure with `band_openings_unknown` openings missing, and never write 0.
