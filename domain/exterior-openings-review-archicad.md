@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "外部開口檢討資料：採光與排煙（Archicad）"
 status: draft
-generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-29T16:30:00Z" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T12:00:00+08:00" }
 sources:
   - id: bim-daylight
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/daylight-area-check.md
@@ -13,12 +13,18 @@ sources:
   - id: tapir
     resource: https://github.com/ENZYME-APD/tapir-archicad-automation
     title: "Tapir Add-On for Archicad（openingRelations、zoneRelations）"
+  - id: law-btr-design
+    resource: https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0070115
+    title: "全國法規資料庫：建築技術規則建築設計施工編"
+  - id: law-fire-equipment
+    resource: https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0120029
+    title: "全國法規資料庫：各類場所消防安全設備設置標準"
 name: exterior-openings-review-archicad
 description: "從 Archicad 取得各 Zone 的外部門窗證據，供居室採光與排煙有效開口的設計檢討：哪些開口算外部、怎麼判斷、面積與高度帶怎麼算，以及為什麼結果一律是待核驗資料而不是合規結論。使用者要檢討採光、排煙窗、無窗居室時讀這份。"
 metadata:
-  version: "1.4"
+  version: "1.5"
   created: "2026-12-21"
-  updated: "2026-12-30"
+  updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [wall-interior-exterior-candidates.md, zone-takeoff-archicad.md, archicad-terminology-map.md]
@@ -26,6 +32,8 @@ metadata:
 ---
 
 # 外部開口檢討資料：採光與排煙（Archicad）
+
+> **待核驗**：本方法只整理模型資料與檢討步驟，不判定合規。本檔的條文值是 AI 於 2026-12-31 從官方網站抄錄，適用與否由建築師核對；以現行條文和主管機關的認定為準。查條文的入口見[建築法規查證入口](building-code-lookup-tw.md)。
 
 ## 邊界（先讀）
 
@@ -88,12 +96,12 @@ Zone 本身讀不到時，不知道屬於哪一層，結果沒有它，別層開
 ## 面積
 
 - **開口面積** = 寬 × 高（標稱尺寸）。這不是玻璃面積，也不是可開啟面積；需要時要另外取得並標示來源。
-- **比率** = 外部開口面積合計 ÷ Zone 多邊形面積。面積定義要和法源要求的一致，不一致時另外說明。
+- **比率** = 外部開口面積合計 ÷ Zone 多邊形面積。面積定義要和法源要求的一致，不一致時另外說明；採光與排煙條文用的是樓地板面積，算到區劃中心線，見下方「現行條文」。
 - 有指定法定比率時，回報「低於指定值」的旗標，仍是待核驗資料。
 
 ## 高度帶（排煙用）
 
-排煙檢討常只計天花板下某個高度帶內的開口。本方法以 Zone 頂部代替天花板：
+排煙條文只計天花板下 80 cm 範圍內的開口（見下方「現行條文」）。本方法以 Zone 頂部代替天花板：
 
 - Zone 頂部 = Archicad 內建屬性「相對於始位樓層的頂部標高」（`General_TopElevationToHomeStory`），已包含地板厚度
 - 開口底部 = 所在牆的始位樓層標高 + 牆的底部偏移 + 窗台高度 − 這一層的標高
