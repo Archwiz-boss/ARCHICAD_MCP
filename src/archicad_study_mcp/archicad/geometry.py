@@ -139,6 +139,11 @@ def region_edges(details: dict) -> list[tuple[float, float, float, float]]:
     return out
 
 
+def inside_region(x: float, y: float, edges: list[tuple]) -> bool:
+    """Whether a point lies in a region given by region_edges, so outside its holes and with its arcs followed."""
+    return sum((y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1) for x1, y1, x2, y2 in edges) % 2 == 1
+
+
 def shared_area(a: list[tuple], b: list[tuple]) -> float:
     """Area that two regions (region_edges) have in common. Between two neighbouring heights of a corner or a crossing
     every edge is straight and none cross, so the width at half height gives the exact area of that strip."""
