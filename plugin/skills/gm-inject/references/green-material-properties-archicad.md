@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "綠建材資料寫入與查詢（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: "2026-12-31T01:15:02+08:00" }
+generated: { by: claude-code/claude-opus-5-6, at: "2026-12-31T01:33:31+08:00" }
 sources:
   - id: bim-gm-schema
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/GM_parameter-schema.md
@@ -66,11 +66,15 @@ Archicad 自訂屬性必須指定適用的分類，這要依專案的分類系�
 | 這次給的 `ValidUntil` | 依據 | 結果 |
 |---|---|---|
 | 有給 | 這次給的日期 | 過期列 `expired_licences`，解析不了列 `unparsed_validity` |
-| 沒給或空白 | 每個元件上既有的 `ValidUntil`，逐元件判定 | 同上，並標 `source: element` 與是哪些元件 |
-| 兩邊都沒有 | 無法判定 | 列 `unknown_validity`（**效期不明**），原因是 `empty`（沒填）或 `not_available`（沒有這個屬性） |
+| 沒給，元件上是同一張證號（或這次沒給證號） | 每個元件上既有的 `ValidUntil`，逐元件判定 | 同上，並標 `source: element` 與是哪些元件 |
+| 沒給，但這次給的證號和元件上的不同（元件上沒填證號也算） | 既有的效期是舊證號的，不能用來證明新標章有效 | 既有效期已過期照樣列 `expired_licences`；否則列 `unknown_validity`，原因 `other_certificate` |
+| 給空白 | 寫完就沒有效期 | 既有效期已過期照樣列 `expired_licences`；否則列 `unknown_validity`，原因 `erased`（這次清掉的） |
+| 兩邊都沒有 | 無法判定 | 列 `unknown_validity`，原因 `empty`（沒填）或 `not_available`（沒有這個屬性） |
 
-- 效期不明不擋下（上游 6.1：缺漏不視為過期），但預覽的 `note` 會寫明，請使用者確認前要先講，並建議補上效期。
-- 元件上既有的效期**讀取失敗**時不發 `plan_token`：可能有過期標章沒被看到。
+- `unknown_validity` 是**效期不明**的標章：寫入後沒有效期，或留著的效期屬於別張標章。`element_valid_until`、`element_cert_no` 是元件上原有的效期與證號。
+- 效期不明與解析不了的日期都不擋下（上游 6.1：缺漏不視為過期），但預覽的 `note` 會寫明，請使用者確認前要先講，並建議補上效期。
+- 證號比對只去掉前後空白，其他寫法不同就當成不同證號。
+- 元件上既有的效期或證號**讀取失敗**時不發 `plan_token`：可能有過期標章沒被看到。
 - 判定用到的既有值也綁在憑證裡；預覽後有變動，套用就拒絕。
 - 寫入用的 `as_of` 不可早於今天，否則拒絕：上游以執行當日判定，用過去的日期會讓已過期的標章通過。晚於今天可以（判定較嚴）。唯讀查詢的 `as_of` 不受限制。
 
@@ -87,7 +91,7 @@ TABC 資料的抓取、材料組（Set）規劃與比對（上游 `GM_update`、
 
 單次預覽憑證的專案前提、套用規則、拒絕或重啟後處理與中斷回報，見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#單次預覽與套用規則) 與 [寫入中斷與結果不明](write-preview-archicad.md#寫入中斷與結果不明)（實測與離線測試範圍見 [測試狀態](write-preview-archicad.md#測試狀態)）。
 
-**綁定的設定**：元件、欄位與值、判定效期的日期（`as_of`）、判定效期用到的元件既有效期（與沒給證號時的既有證號）、可編輯而實際會寫入的項目，以及每個要寫入的欄位在預覽時的值。過期標章的核准（`allow_expired`）不是設定，仍須使用者明確核准。
+**綁定的設定**：元件、欄位與值、判定效期的日期（`as_of`）、判定效期用到的元件既有效期與既有證號、可編輯而實際會寫入的項目，以及每個要寫入的欄位在預覽時的值。過期標章的核准（`allow_expired`）不是設定，仍須使用者明確核准。
 
 ## 不蓋掉預覽後的變更（Archicad 28 已實測，讀取失敗只有離線測試）
 
@@ -118,9 +122,9 @@ TABC 資料的抓取、材料組（Set）規劃與比對（上游 `GM_update`、
 | 多材料組合依 `layerComposition`，否則固定順序；超過 6 個材料時依 `Structure > Finish > Substrate > Other` 分配，其餘列 `unassigned` | `discover`：工具不分配槽位 | 還沒做 | 分配要可重現，同一組材料不論何時做結果要一致。 |
 | `Material.Name` 用 `GBM編號_TABC材料完整名稱`，Material 層只放識別 | `unsupported`：不改建築材料 | 刻意改（上方「對照」） | |
 | 建立複合牆、樓板構造層（含 Core Boundary） | `unsupported` | 刻意改（上方「不做」） | |
-| 6.1 不得未經使用者明確核准就把已失效標章寫進任何綠建材參數（依資料庫 `period` 判定） | `direct`：寫入任何欄位的槽位都判定效期，過期就擋下，使用者明確核准才放行 | 無 | 沒給 `ValidUntil` 時看元件上既有的效期；兩邊都沒有列為效期不明，不擋下。只有離線測試。 |
+| 6.1 不得未經使用者明確核准就把已失效標章寫進任何綠建材參數（依資料庫 `period` 判定） | `direct`：寫入任何欄位的槽位都判定效期，過期就擋下，使用者明確核准才放行 | 無 | 沒給 `ValidUntil` 時看元件上既有的效期。寫入後沒有效期，或留著的是舊證號的效期，列為效期不明，只提示、不擋下。只有離線測試。 |
 | 以**執行當日**比較結束日 | `direct`：預設用執行當日 | 無 | 寫入用的 `as_of` 早於今天會拒絕，晚於今天可以。`as_of` 會綁在預覽憑證上。 |
-| 效期格式異常（缺漏、沒有 `~`、民國年解析失敗）一律視為「未過期」並明列 | `approximate`：解析不了的列 `unparsed_validity`、不視為過期；但沒有 `~` 的單一日期會照樣解析與判定 | 原因不明 | |
+| 效期格式異常（缺漏、沒有 `~`、民國年解析失敗）一律視為「未過期」並明列 | `approximate`：寫入預覽把解析不了的列 `unparsed_validity`、缺漏的列 `unknown_validity`，都寫進 `note`，不視為過期；查詢時兩者都列 `unparsed_validity`；但沒有 `~` 的單一日期會照樣解析與判定 | 原因不明 | |
 | 核准後在回報中明載哪些欄位帶著失效標章 | `direct`：`written_with_expired_licence` | 無 | |
 | 6.2 判斷前讀回資料快照抓取時間並回報，超過 30 天建議更新（不硬擋）；分 `fetchedAt`（確據）與檔案 mtime（推估）兩級且要明示；資料庫不存在要回報下一步而不是報錯 | `discover`：沒有工具；上方「資料來源」只要求回報抓取時間與 30 天 | 還沒做 | 30 天是上游記錄的檢討值（須核驗）。手動回報時不得把 mtime 當成抓取時間。 |
 | 4.1 明細表依類別與證號統計綠建材總面積與使用率 | `approximate`：依證號彙整元件數與效期，沒有面積與使用率 | 還沒做 | 是否達標本專案刻意不判斷（上方「不做」）。`elements` 明細最多回 300 列，超出時沒有另報省略數。 |

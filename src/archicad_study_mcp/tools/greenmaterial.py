@@ -208,6 +208,10 @@ def _blank(value) -> bool:
     return value is None or not str(value).strip()
 
 
+def _same_number(a, b) -> bool:
+    return (_blank(a) and _blank(b)) or str(a).strip() == str(b).strip()
+
+
 def _licence_slots(slots: dict | None) -> dict[str, dict]:
     """The slots that get licence data, with what is written to them. Emptying number and name writes no licence."""
     merged: dict[str, dict] = {}
@@ -219,7 +223,9 @@ def _licence_slots(slots: dict | None) -> dict[str, dict]:
 
 def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today: dt.date) -> dict:
     """Validity of the licence each slot carries after the write: by the date that is written, or else by the date the
-    element holds. A date on neither side is unknown_validity. validity_read holds every value that was used."""
+    element holds. An expired date on the element always counts. Otherwise unknown_validity lists the licences that have
+    no date after the write (none on either side, or the write empties it) and those whose date was entered for another
+    certificate number. validity_read holds every value that was used."""
     expired, unparsed, unknown, read = [], [], [], {}
     asking = []
     for slot, data in licences.items():
@@ -232,8 +238,7 @@ def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today
             unparsed.append(entry)
         elif end < today:
             expired.append(entry)
-    names = [f"{PREFIX}{slot}_{f}" for slot in asking for f in ("ValidUntil", "CertNo")
-             if f == "ValidUntil" or f not in licences[slot]]
+    names = [f"{PREFIX}{slot}_{f}" for slot in asking for f in ("ValidUntil", "CertNo")]
     if names and guids:
         have = _custom_props(gw, port)
         there = [n for n in names if n in have]
@@ -248,26 +253,34 @@ def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today
                 elif "error" not in cell and cell.get("value") is None and not cell.get("undefined"):
                     cell = {"error": "Archicad gave neither a value nor an error"}
                 read[guid, n] = cell
-    groups: dict[tuple, list[str]] = {}
+    groups: dict[tuple, tuple[list, dict, list[str]]] = {}  # one entry for the elements that have the same data
     for slot in asking:
+        data = licences[slot]
         for guid in guids:
-            cell = read[guid, f"{PREFIX}{slot}_ValidUntil"]
+            cell, held = (read[guid, f"{PREFIX}{slot}_{f}"] for f in ("ValidUntil", "CertNo"))
             if "error" in cell:
                 continue  # reported as unreadable; no token is issued
-            text = cell.get("value")
+            text, old_number = cell.get("value"), held.get("value")
             end = parse_valid_until(text)
-            state = "unknown" if _blank(text) else "unparsed" if end is None else "expired" if end < today else None
-            if state:
-                why = text if state != "unknown" else "not_available" if cell.get("not_available") else "empty"
-                number = licences[slot].get("CertNo") or read.get((guid, f"{PREFIX}{slot}_CertNo"), {}).get("value")
-                groups.setdefault((state, slot, number, why), []).append(guid)
-    for (state, slot, number, why), found in groups.items():
-        entry = {"slot": slot, "cert_no": number}
-        on = {"elements": len(found), "guids": found[:SHOWN_ELEMENTS]}
-        if state == "unknown":
-            unknown.append(entry | {"reason": why} | on)
-        else:
-            (expired if state == "expired" else unparsed).append(entry | {"valid_until": why, "source": "element"} | on)
+            number = (data["CertNo"] or None) if "CertNo" in data else old_number
+            why = {"valid_until": text, "source": "element"}
+            if _blank(text):
+                found, why = unknown, {"reason": "not_available" if cell.get("not_available") else "empty"}
+            elif end and end < today:
+                found = expired
+            elif "ValidUntil" in data:  # blank, and written over the date
+                found, why = unknown, {"reason": "erased", "element_valid_until": text}
+            elif "CertNo" in data and "error" not in held and not _same_number(number, old_number):
+                found, why = unknown, {"reason": "other_certificate", "element_valid_until": text,
+                                       "element_cert_no": old_number}
+            elif end is None:
+                found = unparsed
+            else:
+                continue
+            entry = {"slot": slot, "cert_no": number} | why
+            groups.setdefault((id(found), *entry.items()), (found, entry, []))[2].append(guid)
+    for found, entry, on in groups.values():
+        found.append(entry | {"elements": len(on), "guids": on[:SHOWN_ELEMENTS]})
     return {"expired_licences": expired, "unparsed_validity": unparsed, "unknown_validity": unknown,
             "validity_read": read}
 
@@ -410,8 +423,11 @@ def preview_green_material_write_impl(gw, port, element_guids, certified=None, r
     return p | {"plan_token": token, "writes": len(items), "dry_run_failures": fails[:50], "preview_only": True,
                 "note": (("Tapir dryRun; nothing changed. Expired licences block apply unless the user explicitly "
                          "approves them (allow_expired=true).") if p["expired_licences"] else "Tapir dryRun; nothing changed.")
-                + (" The validity of some licences is unknown: neither this write nor the element gives a date "
-                   "(unknown_validity). Tell the user before asking them to confirm." if p["unknown_validity"] else "")
+                + (" The validity of some licences is unknown after this write (unknown_validity): there is no date, "
+                   "this write empties it, or the date on the element was entered for another certificate number. Tell "
+                   "the user before asking them to confirm." if p["unknown_validity"] else "")
+                + (" Some validity dates could not be understood and were not judged (unparsed_validity). Tell the user "
+                   "before asking them to confirm." if p["unparsed_validity"] else "")
                 + SINGLE_USE_NOTE}
 
 
@@ -469,8 +485,9 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                                      slots: dict[str, dict] | None = None, as_of: str | None = None) -> dict:
         """Preview writing green material data to elements. slots: {"Mat1": {"Name": ..., "CertNo": ..., "Category":
         ..., "ValidUntil": ...}, ...}; fields per GM schema v5. Tapir dryRun; flags expired licences. A slot written
-        without ValidUntil is judged by the date the element holds; no date on either side is listed in
-        unknown_validity. as_of may not be before today. plan_token is null when the current value of a field to write
+        without ValidUntil is judged by the date the element holds. unknown_validity lists licences left without a
+        date, also when an empty ValidUntil erases it, and those with a new CertNo but the date of the old one; tell
+        the user. as_of may not be before today. plan_token is null when the current value of a field to write
         or to judge validity by cannot be read (unreadable_fields)."""
         return preview_green_material_write_impl(gateway_provider(), port, element_guids, certified, recycled_ratio,
                                                  acoustic_nrc, slots, as_of)
