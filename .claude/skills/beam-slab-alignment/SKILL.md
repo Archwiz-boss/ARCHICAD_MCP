@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/beam-slab-alignment-archicad.md
     title: "Archwiz Bridge domain/beam-slab-alignment-archicad.md"
 name: beam-slab-alignment
-description: Aligns straight Archicad beam tops with structural slab tops or undersides. Writes after preview and confirmation. 觸發條件：降樑、梁貼樓板底、樑頂貼齊樓板底、梁頂齊樓板頂、beam top to slab。
+description: Aligns Archicad beam tops to structural slab tops or undersides. Writes after preview and confirmation. 觸發條件：降樑、梁貼樓板底、樑頂貼齊樓板底、梁頂齊樓板頂、beam top to slab。
 ---
 
 # Beam top to structural slab (Archicad)
