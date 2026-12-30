@@ -22,12 +22,13 @@
 | Zone 號碼屬性修正 | `apply_zone_numbering_property` | 新增：用自訂屬性 `MCP-LIVE/Finish` 編號，接在裝修代碼案例之後 |
 | 綠建材效期修正 | `reject_green_past_as_of`、`reject_green_existing_expired` | 新增；後者需要測試模型多兩個自訂屬性，沒有就記「沒測」 |
 | 文字修改範圍修正 | `apply_text_edits`、`apply_text_edits_all_stories` | 預覽多比對視窗與範圍；新增不給樓層的案例，接在原案例之後 |
+| DXF 柱外框修正 | `read_dxf_columns` | 新增；讀 `live_tests/columns.dxf`，不讀模型。沒有安裝 ezdxf 就記「沒測」 |
 
 本目錄另有離線測試（`tests/fake_archicad.py` 的假 gateway）。本文的數值是依測試模型手算的預期值，不是實機讀回值。
 
 ## 執行方式
 
-從 repo 根目錄執行。`--list` 不連 Archicad，列出每個案例的代號、工具與前置條件。`--tool` 後面接工具名稱，可以重複指定；選到預覽或套用名稱，會選到所有用到它的案例。拒絕不存在樓層的 `reject_batch_unknown_story` 只用到預覽，`--tool apply_command_batch` 選不到，要加 `--tool preview_command_batch`。
+從 repo 根目錄執行。`read_dxf_columns` 的案例要有 ezdxf，把下面的 `uv run` 改成 `uv run --extra dxf` 才會跑到。`--list` 不連 Archicad，列出每個案例的代號、工具與前置條件。`--tool` 後面接工具名稱，可以重複指定；選到預覽或套用名稱，會選到所有用到它的案例。拒絕不存在樓層的 `reject_batch_unknown_story` 只用到預覽，`--tool apply_command_batch` 選不到，要加 `--tool preview_command_batch`。
 
 ```powershell
 uv run python -m live_tests --list

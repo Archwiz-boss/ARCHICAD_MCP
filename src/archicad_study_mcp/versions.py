@@ -38,7 +38,7 @@ LiveResult = Literal["passed", "ran", "retest"]
 LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("list_archicad_instances", "find_elements", "list_layers", "get_wall_takeoff",
                      "check_collisions", "check_green_material_schema", "read_dxf_layers",
-                     "read_dxf_columns", "read_dxf_beams", "check_wall_orientation", "get_green_material_info",
+                     "read_dxf_beams", "check_wall_orientation", "get_green_material_info",
                      "count_openings_by_zone", "get_stories", "list_properties", "get_element_table",
                      "highlight_elements_by_value", "clear_highlight", "get_zone_takeoff",
                      "get_exterior_openings_by_zone", "preview_place_views",
@@ -76,6 +76,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("preview_green_material_write", "apply_green_material_write"), "retest"),
     # Without a story they now cover the model texts of every story instead of the window in front.
     **dict.fromkeys(("preview_text_edits", "apply_text_edits"), "retest"),
+    # Only closed rectangles are columns now; the live runs before had no open or slanted outlines.
+    "read_dxf_columns": "retest",
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that

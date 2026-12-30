@@ -2,6 +2,7 @@
 
 import base64
 import json
+from importlib.util import find_spec
 from pathlib import Path, PureWindowsPath
 
 import pytest
@@ -237,6 +238,13 @@ def scenario(report, name):
     return next(row for row in report["scenarios"] if row["id"] == name)
 
 
+def assert_matches(row):
+    if row["id"] == "read_dxf_columns" and find_spec("ezdxf") is None:  # an optional package, not installed in CI
+        assert row["status"] == SKIPPED and "ezdxf" in row["reason"], row
+    else:
+        assert row["status"] == MATCH, row
+
+
 def test_catalog_exercises_every_read_case_and_keeps_writes_opt_in(model):
     case_tools = {tool for case in ALL_CASES for tool in case.tools}
     assert case_tools | DEFERRED.keys() == TOOL_POLICY.keys()
@@ -244,8 +252,7 @@ def test_catalog_exercises_every_read_case_and_keeps_writes_opt_in(model):
     report = run_fake(model)
     assert report["stop_reason"] is None
     for case in SCENARIOS:
-        row = scenario(report, case.id)
-        assert row["status"] == MATCH, row
+        assert_matches(scenario(report, case.id))
     for case in (*REJECTIONS, *WRITE_CASES):
         assert scenario(report, case.id)["status"] == SKIPPED
     assert not WRITE_COMMANDS.intersection(model.commands)

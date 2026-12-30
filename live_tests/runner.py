@@ -8,6 +8,8 @@ import base64
 import copy
 import re
 from collections import Counter
+from importlib.util import find_spec
+from pathlib import Path
 
 from mcp.server.mcpserver.exceptions import ToolError
 
@@ -226,6 +228,10 @@ def read_scenario(gw, case, row):
     expected = case.expected
     if case.adapter == "no_gateway":
         result = get_version_support_impl()
+    elif case.adapter == "dxf":  # reads a file of this directory, not the model
+        if find_spec("ezdxf") is None:
+            raise MissingFixture("沒有安裝 ezdxf；請用 uv run --extra dxf 執行。")
+        result = TOOLS[case.tool](**case.inputs | {"path": str(Path(__file__).with_name(case.inputs["path"]))})
     elif case.adapter == "profile":
         reference = profile_reference(gw, case)
         info, picture, fmt = call_tool(case.tool, gw, case.inputs)

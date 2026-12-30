@@ -9,7 +9,7 @@ from archicad_study_mcp.archicad.common import ArchicadDataError
 from archicad_study_mcp.tools import base
 from test_live_suite_runner import (  # noqa: F401 - model is a fixture
     FAILED, MATCH, MISMATCH, REJECTIONS, SKIPPED, STORY_2, STORY_4, WRITE_CASES, WRITE_COMMANDS, model, run_fake,
-    runner, scenario, write_report, STORY, g,
+    assert_matches, runner, scenario, write_report, STORY, g,
 )
 
 from live_tests.safety import Approval, GuardedGateway, StopRun  # noqa: E402 - on sys.path after the import above
@@ -40,7 +40,7 @@ def test_every_case_passes_on_the_fixture_model(model, tmp_path):
     report, asked = run_writes(model)
     assert report["stop_reason"] is None
     for row in report["scenarios"]:
-        assert row["status"] == MATCH, row
+        assert_matches(row)
     assert len(asked) == 1 and STORY_2 in asked[0]
     assert [row["id"] for row in report["scenarios"] if row["wrote"]] == WRITE_IDS
     assert not {"SaveProject", "OpenProject", "Quit", "DeleteElements"}.intersection(model.commands)

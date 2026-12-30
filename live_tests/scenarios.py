@@ -78,6 +78,19 @@ def walk_result(worst: float, over: float | None, farthest: tuple, exits: dict, 
 
 
 SCENARIOS = (
+    Scenario("read_dxf_columns", "不讀 Archicad，讀 live_tests/columns.dxf；要安裝 ezdxf（uv run --extra dxf）。",
+             {"path": "columns.dxf", "layer": "MCP-LIVE-COL"},
+             "單位 mm。五個圖形依序是：封閉矩形 400 × 500、把第一點重複畫在最後的矩形 600 × 800、沒有封閉的四點折線、"
+             "封閉的梯形、半徑 250 的圓。只有兩個矩形與圓是柱。",
+             {"count": 3, "columns": [
+                 {"x": 0.2, "y": 0.25, "width": 0.4, "depth": 0.5, "round": False},
+                 {"x": 2.3, "y": 0.4, "width": 0.6, "depth": 0.8, "round": False},
+                 {"x": 8.0, "y": 0.0, "width": 0.5, "depth": 0.5, "round": True}],
+              "skipped_entities": {"POLYLINE": 2},
+              "skipped_polylines": [{"reason": "not closed", "count": 1, "at": [{"x": 4.0, "y": 0.0}]},
+                                    {"reason": "corners are not right angles", "count": 1,
+                                     "at": [{"x": 6.0, "y": 0.0}]}]},
+             tolerance=0.000001, adapter="dxf"),
     Scenario("get_version_support", "不讀模型；預期值照 docs/version-support.md 的版本表。", {},
              "版本表寫明支援 25–29、最低 Tapir 3.0.0，只有 28 為部分工具通過。",
              {"archicad_versions": [25, 26, 27, 28, 29], "min_tapir_version": "3.0.0",
