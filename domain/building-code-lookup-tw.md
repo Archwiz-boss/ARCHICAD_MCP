@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "建築法規查證入口（台灣）"
 status: draft
-generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T01:20:00+08:00" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T13:35:00+08:00" }
 sources:
   - id: bim-building-code-tw
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/references/building-code-tw.md
@@ -22,7 +22,7 @@ sources:
 name: building-code-lookup-tw
 description: "台灣建築法規檢討時，先查哪一條、去哪裡查、怎麼記錄。任何法規檢討開始前，或要引用條文數值前讀這份。"
 metadata:
-  version: "1.3"
+  version: "1.4"
   created: "2026-12-22"
   updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
@@ -37,7 +37,7 @@ metadata:
 
 AI 不可憑記憶引用法規數值。
 
-容積、防火時效、樓梯、走廊、房高、偵煙六份 Domain 的正文用現行條文（AI 於 2026-12-31 從官方網站抄錄，適用與否由建築師核對），上游 BIM_MCP_study 的數值照錄在各檔檔尾的「上游方法對照」。[外牆開口距離檢討資料](exterior-wall-opening-distance-archicad.md)另有對照第 45、110 條的「現行條文要點」。其他主題的 Domain 裡列的門檻數值仍是「上游記錄的檢討值」，照抄上游的 Domain 與參考檔（`references/building-code-tw.md`），沒有對照現行條文，一律須核驗。上游自己標「待查證」的地方、兩組數值互相衝突的地方，都照樣保留，不替上游選。
+容積、防火時效、樓梯、走廊、房高、偵煙、外部開口（採光與排煙）、停車位、面積計算式、求積分割十份 Domain 和[名詞對照](archicad-terminology-map.md)第 4 節用現行條文（AI 於 2026-12-31 從官方網站抄錄，適用與否由建築師核對），上游 BIM_MCP_study 的數值照錄在各檔檔尾的「上游方法對照」。[外牆開口距離檢討資料](exterior-wall-opening-distance-archicad.md)另有對照第 45、110 條的「現行條文要點」。其他主題的 Domain 裡列的門檻數值仍是「上游記錄的檢討值」，照抄上游的 Domain 與參考檔（`references/building-code-tw.md`），沒有對照現行條文，一律須核驗。上游自己標「待查證」的地方、兩組數值互相衝突的地方，都照樣保留，不替上游選。
 
 要引用數值時，先從下表找到條號，讀現行條文核對，並記下查詢日期。條文會修正，多數條文有但書與適用條件，Domain 裡抄錄的值不能取代查條文。還沒核對條文就引用上游的值時，寫明「上游記錄的檢討值，待核驗」與出處。
 
@@ -51,15 +51,15 @@ AI 不可憑記憶引用法規數值。
 |---|---|---|
 | 天花板淨高 | 第 32 條；樓梯淨高第 35 條；停車樓層淨高第 62 條 | [Zone 高度批次調整](zone-height-batch-archicad.md) |
 | 樓梯寬度、級高、級深、平台、淨高、扶手 | 第 33 至 36 條；安全梯第 97 條；直通樓梯總寬度第 98 條 | [樓梯檢討資料](stair-review-archicad.md) |
-| 居室採光 | 第 41 條 | [外部開口檢討資料](exterior-openings-review-archicad.md) |
+| 居室採光 | 第 41、42 條 | [外部開口檢討資料](exterior-openings-review-archicad.md) |
 | 居室通風 | 第 43 條 | [外部開口檢討資料](exterior-openings-review-archicad.md) |
 | 外牆開口與境界線 | 第 45 條 | [外牆開口距離檢討資料](exterior-wall-opening-distance-archicad.md) |
-| 停車空間設置與尺寸 | 第 59、60 條 | [停車位數量與尺寸檢討](parking-space-check-archicad.md) |
+| 停車空間設置與尺寸 | 第 59 至 62 條；無障礙車位數量第 167-6 條、尺寸查無障礙設施設計規範第八章 | [停車位數量與尺寸檢討](parking-space-check-archicad.md) |
 | 主要構造防火時效 | 第 69 條（是否防火構造）、第 70 條 | [防火時效檢討資料](fire-rating-review-archicad.md) |
 | 防火區劃 | 第 79 至 81 條，11 層以上另查第 83 條；分戶牆第 86 條 | [防火時效檢討資料](fire-rating-review-archicad.md) |
 | 走廊寬度 | 第 92 條；醫院另查醫療機構設置標準；無障礙通路走廊另查無障礙設施設計規範 204 | [走廊淨寬檢討資料](corridor-width-review-archicad.md) |
 | 步行距離、直通樓梯 | 第 93 條；避難層第 94 條；重複步行距離第 95 條第 2 項；安全梯第 96 條 | [避難步行距離檢討資料](walking-distance-archicad.md) |
-| 排煙設備構造 | 第 101 條 | [外部開口檢討資料](exterior-openings-review-archicad.md) |
+| 排煙設備 | 第 100、101 條；各類場所消防安全設備設置標準第 28、188 條。兩套並列 | [外部開口檢討資料](exterior-openings-review-archicad.md) |
 | 防火間隔 | 第 110 條 | [外牆開口距離檢討資料](exterior-wall-opening-distance-archicad.md) |
 | 容積率、容積總樓地板面積 | 第 160 至 162 條（只規定怎麼算）。上限另查基地的都市計畫書、土地使用分區管制要點與地區法規 | [容積與樓地板面積檢討資料](floor-area-review-archicad.md) |
 | 無障礙設施 | 第 167 條、第 167-2 條起，另查建築物無障礙設施設計規範 | [樓梯檢討資料](stair-review-archicad.md) |
