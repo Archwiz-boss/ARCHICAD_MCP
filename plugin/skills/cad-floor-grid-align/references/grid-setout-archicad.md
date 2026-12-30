@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "軸線讀取與建立（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-30T01:38:00Z" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T00:35:26+08:00" }
 sources:
   - id: bim-cad-grid
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/.claude/skills/cad-floor-grid-align/SKILL.md
@@ -13,9 +13,9 @@ sources:
 name: grid-setout-archicad
 description: "讀取 Archicad 軸線工具放置的軸線，並依跨距（公尺）與原點建立正交軸網：先預覽每條軸線位置與編號，確認後建立，再讀回核對。使用者要建立或檢查軸線、柱線時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-30"
+  updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [beam-slab-alignment-archicad.md, write-preview-archicad.md]
@@ -61,3 +61,32 @@ Revit 版從 CAD 圖層讀軸線再建立。Archicad 的 JSON API 與 Tapir 讀�
 同位置在預覽後已多了軸線時，套用仍會照預覽建立而不會拒絕，共通說明見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#重複套用不會被擋)。套用後請檢查模型；不要的可以在 Archicad 用復原退回。
 
 全部軸線都被拒絕，或結果不明時，`note` 會請使用者先檢查模型並看復原步驟名稱，因為依 Tapir 原始碼判斷，被拒絕的項目仍可能已經改動（沒有實機重現）。這兩種情況只有離線測試。
+
+## 上游方法對照
+
+下表照上游 BIM_MCP_study `cad-floor-grid-align` skill 與它指定要讀的 `dwg-floor-grid-align-import.md` 的原文（2026-12-31 讀取，上游提交 `031580c`）列出步驟，以及本專案目前做到哪裡。現況以 `get_grids`、`preview_create_grids`／`apply_create_grids` 的程式行為為準。上游文件註明其中數值皆為建議預設值（單批校準、非通則）。
+
+「本專案現況」的用語：`direct` 可直接做到；`approximate` 用近似的方式做，差異寫在說明；`discover` 要先探索模型或由使用者提供資料；`unsupported` 目前做不到。「差異的原因」只用：軟體不同（註明是哪個概念）、刻意改（註明紀錄出處）、還沒做、原因不明；沒有差異寫「無」。下表的「刻意改（對照與範圍）」指本文件上方「對照與範圍」一節的紀錄。
+
+| 上游（Revit）的步驟 | 本專案（Archicad）現況 | 差異的原因 | 說明 |
+|---|---|---|---|
+| 開工前確認視圖、專案、樓層與既有軸線名稱 | `approximate`：讀得到既有軸線的位置、長度、角度與樓層，讀不到軸號 | 還沒做 | 軸號在軸線符號的 GDL 參數裡，`get_grids` 不讀。 |
+| 連結 CAD 到平面視圖；依檔名樓層代碼批次連結，以使用者給的錨點與兩條軸號平移 | `unsupported`：CAD 熱連結的放置與對位在 Archicad 手動完成 | 刻意改（對照與範圍） | |
+| 由 CAD 軸線圖層建軸線：列候選圖層由使用者選、合併打斷的共線段、`minLengthMm` 預設 3000（文件方法用 1000） | `unsupported`：改由使用者給跨距（`discover`） | 刻意改（對照與範圍） | 紀錄的理由是 JSON API 與 Tapir 讀不到 DWG 內容；DXF 檔本專案讀得到（建柱、建梁用），但沒有由 DXF 建軸線。3000、1000 mm 是上游記錄的檢討值（須核驗）。 |
+| 兩端延伸 `extendMm` 預設 0 | `approximate`：`extension_m` 預設 2 m | 原因不明 | 0 是上游記錄的檢討值（須核驗）。 |
+| 分方向（夾角 ≤ 0.5°）、併線（5 mm，工具約 10 mm）、旋轉柱網與斜向軸線 | `unsupported`：只建沿模型 X、Y 的正交軸網 | 還沒做 | 數值為上游記錄的檢討值（須核驗）。旋轉的圖，跨距建出來會和牆柱對不上。 |
+| 讀 CAD 軸號文字配給軸線（端點 3000 mm 內），並用「不同軸且不重複」偵測圖層選錯 | `discover`：由使用者給 `x_labels`、`y_labels` | 刻意改（對照與範圍） | |
+| 自動命名：直向由左到右、橫向由下到上，一向數字、另一向字母 | `direct`：直向 1、2、3…，橫向 A、B、C… | 無 | 要對調或自訂時給 `x_labels`、`y_labels`。 |
+| 新建軸線的字母**略過 I、O**（只用 24 個字母，`H` 後接 `J`、`N` 後接 `P`），超過 `Z` 接 `AA`，兩碼同樣不含 I、O | `unsupported`：預設字母含 I、O；超過 26 條給 `A1`、`A2`… | 還沒做 | 已決定照上游修正，另案處理。在此之前超過 8 條橫向軸線要自己給 `y_labels`。既有軸線的「重編軸號」在上游是另一套規則。 |
+| 其他命名規則：`X1`／`Y1`（斜向 `S1`）、前綴＋流水號 | `discover`：由使用者把整組名稱放進 `x_labels`、`y_labels` | 還沒做 | |
+| 同批重名加 `'`；專案已有同名加 ` (2)`，確認前列出；預覽可改名、取消勾選 | `unsupported`：不檢查重名 | 還沒做 | |
+| 與既有軸線共線重疊者略過，同名者不建立，逐筆回報 | `unsupported`：預覽只回報既有軸線元件數，照樣建立 | 還沒做 | 見上方「已知限制」。流程第 1 步寫「避免重複建立」，要靠使用者看 `get_grids` 判斷。 |
+| 座標對齊：剪貼簿來源圖可把最左直軸與最下橫軸的交點移到原點 | `approximate`：原點由 `origin_x_m`、`origin_y_m` 指定 | 刻意改（對照與範圍） | |
+| 泡泡端依 CAD 泡泡位置決定，建立後讀回再決定顯示哪端（工具預設上方／右方） | `approximate`：直向由下往上、橫向由左往右建立，不控制符號顯示端 | 還沒做 | Archicad 軸線符號實際顯示在哪一端，未查證。 |
+| 先預覽、確認後建立，指令循序執行 | `direct` | 無 | 單次預覽憑證。 |
+| 單條失敗只回滾該條，其餘照建，逐條列原因 | `direct`：逐筆回報失敗 | 無 | 依 Tapir 原始碼判斷，被拒絕的項目仍可能已改動（見上方說明）。 |
+| 建立後讀回名稱與座標，逐條和預覽比對 | `approximate`：只比對起點，不比終點與軸號 | 原因不明 | |
+| 建立後可釘選 | `unsupported` | 還沒做 | |
+| 由本層牆柱輪廓聯集建樓板外框（不直接描 CAD 外圍線），依打 X 標記與樓梯圖層挖空；已有樓板要提示會疊一片，不自動刪 | `unsupported` | 還沒做 | 上游的工具也只建外框、不挖開口。 |
+| 多視圖自動對位：軸號投票＋軸距比對，只做平移；CAD 旋轉（差 > 0.05°）就拒絕；等距網格有歧義時回報、不放置、不猜 | `unsupported`：在 Archicad 手動對位 | 刻意改（對照與範圍） | 上游的兩個警告手動做時同樣適用：旋轉的圖要先轉正，等距網格要靠軸號確認。0.05° 是上游記錄的檢討值（須核驗）。 |
+| CAD 端選取範圍經剪貼簿清單交給模型端（上游註明目前無對應工具） | `unsupported` | 無 | 兩邊都沒有工具。 |

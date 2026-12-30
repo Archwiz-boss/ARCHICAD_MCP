@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "樓層排序通則（Archicad Story）"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T00:32:00+08:00" }
 sources:
   - id: bim-floor-level-ordering
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/floor-level-ordering.md
@@ -10,9 +10,9 @@ sources:
 name: floor-level-ordering
 description: "Archicad Story 名稱的棟別判別、樓層記號解析與排序通則（基礎 FN/BS → 地下 → 地上與夾層 → 屋突 → 未解析），並核對名稱順序與 Archicad story index 是否一致。報表依樓層排列、10F 排在 2F 前面、判別 B-1F 與 B1F 時使用。"
 metadata:
-  version: "1.1"
+  version: "1.2"
   created: "2026-12-21"
-  updated: "2026-12-28"
+  updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [zone-numbering.md]
@@ -44,3 +44,27 @@ metadata:
 - `B-1F` 與 `B1F` 不合併；`A-1F` 與 `B-1F` 保留兩列。
 - 跳過 0 時：B1F 為 index -1／序號 -1，1F 為 0／1，2F 為 1／2；沒有跳過時兩者相同。
 - `地下一層` → `B1F`；`屋頂詳圖` 不轉；`R-1F` 是 R 棟地上 1F。
+
+## 上游方法對照
+
+下表照上游 BIM_MCP_study `floor-level-ordering.md` v1.0 的原文（2026-12-31 讀取，上游提交 `031580c`）列出每個步驟，以及本專案目前做到哪裡。本專案的現況依程式整理，屬離線比對，沒有在 Archicad 重測。
+
+「本專案現況」的用語：`direct` 可直接做到；`approximate` 用近似的方式做，差異寫在說明；`discover` 要先探索模型或由使用者提供資料；`unsupported` 目前做不到。「差異的原因」只分四種：軟體不同、刻意改、還沒做、原因不明；沒有差異寫「無」。
+
+| 上游（Revit）的步驟 | 本專案（Archicad）現況 | 差異的原因 | 說明 |
+|---|---|---|---|
+| 依 Revit `Level` 名稱解析與排序；固定規則，不看同批其他名稱 | `direct` 改用 Story 名稱，`get_stories` 回傳解析與排序 | 軟體不同 | Level 在 Archicad 最接近 Story（上游 `archicad-terminology-map.md`）。 |
+| 棟別前綴：開頭「1～2 碼英文字母＋`-`」 | `direct` | 無 | |
+| 記號表：`FN`、`BS` 基礎；`B<n>` 地下；`<n>F` 地上；`<n>MF` 夾層（n + 0.5）；`R<n>F` 屋突；`RF` 在最後；其他未解析 | `direct` | 無 | 程式讓 `FN` 排在 `BS` 前面。 |
+| 輸入前處理是「選用」，名稱來自自由命名欄位時建議先做 | `approximate` `get_stories` 與樓層比對預設開啟前處理 | 原因不明 | `use_preprocess=false` 可關掉 `get_stories` 的前處理。 |
+| 前處理轉換：中文數字、`地下<n>層`、`屋突<n>層`、`<n>層`、`屋頂`、`<n>FL`、`R<n>`；「屋頂詳圖」之類不套用 | `direct` | 無 | |
+| 純數字只在「備註（範圍）」欄且整段是數字時才轉成 `<n>F` | `approximate` 一律維持未解析 | 刻意改 | 出處：本檔規則摘要第 4 點。本專案沒有備註欄的輸入。 |
+| 預覽同列原始名稱、前處理結果、解析結果（棟別、類別、數值） | `approximate` 回傳 `name`、`building`、`category`、`sort_value`、`normalized`，沒有單獨的前處理結果 | 原因不明 | 有疑義的名稱（如 `3F-5F`）維持未解析，不猜。 |
+| 排序鍵 `(類別, 數值)`，必須數值排序；多棟時樓層優先，再依棟別 | `direct` | 無 | |
+| 使用者提供主清單順序時以主清單為準 | `unsupported` 沒有傳入主清單的參數 | 還沒做 | |
+| 外部清單比對：完整名稱與去前綴名稱都可當別名，唯一時才算同一樓層 | `approximate` 先比完整名稱，再比解析後的標記（例如「一樓」對到 `1F`）；多個候選就拒絕 | 原因不明 | 全是數字的字串當成 story index，不當樓層名稱。 |
+| `FN` 在樓高型計算中排除，不影響排序 | `direct` 排序照列；高度類計算的樓層排除見 `zone-takeoff-archicad.md` | 無 | |
+| 報表寫入原則：名單以資料來源為準；列不足要插列保留格式、多餘列清空；未知或缺列樓層的數量不可靜默併入相近樓層 | `approximate` 寫回 Excel 依 `excel-workbook-update-archicad.md`（對不到的列出、不猜） | 還沒做 | 插列與清空多餘列的做法沒有寫進本專案的文件。 |
+| 彙總表用公式引用明細樓層小計；明細已完成乘算時彙總表不得再乘一次 | `discover` 由寫回 Excel 的一方遵守 | 還沒做 | 本專案公式欄不覆寫。 |
+| （上游沒有）核對名稱順序與 story index 是否一致；畫面序號可能因「跳過 0」差 1 | `direct` | 軟體不同 | 出處：本檔「Archicad 差異」。 |
+| 驗證清單（`10F` 在 `9F` 後、`B-1F` 與 `B1F` 不合併等） | `direct` | 無 | 見本檔「驗證」。 |
