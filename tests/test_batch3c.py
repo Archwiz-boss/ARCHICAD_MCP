@@ -72,3 +72,21 @@ def test_grids(model):
     assert structure.get_grids_impl(model, 1)["count"] == 5
     with pytest.raises(ArchicadDataError):
         structure.preview_create_grids_impl(model, 1, [6], [8], x_labels=["1"])
+
+
+@pytest.mark.parametrize("index, label", [
+    (0, "A"), (7, "H"), (8, "J"), (12, "N"), (13, "P"), (23, "Z"), (24, "AA"), (25, "AB"), (31, "AH"), (32, "AJ"),
+    (47, "AZ"), (48, "BA"), (599, "ZZ"), (600, "AAA"),
+])
+def test_default_grid_letters_skip_i_and_o(index, label):
+    assert structure.grid_letter(index) == label
+
+
+def test_grid_preview_shows_default_letters_and_keeps_given_labels(model):
+    p = structure.preview_create_grids_impl(model, 1, [6], [3] * 25, label_parameter="AC_MarkerText")
+    letters = [r["label"] for r in p["plan"][2:]]
+    assert letters == list("ABCDEFGHJKLMNPQRSTUVWXYZ") + ["AA", "AB"]
+    out = structure.apply_create_grids_impl(model, 1, p["plan_token"])
+    assert out["success"] and [r["label"] for r in out["created"]][2:] == letters
+    given = structure.preview_create_grids_impl(model, 1, [6], [8], x_labels=["X1", "X2"], y_labels=["I", "O"])
+    assert [r["label"] for r in given["plan"]] == ["X1", "X2", "I", "O"]

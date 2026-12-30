@@ -188,6 +188,18 @@ def get_grids_impl(gw: ArchicadGateway, port: int) -> dict:
             "note": "Grid elements placed with the Grid Tool. Labels are GDL parameters and are not read here."}
 
 
+GRID_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"  # no I or O, which read as 1 and 0
+
+
+def grid_letter(index: int) -> str:
+    """Default letter of the index-th grid line (0 = A): after Z come AA, AB ..., still without I and O."""
+    name, n = "", index + 1
+    while n:
+        n, r = divmod(n - 1, len(GRID_LETTERS))
+        name = GRID_LETTERS[r] + name
+    return name
+
+
 def build_grid_plan(x_spacings_m: list[float], y_spacings_m: list[float], origin_x_m: float = 0.0,
                     origin_y_m: float = 0.0, extension_m: float = 2.0, x_labels: list[str] | None = None,
                     y_labels: list[str] | None = None, story_index: int | None = None,
@@ -201,7 +213,7 @@ def build_grid_plan(x_spacings_m: list[float], y_spacings_m: list[float], origin
     for s in y_spacings_m:
         ys.append(ys[-1] + s)
     xl = x_labels or [str(i + 1) for i in range(len(xs))]
-    yl = y_labels or [chr(ord("A") + i) if i < 26 else f"A{i - 25}" for i in range(len(ys))]
+    yl = y_labels or [grid_letter(i) for i in range(len(ys))]
     if len(xl) != len(xs) or len(yl) != len(ys):
         raise PreviewInputError(f"Need {len(xs)} x labels and {len(ys)} y labels.")
     y0, y1, x0, x1 = ys[0] - extension_m, ys[-1] + extension_m, xs[0] - extension_m, xs[-1] + extension_m
@@ -305,7 +317,9 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                              y_labels: list[str] | None = None, story: str | None = None,
                              label_parameter: str | None = None) -> dict:
         """Preview an orthogonal grid from bay spacings (metres) and an origin: one vertical line per x position and
-        one horizontal line per y position, extended by extension_m. Nothing changes."""
+        one horizontal line per y position, extended by extension_m. Default labels: 1, 2, 3 ... for vertical lines
+        from left to right; A, B, C ... for horizontal lines from bottom to top, without I and O (after Z: AA, AB).
+        x_labels / y_labels are used exactly as given. Each plan line shows its label. Nothing changes."""
         return preview_create_grids_impl(gateway_provider(), port, x_spacings_m, y_spacings_m, origin_x_m,
                                          origin_y_m, extension_m, x_labels, y_labels, story, label_parameter)
 
