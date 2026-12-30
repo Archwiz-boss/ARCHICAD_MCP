@@ -295,3 +295,121 @@ def test_interior_door_can_be_designated_as_exit(floor_with_ext_door):
     z = {r["zone"]: r for r in out["zones"]}
     assert 26 < z["101 辦公室"]["max_walking_m"] < 29
     assert [e["door"] for e in out["exits"]] == [D_STAIR]
+
+
+# ---- 5. doors Archicad relates to no zone are blocked and listed apart
+
+D_REL, D_NOREL = g(420), g(421)
+
+
+def two_rooms(unrelated_door: bool = True):
+    """Rooms A and B share a partition. B has the stair door near y=0.8. A related door joins A and B at the far end of
+    the partition; a second door near y=0.8 has no zone relation and would cut the way out short."""
+    m = FakeArchicad()
+    m.add_story(0, "1F", 0.0)
+    za, zb, zs = g(401), g(402), g(403)
+    m.add_element(za, "Zone", 0, {"numberStr": "A", "name": "左室", "polygonOutline": rect(0, 0, 5, 12)})
+    m.add_element(zb, "Zone", 0, {"numberStr": "B", "name": "右室", "polygonOutline": rect(5, 0, 10, 12)})
+    m.add_element(zs, "Zone", 0, {"numberStr": "S", "name": "樓梯間", "polygonOutline": rect(10.2, 0, 13, 12)})
+    wp, we = g(410), g(411)
+    m.add_element(wp, "Wall", 0, {"begCoordinate": {"x": 5, "y": 0}, "endCoordinate": {"x": 5, "y": 12},
+                                  "begThickness": 0.2})
+    m.add_element(we, "Wall", 0, {"begCoordinate": {"x": 10.1, "y": 0}, "endCoordinate": {"x": 10.1, "y": 12},
+                                  "begThickness": 0.2})
+    door = lambda owner, c: {"libPart": {"name": "Door"}, "ownerElementId": {"guid": owner}, "width": 0.9,
+                             "centerOffset": c}
+    m.add_element(D_REL, "Door", 0, door(wp, 11.4), eid="D-REL")
+    m.add_element(g(422), "Door", 0, door(we, 0.8), eid="D-S")
+    m.relations.update({
+        D_REL: {"openingRelations": {"fromRoom": {"guid": za}, "toRoom": {"guid": zb}}},
+        g(422): {"openingRelations": {"fromRoom": {"guid": zb}, "toRoom": {"guid": zs}}},
+    })
+    if unrelated_door:
+        m.add_element(D_NOREL, "Door", 0, door(wp, 0.8), eid="D-NOREL")
+    return m
+
+
+def walked(out, zone):
+    return next(r for r in out["zones"] if r["zone"] == zone)
+
+
+def test_door_without_zone_relation_is_not_a_shortcut():
+    without = egress.check_walking_distance_impl(two_rooms(unrelated_door=False), 1, "1F")
+    out = egress.check_walking_distance_impl(two_rooms(), 1, "1F")
+    assert walked(out, "A 左室")["max_walking_m"] == walked(without, "A 左室")["max_walking_m"] > 22
+
+    assert out["doors_without_zone_relation"] == [{
+        "door": D_NOREL, "id": "D-NOREL", "libpart": "Door", "x": 5.0, "y": 0.8, "zones": ["A 左室", "B 右室"],
+    }]
+    assert out["undesignated_exterior_doors"] == []
+    by_door = {d["door"]: d for d in out["doors"]}
+    assert by_door[D_NOREL]["exit"] is False and by_door[D_NOREL]["blocked_as_no_zone_relation"] is True
+    assert "blocked_as_undesignated_exterior" not in by_door[D_NOREL]
+    assert "blocked_as_no_zone_relation" not in by_door[D_REL]
+    warning = next(w for w in out["warnings"] if "doors_without_zone_relation" in w)
+    assert warning.startswith("1 door(s)") and "did not report which zone" in warning
+    assert "layer may be hidden" in warning and "exterior" not in warning
+
+    assert without["doors_without_zone_relation"] == []
+    assert not any("doors_without_zone_relation" in w for w in without["warnings"])
+
+
+def test_unrelated_door_spanning_a_partition_does_not_bridge_zones(floor_with_ext_door):
+    m = two_rooms(unrelated_door=False)
+    del m.elements[D_REL]
+    m.add_element(g(430), "Wall", 0, {"begCoordinate": {"x": 0, "y": 0}, "endCoordinate": {"x": 10, "y": 0},
+                                      "begThickness": 0.2})
+    m.add_element(D_NOREL, "Door", 0, {"libPart": {"name": "Door"}, "ownerElementId": {"guid": g(430)}, "width": 2.4,
+                                       "centerOffset": 5.0}, eid="D-WIDE")
+    out = egress.check_walking_distance_impl(m, 1, "1F")
+    row = walked(out, "A 左室")
+    assert row["max_walking_m"] is None
+    assert "no zone relation" in row["warning"] and "exterior" not in row["warning"]
+    assert "no door touches" not in row["warning"]
+
+
+def test_door_touching_no_zone_is_listed_with_no_zones(floor_with_ext_door):
+    floor_with_ext_door.add_element(g(70), "Wall", 0, {"begCoordinate": {"x": 0, "y": 20},
+                                                       "endCoordinate": {"x": 8, "y": 20}, "begThickness": 0.2})
+    floor_with_ext_door.add_element(g(71), "Door", 0, {"libPart": {"name": "Door"}, "ownerElementId": {"guid": g(70)},
+                                                       "width": 0.9, "centerOffset": 4.0}, eid="D-FAR")
+    out = egress.check_walking_distance_impl(floor_with_ext_door, 1, "1F")
+    assert [(d["id"], d["zones"]) for d in out["doors_without_zone_relation"]] == [("D-FAR", [])]
+    assert [d["id"] for d in out["undesignated_exterior_doors"]] == ["D-EXT-1"]
+
+
+def test_no_exits_error_lists_doors_without_zone_relation_apart(floor_with_ext_door):
+    floor_with_ext_door.add_element(g(72), "Door", 0, {"libPart": {"name": "Door"}, "ownerElementId": {"guid": W_MID},
+                                                       "width": 0.9, "centerOffset": 6.0}, eid="D-NOREL")
+    with pytest.raises(ArchicadDataError) as exc:
+        egress.check_walking_distance_impl(floor_with_ext_door, 1, "1F", stair_zone_keywords=[])
+    exterior, unrelated = str(exc.value).split("Doors with no zone relation")
+    assert "Candidate exterior doors" in exterior and "D-EXT-1" in exterior and "D-NOREL" not in exterior
+    assert "did not report which zone" in unrelated and "exit_doors" in unrelated
+    assert "id=D-NOREL" in unrelated and g(72) in unrelated and "(6.0, 2.1)" in unrelated
+
+
+def test_no_exits_error_with_only_unrelated_doors_does_not_call_them_exterior(floor_with_ext_door):
+    floor_with_ext_door.relations.clear()
+    with pytest.raises(ArchicadDataError) as exc:
+        egress.check_walking_distance_impl(floor_with_ext_door, 1, "1F", stair_zone_keywords=[])
+    msg = str(exc.value)
+    assert "Candidate exterior doors" not in msg
+    assert all(i in msg for i in ("D-101", "D-S1", "D-EXT-1"))
+
+
+@pytest.mark.parametrize("kw", [{"exit_doors": ["D-EXT-1"]}, {"exit_door_keywords": ["Exterior"]}])
+def test_designated_door_without_zone_relation_is_still_an_exit(floor_with_ext_door, kw):
+    del floor_with_ext_door.relations[D_EXT]
+    out = egress.check_walking_distance_impl(floor_with_ext_door, 1, "1F", **kw)
+    assert 6.8 < walked(out, "101 辦公室")["max_walking_m"] < 9.5
+    assert out["doors_without_zone_relation"] == [] and out["undesignated_exterior_doors"] == []
+    assert any(e["kind"] == "door" and e["door"] == D_EXT for e in out["exits"])
+
+
+def test_passage_at_a_listed_unrelated_door_opens_the_way():
+    out = egress.check_walking_distance_impl(two_rooms(), 1, "1F")
+    d = out["doors_without_zone_relation"][0]
+    again = egress.check_walking_distance_impl(two_rooms(), 1, "1F",
+                                               passages=[{"x": d["x"], "y": d["y"], "width_m": 0.9}])
+    assert walked(again, "A 左室")["max_walking_m"] < walked(out, "A 左室")["max_walking_m"] - 3
