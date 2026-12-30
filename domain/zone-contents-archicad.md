@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "區域內容清單（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: "2026-12-22T00:00:00Z" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T00:40:10+08:00" }
 sources:
   - id: official-json
     resource: https://archicadapi.graphisoft.com/archicadPythonPackage/archicad.releases.html
@@ -13,9 +13,9 @@ sources:
 name: zone-contents-archicad
 description: "依 Archicad 官方的區域關聯，列出一個樓層每個 Zone 相關的元件並依類型計數。使用者要知道每個房間有哪些家具、燈具、門窗或牆時讀這份；Archicad 25 也能用。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-22"
-  updated: "2026-12-22"
+  updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [opening-count-by-zone.md, zone-takeoff-archicad.md]
@@ -45,3 +45,7 @@ metadata:
 - 「相關」由 Archicad 判定，包含房間內的元件和邊界構件。各類型的判定細節還沒有在實機核對。
 - Zone 需要先更新，移動過的牆或家具才會反映。
 - 只有數量，沒有面積或長度。
+
+## 上游方法對照
+
+上游沒有對應的方法。2026-12-31 在上游 BIM_MCP_study 提交 `031580c` 的 `domain/` 與 `.claude/skills/` 搜尋，沒有找到「逐房間列出相關元件並依類型計數」的條目。本條目依 Graphisoft 官方指令撰寫（見頁首 `sources`），所以沒有 Revit 與 Archicad 的步驟差異表。

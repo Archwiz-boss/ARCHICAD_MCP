@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "綠建材資料寫入與查詢（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-30T04:44:00+08:00" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T00:37:17+08:00" }
 sources:
   - id: bim-gm-schema
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/GM_parameter-schema.md
@@ -16,9 +16,9 @@ sources:
 name: green-material-properties-archicad
 description: "把綠建材標章資料以 Archicad 自訂屬性（沿用 BIM_MCP_study v5 的 64 個 GreenMaterial_* 欄位）寫到元件上，並查詢、彙整與檢查效期；已失效標章未經使用者明確核准不得寫入。使用者要查詢或寫入綠建材資訊時讀這份。"
 metadata:
-  version: "1.1"
+  version: "1.2"
   created: "2026-12-21"
-  updated: "2026-12-30"
+  updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [building-material-review-archicad.md, finish-code-governance-archicad.md, write-preview-archicad.md]
@@ -82,3 +82,35 @@ TABC 資料的抓取、材料組（Set）規劃與比對（上游 `GM_update`、
 - 讀不到的欄位不當成沒變；回覆裡沒有值也沒有錯誤，或屬性型別不明，都算讀不到。預覽時讀不到就不發 `plan_token`，並列出元件與欄位；套用前讀不到就拒絕。兩者都分開說明「讀取失敗」與「屬性不適用於該元件」。
 - 同一組欄位若有兩份預覽，套用第一份改變了值之後，第二份會被拒絕，要重新預覽。
 - 重讀之後到寫入完成之間仍有很短的空檔，這段時間內的變更不會被發現；大量寫入分批送出時，空檔會長一些。
+
+## 上游方法對照
+
+下表照上游 BIM_MCP_study `GM_parameter-schema.md` 與 `GM_catalog.md` 的原文（2026-12-31 讀取，上游提交 `031580c`）列出規則與步驟，以及本專案目前做到哪裡。現況以 `check_green_material_schema`、`get_green_material_info`、`preview_green_material_write`／`apply_green_material_write` 的程式行為為準。上方「## 對照」的三列不重複。
+
+「本專案現況」的用語：`direct` 可直接做到；`approximate` 用近似的方式做，差異寫在說明；`discover` 要先探索模型或由使用者提供資料；`unsupported` 目前做不到。「差異的原因」只用：軟體不同（註明是哪個概念）、刻意改（註明紀錄出處）、還沒做、原因不明；沒有差異寫「無」。
+
+| 上游（Revit）的步驟或規則 | 本專案（Archicad）現況 | 差異的原因 | 說明 |
+|---|---|---|---|
+| v5 六槽位共 64 欄（全域 3、Mat1/2/4/5/6 各 11、Mat3 6） | `direct` | 無 | 欄名相同。 |
+| 資料型別 YESNO、NUMBER、TEXT | `approximate`：schema 檢查只看名稱是否存在、是否可編輯，不檢查型別 | 還沒做 | 型別建錯不會在檢查時發現。 |
+| 三個參數群組（認證與標示、物理與化學性能、國家標準與試驗） | `approximate`：回報屬性所在的群組名稱，不比對分組 | 還沒做 | |
+| 綁定在 ElementType，不綁 Instance 與 Material | `approximate`：值寫在元件上 | 軟體不同（Revit 的 ElementType） | 同一做法的元件要一起選取，漏選的元件沒有資料。 |
+| `load_shared_parameters` 依品類綁定，重複呼叫冪等略過 | `unsupported`：使用者在屬性管理員建立並指定分類 | 刻意改（上方「屬性建立」） | |
+| 寫入時只傳有材料的槽位，未用槽位保持空白 | `direct` | 無 | |
+| 品類未綁定時把缺的欄位列在 `MissingParameters`，不拋例外 | `approximate`：預覽缺屬性就整批拒絕；查詢要 25 個彙整欄位全部存在，缺一個就報錯 | 原因不明 | |
+| Mat3 只有 6 個識別欄位；排第三的材料即使是構造層，試驗資料也不寫 | `direct`：Mat3 傳其他欄位會被拒絕 | 無 | **注意**：第三順位材料的 CNS、TVOC、甲醛資料沒有地方寫。 |
+| 兩材料組合：Mat1 固定是板材（結構層）、Mat2 固定是塗料（面材層），**不可顛倒** | `discover`：槽位由使用者指定，工具不檢查 | 還沒做 | |
+| 多材料組合依 `layerComposition`，否則固定順序；超過 6 個材料時依 `Structure > Finish > Substrate > Other` 分配，其餘列 `unassigned` | `discover`：工具不分配槽位 | 還沒做 | 分配要可重現，同一組材料不論何時做結果要一致。 |
+| `Material.Name` 用 `GBM編號_TABC材料完整名稱`，Material 層只放識別 | `unsupported`：不改建築材料 | 刻意改（上方「對照」） | |
+| 建立複合牆、樓板構造層（含 Core Boundary） | `unsupported` | 刻意改（上方「不做」） | |
+| 6.1 不得未經使用者明確核准就把已失效標章寫進任何綠建材參數（依資料庫 `period` 判定） | `approximate`：**只檢查這次 `slots` 裡給的 `ValidUntil`**。只寫 `CertNo`、`Name` 而不給 `ValidUntil` 時不會標為過期，也不看元件上原有的效期 | 原因不明 | 2026-12-31 離線以替身資料確認。寫入任何槽位時要一併給 `ValidUntil`。 |
+| 以**執行當日**比較結束日 | `approximate`：預覽可用 `as_of` 指定日期，給過去的日期會讓已過期標章通過 | 原因不明 | `as_of` 會綁在預覽憑證上。寫入用途不要給 `as_of`。 |
+| 效期格式異常（缺漏、沒有 `~`、民國年解析失敗）一律視為「未過期」並明列 | `approximate`：解析不了的列 `unparsed_validity`、不視為過期；但沒有 `~` 的單一日期會照樣解析與判定 | 原因不明 | |
+| 核准後在回報中明載哪些欄位帶著失效標章 | `direct`：`written_with_expired_licence` | 無 | |
+| 6.2 判斷前讀回資料快照抓取時間並回報，超過 30 天建議更新（不硬擋）；分 `fetchedAt`（確據）與檔案 mtime（推估）兩級且要明示；資料庫不存在要回報下一步而不是報錯 | `discover`：沒有工具；上方「資料來源」只要求回報抓取時間與 30 天 | 還沒做 | 30 天是上游記錄的檢討值（須核驗）。手動回報時不得把 mtime 當成抓取時間。 |
+| 4.1 明細表依類別與證號統計綠建材總面積與使用率 | `approximate`：依證號彙整元件數與效期，沒有面積與使用率 | 還沒做 | 是否達標本專案刻意不判斷（上方「不做」）。`elements` 明細最多回 300 列，超出時沒有另報省略數。 |
+| 4.2 以圖形覆寫標示有無認證 | `approximate`：`highlight_elements_by_value` 暫時標色 | 軟體不同（Revit 視圖的圖形覆寫；本專案可用的指令只有暫時 highlight） | |
+| 5、目錄 §5：回覆末尾附展示網頁連結；**不得自動開啟**網頁，先問使用者 | `unsupported`：本 repo 沒有展示網頁 | 刻意改（上方「資料來源」） | 「先問再開」的規則見 [green-material-keyword-search.md](green-material-keyword-search.md)。 |
+| 目錄 §1、§2、§2.1：四大類與 `GBMITEM` 代碼、需求意圖對照、8 類建材對 Revit 品類 | `unsupported`：`Category` 是自由文字，工具不檢查也不對照 | 還沒做 | |
+| 目錄 §3：品項的 JSON 資料結構（含起訖日期） | `unsupported`：本 repo 不抓資料 | 刻意改（上方「資料來源」） | |
+| 目錄 §4：性能數值用白話與標準單位，不用 LaTeX 與科學記號 | `unsupported`：沒有這條規定 | 還沒做 | |
