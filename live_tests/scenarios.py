@@ -230,14 +230,19 @@ SCENARIOS = (
     Scenario("check_walking_distance", WALK_MODEL + "兩扇門以 stair_groups 當成兩座樓梯。",
              REPEAT_INPUTS | {"stair_groups": [{"name": STAIR_W, "doors": [EXIT_DOOR]},
                                                {"name": STAIR_E, "doors": [EXT_DOOR]}]},
-             "重複最長的起點是 (9.625, 0.125)（欄 42、列 4）。到東門出口線：直 9 格加斜 1 格到欄 43、列 14，再 1 格進線，"
-             "0.25 × (10 + √2) + 0.354 = 3.21 m。到西門出口線：直 35 加斜 4，0.25 × (35 + 4√2) + 0.354 = 10.52 m。"
-             "東門那條整段都在西門那條的 2 m 內，算重複 3.21 m；西門那條在 (7.38, 1.12) 之後離開。重複上限是 10 m 的一半 "
-             "5 m（測試輸入，不是法規值），沒有超過；較長那條超過步行上限 10 m 0.52 m。",
-             repeat_result({"status": "computed", "max_repeated_m": 3.21, "start_point": {"x": 9.62, "y": 0.12},
-                            "stairs": [STAIR_W, STAIR_E], "path_lengths_m": [10.52, 3.21],
-                            "separates_at": [{"x": 7.38, "y": 1.12}, None],
-                            "longer_path_over_walking_limit_by_m": 0.52},
+             "步行上限 10 m（測試輸入）先篩樓梯。東側（座標約 x < 0.9 到東門）：72 點只有一座在距離內——到東門 "
+             "(10.2, 2.5–3.5) 的直線加 0.354 超過 10 m 的有欄 x=0.125、0.375 各 16 點與 x=0.625 的 5 點，共 37 點；到西門 "
+             "(-0.2, 1.0–2.0) 超過的有 x=9.875、9.625 各 16 點與 x=9.375 的 3 點，共 35 點。其餘 568 點有兩座。重複最長："
+             "起點 (0.625, 1.375)，西門直線 0.825 + 0.354 = 1.18 m，東門直線 9.636 + 0.354 = 9.99 m，兩條往相反方向走，"
+             "2 m 後分開，重複 2 + 0.354 = 2.35 m；重複上限 5 m（步行上限的一半），沒有超過。",
+             repeat_result({"status": "incomplete", "sample_points": 640, "points_with_two_stairs": 568,
+                            "points_with_one_stair": 72, "points_with_no_stair": 0,
+                            "one_stair_points": {"second_over_limit": {"points": 72}},
+                            "least_repeated_pair": {"status": "computed", "stairs": [STAIR_W, STAIR_E],
+                                                    "path_lengths_m": [1.18, 9.99], "max_repeated_m": 2.35,
+                                                    "start_point": {"x": 0.62, "y": 1.38},
+                                                    "separates_at": [None, {"x": 2.61, "y": 1.61}]},
+                            "nearest_pair": {"same_as_least_repeated_pair": True}},
                            {"status": "computed", "separation_m": 2.0, "limit_m": 5.0}),
              0.011, adapter="walking", name="repeated_two_stairs"),
     Scenario("check_walking_distance", WALK_MODEL, REPEAT_INPUTS,

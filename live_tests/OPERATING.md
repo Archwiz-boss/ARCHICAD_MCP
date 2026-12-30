@@ -155,7 +155,7 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | `…:no_designated_exit` | 不指定 | — | — | 報錯，候選列出兩扇門與位置 |
 | `…:door_on_other_story` | `MCP-LIVE-SW` 上那扇門的 GUID | — | — | 報錯，指出門在 `MCP-LIVE-04` |
 | `…:door_not_found` | `MCP-LIVE-EXIT` 加不存在的 ID | — | — | 報錯，不略過找不到的那一個 |
-| `…:repeated_two_stairs` | 兩扇門以 `stair_groups` 當兩座樓梯 | (42, 4) | 東 0.25 × (10 + √2) + 0.354；西 0.25 × (35 + 4√2) + 0.354 | 重複 3.21 m，兩條長 3.21 m、10.52 m |
+| `…:repeated_two_stairs` | 兩扇門以 `stair_groups` 當兩座樓梯，步行上限 10 m | 起點 (0.625, 1.375) | 路徑拉直：西 0.825 + 0.354；東 9.636 + 0.354；分開前 2 m + 0.354 | 重複 2.35 m，兩條長 1.18 m、9.99 m；640 點中 72 點只有一座在距離內，Zone 為 `incomplete` |
 | `…:repeated_not_grouped` | 兩扇門都指定、不分組 | — | — | 重複距離 `undetermined`，不給數字 |
 
 表中 `…` 是 `check_walking_distance`。用 `--tool check_walking_distance` 會一次選到這 9 個案例。

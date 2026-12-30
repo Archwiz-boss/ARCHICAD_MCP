@@ -232,15 +232,15 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                                 exclude_zone_keywords: list[str] | None = None,
                                 passages: list[dict] | None = None, repeated_distance: bool = False,
                                 stair_groups: list[dict] | None = None, repeat_limit_m: float | None = None,
-                                repeat_separation_m: float = 2.0) -> dict:
+                                repeat_separation_m: float | None = None) -> dict:
     if cell_m < 0.1:
         raise ac.ArchicadDataError("cell_m must be at least 0.1 m.")
-    if not repeated_distance and (stair_groups is not None or repeat_limit_m is not None or repeat_separation_m != 2.0):
+    if not repeated_distance and (stair_groups, repeat_limit_m, repeat_separation_m) != (None, None, None):
         raise ac.ArchicadDataError("stair_groups, repeat_limit_m and repeat_separation_m belong to the repeated "
                                    "distance: set repeated_distance to true.")
     if repeat_limit_m is not None and not repeat_limit_m > 0:
         raise ac.ArchicadDataError("repeat_limit_m must be greater than 0.")
-    if not repeat_separation_m >= cell_m:
+    if repeat_separation_m is not None and not repeat_separation_m >= cell_m:
         raise ac.ArchicadDataError("repeat_separation_m must be at least cell_m.")
     table = ac.stories(gw, port)
     st = resolve_story(gw, port, story, table)
@@ -573,6 +573,9 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
             stair_groups, limit_m, repeat_limit_m, repeat_separation_m)
         for row in rows:
             row["repeated"] = per_zone[row["guid"]]
+        repeated["zones_lacking_a_second_stair"] = [
+            row["zone"] for row in rows
+            if row["repeated"]["points_with_two_stairs"] < row["repeated"]["sample_points"]]
     out = {"story": {"index": idx, "name": st.get("name")}, "status": STATUS, "cell_m": cell_m, "limit_m": limit_m,
             "grid_allowance_m": round(allowance, 3),
             "warnings": ac.zone_layer_warnings(gw, port, idx) + overlap_warnings + door_warnings,
@@ -611,7 +614,7 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                                exclude_zone_keywords: list[str] | None = None,
                                passages: list[dict] | None = None, repeated_distance: bool = False,
                                stair_groups: list[dict] | None = None, repeat_limit_m: float | None = None,
-                               repeat_separation_m: float = 2.0) -> dict:
+                               repeat_separation_m: float | None = None) -> dict:
         """Walking distance review data for one story: approximate shortest path on a grid from every part of each
         zone, through interior doors, to the nearest designated exit only (stair zones matched by stair_zone_keywords
         or default stair keywords, doors into them, doors designated via exit_doors by GUID or Element ID, doors whose
@@ -624,13 +627,18 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         when it leads outside. They are the user's assumption and are not checked against the model.
 
         repeated_distance true adds, per zone and in repeated_distance, the repeated walking distance to two stairs
-        (建築技術規則建築設計施工編第 95 條第 2 項; ask the user whether it applies): the longest length that the paths
-        from one place to two different stairs share, also beyond the room door. Each stair zone is one stair with all
-        its doors. Designated exits that lead into no stair zone, and stair zones that open into each other, are
-        undetermined until stair_groups says which belong together:
+        (建築技術規則建築設計施工編第 95 條第 2 項; ask the user whether it applies). From each place the shortest routes to
+        two stairs are straight where the line is free and turn at corners; what lies within repeat_separation_m
+        (default 2 m, a project default, not in the code) of the other route with no wall between counts, also after
+        they have parted and beyond the room door. Stairs farther than limit_m (the 第 93 條 walking limit; equal is
+        within) are not paired: places with only one or no stair are counted and listed, get no length, and the zone
+        is incomplete, one_stair or no_stair. Without limit_m nothing is filtered and the result says so. Two readings
+        are listed per zone and neither is chosen: least_repeated_pair and nearest_pair (the two nearest stairs).
+        Each stair zone is one stair with all its doors. Designated exits that lead into no stair zone, and stair
+        zones that open into each other, are undetermined until stair_groups says which belong together:
         [{"name", "zones": [label or GUID], "doors": [GUID or Element ID], "passages": [index from 0]}].
-        The repeated limit is repeat_limit_m, else limit_m / 2, else none. repeat_separation_m: paths closer than
-        this with no wall between still count as repeated. Fewer than two stairs is reported as a status, never as 0.
+        The repeated limit is repeat_limit_m, else limit_m / 2, else none. Two routes further apart than
+        repeat_separation_m count as separate even in one wide corridor, so tell the user to check such places.
 
         Read-only; status is always pending, never a verdict."""
         return check_walking_distance_impl(gateway_provider(), port, story, cell_m, limit_m, stair_zone_keywords,

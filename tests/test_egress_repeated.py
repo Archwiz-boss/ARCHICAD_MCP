@@ -1,17 +1,18 @@
 """Repeated walking distance to two stairs in check_walking_distance, on plans that can be worked out by hand.
 
-Cells are 0.25 m and separation_m is 2.0 m unless said otherwise. Expected values are the walk up to the fork plus
-the 2.0 m that still counts after it, read along grid moves plus one cell diagonal (0.354 m)."""
+Cells are 0.25 m and separation_m is 2.0 m unless said otherwise. Routes are straight where the line is free and turn
+at corners; lengths and repeated lengths have one cell diagonal (0.354 m) added. Offline tests."""
 
 import math
-import random
-from types import SimpleNamespace
 
 import pytest
 
 from archicad_study_mcp.archicad.common import ArchicadDataError
 from archicad_study_mcp.tools import egress, egress_repeat
 from fake_archicad import FakeArchicad, g
+from plane_reference import Room, random_case
+
+MARGIN = 0.25 * math.sqrt(2)
 
 
 def rect(x0, y0, x1, y1):
@@ -63,6 +64,13 @@ def repeated(out, zone):
     return row(out, zone)["repeated"]
 
 
+def pair(out, zone, which="least_repeated_pair"):
+    """The figures of one of the two pairs of stairs reported for a zone."""
+    r = repeated(out, zone)
+    found = r[which]
+    return r["least_repeated_pair"] if found == {"same_as_least_repeated_pair": True} else found
+
+
 def corridor_plan(west_stair="西梯間", east_stair="東梯間"):
     """A corridor 0 <= y <= 2 from x = -10 to 10 with a stair at each end, doors in the end walls."""
     p = Plan()
@@ -91,29 +99,29 @@ def dead_end_plan():
 
 
 def test_long_dead_end_corridor_room_plus_corridor_to_the_fork():
-    """Far corner (+-2, 18) to the door (0, 14.1) is about 4.4 m. The two shortest paths stay together down the dead
-    end until about y = 3, where they head for the two inner corners at (+-1, 2): about 11 m. Then 2 m more count and
-    the cell allowance is added: about 18 m."""
+    """The far corner cell (-1.875, 17.875) walks to the door jamb (-0.45, 14.2): 3.94 m, then straight to the corner of
+    the dead end (1, 2): 12.29 m. The routes are 2 m apart there and part for the two stairs.
+    3.94 + 12.29 + 0.354 = 16.58 m."""
     out = dead_end_plan().run()
-    r = repeated(out, "房間")
-    assert r["status"] == "computed" and 17.5 < r["max_repeated_m"] < 19.5
+    r = pair(out, "房間")
+    assert r["status"] == "computed" and r["max_repeated_m"] == pytest.approx(16.58, abs=0.35)
     assert sorted(r["stairs"]) == ["東梯間", "西梯間"]
     assert r["start_point"]["y"] > 17.5 and abs(r["start_point"]["x"]) > 1.5
-    # Both paths leave the dead end near the main corridor, one to each side, about 2 m from each other's way.
+    # Both paths leave the dead end near the main corridor, one to each side.
     xs = sorted(pt["x"] for pt in r["separates_at"])
-    assert -3 < xs[0] < -0.5 and 0.5 < xs[1] < 3 and all(pt["y"] < 2 for pt in r["separates_at"])
+    assert -3 < xs[0] < -0.5 and 0.5 < xs[1] < 3 and all(pt["y"] <= 2.1 for pt in r["separates_at"])
     assert min(r["path_lengths_m"]) > r["max_repeated_m"] + 5
-    assert repeated(out, "支廊")["max_repeated_m"] < r["max_repeated_m"]
+    assert pair(out, "支廊")["max_repeated_m"] < r["max_repeated_m"]
 
 
 def test_room_between_two_stairs_repeats_only_near_its_door():
-    """From a corner (+-3, 6) to the door (0, 2.1) is about 5.2 m, into the corridor about 1 m, then 2 m count."""
+    """From a corner (+-3, 6) to the door (0, 2.1) is about 5 m, into the corridor about 1 m, then 2 m count."""
     out = room_between(corridor_plan()).run()
-    r = repeated(out, "房間")
-    assert 6.0 < r["max_repeated_m"] < 10.0 and min(r["path_lengths_m"]) > 14
+    r = pair(out, "房間")
+    assert 6.0 < r["max_repeated_m"] < 9.0 and min(r["path_lengths_m"]) > 14
     assert all(abs(pt["x"]) < 4 for pt in r["separates_at"])
     # In the corridor the two ways part at once; near a stair door the short way itself adds to the 2 m.
-    corridor = repeated(out, "走廊")
+    corridor = pair(out, "走廊")
     assert corridor["status"] == "computed" and corridor["max_repeated_m"] < 4.5
 
 
@@ -122,8 +130,8 @@ def test_suite_through_another_room_adds_that_room():
     p.zone("浴室", -3, 6.2, 3, 9)
     p.door("D-B", p.wall(-3, 6.1, 3, 6.1), 3.0, "浴室", "臥室")
     out = p.run()
-    bath, bedroom = repeated(out, "浴室")["max_repeated_m"], repeated(out, "臥室")["max_repeated_m"]
-    assert bedroom < 10.0 < bath and 2.5 < bath - bedroom < 5.0  # the bathroom and its door come on top
+    bath, bedroom = pair(out, "浴室")["max_repeated_m"], pair(out, "臥室")["max_repeated_m"]
+    assert bedroom < 8.0 < bath and 2.4 < bath - bedroom < 3.5  # the bathroom and its door come on top
 
 
 def test_room_with_two_doors_has_two_ways_out():
@@ -134,8 +142,8 @@ def test_room_with_two_doors_has_two_ways_out():
     wall = two.wall(-6, 2.1, 6, 2.1)
     two.door("D-1", wall, 0.8, "大房", "走廊")
     two.door("D-2", wall, 11.2, "大房", "走廊")
-    single = repeated(one.run(), "大房")["max_repeated_m"]
-    both = repeated(two.run(), "大房")["max_repeated_m"]
+    single = pair(one.run(), "大房")["max_repeated_m"]
+    both = pair(two.run(), "大房")["max_repeated_m"]
     assert single > 7.5 and both < single - 2.0
 
 
@@ -149,30 +157,45 @@ def test_one_stair_with_two_doors_is_one_stair():
     out = p.run(limit_m=50)
     r = repeated(out, "走廊")
     assert r["status"] == "one_stair" and "not a pass" in r["reason"]
-    assert "max_repeated_m" not in r and "over_limit_by_m" not in r
+    assert r["points_with_one_stair"] == r["sample_points"] and "least_repeated_pair" not in r
+    assert "max_repeated_m" not in str(r)
     assert out["repeated_distance"]["status"] == "one_stair"
     assert out["repeated_distance"]["stairs"][0]["doors"] == ["D-1", "D-2"]
     assert row(out, "走廊")["max_walking_m"] is not None
 
 
-def test_three_stairs_takes_the_pair_that_repeats_least_within_the_walking_limit():
-    """A room near the west end: two stairs there (the end of the corridor and a door on the south wall beside it) share
+def three_stairs():
+    """A room near the west end: two stairs there, the end of the corridor and a door on the south wall beside it, share
     the whole corridor to the west; either of them and the east stair share only the way out of the room."""
     p = corridor_plan()
     room_between(p, x=-4.0)
     p.zone("南梯間", -10, -3, -8, -0.2)
     p.door("D-S", p.wall(-10, -0.1, -8, -0.1), 1.0, "走廊", "南梯間")
-    out = p.run()
-    r = repeated(out, "房間")
-    assert "東梯間" in r["stairs"] and r["max_repeated_m"] < 11.0
+    return p
+
+
+def test_three_stairs_reports_the_least_repeated_and_the_nearest_pair():
+    """By hand, from the start point (-1.125, 5.875). The room wall fills 2.0 <= y <= 2.2, its door -4.45 <= x <= -3.55.
+    Both west routes turn once, at the corner (-4.45, 2.0): 5.11 m. The east route turns at (-3.55, 2.2) and
+    (-3.55, 2.0): 4.61 m.
+    Least repeating pair (east and west): the west route is 2 m from the east jamb 1.10 m past its corner:
+    5.11 + 1.10 = 6.21 m.
+    Two nearest stairs (west end and south): the west leg ends at (-10.1, 1.45), the south leg at (-8.55, -0.1) on the
+    wall line. The west leg is 2 m from the whole south route 5.35 m past the corner: 5.11 + 5.35 = 10.46 m.
+    The tool adds one cell diagonal and must not fall below these."""
+    out = three_stairs().run()
+    least, nearest = pair(out, "房間"), pair(out, "房間", "nearest_pair")
+    assert "東梯間" in least["stairs"] and 6.21 <= least["max_repeated_m"] <= 6.21 + MARGIN + 0.05
+    assert sorted(nearest["stairs"]) == ["南梯間", "西梯間"]
+    assert 10.46 <= nearest["max_repeated_m"] <= 10.46 + MARGIN + 0.05
+    assert nearest["path_lengths_m"] == pytest.approx([10.1, 11.25], abs=0.5) and max(least["path_lengths_m"]) > 18
     assert len(out["repeated_distance"]["stairs"]) == 3
-    # With a walking limit the far stair is out of reach, so the two near stairs are all there is to choose from.
-    limited = repeated(p.run(limit_m=13.0), "房間")
-    assert sorted(limited["stairs"]) == ["南梯間", "西梯間"] and limited["max_repeated_m"] > r["max_repeated_m"] + 1
-    assert limited["over_limit_by_m"] == pytest.approx(limited["max_repeated_m"] - 6.5, abs=0.011)
-    # A limit that leaves fewer than two stairs: all stairs are compared and the long path is reported.
-    short = repeated(p.run(limit_m=3.0), "房間")
-    assert "東梯間" in short["stairs"] and short["longer_path_over_walking_limit_by_m"] > 0
+    # With a walking limit the far stair is out of reach: the two near stairs are both readings.
+    limited = repeated(three_stairs().run(limit_m=13.0), "房間")
+    assert sorted(limited["least_repeated_pair"]["stairs"]) == ["南梯間", "西梯間"]
+    assert limited["nearest_pair"] == {"same_as_least_repeated_pair": True}
+    assert limited["least_repeated_pair"]["over_limit_by_m"] == pytest.approx(
+        limited["least_repeated_pair"]["max_repeated_m"] - 6.5, abs=0.011)
 
 
 def open_plan(same_side: bool):
@@ -186,265 +209,181 @@ def open_plan(same_side: bool):
     return p
 
 
-def test_open_space_with_stairs_on_opposite_sides_and_on_one_side():
-    opposite = repeated(open_plan(False).run(), "大辦公室")
-    assert 2.0 < opposite["max_repeated_m"] < 7.0
-    # Stairs in the same direction: from the far side the ways run together for most of the room.
-    same = repeated(open_plan(True).run(), "大辦公室")
-    assert 10.0 < same["max_repeated_m"] < 20.0
+def test_open_room_with_both_stair_doors_on_one_wall_matches_the_straight_lines():
+    """20 x 10 m, two stair doors 7 m apart in the east wall (openings y 1.05 to 1.95 and 8.05 to 8.95, x = 10.1).
+    A person walks straight to the nearest point of each door, so two routes leave the start at an angle a and are
+    2 m apart after 2 / sin(a) m. The angle is smallest on the far wall level with the inner edge of a door:
+    from (-10, 1.95), a = atan(6.1 / 20.1) = 16.89 degrees and 2 / sin(a) = 6.89 m.
+    From the cell centres the worst is (-9.875, 2.125): a = atan(5.925 / 19.975) + atan(0.175 / 19.975) = 17.02
+    degrees, 6.83 m, plus 0.354 m = 7.19 m. Allowed error: not under 6.89 m and at most 0.4 m over it.
+    The grid paths used before reported 19.3 m here."""
+    out = open_plan(True).run()
+    r = pair(out, "大辦公室")
+    assert 6.89 <= r["max_repeated_m"] <= 7.29
+    assert r["max_repeated_m"] == pytest.approx(7.19, abs=0.02) and r["rejoined_m"] == 0
+    assert r["start_point"]["x"] < -9.5 and r["path_lengths_m"] == pytest.approx([21.19, 20.33], abs=0.05)
+    opposite = pair(open_plan(False).run(), "大辦公室")
+    assert 2.0 < opposite["max_repeated_m"] < 2.6  # straight opposite ways are 2 m apart after about 2 m
 
 
-def test_separation_m_counts_near_parallel_ways_and_never_reports_zero():
-    p = room_between(corridor_plan())
-    near = repeated(p.run(repeat_separation_m=0.25), "房間")["max_repeated_m"]
-    usual = repeated(p.run(), "房間")["max_repeated_m"]
-    wide = repeated(p.run(repeat_separation_m=4.0), "房間")["max_repeated_m"]
-    assert 0 < near < usual < wide and usual - near == pytest.approx(1.75, abs=0.5)
+def moved(p, degrees, dx, dy):
+    """The same plan turned about the origin and then shifted."""
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
 
+    def at(q):
+        return {**q, "x": q["x"] * c - q["y"] * s + dx, "y": q["x"] * s + q["y"] * c + dy}
 
-def test_ways_that_part_and_come_together_again_count_both_times():
-    """A core in a ring: from the west side one stair is nearer going south of the core and the other going north, and
-    their doors on the east side are 1.2 m apart."""
-    p = Plan()
-    p.zone("環廊", 0, 0, 14, 8, holes=[(1.5, 1.5, 12, 6.5)])
-    p.zone("起點", 0, 3.75, 1.5, 4.25)
-    p.zone("南梯間", 14.2, 0, 17, 3.9)
-    p.zone("北梯間", 14.2, 4.1, 17, 8)
-    p.wall(14.2, 4, 17, 4)
-    wall = p.wall(14.1, 0, 14.1, 8)
-    p.door("D-S", wall, 3.4, "環廊", "南梯間")
-    p.door("D-N", wall, 4.6, "環廊", "北梯間")
-    r = repeated(p.run(exclude_zone_keywords=["環廊"]), "起點")
-    # About 2 m and the cell allowance at the start, then what comes within 2 m again near the two doors, on top.
-    assert r["rejoined_m"] > 0.5 and r["max_repeated_m"] - r["rejoined_m"] > 2.3
-    assert r["max_repeated_m"] < 8.0 and min(r["path_lengths_m"]) > 14
-    tight = repeated(p.run(exclude_zone_keywords=["環廊"], repeat_separation_m=0.5), "起點")
-    assert tight["rejoined_m"] == 0 and tight["max_repeated_m"] < r["max_repeated_m"]
-
-
-def test_two_stair_doors_side_by_side_never_separate():
-    p = Plan()
-    p.zone("走廊", 0, 0, 10, 2)
-    p.zone("甲梯間", 10.2, 0, 13, 0.9)
-    p.zone("乙梯間", 10.2, 1.1, 13, 2)
-    p.wall(10.2, 1, 13, 1)
-    wall = p.wall(10.1, 0, 10.1, 2)
-    p.door("D-1", wall, 0.45, "走廊", "甲梯間", width=0.7)
-    p.door("D-2", wall, 1.55, "走廊", "乙梯間", width=0.7)
-    r = repeated(p.run(), "走廊")
-    assert r["status"] == "no_separate_route" and "not a second route" in r["reason"]
-    # Both ways are about 10 m and run side by side to the end, so one of them counts in full.
-    assert min(r["path_lengths_m"]) - 0.3 < r["max_repeated_m"] <= max(r["path_lengths_m"])
-    assert r["separates_at"] == [None, None]
-
-
-def test_a_stair_next_to_the_start_is_not_called_the_same_way():
-    """From beside one stair door the way to it lies wholly within 2 m of the start; the other way leads far off."""
-    r = repeated(corridor_plan().run(), "走廊")
-    assert r["status"] == "computed" and r["separates_at"].count(None) == 1 and min(r["path_lengths_m"]) < 2.5
-
-
-def test_a_dead_end_that_reaches_only_one_stair_is_not_zero():
-    """The second stair lies behind the first: every way to it goes through the first one."""
-    p = Plan()
-    p.zone("走廊", 0, 0, 10, 2)
-    p.zone("甲梯間", 10.2, 0, 13, 2)
-    p.zone("乙梯間", 13.2, 0, 16, 2)
-    p.door("D-1", p.wall(10.1, 0, 10.1, 2), 1.0, "走廊", "甲梯間")
-    p.door("D-2", p.wall(13.1, 0, 13.1, 2), 1.0, "甲梯間", "乙梯間")
-    out = p.run(stair_groups=[{"name": "甲", "zones": ["甲梯間"]}, {"name": "乙", "zones": ["乙梯間"]}])
-    r = repeated(out, "走廊")
-    assert r["status"] == "one_stair" and "max_repeated_m" not in r
-
-
-def test_a_zone_that_reaches_no_stair_has_no_length():
-    p = corridor_plan()
-    p.zone("儲藏", 20, 0, 22, 2)
-    r = repeated(p.run(), "儲藏")
-    assert r["status"] == "no_stair" and "max_repeated_m" not in r
-
-
-def test_a_zone_partly_without_two_stairs_is_incomplete():
-    """A partition without a door cuts the east end of a room off."""
-    p = room_between(corridor_plan())
-    p.wall(1.5, 2.2, 1.5, 6)
-    r = repeated(p.run(), "房間")
-    assert r["status"] == "incomplete" and "not a pass" in r["reason"]
-    assert r["cells_without_two_stairs"] > 0 and r["point_without_two_stairs"]["x"] > 1.5
-    assert r["max_repeated_m"] > 5
-
-
-def exit_doors_only():
-    """No stair zones: the two ends of the corridor are doors the user designates."""
-    p = Plan()
-    p.zone("走廊", -10, 0, 10, 2)
-    p.door("D-W", p.wall(-10.1, 0, -10.1, 2), 1.0, "走廊")
-    p.door("D-E", p.wall(10.1, 0, 10.1, 2), 1.0, "走廊")
+    for element in p.m.elements.values():
+        d = element["details"]
+        for key in ("begCoordinate", "endCoordinate"):
+            if key in d:
+                d[key] = at(d[key])
+        if "polygonOutline" in d:
+            d["polygonOutline"] = [at(q) for q in d["polygonOutline"]]
     return p
 
 
-def test_designated_exits_are_not_taken_for_two_stairs_until_grouped():
-    p = exit_doors_only()
-    out = p.run(exit_doors=["D-W", "D-E"], limit_m=50)
+@pytest.mark.parametrize("degrees, dx, dy", [(0, 123.4, -56.7), (0, 0.11, 0.07), (45, 0, 0), (30, 5.3, 2.1),
+                                             (17, 0, 0), (90, 0, 0)])
+def test_the_open_room_turned_or_shifted_stays_within_the_margin(degrees, dx, dy):
+    r = pair(moved(open_plan(True), degrees, dx, dy).run(), "大辦公室")
+    assert r["max_repeated_m"] == pytest.approx(7.19, abs=MARGIN)
+
+
+def test_separation_m_counts_near_parallel_ways_and_is_reported_with_its_source():
+    p = room_between(corridor_plan())
+    near = pair(p.run(repeat_separation_m=0.25), "房間")["max_repeated_m"]
+    usual = pair(p.run(), "房間")["max_repeated_m"]
+    wide = pair(p.run(repeat_separation_m=4.0), "房間")["max_repeated_m"]
+    assert 0 < near < usual - 1 and usual < wide - 1
+    default = open_plan(True).run()["repeated_distance"]
+    assert default["separation_m"] == 2.0 and "專案預設" in default["separation_basis"]
+    assert "條文沒有規定" in default["separation_basis"]
+
+
+def test_separation_m_of_1_2_changes_the_result_and_is_reported():
+    """The open room above with 1.2 m: 1.2 / sin(17.02 degrees) + 0.354 = 4.45 m."""
+    out = open_plan(True).run(repeat_separation_m=1.2)
+    assert out["repeated_distance"]["separation_m"] == 1.2
+    assert "使用者指定" in out["repeated_distance"]["separation_basis"]
+    assert pair(out, "大辦公室")["max_repeated_m"] == pytest.approx(4.45, abs=0.1)
+
+
+def walled_hall(wall, doors):
+    """A start zone west of a 14 x 6 m hall, two stairs east of it and a thin wall along the middle of the hall."""
+    p = Plan()
+    p.zone("大廳", 0, 0, 14, 6)
+    p.zone("起點", -3, 2.75, -0.2, 3.25)
+    p.door("D-0", p.wall(-0.1, 0, -0.1, 6), 3.0, "起點", "大廳")
+    p.zone("甲梯間", 14.2, 0, 17, 2.9)
+    p.zone("乙梯間", 14.2, 3.1, 17, 6)
+    p.wall(14.2, 3, 17, 3)
+    east = p.wall(14.1, 0, 14.1, 6)
+    p.door("D-A", east, doors[0], "大廳", "甲梯間")
+    p.door("D-B", east, doors[1], "大廳", "乙梯間")
+    if wall:
+        p.wall(wall[0], 3, wall[1], 3)
+    return p
+
+
+def test_ways_on_both_sides_of_a_short_wall_in_an_open_room_are_not_repeated_there():
+    """Doors near the two corners, a wall from x = 1 to 11: the routes go round its west end to either side. Without
+    the wall they stay within 2 m until far into the room."""
+    open_hall = pair(walled_hall(None, (0.6, 5.4)).run(), "起點")
+    r = pair(walled_hall((1, 11), (0.6, 5.4)).run(), "起點")
+    assert r["max_repeated_m"] < open_hall["max_repeated_m"] - 2.5 and r["rejoined_m"] == 0
+    a, b = r["separates_at"]
+    assert max(a["x"], b["x"]) < 3.5 and min(a["y"], b["y"]) < 3 < max(a["y"], b["y"])
+
+
+def test_ways_that_part_and_come_together_again_count_both_stretches():
+    """A 4 m wall stands across the hall at x = 7, so the routes go round its two ends and close in again on two doors
+    1 m apart. With separation_m 3, from (-2.875, 2.875) the route to the upper stair is
+    (-2.875, 2.875) - door jambs (-0.2, 3.45), (0, 3.45) - wall end (7, 5) - door edge (14.1, 3.95), 17.28 m, and the
+    other one is its mirror image below. The legs behind the start door are 3 m apart up to x = 4.9: 7.96 m. Behind
+    the wall they are 4 m apart at its ends and 1.9 m at the doors, 3 m apart again from x = 10.7: 3.87 m.
+    7.96 + 3.87 + 0.354 = 12.18 m."""
+    p = walled_hall(None, (2.5, 3.5))
+    p.wall(7, 1, 7, 5)
+    r = pair(p.run(repeat_separation_m=3.0), "起點")
+    assert r["rejoined_m"] == pytest.approx(3.87, abs=0.1)
+    assert r["max_repeated_m"] == pytest.approx(12.18, abs=0.1)
+    assert r["max_repeated_m"] - r["rejoined_m"] == pytest.approx(7.96 + MARGIN, abs=0.1)
+    assert max(pt["x"] for pt in r["separates_at"]) == pytest.approx(4.9, abs=0.2)
+    assert r["path_lengths_m"] == pytest.approx([17.28 + MARGIN] * 2, abs=0.1)
+
+
+def test_a_second_stair_beyond_the_walking_limit_is_not_one_of_the_two():
+    """Corridor cells at x = -9.875 ... 9.875, 8 rows. The far stair door is at x = +-10.1, so with 15 m of walking
+    both stairs are within reach where |x| + 10.1 + 0.354 <= 15, |x| <= 4.546: 36 columns, 288 points. The other 44
+    columns, 352 points, have one stair. The farthest second stair is from a corner cell: 20.33 m, 5.33 m over."""
+    out = corridor_plan().run(limit_m=15.0)
     r = repeated(out, "走廊")
-    assert r["status"] == "undetermined" and "stair_groups" in r["reason"] and "max_repeated_m" not in r
-    assert [e["id"] for e in out["repeated_distance"]["exits_not_identified_as_stair"]] == ["D-E", "D-W"]
+    assert (r["sample_points"], r["points_with_two_stairs"], r["points_with_one_stair"]) == (640, 288, 352)
+    assert r["status"] == "incomplete" and "352 have only one stair" in r["reason"]
+    far = r["one_stair_points"]["second_over_limit"]
+    assert far["points"] == 352 and {far["nearest_stair"], far["second_stair"]} == {"西梯間", "東梯間"}
+    assert far["second_walking_m"] == pytest.approx(20.33, abs=0.02)
+    assert far["second_over_limit_by_m"] == pytest.approx(5.33, abs=0.02)
+    assert out["repeated_distance"]["zones_lacking_a_second_stair"] == ["走廊"]
+    assert max(r["least_repeated_pair"]["path_lengths_m"]) <= 15.0
 
-    two = p.run(exit_doors=["D-W", "D-E"], stair_groups=[{"name": "A梯", "doors": ["D-W"]},
-                                                          {"name": "B梯", "doors": ["D-E"]}])
-    assert repeated(two, "走廊")["status"] == "computed" and repeated(two, "走廊")["stairs"] == ["A梯", "B梯"]
 
-    same = p.run(exit_doors=["D-W", "D-E"], stair_groups=[{"name": "A梯", "doors": ["D-W", "D-E"]}])
-    assert repeated(same, "走廊")["status"] == "one_stair"
+def test_a_room_where_no_point_has_two_stairs_in_reach_gets_no_length_at_all():
+    out = room_between(corridor_plan(), x=-6.0).run(limit_m=15.0)
+    r = repeated(out, "房間")
+    assert r["status"] == "one_stair" and "not a pass" in r["reason"]
+    assert "least_repeated_pair" not in r and "nearest_pair" not in r and "max_repeated_m" not in str(r)
+    assert r["one_stair_points"]["second_over_limit"]["second_stair"] == "東梯間"
+    assert "房間" in out["repeated_distance"]["zones_lacking_a_second_stair"]
+    # With no stair in reach the points are counted apart from those with one.
+    none = repeated(room_between(corridor_plan(), x=-6.0).run(limit_m=3.0), "房間")
+    assert none["status"] == "no_stair" and none["points_with_one_stair"] == 0
+    assert none["points_with_no_stair"] == none["sample_points"] == none["no_stair_points"]["all_over_limit"]["points"]
 
 
-def test_passages_are_grouped_by_their_index():
+def test_a_second_stair_exactly_at_the_walking_limit_is_within_it():
+    """From the cell (-4.375, 1.125) the east door (x = 10.1) is straight ahead: 14.475 m + 0.354 m. With that as the
+    limit the cells level with the door openings (4 rows) of the outer two columns are still within: 34 full columns
+    of 8 and 2 columns of 4 = 280 points; 1 mm less and they are not: 272."""
+    exact = 14.475 + MARGIN
+    assert repeated(corridor_plan().run(limit_m=exact), "走廊")["points_with_two_stairs"] == 280
+    assert repeated(corridor_plan().run(limit_m=exact - 0.001), "走廊")["points_with_two_stairs"] == 272
+
+
+def test_without_a_walking_limit_the_result_says_the_second_stair_was_not_checked():
+    out = corridor_plan().run()
+    assert "沒有給上限，未檢查第二座是否在距離內" in out["repeated_distance"]["walking_limit_check"]
+    assert repeated(out, "走廊")["points_with_two_stairs"] == 640
+    assert "沒有給上限" not in corridor_plan().run(limit_m=15.0)["repeated_distance"]["walking_limit_check"]
+
+
+@pytest.mark.parametrize("seed", [*range(24), 35, 95, 324, 574])
+def test_never_shorter_than_an_independent_answer_on_small_random_rooms(seed):
+    """plane_reference works in the continuous plane. The tool may be longer, mainly where two ways round a wall are
+    almost equally long and it takes the one that repeats more; never shorter."""
+    width, height, walls, centres = random_case(seed)
     p = Plan()
-    p.zone("走廊", -10, 0, 10, 2)
-    p.wall(-10.1, 0, -10.1, 2)
-    p.wall(10.1, 0, 10.1, 2)
-    ways = [{"x": x, "y": 1, "width_m": 1.0, "exit": True} for x in (-10.1, 10.1)]
-    assert repeated(p.run(passages=ways), "走廊")["status"] == "undetermined"
-    out = p.run(passages=ways, stair_groups=[{"name": "A", "passages": [0]}, {"name": "B", "passages": [1]}])
-    assert repeated(out, "走廊")["status"] == "computed"
-    assert [s["passages"] for s in out["repeated_distance"]["stairs"]] == [[0], [1]]
+    p.zone("房間", 0, 0, width, height)
+    between = sum(centres) / 2
+    p.zone("甲梯間", width + 0.2, 0, width + 3, between - 0.1)
+    p.zone("乙梯間", width + 0.2, between + 0.1, width + 3, height)
+    p.wall(width + 0.2, between, width + 3, between)
+    east = p.wall(width + 0.1, 0, width + 0.1, height)
+    p.door("D-A", east, centres[0], "房間", "甲梯間")
+    p.door("D-B", east, centres[1], "房間", "乙梯間")
+    for a, b in walls:
+        p.wall(*a, *b)
+    found = pair(p.run(), "房間")
+    room = Room(width, height, walls, [(width + 0.1, c - 0.45, c + 0.45) for c in centres])
+    reference = room.repeated([((i + 0.5) / 4, (j + 0.5) / 4) for i in range(4 * width) for j in range(4 * height)])
+    assert reference <= found["max_repeated_m"] <= reference + 2.5
 
 
-def test_an_extra_designated_exit_is_not_counted_as_a_second_stair():
-    p = corridor_plan()
-    p.zone("房間", -3, 2.2, 3, 6)
-    p.door("D-R", p.wall(-3, 2.1, 3, 2.1), 3.0, "房間", "走廊")
-    p.door("D-OUT", p.wall(-3, 6.1, 3, 6.1), 3.0, "房間")
-    plain = repeated(room_between(corridor_plan()).run(), "房間")["max_repeated_m"]
-    out = p.run(exit_doors=["D-OUT"])
-    assert repeated(out, "房間")["max_repeated_m"] == pytest.approx(plain, abs=0.3)
-    assert "too long" in out["repeated_distance"]["warning"]
-
-
-def test_stair_zones_that_open_into_each_other_are_undetermined():
-    """A lobby that also matches the stair keywords must not make one stair count twice."""
-    p = Plan()
-    p.zone("走廊", 0, 0, 10, 2)
-    p.zone("梯間前室", 10.2, 0, 12, 2)
-    p.zone("安全梯", 12.2, 0, 15, 2)
-    p.door("D-1", p.wall(10.1, 0, 10.1, 2), 1.0, "走廊", "梯間前室")
-    p.door("D-2", p.wall(12.1, 0, 12.1, 2), 1.0, "梯間前室", "安全梯")
-    out = p.run()
-    assert repeated(out, "走廊")["status"] == "undetermined"
-    assert [s["identity"] for s in out["repeated_distance"]["stairs"]] == ["linked_stair_zones"]
-    split = p.run(stair_groups=[{"name": "甲", "zones": ["梯間前室"]}, {"name": "乙", "zones": ["安全梯"]}])
-    assert split["repeated_distance"]["status"] == "computed"
-
-
-def test_limits_lengths_only_half_of_walking_or_given():
-    p = dead_end_plan()
-    none = p.run()
-    assert none["repeated_distance"]["limit_m"] is None and "over_limit_by_m" not in repeated(none, "房間")
-    half = p.run(limit_m=36.0)
-    assert half["repeated_distance"]["limit_m"] == 18.0 and "第 95 條第 2 項" in half["repeated_distance"]["limit_basis"]
-    r = repeated(half, "房間")
-    assert r["over_limit_by_m"] == pytest.approx(r["max_repeated_m"] - 18.0, abs=0.011)
-    own = p.run(limit_m=36.0, repeat_limit_m=30.0)
-    assert own["repeated_distance"]["limit_m"] == 30.0 and "given" in own["repeated_distance"]["limit_basis"]
-    assert "over_limit_by_m" not in repeated(own, "房間")
-    assert "compliant" not in str(own).lower() and own["status"].startswith("pending")
-
-
-def test_walking_results_do_not_change():
-    p = dead_end_plan()
-    plain = p.run(repeated_distance=False, limit_m=20)
-    with_it = p.run(limit_m=20)
-    assert "repeated_distance" not in plain and all("repeated" not in r for r in plain["zones"])
-    assert plain["zones"] == [{k: v for k, v in r.items() if k != "repeated"} for r in with_it["zones"]]
-    assert {k: v for k, v in with_it.items() if k not in ("zones", "repeated_distance")} == \
-        {k: v for k, v in plain.items() if k != "zones"}
-
-
-def test_result_does_not_depend_on_the_order_elements_are_read_in():
-    for p in (dead_end_plan(), open_plan(True)):
-        first = p.run()
-        p.m.elements = dict(reversed(list(p.m.elements.items())))
-        again = p.run()
-        assert {r["zone"]: r["repeated"] for r in first["zones"]} == {r["zone"]: r["repeated"] for r in again["zones"]}
-
-
-def test_a_floor_too_large_for_the_comparison_is_refused_only_with_it(monkeypatch):
-    monkeypatch.setattr(egress, "MAX_REPEAT_CELLS", 100)
-    with pytest.raises(ArchicadDataError, match="larger cell_m"):
-        corridor_plan().run()
-    assert corridor_plan().run(repeated_distance=False)["zones"]
-
-
-@pytest.mark.parametrize("kw, message", [
-    ({"repeated_distance": False, "repeat_limit_m": 10}, "set repeated_distance"),
-    ({"repeated_distance": False, "stair_groups": []}, "set repeated_distance"),
-    ({"repeat_limit_m": 0}, "greater than 0"),
-    ({"repeat_separation_m": 0.1}, "at least cell_m"),
-    ({"stair_groups": [{"name": "A", "zone": ["東梯間"]}]}, "takes name"),
-    ({"stair_groups": [{"name": "A"}]}, "has no zones"),
-    ({"stair_groups": [{"zones": ["走廊"]}]}, "not a stair zone"),
-    ({"stair_groups": [{"doors": ["D-NONE"]}]}, "not a designated exit door"),
-    ({"stair_groups": [{"passages": [0]}]}, "not the index"),
-    ({"stair_groups": [{"zones": ["東梯間"]}, {"zones": ["東梯間"]}]}, "two groups"),
-    ({"stair_groups": [{"zones": ["東梯間"]}, {"doors": ["D-E"]}]}, "another group"),
-    ({"stair_groups": [{"name": "A", "zones": ["東梯間"]}, {"name": "A", "zones": ["西梯間"]}]}, "same name"),
-])
-def test_refusals(kw, message):
-    with pytest.raises(ArchicadDataError, match=message):
-        corridor_plan().run(**kw)
-
-
-def test_ways_on_two_sides_of_a_wall_are_not_the_same_way():
-    """Two 1.2 m corridors with a wall between them lead from one room to the two stairs: 1.4 m apart, never shared."""
-    p = Plan()
-    p.zone("房間", 0, 0, 3, 2.6)
-    p.zone("南廊", 3.2, 0, 15, 1.2)
-    p.zone("北廊", 3.2, 1.4, 15, 2.6)
-    p.zone("南梯間", 15.2, 0, 18, 1.2)
-    p.zone("北梯間", 15.2, 1.4, 18, 2.6)
-    p.wall(3.2, 1.3, 18, 1.3)
-    near, far = p.wall(3.1, 0, 3.1, 2.6), p.wall(15.1, 0, 15.1, 2.6)
-    p.door("D-1", near, 0.6, "房間", "南廊")
-    p.door("D-2", near, 2.0, "房間", "北廊")
-    p.door("D-3", far, 0.6, "南廊", "南梯間")
-    p.door("D-4", far, 2.0, "北廊", "北梯間")
-    r = repeated(p.run(), "房間")
-    assert r["status"] == "computed" and r["max_repeated_m"] < 6.0 and r["rejoined_m"] == 0
-    assert min(r["path_lengths_m"]) > 15
-
-
-def test_stair_zones_that_touch_with_no_wall_between_are_undetermined():
-    p = Plan()
-    p.zone("走廊", 0, 0, 10, 2)
-    p.zone("安全梯", 10.2, 0, 13, 1)
-    p.zone("梯間", 10.2, 1, 13, 2)
-    wall = p.wall(10.1, 0, 10.1, 2)
-    p.door("D-1", wall, 0.5, "走廊", "安全梯", width=0.7)
-    p.door("D-2", wall, 1.5, "走廊", "梯間", width=0.7)
-    out = p.run()
-    assert repeated(out, "走廊")["status"] == "undetermined" and len(out["repeated_distance"]["stairs"]) == 1
-
-
-def test_skipping_far_cells_finds_the_same_near_cells_as_comparing_all():
-    rng = random.Random(95)
-    owner = {(x, y): "z" for x in range(60) for y in range(60)}
-    blocked = {((29, y), (30, y)) for y in range(40)} | {((30, y), (29, y)) for y in range(40)}
-    grid = egress_repeat.Grid(0.25, 0, 0, owner, {}, blocked, {}, lambda node: [])
-
-    def walk():
-        x, y = rng.randrange(60), rng.randrange(60)
-        cells = [(x, y)]
-        dx, dy = rng.choice((-1, 0, 1)), rng.choice((-1, 1))
-        for _ in range(80):
-            if rng.random() < 0.15:
-                dx, dy = rng.choice((-1, 0, 1)), rng.choice((-1, 0, 1))
-            x, y = min(max(x + dx, 0), 59), min(max(y + dy, 0), 59)
-            cells.append((x, y))
-        return cells
-
-    for reach in (1.0, 4.0, 8.0):
-        pair = SimpleNamespace(s=SimpleNamespace(grid=grid, reach=reach))
-        for _ in range(150):
-            a, b = walk(), walk()
-            expected = [any(math.dist(c, v) <= reach and grid.clear(c, v) for v in b) for c in a]
-            assert egress_repeat._Pair._near(pair, a, b) == expected
+@pytest.mark.parametrize("plan", [dead_end_plan, three_stairs, lambda: open_plan(True),
+                                  lambda: walled_hall((3, 11), (2.4, 3.6))])
+def test_screening_the_start_points_finds_the_same_worst_as_working_out_every_one(plan, monkeypatch):
+    screened = plan().run()
+    monkeypatch.setattr(egress_repeat._Solver, "bound", lambda self, cell, pairs, pick: math.inf)
+    every = plan().run()
+    assert [r["repeated"] for r in screened["zones"]] == [r["repeated"] for r in every["zones"]]

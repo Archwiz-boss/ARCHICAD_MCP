@@ -29,10 +29,11 @@ Method: `domain/walking-distance-archicad.md`.
 Method: the section 重複步行距離 of `domain/walking-distance-archicad.md` (建築技術規則建築設計施工編第 95 條第 2 項).
 
 1. Ask whether 第 95 條第 1 項 applies (two or more stairs required). The user decides; do not infer it.
-2. Call `check_walking_distance` with `repeated_distance: true`. Pass the walking limit as `limit_m` (the repeated limit is half of it) or the user's own `repeat_limit_m`; with neither, only lengths are listed. Exclude zones that are not 居室 with `exclude_zone_keywords`.
+2. Call `check_walking_distance` with `repeated_distance: true`. Ask the user for the 第 93 條 walking limit and pass it as `limit_m`: stairs farther than it are not paired (equal is within) and the repeated limit is half of it, unless the user gives `repeat_limit_m`. Without `limit_m` every reachable stair is paired: say 「沒有給上限，未檢查第二座是否在距離內」. Exclude zones that are not 居室 with `exclude_zone_keywords`. `repeat_separation_m` defaults to 2 m, a project default and not in the code; report the value used.
 3. If `repeated_distance.status` is `undetermined`, show `exits_not_identified_as_stair` and the stairs marked `linked_stair_zones`, ask which belong to the same stair, and rerun with `stair_groups`. Never guess the grouping.
-4. Report per zone `max_repeated_m`, `start_point`, `stairs`, `path_lengths_m` and `separates_at`. `one_stair`, `no_stair`, `incomplete` and `no_separate_route` are findings to report with their `reason`, never a length of 0 and never a pass.
-5. State that the figure errs long in open spaces (8-direction grid), that `separation_m` is this tool's approximation, and list the points the method leaves to the architect (待建築師判斷).
+4. First list `zones_lacking_a_second_stair`. For each, give the point counts and `one_stair_points` / `no_stair_points`: the nearest stair, the excluded second stair and how far over the limit it is, keeping "over the limit" apart from "no path" and "only one stair" apart from "none".
+5. Per zone report both `least_repeated_pair` and `nearest_pair` (or that they are the same): `stairs`, `path_lengths_m`, `max_repeated_m`, `start_point`, `separates_at`. Do not pick one of them as the answer. `one_stair`, `no_stair`, `incomplete` and `no_separate_route` are findings to report with their `reason`, never a length of 0 and never a pass.
+6. State that two routes further apart than `repeat_separation_m` count as separate even in one corridor or room, so where a corridor is wider than that, rerun with its width and show both figures. State that these readings are the owner's choices, not the code's (no official explanation of how to determine the overlap was found), and list the points the method leaves to the architect (待建築師判斷).
 
 ## Never
 
