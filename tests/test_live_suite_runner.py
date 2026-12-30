@@ -2,6 +2,7 @@
 
 import base64
 import json
+from importlib.util import find_spec
 from pathlib import Path, PureWindowsPath
 
 import pytest
@@ -235,6 +236,9 @@ def test_catalog_exercises_every_read_case_and_keeps_writes_opt_in(model):
     assert report["stop_reason"] is None
     for case in SCENARIOS:
         row = scenario(report, case.id)
+        if case.adapter == "dxf" and find_spec("ezdxf") is None:  # an optional package, not installed in CI
+            assert row["status"] == SKIPPED and "ezdxf" in row["reason"]
+            continue
         assert row["status"] == MATCH, row
     for case in (*REJECTIONS, *WRITE_CASES):
         assert scenario(report, case.id)["status"] == SKIPPED

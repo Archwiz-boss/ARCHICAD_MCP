@@ -16,12 +16,13 @@
 | PR 37 | `apply_command_batch_wall`、`reject_batch_unknown_story` | 新增 |
 | PR 40 | `check_walking_distance` 的 `exit_by_guid`、`exit_by_keyword`、`two_exits`、`no_designated_exit`、`door_on_other_story`、`door_not_found` | 新增 |
 | PR 40 | `check_walking_distance`（原案例）、`get_model_summary` | 測試模型多一道牆與一扇門，預期值跟著改 |
+| DXF 柱外框修正 | `read_dxf_columns` | 新增；讀 `live_tests/columns.dxf`，不讀模型。沒有安裝 ezdxf 就記「沒測」 |
 
 本目錄另有離線測試（`tests/fake_archicad.py` 的假 gateway）。本文的數值是依測試模型手算的預期值，不是實機讀回值。
 
 ## 執行方式
 
-從 repo 根目錄執行。`--list` 不連 Archicad，列出每個案例的代號、工具與前置條件。`--tool` 後面接工具名稱，可以重複指定；選到預覽或套用名稱，會選到所有用到它的案例。拒絕不存在樓層的 `reject_batch_unknown_story` 只用到預覽，`--tool apply_command_batch` 選不到，要加 `--tool preview_command_batch`。
+從 repo 根目錄執行。`read_dxf_columns` 的案例要有 ezdxf，把下面的 `uv run` 改成 `uv run --extra dxf` 才會跑到。`--list` 不連 Archicad，列出每個案例的代號、工具與前置條件。`--tool` 後面接工具名稱，可以重複指定；選到預覽或套用名稱，會選到所有用到它的案例。拒絕不存在樓層的 `reject_batch_unknown_story` 只用到預覽，`--tool apply_command_batch` 選不到，要加 `--tool preview_command_batch`。
 
 ```powershell
 uv run python -m live_tests --list
