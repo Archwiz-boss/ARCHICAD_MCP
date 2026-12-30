@@ -122,6 +122,15 @@ def prepare_text_edits(read: Reader) -> Plan:
         lambda p: same_ids(guids(p, "plan"), [guid]))
 
 
+def prepare_text_edits_all(read: Reader) -> Plan:
+    guid, _ = read.one_text(STORY, "MCP-LIVE-TEXT-NEW")
+    return Plan(
+        {"search": "MCP-LIVE-TEXT-NEW", "replace": "MCP-LIVE-TEXT-ALL", "case_sensitive": True},
+        lambda: {"text": read.detail(guid)["details"]["text"]},
+        [Approval("ModifyTexts", {"textsWithDetails": [element(guid) | {"text": "MCP-LIVE-TEXT-ALL"}]})],
+        lambda p: same_ids(guids(p, "plan"), [guid]))
+
+
 # -- zone numbers and finish codes -----------------------------------------
 
 STORY_2_ZONES = ("MCP-LIVE-ZA", "MCP-LIVE-ZB", "MCP-LIVE-ZC")
@@ -566,9 +575,20 @@ WRITE_CASES = (
         "MCP-LIVE-01 只有一個內容完全等於 MCP-LIVE-TEXT-OLD 的純文字，可編輯、不在熱連結內。",
         {"story": STORY, "search": "MCP-LIVE-TEXT-OLD", "replace": "MCP-LIVE-TEXT-NEW", "case_sensitive": True},
         "依人工設定的文字預先寫下替換結果；套用後直接用 Tapir GetDetailsOfElements 讀回。", UNDO_ONE,
-        {"preview": {"plan": [{"old_text": "MCP-LIVE-TEXT-OLD", "new_text": "MCP-LIVE-TEXT-NEW"}], "skipped": []},
+        {"preview": {"window": "FloorPlan", "scope": f"model texts on story {STORY} (index 0)",
+                     "plan": [{"old_text": "MCP-LIVE-TEXT-OLD", "new_text": "MCP-LIVE-TEXT-NEW"}], "skipped": []},
          "before": {"text": "MCP-LIVE-TEXT-OLD"}, "after": {"text": "MCP-LIVE-TEXT-NEW"}},
         prepare_text_edits, stale=True),
+    WriteCase(
+        "apply_text_edits", "不給樓層：文字 MCP-LIVE-TEXT-NEW → ALL",
+        "接在上一個文字案例之後執行：MCP-LIVE-01 只有一個內容完全等於 MCP-LIVE-TEXT-NEW 的純文字，其他樓層沒有內容"
+        "含 MCP-LIVE-TEXT-NEW 的文字。平面圖在最前面。",
+        {"search": "MCP-LIVE-TEXT-NEW", "replace": "MCP-LIVE-TEXT-ALL", "case_sensitive": True},
+        "不給樓層時範圍是整個專案的模型文字，只有這一個文字符合；預覽要寫明視窗與範圍。讀回同上一個案例。", UNDO_ONE,
+        {"preview": {"story": None, "window": "FloorPlan", "scope": "model texts on every story of the project",
+                     "plan": [{"old_text": "MCP-LIVE-TEXT-NEW", "new_text": "MCP-LIVE-TEXT-ALL"}], "skipped": []},
+         "before": {"text": "MCP-LIVE-TEXT-NEW"}, "after": {"text": "MCP-LIVE-TEXT-ALL"}},
+        prepare_text_edits_all, stale=True, case_id="apply_text_edits_all_stories"),
     WriteCase(
         "apply_zone_numbering", "MCP-LIVE-02 的 ZA、ZB、ZC 改號為 201–203",
         "MCP-LIVE-02 只有三個可編輯 Zone：ZA (0,6)–(4,9) 號碼 901、ZB (5,6)–(9,9) 號碼 902、"

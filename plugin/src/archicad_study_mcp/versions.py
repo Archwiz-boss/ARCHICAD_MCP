@@ -48,8 +48,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("check_zone_area_definitions", "check_detectors_by_zone", "list_building_materials",
                      "get_attribute_folders", "get_classification_tree", "get_grids"), "passed"),
     # live_tests write run of 2026-12-30 (commit e5ff509, Tapir 3.2.0): preview, apply and read-back matched.
-    **dict.fromkeys(("preview_zone_heights", "apply_zone_heights", "preview_text_edits", "apply_text_edits",
-                     "preview_beam_slab_alignment",
+    **dict.fromkeys(("preview_zone_heights", "apply_zone_heights", "preview_beam_slab_alignment",
                      "apply_beam_slab_alignment",
                      "preview_layer_visibility", "apply_layer_visibility", "preview_create_columns",
                      "apply_create_columns", "preview_create_beams", "apply_create_beams", "preview_curtain_panel_pattern", "apply_curtain_panel_pattern", "preview_wall_sections",
@@ -75,6 +74,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("preview_zone_numbering", "apply_zone_numbering"), "retest"),
     # Licences written without ValidUntil are judged by the date on the element, and as_of may not be in the past.
     **dict.fromkeys(("preview_green_material_write", "apply_green_material_write"), "retest"),
+    # Without a story they now cover the model texts of every story instead of the window in front.
+    **dict.fromkeys(("preview_text_edits", "apply_text_edits"), "retest"),
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that
