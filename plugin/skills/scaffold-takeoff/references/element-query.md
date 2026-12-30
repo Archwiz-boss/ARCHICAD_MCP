@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "元素查詢（Element Query）"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T00:32:00+08:00" }
 sources:
   - id: bim-element-query
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/element-query-workflow.md
@@ -16,9 +16,9 @@ sources:
 name: element-query
 description: "Archicad 元素查詢三階段協議（探索 → 對齊 → 擷取）：先找屬性、再確認範圍、最後分頁讀值。使用者要依類型、樓層、選取或屬性查元素、列表或統計時讀這份。"
 metadata:
-  version: "1.2"
+  version: "1.3"
   created: "2026-12-21"
-  updated: "2026-12-28"
+  updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [floor-level-ordering.md]
@@ -78,3 +78,29 @@ metadata:
 ## 回報
 
 每個 GUID、名稱、數量都必須來自本次工具回傳。回報時註明範圍（全案／樓層／選取）與是否分頁完畢。
+
+## 上游方法對照
+
+下表照上游 BIM_MCP_study `element-query-workflow.md` 的原文（2026-12-31 讀取，上游提交 `031580c`）列出每個步驟，以及本專案目前做到哪裡；另列上游 `archicad-adapter-boundary.md` 的查詢規則。本專案的現況依程式整理，屬離線比對，沒有在 Archicad 重測。
+
+「本專案現況」的用語：`direct` 可直接做到；`approximate` 用近似的方式做，差異寫在說明；`discover` 要先探索模型或由使用者提供資料；`unsupported` 目前做不到。「差異的原因」只分四種：軟體不同、刻意改、還沒做、原因不明；沒有差異寫「無」。
+
+| 上游（Revit）的步驟 | 本專案（Archicad）現況 | 差異的原因 | 說明 |
+|---|---|---|---|
+| 實例參數（Instance，如 Mark）與類型參數（Type，如 Type Mark）是兩個查詢層級，混淆是零結果最常見的原因 | `approximate` 只有「元件上的屬性」一層 | 軟體不同 | Revit 的 Family 與 Type 在 Archicad 沒有一對一的對應（上游 `archicad-terminology-map.md`）。 |
+| 步驟 1 `get_active_schema`：目前視圖或模型各類別的元素數量 | `direct` `get_model_summary`（依類型、樓層、圖層） | 無 | 要在平面圖或 3D 視窗。 |
+| 步驟 2 `get_category_fields`：列出特定類別的所有欄位 | `approximate` `list_properties` 依關鍵字列全專案的屬性定義，不分元件類型 | 原因不明 | 某個屬性不適用某元件時，讀值才知道（`not_available`）。 |
+| 步驟 3：判斷查實例或類型參數，無法確定就兩者都試 | `approximate` 用 `list_properties` 確認是哪個屬性，不從名稱猜 | 軟體不同 | |
+| 步驟 4 `query_elements_with_filter`：依 equals、contains、greater、less 等條件查 | `approximate` `find_elements` 只能依類型、Tapir filter、樓層、選取；屬性值條件要讀值後自己篩 | 還沒做 | |
+| 步驟 5 `get_element_info`：查單一元素所有詳細屬性 | `approximate` `get_element_table` 只讀指定的屬性 | 還沒做 | |
+| 混淆欄位表：「某型號」查 Type Mark、「某個元素的編號」查 Mark | `discover` 先確認事務所把型號與個別編號放在哪個屬性（常見是元素 ID） | 軟體不同 | |
+| 房間號碼與名稱是房間專用欄位 | `direct` 對象是 Zone 的號碼與名稱 | 無 | |
+| 標籤上顯示的值可能是 Type Mark 或 Mark，要確認 Tag 設定後才能定 | `discover` 由使用者確認標籤顯示哪個屬性；工具不讀標籤設定 | 原因不明 | |
+| 零結果排查：Mark → Type Mark → Comments → 是否連結模型元素、樓層或視圖範圍 | `unsupported` 本檔沒有這條排查路徑 | 還沒做 | 相關限制見本檔第 4 點（前景視窗）。熱連結元件與樓層範圍同樣要檢查。 |
+| 常見類別與關鍵參數表（窗、門、牆、柱、樓梯、房間） | `unsupported` 沒有對照表，用 `list_properties` 探索 | 還沒做 | |
+| 跨版本：查詢流程相同；Revit 2025 以後 `ElementId` 為 `long` | `direct` 以 GUID 識別，各版本流程相同 | 軟體不同 | |
+| （邊界文件）分頁沒走完，不能下「查不到所以不存在」的結論 | `direct` 回傳 `total` 與 `next_offset`，回報註明是否分頁完畢 | 無 | `get_element_table` 每次最多 200 個。 |
+| （邊界文件）Revit `ElementId` 與 Archicad GUID 不互通 | `direct` | 無 | GUID 跨專案不通用。 |
+| （上游沒有）SI 單位與五種空值、錯誤狀態 | `direct` | 刻意改 | 出處：本檔「數值與單位」「錯誤與空值」（多項為 AC28 實測）。 |
+| （上游沒有）選取為空回傳空結果，不擴大成全案 | `direct` | 刻意改 | 出處：本檔「三階段」第 2 點。 |
+| （上游沒有）只接受平面圖或 3D 視窗在前景 | `direct` | 軟體不同 | Archicad 依前景視窗列出元件，見本檔第 4 點。 |

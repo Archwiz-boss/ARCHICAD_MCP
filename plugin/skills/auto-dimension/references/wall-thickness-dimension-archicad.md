@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "牆厚尺寸批次標註（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-30T01:38:00Z" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T00:32:00+08:00" }
 sources:
   - id: bim-auto-dimension
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/auto-dimension-workflow.md
@@ -13,9 +13,9 @@ sources:
 name: wall-thickness-dimension-archicad
 description: "為一層樓的直牆批次建立關聯式牆厚尺寸：每道牆一個，放在參考線上指定比例位置，可套用尺寸最愛設定。先預覽、確認後建立、再讀回。使用者要自動標註牆厚時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-30"
+  updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [wall-section-batch-archicad.md, write-preview-archicad.md]
@@ -100,3 +100,20 @@ Archicad 28、Tapir 3.2.0 實測：
 ## 已知限制：不擋重複的尺寸標註
 
 同一道牆在預覽後已多了尺寸標註時，套用仍會照預覽建立而不會拒絕，共通說明見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#重複套用不會被擋)。套用後請檢查模型；不要的可以在 Archicad 用復原退回，超過 50 道時要按多次。
+
+## 上游方法對照
+
+上游沒有牆厚標註的對應方法。`auto-dimension-workflow.md` 做的是「房間淨尺寸」的射線標註，不是牆厚。下表照該檔原文（2026-12-31 讀取，上游提交 `031580c`）列出它的步驟，以及本專案目前做到哪裡。本專案的現況依程式整理，屬離線比對，沒有在 Archicad 重測。
+
+「本專案現況」的用語：`direct` 可直接做到；`approximate` 用近似的方式做，差異寫在說明；`discover` 要先探索模型或由使用者提供資料；`unsupported` 目前做不到。「差異的原因」只分四種：軟體不同、刻意改、還沒做、原因不明；沒有差異寫「無」。
+
+| 上游（Revit）的步驟 | 本專案（Archicad）現況 | 差異的原因 | 說明 |
+|---|---|---|---|
+| 核心目標：為機電（MEP）提供精確的空間淨尺寸（Net Clearance） | `unsupported` | 還沒做 | 本檔「範圍與對照」記載：房間淨寬、軸線串接尺寸留待之後。 |
+| 適用場景：機電淨空間檢討、走廊寬度檢查（忽略裝飾材，直接標結構或完成面淨寬）、避難通道有效寬度 | `unsupported` | 還沒做 | |
+| 取得房間中心點，向 X、Y 正負方向發射射線，偵測牆、柱的 reference，建立兩軸尺寸 | `unsupported` | 還沒做 | |
+| 限制 1：`ReferenceIntersector` 要在 3D 視圖運作，尺寸標註要建在平面視圖 | `direct` 套用前切到該樓層平面圖建立標註；不需要 3D 視圖 | 軟體不同 | `ReferenceIntersector` 是 Revit API。本專案由牆的參考線算出參考點與方向，交給 Tapir `CreateWallThicknessDimensions`。 |
+| 限制 2：房間中間有柱子會標到柱子（通常正是機電要的淨空） | `unsupported` | 還沒做 | 只標牆厚，不涉及遮擋。 |
+| 限制 3：L 型或複雜房間射線打不到牆時，改多點射線或退回邊界盒法 | `unsupported` | 還沒做 | |
+| （同一上游 skill `auto-dimension` 的 Wall-Batch：`per_wall` 牆長、`overall_bbox`、`chained`；本檔 `sources` 沒列） | `unsupported` | 還沒做 | |
+| （上游沒有）每道直牆一個關聯式牆厚尺寸 | `direct` | 刻意改 | 出處：本檔「範圍與對照」（先做最穩定的一種）。弧牆、熱連結牆與非 `Straight` 幾何（含梯形牆）列為 skipped。`position_ratio`、尺寸最愛、預期值與讀回核對、每 50 道一批，都是本專案自己的做法。 |

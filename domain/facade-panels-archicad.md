@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "立面板件陣列（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-30T04:44:00+08:00" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T00:40:10+08:00" }
 sources:
   - id: bim-facade
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/facade-generation.md
@@ -13,9 +13,9 @@ sources:
 name: facade-panels-archicad
 description: "在一道直牆的一側，以造型（Morph）方塊建立格狀立面板件，可指定板寬、板高、間隙、離牆距離與重複的深度序列製造凹凸。先預覽、確認後建立、再確認元件存在。使用者要做立面板、格柵、凹凸立面時讀這份。"
 metadata:
-  version: "1.1"
+  version: "1.2"
   created: "2026-12-21"
-  updated: "2026-12-30"
+  updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [curtain-wall-pattern-archicad.md, write-preview-archicad.md]
@@ -62,3 +62,25 @@ Revit 版以照片分析得出五種幾何（弧形板、斜切凹窗、傾斜�
 同一道牆在預覽後已多了板件，或對同一道牆預覽兩次、各套用一次時，套用仍會照預覽建立而不會拒絕，共通說明見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#重複套用不會被擋)。套用後請檢查模型；不要的可以在 Archicad 用復原退回，次數見下面。
 
 **復原**：每 100 片送出一批，每一批是一個復原步驟。超過一批時，`note` 會寫要按幾次復原；只按一次只會退回最後一批（Archicad 28、Tapir 3.2.0 已實測，次數相符）。整批被拒絕、沒有東西要寫或結果不明時 `note` 的寫法與測試狀態，見 [分批寫入與復原](write-preview-archicad.md#分批寫入與復原)。
+
+## 上游方法對照
+
+下表照上游 BIM_MCP_study `facade-generation.md` 的原文（2026-12-31 讀取，上游提交 `031580c`）列出步驟，以及本專案目前做到哪裡。現況以 `preview_facade_panels`／`apply_facade_panels` 的程式行為為準。上方「對照與範圍」「不做」不重複。表中數值是上游記錄的檢討值（須核驗）。
+
+「本專案現況」的用語：`direct` 可直接做到；`approximate` 用近似的方式做，差異寫在說明；`discover` 要先探索模型或由使用者提供資料；`unsupported` 目前做不到。「差異的原因」只用：軟體不同（註明是哪個概念）、刻意改（註明紀錄出處）、還沒做、原因不明；沒有差異寫「無」。
+
+| 上游（Revit）的步驟 | 本專案（Archicad）現況 | 差異的原因 | 說明 |
+|---|---|---|---|
+| 取得選中牆的長度、高度、起終點 | `direct`：以牆 GUID 讀參考線、高度、厚度 | 無 | |
+| 五種幾何：弧形板、斜切凹窗、傾斜板、圓角開口、平板 | `approximate`：只有平板方塊 | 還沒做 | 見上方「對照與範圍」。 |
+| 以 DirectShape 建立（不能排明細表，支援材料與圖形覆寫） | `approximate`：以 Morph 建立 | 軟體不同（Revit 的 DirectShape） | Morph 能否排表、統計，這次未查證。 |
+| 單片建立：沿牆位置、高度、寬高深、板厚、偏移、顏色、名稱 | `unsupported`：只建格狀陣列 | 還沒做 | 可用 `bottom_m`、`top_m` 縮小範圍。 |
+| 批次輸入 `panelTypes` 多種型號與每列的 `pattern` 字串（如 `ABABAB`） | `approximate`：單一板寬板高，只有深度依序循環 | 還沒做 | |
+| `horizontalBandHeight`、`floorHeight`、分層（outer 等） | `unsupported` | 還沒做 | |
+| 每種型號指定顏色與名稱 | `approximate`：以 Morph 喜好設定與圖層統一指定 | 還沒做 | |
+| `offset`（距牆面偏移，上游範例 200 mm） | `approximate`：`face_offset_m` 從參考線量起，預設是所選側牆面外 0.02 m | 原因不明 | 兩邊的量測起點不同，不要直接抄數值。 |
+| AI 分析立面照片得出參數 | `discover`：在對話中決定參數 | 刻意改（上方「對照與範圍」） | |
+| 網頁預覽器（localhost:10002）微調排列模式後套用 | `approximate`：預覽回傳每片位置與尺寸，沒有圖形介面 | 刻意改（上方「對照與範圍」：分析與決定在對話完成） | |
+| 超過 100 片建立可能較慢 | `direct`：每 100 片一批，上限 2000 片 | 無 | 100 是上游記錄的檢討值（須核驗）；上限是本專案設定。 |
+| 只支援直線牆 | `direct`：弧牆與熱連結內的牆拒絕 | 無 | |
+| 開口類幾何用布林運算 | `unsupported`：不開洞、不避開窗戶 | 還沒做 | 有窗的牆要自己分段。 |

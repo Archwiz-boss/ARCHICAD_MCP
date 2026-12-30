@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "Revit → Archicad 名詞與資料對照"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-21T00:00:00Z" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T00:38:46+08:00" }
 sources:
   - id: bim-terminology-map
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-terminology-map.md
@@ -16,9 +16,9 @@ sources:
 name: archicad-terminology-map
 description: "Revit 名詞對應到 Archicad 的說法、資料由哪一套系統擁有、數值的單位基準，以及 Zone 面積能用在哪裡。把 Revit 的 Skill 或需求轉成 Archicad 做法、或要讀 Archicad 數值做計算時讀這份。"
 metadata:
-  version: "1.1"
+  version: "1.2"
   created: "2026-12-21"
-  updated: "2026-12-28"
+  updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [element-query.md, model-consistency-archicad.md, zone-numbering.md]
@@ -110,3 +110,35 @@ Archicad 的數值有兩種回傳方式：
 ### 輸出 Zone 面積時必須載明
 
 用的是哪一個面積屬性、Zone 的建模約定、這份數字的適用範圍。缺一項，下游就可能把它當成它不是的東西使用。
+
+## 上游方法對照
+
+下表照上游 BIM_MCP_study `archicad-terminology-map.md`、`archicad-adapter-boundary.md`，以及上游指定為權威正本的 `revit-archicad-terminology.md` 的原文（2026-12-31 讀取，上游提交 `031580c`）列出內容，以及本條目目前寫到、做到哪裡。表中數值是上游記錄的檢討值（須核驗）。
+
+「本專案現況」的用語：`direct` 可直接做到；`approximate` 用近似的方式做，差異寫在說明；`discover` 要先探索模型或由使用者提供資料；`unsupported` 目前做不到（本條目沒有收錄的內容也標 `unsupported`）。「差異的原因」只用：軟體不同（註明是哪個概念）、刻意改（註明紀錄出處）、還沒做、原因不明；沒有差異寫「無」。
+
+上游有、本條目沒有收的內容，查不到是不是刻意刪減的紀錄，原因寫「原因不明」。
+
+| 上游的內容 | 本專案現況 | 差異的原因 | 說明 |
+|---|---|---|---|
+| 中文導讀以 `revit-archicad-terminology.md` 為權威正本，衝突時以正本為準 | `unsupported`：本條目沒有指定正本，`sources` 也沒有列它 | 原因不明 | |
+| 核心名詞 13 組（`ElementId`、Category、Room、Level、Family、Parameter、Material、Revit Link、View、Sheet、Title Block、View Template） | `direct` | 無 | GUID 不可跨軟體、跨 port 混用。 |
+| 正本另列的元件名詞：Loadable／System Family、Family Type、Instance、Type／Instance parameter、Floor→Slab、Ceiling（無 1:1）、Wall、Curtain Wall、Column、Beam、Roof、Mass→Morph、Fill Pattern→Fill | `unsupported` | 原因不明 | 上游提醒：Ceiling 要先問需要的幾何或圖面行為，不要自動對應。 |
+| 正本另列的文件與協作名詞：Floor Plan View、Viewport→Drawing、Schedule→Interactive Schedule、Visibility/Graphics、Phase→Renovation、Shared／Built-in Parameter、Workset、Design Option、Shared Coordinates、Internal feet | `unsupported` | 原因不明 | 上游提醒：不可直接對映 phase ID；座標要有專門流程並明確核對單位；不可自動套 Revit 的單位換算。 |
+| Revit Link→Hotlink Module；DXF／DWG 外部參照是 XREF；目前 API 無法判斷熱連結內元素的歸屬 | `approximate`：本條目寫「不一定查得到」，沒有提 XREF | 原因不明 | 本專案的部分工具讀元件的 `hotlinkId` 來略過熱連結元件，和上游「無法判斷」的紀錄不同。 |
+| 資料歸屬四套系統；Attribute 含 MEP System | `approximate`：清單沒有列 MEP System | 原因不明 | |
+| 內建 property 用單一非在地化名稱，自訂 property 用「群組＋名稱」 | `direct`：工具接受 `BuiltIn:<名稱>`、`群組/名稱` 與 GUID | 無 | 本條目只寫內建的寫法。 |
+| 屬性（Attribute）不是 property；材料問題從 Attribute 查 | `direct` | 無 | |
+| property 能否使用由 classification 決定；空值分不出「沒有值」和「不適用」，不可當 0 | `direct`：讀值時分開回報不適用 | 刻意改（上方第 2 節第 1 點：本 repo 在 AC28 實測可以分辨） | |
+| 不手打 property 名稱；先問**這個元件**有哪些 property，再和定義表比對，不從全域定義表挑（上游實測 312／312 可在 1766 筆中解析） | `approximate`：`list_properties` 搜尋全部定義，讀值時才知道是否適用 | 原因不明 | 同名或相似的屬性可能選到不適用於該元件的那一個。 |
+| 一支指令回錯不代表 property 不存在 | `direct` | 無 | |
+| 讀值前先讀專案的計算單位，報告明列單位基準 | `approximate`：預設用 SI 數值，不讀也不回報計算單位設定 | 刻意改（上方第 3 節：計算一律用 SI） | `get_element_table` 用 `si_units=False` 時回傳的字串沒有附單位基準。 |
+| 屬性層是顯示字串、幾何層是 SI 與弧度，兩層不可混算 | `direct` | 無 | SI 屬性值的角度是度，見第 3 節。 |
+| 上游算量方法以 mm 計算，直接代入公尺值差 1000 倍 | `direct`：已寫在第 3 節 | 無 | |
+| Zone 面積不得作為建照依據、不得直接當容積率或建蔽率結果、不可寫成「符合法規」 | `direct`：已寫在第 4 節 | 無 | |
+| 面積單線圖長度至少三位小數，逐式四捨五入到兩位再加總，避免原值相加 | `discover`：依第 4 節手動計算 | 無 | 兩邊都沒有自動計算的工具。 |
+| 輸出 Zone 面積要載明使用的屬性、建模約定、適用範圍 | `direct`：由回答者載明 | 無 | |
+| 暫時高亮；`wireframe3D` 會把其他元素變成線框、介面裡關不掉、傳空陣列清除；下高亮的流程必須告知清除方式 | `direct`：`wireframe_3d` 預設關，回傳提示 `clear_highlight` | 無 | 本條目沒有寫這段警告。 |
+| 寫入前用 `IsEditable` 篩選；逐筆檢查寫入結果並讀回；掉出篩選的列為略過 | `approximate`：粉刷改碼、綠建材、梁高、Zone 等寫入有篩選；帷幕牆寫入沒有用 `IsEditable` 篩選，只靠指令回傳與讀回 | 原因不明 | 上游另記批次寫入的原子性未知；本專案以批為復原步驟。 |
+| 分頁沒走完不可下「能力不存在」的結論；Add-On 停止回應時停下、不重試；通用停止條件（指令缺欄位或單位、無法讀回、instance 改變、識別碼來自別的來源） | `unsupported`：本條目沒有列 | 原因不明 | 其他文件是否涵蓋，這次沒有逐一核對。 |
+| 碰撞檢查與牆內外判定的降級路線 | `direct`：各在對應的方法文件 | 無 | 本條目不重複。 |
