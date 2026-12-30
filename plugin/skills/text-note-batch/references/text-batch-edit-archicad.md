@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "文字批次修改與平移（Archicad）"
 status: draft
-generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T00:32:00+08:00" }
+generated: { by: claude-code/claude-opus-5-6, at: "2026-12-31T05:00:00+08:00" }
 sources:
   - id: bim-text-note
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/.claude/skills/text-note-batch/SKILL.md
@@ -13,7 +13,7 @@ sources:
 name: text-batch-edit-archicad
 description: "依內容搜尋 Archicad Text 元件，批次取代文字、平移位置，或兩者一起：先預覽、確認後寫入、逐筆讀回。含自動文字（autotext）的元件不改內容。使用者要跨圖面統一修改附註、移動重複文字時讀這份。"
 metadata:
-  version: "1.1"
+  version: "1.2"
   created: "2026-12-21"
   updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
@@ -35,21 +35,30 @@ Revit TextNote → Archicad Text 元件（Tapir `TextDetails`：text、rawText�
 | search | 要找的文字，元件內容含它即入選 |
 | replace | 選填；把 search 換成它 |
 | move_dx_m、move_dy_m | 選填；平移量（公尺） |
-| story | 選填；限定一層 |
+| story | 選填；限定一層。不給就是整個專案每一層的模型文字 |
 | case_sensitive | 預設不分大小寫 |
 
 至少要給 replace 或平移量其中一個。
 
+## 範圍
+
+Archicad 依**最前面的視窗**列出元件。圖冊或工作圖在最前面時，列到的是那張圖上的文字，不是模型的文字。所以：
+
+- 有沒有給 story，都要平面圖或 3D 視窗在最前面，否則預覽拒絕，不處理任何文字。
+- 預覽回傳 `window`（讀取時最前面的視窗）與 `scope`（哪一層，或整個專案每一層），請使用者確認前要先講明。
+- 預覽後換了視窗，套用會拒絕，要重新預覽。
+- 工作圖、圖冊、剖面、細部圖等視窗裡的文字，這支工具都不處理。
+
 ## 規則
 
 1. **自動文字不改內容**：rawText 與 text 不同，代表元件含自動文字（例如 `<PROJECTNAME>`）。直接改顯示文字會把自動文字變成死文字，所以只平移、不取代，並列在 skipped。
-2. **可編輯過濾**：熱連結內與不可編輯的元件列為 skipped。
+2. **可編輯過濾**：熱連結內與不可編輯的元件列為 skipped。讀不到詳細資料、文字內容，或指定樓層時讀不到所在樓層的元件，也列為 skipped 並寫原因：不知道它符不符合搜尋條件，不能當成沒有這個文字。
 3. **預覽**：`ModifyTexts` 沒有 dryRun，預覽由讀取算出，附單次 `plan_token`；套用只交連接埠與 `plan_token`，寫入前用預覽時的設定重算，和預覽不同就拒絕。專案前提、憑證規則與中斷處理見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#單次預覽與套用規則)。
 4. **寫入後讀回**：逐筆比對文字與位置，不符的列在 read_back_mismatch。
 
 ## 輸出
 
-每筆：GUID、舊文字、新文字、舊位置、新位置；skipped 與原因；寫入後 attempted、write_failed、read_back_mismatch、success。
+範圍：`window`、`scope`。每筆：GUID、舊文字、新文字、舊位置、新位置；skipped 與原因；寫入後 attempted、write_failed、read_back_mismatch、success。
 
 **復原**：每 100 個文字送出一批，每一批是一個復原步驟。超過一批時，`note` 會寫要按幾次復原；只按一次只會退回最後一批（Archicad 28、Tapir 3.2.0 已實測，次數相符）。整批被拒絕、沒有東西要寫或結果不明時 `note` 的寫法與測試狀態，見 [分批寫入與復原](write-preview-archicad.md#分批寫入與復原)。
 

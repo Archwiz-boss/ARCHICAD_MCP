@@ -329,12 +329,12 @@ def test_confirmed_writes_read_back_independently(model):
     prompts = []
 
     def approve(case, preview):
-        prompts.append((case.tool, preview))
+        prompts.append((case.id, preview))
         return True
 
     report = run_fake(model, write=True, selected=["apply_zone_heights", "apply_text_edits"], confirm=approve)
     ran = [name for name, _ in prompts]
-    assert ran == ["apply_zone_heights", "apply_text_edits"]
+    assert ran == ["apply_zone_heights", "apply_text_edits", "apply_text_edits_all_stories"]
     for name, preview in prompts:
         row = scenario(report, name)
         assert row["status"] == MATCH and row["observed"] == row["expected"], row
@@ -342,7 +342,7 @@ def test_confirmed_writes_read_back_independently(model):
         assert row["observed"]["token_reuse_refused"] is True
         assert row["observed"]["stale_token_refused"] is True
         assert row["wrote"] and row["cleanup"]
-    assert model.commands.count("ModifyZones") == model.commands.count("ModifyTexts") == 1
+    assert (model.commands.count("ModifyZones"), model.commands.count("ModifyTexts")) == (1, 2)
     assert not {"ChangeWindow", "SaveProject", "Quit"}.intersection(model.commands)
 
 
