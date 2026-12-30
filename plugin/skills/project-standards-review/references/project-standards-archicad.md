@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "專案標準檢視：輪廓、屬性資料夾、分類樹（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: "2026-12-22T00:00:00Z" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T00:00:00Z" }
 sources:
   - id: official-json
     resource: https://archicadapi.graphisoft.com/archicadPythonPackage/archicad.releases.html
@@ -13,9 +13,9 @@ sources:
 name: project-standards-archicad
 description: "讀取 Archicad 專案標準的三種資料：複雜輪廓的斷面圖、屬性管理員的資料夾樹、分類系統的完整項目。使用者要檢查樣板是否整齊、看輪廓長相或查分類項目時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-22"
-  updated: "2026-12-22"
+  updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [library-part-inventory-archicad.md, building-material-review-archicad.md]
@@ -46,3 +46,9 @@ metadata:
 - 全部唯讀。移動屬性、刪除資料夾、修改分類都在 Archicad 進行，或另走[批次寫入閘門](guarded-batch-write-archicad.md)。
 - 屬性資料夾需要 Archicad 27 以上，另外兩種 25 以上可用。
 - 官方文件沒有寫明斷面圖的圖檔格式。工具只接受 PNG、JPEG、GIF，其他格式會回報錯誤。
+
+## 上游方法對照
+
+上游沒有對應的方法。這份是本專案自己寫的，來源是檔頭列的 Graphisoft 與 `multiconn_archicad` 指令說明，不是 BIM_MCP_study 的轉譯，所以沒有步驟對照表。
+
+2026-12-31 在上游提交 `031580c` 的 `domain/` 與 `.claude/skills/` 以輪廓、屬性資料夾、分類系統等關鍵字搜尋，沒有找到同主題的方法。上游的 `view-template-comparison.md` 比對的是 Revit 視圖樣板，和這裡的三種資料不同。
