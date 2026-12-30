@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "建築法規查證入口（台灣）"
 status: draft
-generated: { by: codex, at: "2026-12-29T15:25:29Z" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T00:32:00+08:00" }
 sources:
   - id: bim-building-code-tw
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/references/building-code-tw.md
@@ -16,9 +16,9 @@ sources:
 name: building-code-lookup-tw
 description: "台灣建築法規檢討時，先查哪一條、去哪裡查、怎麼記錄。任何法規檢討開始前，或要引用條文數值前讀這份。"
 metadata:
-  version: "1.1"
+  version: "1.2"
   created: "2026-12-22"
-  updated: "2026-12-29"
+  updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [floor-area-review-archicad.md, stair-review-archicad.md, walking-distance-archicad.md]
@@ -79,3 +79,25 @@ HJPLUS 的內容採 CC BY-SA 4.0，也聲明不保證正確。引用時註明出
 ## 來源
 
 改寫自 BIM_MCP_study 的同主題文件。條號對照是本專案整理的；上游參考檔的數值表放在各主題的 Domain，沒有核對條文。原文連結在頁首的 `sources`。
+
+## 上游方法對照
+
+上游的 `domain/references/building-code-tw.md`（版本 1.1，2026-12-31 讀取，上游提交 `031580c`）是一份數值摘要表，沒有操作步驟。下表列出它的各節放到本專案哪裡；上游沒有「查哪一條、怎麼記錄」的方法。這份對照只比對文件，沒有核對任何條文。
+
+上游頁首的警告：本文件僅供參考，實際法規以政府公告為準。
+
+「本專案現況」的用語：`direct` 可直接做到；`approximate` 用近似的方式做，差異寫在說明；`discover` 要先探索模型或由使用者提供資料；`unsupported` 目前做不到。「差異的原因」只分四種：軟體不同、刻意改、還沒做、原因不明；沒有差異寫「無」。
+
+| 上游（Revit）的步驟 | 本專案（Archicad）現況 | 差異的原因 | 說明 |
+|---|---|---|---|
+| 一、1.1 使用分區容積率上限 | `approximate` 數值放在 [floor-area-review-archicad.md](floor-area-review-archicad.md) | 刻意改 | 出處：本檔「用法」，本檔只列條號。 |
+| 一、1.2 面積計算規則（計入、陽台折減、露台、機房、地下室、屋頂突出物） | `approximate` 同上 | 刻意改 | 出處同上。上游同一份資料與它的 Domain 有衝突，兩者都保留，見該檔。 |
+| 二、2.1 防火構造標準、2.2 防火區劃 | `approximate` 放在 [fire-rating-review-archicad.md](fire-rating-review-archicad.md) | 刻意改 | 出處同上。 |
+| 二、2.3 材質防火等級 | `unsupported` 沒有收進來 | 刻意改 | 出處：本檔「用法」（不屬於這些主題）。 |
+| 三、3.1 走廊寬度 | `approximate` 放在 [corridor-width-review-archicad.md](corridor-width-review-archicad.md) | 刻意改 | 出處：本檔「用法」。 |
+| 三、3.2 樓梯寬度 | `approximate` 放在 [stair-review-archicad.md](stair-review-archicad.md) | 刻意改 | 出處同上。 |
+| 三、3.3 逃生距離（含自動灑水加成） | `approximate` 放在 [walking-distance-archicad.md](walking-distance-archicad.md) | 刻意改 | 出處同上。 |
+| 四、4.1 坡道、4.2 電梯 | `unsupported` 沒有收進來 | 刻意改 | 出處：本檔「用法」。無障礙另查「建築物無障礙設施設計規範」。 |
+| 五、參考法規清單 | `approximate` 本檔改列建築技術規則各主題條號與查證來源 | 刻意改 | 出處：本檔「主題與條號」「去哪裡查」。 |
+| 由 `fire-safety-check`、`building-compliance`、`smoke-exhaust` 三個 skill 引用 | `approximate` 各 skill 引用自己主題的 Domain | 刻意改 | 出處：本檔「用法」，數值寫在各主題。 |
+| （上游沒有）條號對照、HJPLUS 查證來源、引用數值的記錄格式 | `direct` | 刻意改 | 出處：本檔「來源」（條號對照是本專案整理的）。 |
