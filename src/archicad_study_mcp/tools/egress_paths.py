@@ -36,7 +36,8 @@ class Space:
         if own_a is not None and own_b is not None and (a, b) not in self.blocked:
             return True
         # A strip is entered and left only from the zones it connects.
-        return any(b in way.cells and (own_a is None or own_a in way.zones) and (own_b is None or own_b in way.zones)
+        return any(b in way.cells and (a, b) not in way.blocked
+                   and (own_a is None or own_a in way.zones) and (own_b is None or own_b in way.zones)
                    for way in self.ways.get(a, ()))
 
     def step(self, a: tuple, b: tuple) -> bool:

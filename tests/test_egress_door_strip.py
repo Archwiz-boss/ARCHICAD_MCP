@@ -1,0 +1,103 @@
+"""check_walking_distance: the strip that carries a path through a door opens the door's own wall only. Offline tests."""
+
+import math
+
+import pytest
+
+from archicad_study_mcp.tools import egress
+from fake_archicad import FakeArchicad, g
+
+MARGIN = 0.25 * math.sqrt(2)
+
+
+def rect(x0, y0, x1, y1):
+    return [{"x": x0, "y": y0}, {"x": x1, "y": y0}, {"x": x1, "y": y1}, {"x": x0, "y": y1}]
+
+
+def build(walls=(), doors=((0, 4.0, ("房間", "安全梯"), 0.9),), zones=None, thickness=0.2):
+    """A room 0..8 x 0..6 above a stair zone, a door between them in the wall y = -0.1. walls are more walls as
+    (x0, y0, x1, y1, thickness); doors as (wall number, offset, zone names, width), wall 0 being the door wall."""
+    m = FakeArchicad()
+    m.add_story(0, "1F", 0.0)
+    ids, wall_ids, n = {}, [], 0
+    for name, box in (zones or {"房間": (0, 0, 8, 6), "安全梯": (0, -2.2, 8, -0.2)}).items():
+        n += 1
+        ids[name] = g(n)
+        m.add_element(g(n), "Zone", 0, {"numberStr": "", "name": name, "holes": [], "polygonOutline": rect(*box)})
+    for x0, y0, x1, y1, t in [(0, -0.1, 8, -0.1, thickness), *walls]:
+        n += 1
+        wall_ids.append(g(n))
+        m.add_element(g(n), "Wall", 0, {"begCoordinate": {"x": x0, "y": y0}, "endCoordinate": {"x": x1, "y": y1},
+                                        "begThickness": t})
+    for i, (wall, offset, names, width) in enumerate(doors):
+        n += 1
+        m.add_element(g(n), "Door", 0, {"libPart": {"name": "Door"}, "ownerElementId": {"guid": wall_ids[wall]},
+                                        "width": width, "centerOffset": offset}, eid=f"D{i}")
+        m.relations[g(n)] = {"openingRelations": {k: {"guid": ids[z]} for k, z in zip(("fromRoom", "toRoom"), names)}}
+    return m
+
+
+def walked(model, cell_m=0.25):
+    out = egress.check_walking_distance_impl(model, 1, "1F", cell_m=cell_m)
+    return next(r for r in out["zones"] if r["zone"] == "房間")["max_walking_m"]
+
+
+@pytest.mark.parametrize("cell_m, gap", [(0.25, 0.3), (0.25, 0.4), (0.25, 0.5), (0.25, 0.6), (0.5, 0.6), (0.5, 1.0)])
+def test_a_wall_close_in_front_of_a_door_is_walked_around(cell_m, gap):
+    """A wall from x = 1.5 to 6.5 just inside the room. From the corner under (0, 6) the way goes round its end at
+    (1.5, gap) and on to the door edge near (3.55, -0.1), not through the wall."""
+    found = walked(build(walls=[(1.5, gap, 6.5, gap, 0.2)]), cell_m)
+    around = math.dist((cell_m / 2, 6 - cell_m / 2), (1.5, gap)) + math.dist((1.5, gap), (3.55, -0.1))
+    assert found >= around
+    assert found > walked(build(), cell_m) + 0.9
+
+
+@pytest.mark.parametrize("cell_m", [0.25, 0.5])
+@pytest.mark.parametrize("walls, doors", [
+    # a wall at right angles to the door wall, its face flush with the jamb, on each side and both
+    ([(4.55, -0.1, 4.55, 2.0, 0.2)], None),
+    ([(3.45, -0.1, 3.45, 2.0, 0.2), (4.55, -0.1, 4.55, 2.0, 0.2)], None),
+    # a thin mullion, as where a curtain wall meets the door
+    ([(4.48, -0.1, 4.48, 1.0, 0.05)], None),
+    # the door wall drawn a second time, a finish layer overlapping it, and the wall carried on by another one
+    ([(0, -0.1, 8, -0.1, 0.2)], None),
+    ([(0, -0.02, 8, -0.02, 0.1)], None),
+    ([(4.2, -0.1, 8, -0.1, 0.2)], None),
+], ids=["jamb_wall", "both_jambs", "mullion", "drawn_twice", "finish_layer", "carried_on"])
+def test_walls_beside_the_door_or_part_of_its_wall_leave_it_open(cell_m, walls, doors):
+    plain, found = walked(build(), cell_m), walked(build(walls=walls), cell_m)
+    assert found is not None and found == pytest.approx(plain, abs=0.01)
+
+
+@pytest.mark.parametrize("cell_m", [0.25, 0.5])
+def test_a_door_in_the_corner_of_the_room_stays_open(cell_m):
+    walls = [(0.0, -0.1, 0.0, 6.0, 0.2)]
+    door = ((0, 0.55, ("房間", "安全梯"), 0.9),)
+    assert walked(build(walls=walls, doors=door), cell_m) == pytest.approx(walked(build(doors=door), cell_m), abs=0.01)
+
+
+def two_layers(doors):
+    """A wall in two layers, reference lines 0.2 m apart, between a room and a lobby that has the door to the stair."""
+    zones = {"房間": (0, 0.2, 8, 6), "前室": (0, -2.2, 8, -0.2), "安全梯": (8.2, -2.2, 11, -0.2)}
+    walls = [(0, 0.1, 8, 0.1, 0.2), (8.1, -2.2, 8.1, -0.2, 0.2)]
+    return build(walls=walls, doors=(*doors, (2, 1.0, ("前室", "安全梯"), 0.9)), zones=zones)
+
+
+@pytest.mark.parametrize("cell_m", [0.25, 0.5])
+def test_two_walls_back_to_back_with_a_door_in_each_are_walked_through(cell_m):
+    both = ((0, 4.0, ("房間", "前室"), 0.9), (1, 4.0, ("房間", "前室"), 0.9))
+    assert walked(two_layers(both), cell_m) is not None
+
+
+@pytest.mark.parametrize("cell_m", [0.25, 0.5])
+def test_a_second_layer_without_a_door_of_its_own_closes_the_way(cell_m):
+    """Two walls side by side are two walls: the other layer has no opening, so nobody gets through."""
+    assert walked(two_layers(((0, 4.0, ("房間", "前室"), 0.9),)), cell_m) is None
+
+
+def test_a_door_with_no_other_wall_near_blocks_no_move_in_its_strip(monkeypatch):
+    found = []
+    real = egress._strip_crossings
+    monkeypatch.setattr(egress, "_strip_crossings", lambda *a: found.append(real(*a)) or found[-1])
+    walked(build(walls=[(5.0, 3.0, 8.0, 3.0, 0.2)]))
+    assert found == [set()]

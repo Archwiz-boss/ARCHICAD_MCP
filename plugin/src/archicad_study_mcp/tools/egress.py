@@ -70,13 +70,16 @@ def _straight_walls(gw, port, idx: int) -> list[tuple[dict, dict, float]]:
 
 
 class _Way:
-    """A door or a given passage: a strip of cells through one wall. A path enters and leaves the strip only from the
-    zones it connects, so it cannot step out of one door and into the next one along the outside of the building."""
+    """A door or a given passage: a strip of cells through one wall, its host. A path enters and leaves the strip only
+    from the zones it connects, so it cannot step out of one door and into the next one along the outside of the
+    building. The strip opens its host wall only: any other wall it reaches still blocks."""
 
-    def __init__(self, cells: set, line: set, at: tuple, direction: tuple, width: float, zones: set):
+    def __init__(self, cells: set, line: set, at: tuple, direction: tuple, width: float, zones: set, host: tuple):
         self.cells, self.line, self.at, self.dir, self.width, self.zones = cells, line, at, direction, width, zones
+        self.host = host  # (begin, end, thickness) of the wall the opening is in
         self.exit = False
         self.facing: list = []
+        self.blocked: set = set()  # moves within the strip that would cross another wall
 
     def faces(self, other: "_Way") -> bool:
         """Whether two ways lie behind each other in parallel walls, as in a wall modelled in two layers."""
@@ -86,18 +89,33 @@ class _Way:
         return abs(ux * vy - uy * vx) < 0.2 and abs(dx * uy - dy * ux) > 0.02 and shared > 0.3
 
 
-def _wall_crossings(segs: list, cell_m: float, xmin: float, ymin: float, walk: set) -> set:
-    """Moves between neighbouring cells that cross the reference line of a wall. Doors and passages are handled by _Way."""
+def _same_wall(host: tuple, other: tuple) -> bool:
+    """Whether a wall is the host itself as far as an opening goes: parallel, and either on the same line (the host
+    continued, or drawn twice) or with the two bodies overlapping. Walls that only touch side by side are two walls."""
+    (b, e, thick), (b2, e2, thick2) = host, other
+    ln = math.hypot(e["x"] - b["x"], e["y"] - b["y"]) or 1.0
+    ux, uy = (e["x"] - b["x"]) / ln, (e["y"] - b["y"]) / ln
+    ln2 = math.hypot(e2["x"] - b2["x"], e2["y"] - b2["y"]) or 1.0
+    if abs(ux * (e2["y"] - b2["y"]) - uy * (e2["x"] - b2["x"])) / ln2 > 0.02:
+        return False
+    off = max(abs(ux * (p["y"] - b["y"]) - uy * (p["x"] - b["x"])) for p in (b2, e2))
+    return off <= max(0.02, (thick + thick2) / 2 - 0.01)
+
+
+def _wall_crossings(segs: list, cell_m: float, xmin: float, ymin: float, walk: set,
+                    passable: Callable | None = None) -> set:
+    """Moves between neighbouring cells that cross the reference line of a wall. passable(wall number, point) says
+    where a wall does not count, for the moves inside the strip of a door or passage."""
     def into_neighbour(p: dict, own: int) -> float:
         """A wall that stops at the face of another one is continued through that wall's thickness, so that a path
         cannot slip past its end inside the other wall."""
         return max((t for i, (b, e, t) in enumerate(segs) if i != own and _distance(p, b, e) <= t + 0.05), default=0.0)
 
     blocked = set()
-    for n, (b, e, _) in enumerate(segs):
+    for number, (b, e, _) in enumerate(segs):
         ln = math.hypot(e["x"] - b["x"], e["y"] - b["y"]) or 1.0
         ux, uy = (e["x"] - b["x"]) / ln, (e["y"] - b["y"]) / ln
-        at_b, at_e = into_neighbour(b, n), into_neighbour(e, n)
+        at_b, at_e = into_neighbour(b, number), into_neighbour(e, number)
         b = {"x": b["x"] - ux * at_b, "y": b["y"] - uy * at_b}
         e = {"x": e["x"] + ux * at_e, "y": e["y"] + uy * at_e}
         ax, ay, bx, by = ((b["x"] - xmin) / cell_m, (b["y"] - ymin) / cell_m,
@@ -119,10 +137,41 @@ def _wall_crossings(segs: list, cell_m: float, xmin: float, ymin: float, walk: s
                     # Both cell centres project onto the wall, not beyond its ends.
                     ll = (bx - ax) ** 2 + (by - ay) ** 2 or 1.0
                     mid = ((c[0] + n[0] + 1) / 2, (c[1] + n[1] + 1) / 2)
-                    if 0.0 <= ((mid[0] - ax) * (bx - ax) + (mid[1] - ay) * (by - ay)) / ll <= 1.0:
+                    along = ((mid[0] - ax) * (bx - ax) + (mid[1] - ay) * (by - ay)) / ll
+                    if 0.0 <= along <= 1.0:
+                        if passable and passable(number, (xmin + (ax + (bx - ax) * along) * cell_m,
+                                                          ymin + (ay + (by - ay) * along) * cell_m)):
+                            continue
                         blocked.add((c, n))
                         blocked.add((n, c))
     return blocked
+
+
+def _strip_crossings(way: _Way, segs: list, cell_m: float, xmin: float, ymin: float) -> set:
+    """The moves within the strip of a way that another wall blocks: not the host, and not the wall of a way facing it
+    (a wall modelled in two layers), where that way has its opening."""
+    xs = [c[0] for c in way.cells]
+    ys = [c[1] for c in way.cells]
+    low = (xmin + (min(xs) - 1) * cell_m, ymin + (min(ys) - 1) * cell_m)
+    high = (xmin + (max(xs) + 2) * cell_m, ymin + (max(ys) + 2) * cell_m)
+    near = [w for w in segs
+            if min(w[0]["x"], w[1]["x"]) - w[2] <= high[0] and max(w[0]["x"], w[1]["x"]) + w[2] >= low[0]
+            and min(w[0]["y"], w[1]["y"]) - w[2] <= high[1] and max(w[0]["y"], w[1]["y"]) + w[2] >= low[1]
+            and not _same_wall(way.host, w)]
+    if not near:
+        return set()
+    # A wall that stops at another one is continued through it, so every wall is needed to work out the ends.
+    keep = {id(w) for w in near}
+
+    def passable(number: int, point: tuple) -> bool:
+        wall = segs[number]
+        if id(wall) not in keep:
+            return True
+        return any(_same_wall(other.host, wall)
+                   and abs((point[0] - other.at[0]) * other.dir[0] + (point[1] - other.at[1]) * other.dir[1])
+                   <= other.width / 2 + cell_m / 2 for other in way.facing)
+
+    return _wall_crossings(segs, cell_m, xmin, ymin, way.cells, passable)
 
 
 def _story_label(idx: int | None, story_names: dict[int, str]) -> str:
@@ -324,7 +373,7 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                 key = (math.floor(s / cell_m), tn > 0)
                 front[key] = min(front.get(key, (math.inf, c0)), (abs(tn), c0))
         return _Way(cells | line, line, (px, py), (ux, uy), width,
-                    set(zones) | {z for _, c0 in front.values() for z in cell_zones[c0]})
+                    set(zones) | {z for _, c0 in front.values() for z in cell_zones[c0]}, (b, e, thickness))
 
     ways: list[_Way] = []
     exit_ways: list[egress_repeat.Exit] = []
@@ -453,6 +502,8 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         way.facing = [o for o in ways if o is not way and way.faces(o)]
         for c0 in way.cells:
             at_cell.setdefault(c0, []).append(way)
+    for way in ways:
+        way.blocked = _strip_crossings(way, segs, cell_m, xmin, ymin)
     # A place on a path is a cell plus the way it is in; None means inside a zone. Stair zones are destinations.
     start = [(c, None) for z in stairs for c in zone_cells[z]] + [(c, way) for way in ways if way.exit for c in way.line]
     def door_list(items: list[dict]) -> str:
@@ -491,7 +542,7 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                 continue
             if ax and ay and ((x + ax, y) not in walk or (x, y + ay) not in walk):
                 continue  # no corner cutting through walls
-            if way is None and ((x, y), nb) in blocked:
+            if ((x, y), nb) in (blocked if way is None else way.blocked):
                 continue  # zones that touch along a wall are still connected only through its doors
             steps.append((w, (nb, way)))
         return steps
@@ -597,7 +648,7 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                      "for which Archicad reports no zone are blocked too and listed in doors_without_zone_relation; "
                      "they are not known to be exterior doors. grid_allowance_m (one cell diagonal) "
                      "is included, so the result errs on the long side. Straight walls block the way except at walkable "
-                     "doors and at the given passages; elements of the Opening tool are only counted "
+                     "doors and at the given passages, each of which opens only the wall it is in; elements of the Opening tool are only counted "
                      "(opening_elements_ignored). A passage is the user's assumption: whether the model has an "
                      "opening there is not checked, and it is an exit only with exit true. Furniture, corridor width and "
                      "code-specific measuring rules are not applied; error is about one cell per turn.")}
