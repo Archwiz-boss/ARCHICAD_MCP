@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "綠建材資料寫入與查詢（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: "2026-12-31T04:30:00+08:00" }
+generated: { by: claude-code/claude-opus-5-6, at: "2026-12-31T01:15:02+08:00" }
 sources:
   - id: bim-gm-schema
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/GM_parameter-schema.md
@@ -118,8 +118,8 @@ TABC 資料的抓取、材料組（Set）規劃與比對（上游 `GM_update`、
 | 多材料組合依 `layerComposition`，否則固定順序；超過 6 個材料時依 `Structure > Finish > Substrate > Other` 分配，其餘列 `unassigned` | `discover`：工具不分配槽位 | 還沒做 | 分配要可重現，同一組材料不論何時做結果要一致。 |
 | `Material.Name` 用 `GBM編號_TABC材料完整名稱`，Material 層只放識別 | `unsupported`：不改建築材料 | 刻意改（上方「對照」） | |
 | 建立複合牆、樓板構造層（含 Core Boundary） | `unsupported` | 刻意改（上方「不做」） | |
-| 6.1 不得未經使用者明確核准就把已失效標章寫進任何綠建材參數（依資料庫 `period` 判定） | `approximate`：**只檢查這次 `slots` 裡給的 `ValidUntil`**。只寫 `CertNo`、`Name` 而不給 `ValidUntil` 時不會標為過期，也不看元件上原有的效期 | 原因不明 | 2026-12-31 離線以替身資料確認。寫入任何槽位時要一併給 `ValidUntil`。 |
-| 以**執行當日**比較結束日 | `approximate`：預覽可用 `as_of` 指定日期，給過去的日期會讓已過期標章通過 | 原因不明 | `as_of` 會綁在預覽憑證上。寫入用途不要給 `as_of`。 |
+| 6.1 不得未經使用者明確核准就把已失效標章寫進任何綠建材參數（依資料庫 `period` 判定） | `direct`：寫入任何欄位的槽位都判定效期，過期就擋下，使用者明確核准才放行 | 無 | 沒給 `ValidUntil` 時看元件上既有的效期；兩邊都沒有列為效期不明，不擋下。只有離線測試。 |
+| 以**執行當日**比較結束日 | `direct`：預設用執行當日 | 無 | 寫入用的 `as_of` 早於今天會拒絕，晚於今天可以。`as_of` 會綁在預覽憑證上。 |
 | 效期格式異常（缺漏、沒有 `~`、民國年解析失敗）一律視為「未過期」並明列 | `approximate`：解析不了的列 `unparsed_validity`、不視為過期；但沒有 `~` 的單一日期會照樣解析與判定 | 原因不明 | |
 | 核准後在回報中明載哪些欄位帶著失效標章 | `direct`：`written_with_expired_licence` | 無 | |
 | 6.2 判斷前讀回資料快照抓取時間並回報，超過 30 天建議更新（不硬擋）；分 `fetchedAt`（確據）與檔案 mtime（推估）兩級且要明示；資料庫不存在要回報下一步而不是報錯 | `discover`：沒有工具；上方「資料來源」只要求回報抓取時間與 30 天 | 還沒做 | 30 天是上游記錄的檢討值（須核驗）。手動回報時不得把 mtime 當成抓取時間。 |
