@@ -30,6 +30,7 @@ SHOWN_CHANGES = 10
 NUMBER_TYPES, OTHER_TYPES = {"Integer", "Real"}, {"String", "Boolean", "Guid"}  # propertyValueType of Tapir
 SLOTS = {f"Mat{i}": (BASIC if i == 3 else FULL) for i in range(1, 7)}
 SUMMARY_FIELDS = ["Name", "CertNo", "Category", "ValidUntil"]
+SHOWN_ELEMENTS = 50
 
 
 def schema_names() -> list[str]:
@@ -203,21 +204,85 @@ def _items(guids, pid, certified, recycled_ratio, acoustic_nrc, slots) -> tuple[
     return [(g, pid[n], v) for g in guids for n, v in vals.items()], [{"property": n, "value": v} for n, v in vals.items()]
 
 
+def _blank(value) -> bool:
+    return value is None or not str(value).strip()
+
+
+def _licence_slots(slots: dict | None) -> dict[str, dict]:
+    """The slots that get licence data, with what is written to them. Emptying number and name writes no licence."""
+    merged: dict[str, dict] = {}
+    for slot, data in (slots or {}).items():  # "mat1" and "Mat1" are one slot, as in _items
+        merged.setdefault(slot.capitalize(), {}).update({f: v for f, v in data.items() if v is not None})
+    return {slot: data for slot, data in merged.items()
+            if data and not ({"CertNo", "Name"} <= data.keys() and all(map(_blank, data.values())))}
+
+
+def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today: dt.date) -> dict:
+    """Validity of the licence each slot carries after the write: by the date that is written, or else by the date the
+    element holds. A date on neither side is unknown_validity. validity_read holds every value that was used."""
+    expired, unparsed, unknown, read = [], [], [], {}
+    asking = []
+    for slot, data in licences.items():
+        if _blank(data.get("ValidUntil")):
+            asking.append(slot)
+            continue
+        end = parse_valid_until(data["ValidUntil"])
+        entry = {"slot": slot, "cert_no": data.get("CertNo"), "valid_until": data["ValidUntil"]}
+        if end is None:
+            unparsed.append(entry)
+        elif end < today:
+            expired.append(entry)
+    names = [f"{PREFIX}{slot}_{f}" for slot in asking for f in ("ValidUntil", "CertNo")
+             if f == "ValidUntil" or f not in licences[slot]]
+    if names and guids:
+        have = _custom_props(gw, port)
+        there = [n for n in names if n in have]
+        rows = ac.property_values(gw, port, guids, [have[n]["propertyId"]["guid"] for n in there], availability=True) \
+            if there else [[] for _ in guids]
+        for guid, row in zip(guids, rows):
+            cells = dict(zip(there, row))
+            for n in names:
+                cell = cells.get(n) or {"not_available": True}
+                if cell.get("not_available"):
+                    cell = {"not_available": True}  # no value to miss, unlike a failed read
+                elif "error" not in cell and cell.get("value") is None and not cell.get("undefined"):
+                    cell = {"error": "Archicad gave neither a value nor an error"}
+                read[guid, n] = cell
+    groups: dict[tuple, list[str]] = {}
+    for slot in asking:
+        for guid in guids:
+            cell = read[guid, f"{PREFIX}{slot}_ValidUntil"]
+            if "error" in cell:
+                continue  # reported as unreadable; no token is issued
+            text = cell.get("value")
+            end = parse_valid_until(text)
+            state = "unknown" if _blank(text) else "unparsed" if end is None else "expired" if end < today else None
+            if state:
+                why = text if state != "unknown" else "not_available" if cell.get("not_available") else "empty"
+                number = licences[slot].get("CertNo") or read.get((guid, f"{PREFIX}{slot}_CertNo"), {}).get("value")
+                groups.setdefault((state, slot, number, why), []).append(guid)
+    for (state, slot, number, why), found in groups.items():
+        entry = {"slot": slot, "cert_no": number}
+        on = {"elements": len(found), "guids": found[:SHOWN_ELEMENTS]}
+        if state == "unknown":
+            unknown.append(entry | {"reason": why} | on)
+        else:
+            (expired if state == "expired" else unparsed).append(entry | {"valid_until": why, "source": "element"} | on)
+    return {"expired_licences": expired, "unparsed_validity": unparsed, "unknown_validity": unknown,
+            "validity_read": read}
+
+
 def build_gm_plan(gw, port, element_guids, certified=None, recycled_ratio=None, acoustic_nrc=None, slots=None,
                   as_of=None) -> dict:
     if not element_guids:
         raise PreviewInputError("Give the element GUIDs to write to (find them with find_elements).")
-    today = dt.date.fromisoformat(as_of) if as_of else dt.date.today()
-    expired, unparsed = [], []
-    for slot, data in (slots or {}).items():
-        vu = data.get("ValidUntil")
-        if vu is None:
-            continue
-        end = parse_valid_until(vu)
-        if end is None:
-            unparsed.append({"slot": slot, "cert_no": data.get("CertNo"), "valid_until": vu})
-        elif end < today:
-            expired.append({"slot": slot, "cert_no": data.get("CertNo"), "valid_until": vu})
+    today = dt.date.today()
+    if as_of:
+        judged = dt.date.fromisoformat(as_of)
+        if judged < today:
+            raise PreviewInputError(f"as_of {as_of} is before today ({today.isoformat()}). A write judges licences on the "
+                                    "day it is made; leave as_of out, then preview again. Nothing was written.")
+        today = judged
     names_needed = set()
     _, fields = _items(element_guids, defaultdict(str), certified, recycled_ratio, acoustic_nrc, slots)
     names_needed.update(f["property"] for f in fields)
@@ -229,9 +294,11 @@ def build_gm_plan(gw, port, element_guids, certified=None, recycled_ratio=None, 
         editable |= set(ac.elements_by_type(gw, port, t, ["IsEditable"]))
     skipped = [g for g in element_guids if g not in editable]
     items = [i for i in items if i[0] in editable]
+    validity = _judge_validity(gw, port, list(dict.fromkeys(g for g in element_guids if g in editable)),
+                               _licence_slots(slots), today)
     token = plan_token("gm", sorted(element_guids), fields, today.isoformat(), sorted(items))
     return {"elements": len(element_guids) - len(skipped), "skipped_not_editable": skipped, "fields": fields,
-            "expired_licences": expired, "unparsed_validity": unparsed, "items": items, "plan_token": token,
+            **validity, "items": items, "plan_token": token,
             "value_types": {n: d.get("propertyValueType") for n, d in definitions.items()},
             "as_of": today.isoformat()}
 
@@ -281,6 +348,8 @@ def _unreadable(old: dict) -> list[dict]:
 
 def _shown_value(cell: dict) -> str:
     """Quotation marks tell text such as <Undefined> or an empty text from a value that is not there."""
+    if cell.get("not_available"):
+        return "(not available)"
     if cell.get("undefined"):
         return "(undefined)"
     text, exact = cell.get("value"), cell.get("exact")
@@ -298,7 +367,8 @@ def _has_more_digits(text, exact) -> bool:
 
 
 def _check_old_values(old: dict, now: dict) -> None:
-    """Refuse when a field to write cannot be read, or no longer holds the value it had at preview."""
+    """Refuse when a field to write, or one the validity was judged by, cannot be read or no longer holds the value
+    it had at preview."""
     def refuse(what: str, rows: list[str]):
         more = f"; first {SHOWN_CHANGES} of {len(rows)}" if len(rows) > SHOWN_CHANGES else ""
         raise ac.ArchicadDataError(f"{what}: {'; '.join(rows[:SHOWN_CHANGES])}{more}. Nothing was written and the "
@@ -308,12 +378,12 @@ def _check_old_values(old: dict, now: dict) -> None:
               + ("not available for this element" if u["reason"] == "not_available" else f"read failed ({u['error']})")
               for u in _unreadable(now)]
     if unread:
-        refuse(f"The current value of {len(unread)} field(s) to write could not be read, so it is not known whether they "
-               "changed since the preview", unread)
+        refuse(f"The current value of {len(unread)} field(s) to write or to judge validity by could not be read, so it is "
+               "not known whether they changed since the preview", unread)
     changed = [f"element {g}, {name}: was {_shown_value(old[g, name])} at preview, is now {_shown_value(cell)}"
                for (g, name), cell in now.items() if old[g, name] != cell]
     if changed:
-        refuse(f"{len(changed)} field(s) to write changed since the preview", changed)
+        refuse(f"{len(changed)} field(s) to write or to judge validity by changed since the preview", changed)
 
 
 def preview_green_material_write_impl(gw, port, element_guids, certified=None, recycled_ratio=None,
@@ -324,22 +394,25 @@ def preview_green_material_write_impl(gw, port, element_guids, certified=None, r
     dry = ac.set_property_values(gw, port, p["items"], True) if p["items"] else []
     fails = [{"guid": i[0], "error": ac.error_text(x)} for i, x in zip(p["items"], dry) if not x.get("success")]
     old = _old_values(gw, port, p)
-    unread = _unreadable(old)
+    unread = _unreadable(p["validity_read"] | old)
     token = None if unread else issue_preview(gw, port, project, "green_material_write", inputs, (p, old))
     items = p.pop("items")
-    del p["value_types"]
+    del p["value_types"], p["validity_read"]
     if unread:
         absent = sum(u["reason"] == "not_available" for u in unread)
         return p | {"plan_token": None, "writes": len(items), "dry_run_failures": fails[:50], "preview_only": True,
                     "unreadable_fields": unread[:50], "unreadable_total": len(unread),
                     "note": f"Nothing changed. This preview cannot be applied: the current value of {len(unread)} field(s) to "
-                            f"write could not be read ({absent} not available for the element, {len(unread) - absent} "
+                            f"write or to judge validity by could not be read ({absent} not available for the element, {len(unread) - absent} "
                             "failed to read), so a later change could not be noticed. unreadable_fields lists the first "
                             "50 at most. Leave out fields that are not available for an element or make the property "
                             "available for it; after a failed read, check Archicad. Then preview again."}
     return p | {"plan_token": token, "writes": len(items), "dry_run_failures": fails[:50], "preview_only": True,
                 "note": (("Tapir dryRun; nothing changed. Expired licences block apply unless the user explicitly "
-                         "approves them (allow_expired=true).") if p["expired_licences"] else "Tapir dryRun; nothing changed.") + SINGLE_USE_NOTE}
+                         "approves them (allow_expired=true).") if p["expired_licences"] else "Tapir dryRun; nothing changed.")
+                + (" The validity of some licences is unknown: neither this write nor the element gives a date "
+                   "(unknown_validity). Tell the user before asking them to confirm." if p["unknown_validity"] else "")
+                + SINGLE_USE_NOTE}
 
 
 def apply_green_material_write_impl(gw, port, plan_token_: str, *, allow_expired: bool = False) -> dict:
@@ -352,7 +425,7 @@ def apply_green_material_write_impl(gw, port, plan_token_: str, *, allow_expired
         now = _old_values(gw, port, p)
         previous_plan, previous_values = run.previewed()
         if previous_plan["items"] == p["items"]:
-            _check_old_values(previous_values, now)
+            _check_old_values(previous_plan["validity_read"] | previous_values, p["validity_read"] | now)
         run.consume((p, now), writes=len(p["items"]), confirmation_error=confirmation_error)
         res = []
         for part in ac.chunks(p["items"]):
@@ -395,8 +468,10 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                                      recycled_ratio: float | None = None, acoustic_nrc: float | None = None,
                                      slots: dict[str, dict] | None = None, as_of: str | None = None) -> dict:
         """Preview writing green material data to elements. slots: {"Mat1": {"Name": ..., "CertNo": ..., "Category":
-        ..., "ValidUntil": ...}, ...}; fields per GM schema v5. Tapir dryRun; flags expired licences. plan_token is
-        null when the current value of a field to write cannot be read (unreadable_fields)."""
+        ..., "ValidUntil": ...}, ...}; fields per GM schema v5. Tapir dryRun; flags expired licences. A slot written
+        without ValidUntil is judged by the date the element holds; no date on either side is listed in
+        unknown_validity. as_of may not be before today. plan_token is null when the current value of a field to write
+        or to judge validity by cannot be read (unreadable_fields)."""
         return preview_green_material_write_impl(gateway_provider(), port, element_guids, certified, recycled_ratio,
                                                  acoustic_nrc, slots, as_of)
 

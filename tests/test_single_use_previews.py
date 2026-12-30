@@ -36,7 +36,7 @@ def call_tool(gw, name, arguments):
     (sheets, "wall_thickness_dimensions", "CreateWallThicknessDimensions", {"story": "1F"}),
     (sheets, "place_views", "CreateDrawings", {"layout": "A-101", "views": ["1"]}),
     (greenmaterial, "green_material_write", "SetPropertyValuesOfElements", {
-        "element_guids": [g(1), g(2)], "certified": True, "as_of": "2026-12-21",
+        "element_guids": [g(1), g(2)], "certified": True, "as_of": "2099-12-21",
     }),
 ], ids=lambda case: case[1])
 def workflow(request):
@@ -387,9 +387,9 @@ BOUND = {
         "origin_x_m": 0.03, "origin_y_m": 0.03, "scale": 2.0}),
     "green_material_write": (greenmaterial, "SetPropertyValuesOfElements", {
         "element_guids": [g(1)], "certified": True, "recycled_ratio": 0.3, "acoustic_nrc": 0.5,
-        "slots": {"Mat1": {"Name": "A"}}, "as_of": "2026-12-21"}, {
+        "slots": {"Mat1": {"Name": "A"}}, "as_of": "2099-12-21"}, {
         "element_guids": [g(1), g(2)], "certified": False, "recycled_ratio": 0.4, "acoustic_nrc": 0.6,
-        "slots": {"Mat1": {"Name": "B"}}, "as_of": "2026-12-22"}),
+        "slots": {"Mat1": {"Name": "B"}}, "as_of": "2099-12-22"}),
 }
 # Settings the preview has to show by name, besides those that are visible in the plan itself.
 SHOWN = {"create_columns": ("favorite_name", "height_m"), "create_beams": ("favorite_name",),

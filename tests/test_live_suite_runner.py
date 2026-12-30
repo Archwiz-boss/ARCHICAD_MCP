@@ -165,6 +165,8 @@ def add_write_fixtures(ac):
     ac.add_property(g(121), "MCP-LIVE", "Finish")
     ac.add_property(g(122), "GreenMaterial", "GreenMaterial_Certified", value_type="Boolean")
     ac.add_property(g(123), "MCP-LIVE", "Wall Finish")
+    ac.add_property(g(125), "GreenMaterial", "GreenMaterial_Mat1_CertNo")
+    ac.add_property(g(126), "GreenMaterial", "GreenMaterial_Mat1_ValidUntil")
 
     zones = [("ZA", "901", "F01", box(0, 6, 4, 9)), ("ZB", "902", "F02", box(5, 6, 9, 9)),
              ("ZC", "903", "F01", box(0, 0, 4, 3))]
@@ -196,7 +198,8 @@ def add_write_fixtures(ac):
     ac.add_element(g(61), "Door", 3, {"libPart": {"name": "Door"}, "ownerElementId": {"guid": g(60)}, "width": 0.9,
                                       "height": 2.1, "centerOffset": 3.0}, eid="MCP-LIVE-SW-DOOR")
     ac.add_element(g(62), "Wall", 3, straight((0, 24), (6, 24)), eid="MCP-LIVE-DIM", props={g(122): "False"})
-    ac.add_element(g(63), "Wall", 3, straight((0, 28), (4, 28)), eid="MCP-LIVE-FW")
+    ac.add_element(g(63), "Wall", 3, straight((0, 28), (4, 28)), eid="MCP-LIVE-FW",
+                   props={g(125): "MCP-LIVE-GBM", g(126): "2020-01-01"})
 
     ac.panel_class_names = {1: "Glass", 2: "Solid"}
     panels = []

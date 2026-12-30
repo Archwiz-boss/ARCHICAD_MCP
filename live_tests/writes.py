@@ -275,6 +275,22 @@ def prepare_green_material(read: Reader) -> Plan:
         [property_write(rows, prop, True)])
 
 
+GREEN_CERT, GREEN_PAST = "MCP-LIVE-GBM-NEW", "2020-01-01"
+
+
+def prepare_green_expired(read: Reader) -> Plan:
+    """A licence number without its date, on a wall that holds a date in the past."""
+    wall = straight_wall(read, "MCP-LIVE-FW", STORY_4, (0, 28), (4, 28))
+    cert, until = (read.custom_property(f"GreenMaterial_Mat1_{f}") for f in ("CertNo", "ValidUntil"))
+    rows = [(wall, GREEN_CERT)]
+    return Plan(
+        {"element_guids": [wall], "slots": {"Mat1": {"CertNo": GREEN_CERT}}},
+        lambda: {"cert_no": read.property_texts([wall], cert)[0], "valid_until": read.property_texts([wall], until)[0]},
+        [property_write(rows, cert, False)],
+        lambda p: p.get("skipped_not_editable") == [],
+        [property_write(rows, cert, True)])
+
+
 # -- layer visibility ------------------------------------------------------
 
 def prepare_layer_visibility(read: Reader) -> Plan:
@@ -803,6 +819,16 @@ WRITE_CASES = (
         prepare_batch_wall, tolerance=0.001, story=STORY_4, case_id="apply_command_batch_wall"),
 )
 
+# Not a write case: its apply has to be refused, see REJECTIONS.
+GREEN_EXPIRED = WriteCase(
+    "apply_green_material_write", "牆 MCP-LIVE-FW 的證號改為 MCP-LIVE-GBM-NEW，不給效期",
+    "自訂文字屬性 GreenMaterial_Mat1_CertNo、GreenMaterial_Mat1_ValidUntil 可用於牆；MCP-LIVE-FW 的證號為 "
+    "MCP-LIVE-GBM、效期為 2020-01-01。",
+    {"element_guids": ["MCP-LIVE-FW"], "slots": {"Mat1": {"CertNo": GREEN_CERT}}},
+    "這次沒給效期，要看牆上既有的 2020-01-01，已過期。", UNDO_ONE,
+    {"preview": {}, "before": {"cert_no": "MCP-LIVE-GBM", "valid_until": GREEN_PAST}, "after": {}},
+    prepare_green_expired)
+
 BY_TOOL = {case.tool: case for case in reversed(WRITE_CASES)}  # the first case of a tool stands for it
 
 
@@ -816,14 +842,19 @@ class Rejection:
     oracle: str
     extra_settings: bool = False
     expect: str = "no longer matches"
+    own_case: WriteCase | None = None  # instead of the first write case of preview_of
+
+    @property
+    def source(self) -> WriteCase:
+        return self.own_case or BY_TOOL[self.preview_of]
 
     @property
     def tools(self) -> list[str]:
-        return [BY_TOOL[self.preview_of].preview, self.apply]
+        return [self.source.preview, self.apply]
 
     @property
     def preconditions(self) -> str:
-        return BY_TOOL[self.preview_of].preconditions + "（在寫入案例之前執行）"
+        return self.source.preconditions + "（在寫入案例之前執行）"
 
 
 @dataclass(frozen=True)
@@ -833,7 +864,7 @@ class PreviewRejection:
     id: str
     preview: str
     inputs: dict
-    absent_story: int  # the index the project must not have
+    absent_story: int | None  # the index the project must not have
     preconditions: str
     oracle: str
     expect: str
@@ -858,4 +889,12 @@ REJECTIONS = (
         99, "專案沒有 index 99 的樓層。（在寫入案例之前執行）",
         "批次建牆寫了不存在的樓層 index 99：預覽應在試跑前拒絕，不送出試跑或寫入，牆的數量不變。",
         "floorIndex is 99, which is no story of this project"),
+    PreviewRejection(
+        "reject_green_past_as_of", "preview_green_material_write",
+        {"element_guids": ["MCP-LIVE-DIM"], "certified": True, "as_of": GREEN_PAST},
+        None, "無，不讀任何元件。（在寫入案例之前執行）",
+        "寫入用的 as_of 早於今天：預覽應在讀取元件與試跑之前拒絕。", "is before today"),
+    Rejection("reject_green_existing_expired", "apply_green_material_write", "apply_green_material_write",
+              "只給證號、沒給效期，牆上既有的效期已過期：沒有核准就套用應拒絕，證號與效期都不變。",
+              expect="Expired licences", own_case=GREEN_EXPIRED),
 )

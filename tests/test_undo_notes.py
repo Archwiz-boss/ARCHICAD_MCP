@@ -50,7 +50,7 @@ def green(n):
     for guid in guids:
         gw.add_element(guid, "Wall", 0, {}, {PROP: "false"})
     return gw, greenmaterial, "green_material_write", {"element_guids": guids, "certified": True,
-                                                       "as_of": "2026-12-21"}
+                                                       "as_of": "2099-12-21"}
 
 
 def views(n):
