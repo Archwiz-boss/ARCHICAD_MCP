@@ -107,7 +107,9 @@ def _body_centres(gw, port, names: list[dict]) -> list[float | None]:
     if ask:
         try:
             found = gw.tapir(port, "Get3DBoundingBoxes", {"elements": [ac.eid(w) for w in ask]})
-            boxes = dict(zip(ask, found.get("boundingBoxes3D") or []))
+            rows = found.get("boundingBoxes3D") or []
+            # Rows are matched to walls by their order, so with any other count none of them can be trusted.
+            boxes = dict(zip(ask, rows)) if len(rows) == len(ask) else {}
         except Exception:  # no boxes: the side of these bodies stays unknown
             boxes = {}
     centres = []
@@ -874,7 +876,9 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         exit true when it leads outside. Each opens the wall the point is in, returned as wall and wall_id
         (wall_assumed: the choice rests on a guess because a wall body could not be read), and no other: where a wall with no opening stands in front of a door, the zone's warning names it, and it needs a
         passage of its own if people walk through it. Walls are told apart by where their bodies lie; where that
-        cannot be read they block and warnings say it is an assumption. Passages are the user's assumption and are not checked against
+        cannot be read they block and warnings say it is an assumption. Not caught, with no warning: a way through the
+        joint of a wall in front of a door drawn in two pieces on different reference lines, and a wall behind an exit
+        or stair door, so have the user confirm that exit doors are not sealed off. Passages are the user's assumption and are not checked against
         the model. Read-only;
         status is always pending, never a verdict."""
         return check_walking_distance_impl(gateway_provider(), port, story, cell_m, limit_m, stair_zone_keywords,

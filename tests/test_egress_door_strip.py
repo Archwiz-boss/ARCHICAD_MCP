@@ -258,3 +258,16 @@ def test_the_3d_boxes_are_read_in_one_call(walls):
     model._t_Get3DBoundingBoxes = lambda p: calls.append(len(p["elements"])) or real(p)
     room(model, passages=[{"x": 4.0, "y": 2.0, "width_m": 0.9}])
     assert calls == [walls + 1]
+
+
+@pytest.mark.parametrize("change", [lambda rows: rows + rows[-1:], lambda rows: rows[:-1]], ids=["one_more", "one_less"])
+def test_boxes_that_do_not_match_the_walls_asked_for_are_all_unread(change):
+    """Rows are matched to walls by order. One wall drawn twice stays open with its boxes, and is blocked and reported
+    as an assumption without them."""
+    model = build(walls=[(0, -0.1, 8, -0.1, 0.2, 1)], ref=-1)
+    assert room(model)[0]["max_walking_m"] is not None
+    real = model._t_Get3DBoundingBoxes
+    model._t_Get3DBoundingBoxes = lambda p: {"boundingBoxes3D": change(real(p)["boundingBoxes3D"])}
+    row, out = room(model)
+    assert row["max_walking_m"] is None
+    assert "Assumption" in " ".join(out["warnings"])
