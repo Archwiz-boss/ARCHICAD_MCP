@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import heapq
 import math
+import re
 from typing import Callable
 
 from archicad_study_mcp.archicad import common as ac
@@ -20,6 +21,9 @@ from archicad_study_mcp.tools.stories import resolve_story
 from archicad_study_mcp.tools.takeoff import _on_story, _relations, _sides, zone_overlaps
 
 STAIR_KEYWORDS = ["樓梯", "梯間", "安全梯", "特別安全梯", "stair"]
+# Lifts are not stairs, but 「電梯間」 holds the default keyword 「梯間」: these words are left out before the default
+# keywords are matched. Keywords the user gives are matched as written.
+LIFT_WORDS = re.compile(r"電梯|升降機|昇降機|(?<![a-z])(?:elevator|lift)s?(?![a-z])", re.IGNORECASE)
 MAX_CELLS = 400_000
 MAX_REPEAT_CELLS = 80_000  # walkable cells; the repeated distance compares two paths from every one of them
 SILL_MAX_M = 0.05
@@ -305,11 +309,20 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                         "outline": d["polygonOutline"], "holes": [h.get("polygonOutline") or [] for h in d.get("holes") or []]}
     default_stairs = stair_zone_keywords is None
     stair_kw = STAIR_KEYWORDS if default_stairs else list(stair_zone_keywords)
+    same_zone = ac.guid_spelling(zinfo)
     stair_hits: dict[str, str] = {}
+    lifts: list[str] = []  # zones that match the default keywords only through a word for a lift
     for z, i in zinfo.items():
-        hit = keyword_hit(i["label"], stair_kw)
+        hit = keyword_hit(LIFT_WORDS.sub(" ", i["label"]) if default_stairs else i["label"], stair_kw)
         if hit:
             stair_hits[z] = hit
+        elif default_stairs and keyword_hit(i["label"], stair_kw):
+            lifts.append(z)
+    # The user may still say that one of them is a stair, in stair_groups.
+    named = [ref for group in stair_groups or [] if isinstance(group, dict) for ref in group.get("zones") or []]
+    for z in [z for z in lifts if any(same_zone(ref) == z or zinfo[z]["label"] == ref for ref in named)]:
+        stair_hits[z] = "stair_groups"
+        lifts.remove(z)
     stairs = set(stair_hits)
     pts = [p for i in zinfo.values() for p in i["outline"]]
     if not pts:
@@ -341,7 +354,6 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
     rels = _relations(gw, port, doors, "openingRelations")
     wall_guids = list({(door_rows[d].get("details") or {}).get("ownerElementId", {}).get("guid") for d in doors} - {None})
     walls = dict(zip(wall_guids, ac.details_of(gw, port, wall_guids, ["details"]))) if wall_guids else {}
-    same_zone = ac.guid_spelling(zinfo)
     designated_doors = _resolve_exit_doors(gw, port, exit_doors, doors, door_rows, other_doors, walls, rels,
                                            zinfo, same_zone, idx, story_names)
 
@@ -385,9 +397,10 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
             "kind": "stair_zone",
             "guid": z,
             "zone": zinfo[z]["label"],
-            "basis": "default_stair_zone_keywords" if default_stairs else "stair_zone_keywords",
-            "matched_keyword": stair_hits[z],
-            "auto_detected": default_stairs,
+            "basis": "stair_groups" if stair_hits[z] == "stair_groups" else
+                     "default_stair_zone_keywords" if default_stairs else "stair_zone_keywords",
+            "matched_keyword": None if stair_hits[z] == "stair_groups" else stair_hits[z],
+            "auto_detected": default_stairs and stair_hits[z] != "stair_groups",
         }
         for z in sorted(stairs, key=lambda s: zinfo[s]["label"])
     ]
@@ -608,6 +621,11 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                                "if it leads outside")
     rows.sort(key=lambda r: -(math.inf if r.get("max_walking_m") is None else r["max_walking_m"]))
     door_warnings = []
+    if lifts:
+        door_warnings.append(
+            f"Not taken as stairs, because their names match the default stair keywords only through a word for a lift "
+            f"(電梯, 升降機, 昇降機, elevator, lift): {sorted(zinfo[z]['label'] for z in lifts)}. If one of them is a "
+            "stair, name it with stair_zone_keywords, or with stair_groups for the repeated distance.")
     if doors_without_zone_relation:
         door_warnings.append(
             f"{len(doors_without_zone_relation)} door(s) are blocked during pathfinding because Archicad did not report "
@@ -673,7 +691,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         designated are blocked and listed in undesignated_exterior_doors. Doors that are not designated and have no
         zone relation in Archicad (a zone may not reach the wall, be hidden or be missing) are blocked too and listed
         in doors_without_zone_relation; ask the user about them and do not call them exterior. exits lists every
-        recognized exit and its basis. Reports the worst distance per zone and the farthest point, flagged against limit_m if given. passages
+        recognized exit and its basis. The default stair keywords ignore words for a lift (電梯, 升降機, 昇降機,
+        elevator, lift), so 「電梯間」 is not a stair and 「樓梯電梯間」 is; such zones are named in warnings. Reports the worst distance per zone and the farthest point, flagged against limit_m if given. passages
         ([{"x", "y", "width_m", "exit"}], project metres) adds ways through a wall that are not doors; exit true
         when it leads outside. They are the user's assumption and are not checked against the model.
 
