@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "梁頂對齊結構樓板（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: "2026-12-31T00:46:00+08:00" }
+generated: { by: claude-code/claude-opus-5-6, at: "2026-12-31T00:55:12+08:00" }
 sources:
   - id: bim-beam-slab
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/031580c0385384758ea2ee803b3df2fac58dfe5f/domain/beam-slab-alignment.md
@@ -13,7 +13,7 @@ sources:
 name: beam-slab-alignment-archicad
 description: "把一層樓的水平直梁調到對齊結構樓板：樓板貼著梁邊時梁頂齊樓板頂，樓板蓋過梁時梁頂貼樓板底，由使用者選；用圖層與結構功能認結構樓板，沿梁取樣，高度不同時列給使用者決定，預覽後先校準一支再批次。使用者要降梁、梁頂齊樓板頂、梁貼樓板底時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.2"
   created: "2026-12-21"
   updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
@@ -43,24 +43,6 @@ metadata:
 沒選時，預覽會列出專案的樓板在各圖層、各結構功能各有幾片，拿這份給使用者選。
 
 結構樓板上面常另外蓋一層完成面樓板。沒有篩選就會對齊到完成面，所以工具不接受「全部樓板都算」。
-
-## 上游怎麼做，這裡怎麼做
-
-上游是 Revit 版的 `beam-slab-alignment.md`（基準提交 031580c）。
-
-| 上游（Revit） | 這裡（Archicad） | 為什麼不同 |
-|---|---|---|
-| 只有一種對齊：梁頂貼樓板底 | 多一種 `slab_top`，由使用者選 | 刻意改。本專案維護者（執業建築師）2026-12-31 決定：專案裡結構樓板貼著梁邊畫，梁頂和結構樓板頂齊平 |
-| 用樓板名稱認結構樓板：名稱含「樓板」或以 `RC_` 開頭，排除完成面、包板、面板 | 用圖層名稱、結構功能，沒給條件就不做 | 刻意改。維護者 2026-12-31 決定用這兩種；Archicad 的樓板沒有 Revit 的類型名稱 |
-| 沿梁的 LocationCurve 取樣，兩端內縮；9 點 | `slab_bottom` 沿梁身中線取 9 點；`slab_top` 在梁兩側外各取 9 點 | 取樣數照上游。中線要換算，因為 Archicad 的參考線可以不在梁中間（軟體不同） |
-| 命中最多的樓板為主；再比樓板底相對自身樓層最低、面積較大、距離較短；不取最近 | `slab_bottom` 照同一個順序 | 相同 |
-| 選定一片就用，不管沿線還有沒有別的高度 | 高度不同時不自動挑，列給使用者決定；`slab_bottom` 的候選仍照上游順序排 | 刻意改。維護者 2026-12-31 決定 |
-| 寫起始、結束樓層偏移兩個值，兩端同一片樓板 | 只寫一個 `level` | 軟體不同。Archicad 的水平梁兩端同高 |
-| 逐點算斜板、形狀編輯樓板的局部高度 | 樓板工具畫的樓板是平的，用樓板設定算一個高度。屋頂、薄殼、網面不列入 | 軟體不同；斜板用別的工具畫時還沒做 |
-| 套用前取消梁端接合，套用後取樣實際幾何再補償 | 不做，套用後只讀回 `level` | 還沒做。校準時請在剖面上看梁端 |
-| 搜尋距離 3000 mm、最大位移 1000 mm、容差 5 mm | `search_distance_m` 3.0、`max_gap_m` 1.0；高度差 1 mm 以內算同高 | 前兩個是上游記錄的檢討值（須核驗），可以改。容差沒有沿用 |
-
-本專案自己訂、不是上游的數字：兩端各內縮梁長的 5%（上游只說「一段距離」）、`slab_top` 的取樣點在梁側面外 0.05 m、高度差 1 mm 以內算同高。樓板和梁之間的縫大於 0.05 m 時會找不到樓板。
 
 ## 結構功能怎麼讀
 
@@ -102,6 +84,8 @@ metadata:
 
 樓板的挖空與弧形邊都算進去。
 
+取樣 9 點、`search_distance_m` 3.0、`max_gap_m` 1.0 是上游記錄的檢討值（須核驗），後兩個可以改。本專案自己訂的是：兩端各內縮梁長的 5%、`slab_top` 的取樣點在梁側面外 0.05 m、高度差 1 mm 以內算同高。樓板和梁之間的縫大於 0.05 m 時，`slab_top` 會找不到樓板。
+
 ## 高度不同時
 
 `needs_decision` 列出每片候選樓板的 GUID、ID、高度、命中點數與位移。這些梁不會寫入。
@@ -130,3 +114,35 @@ metadata:
 
 - 不調整樓板、不改梁斷面。
 - 熱連結內與不可編輯的梁列為 skipped。
+
+## 上游方法對照
+
+下表照上游 BIM_MCP_study `beam-slab-alignment.md` 的原文（2026-12-31 讀取，上游提交 `031580c`）列出步驟，以及本專案目前做到哪裡。現況以 `preview_beam_slab_alignment`／`apply_beam_slab_alignment` 的程式行為為準；改寫後只有離線測試。
+
+「本專案現況」的用語：`direct` 可直接做到；`approximate` 用近似的方式做，差異寫在說明；`discover` 要先探索模型或由使用者提供資料；`unsupported` 目前做不到。「差異的原因」只用：軟體不同（註明是哪個概念）、刻意改（註明紀錄出處）、還沒做、原因不明；沒有差異寫「無」。「2026-12-31 主人決定」指本專案的主人（執業建築師）當天回覆自己的畫法與要的做法。
+
+| 上游（Revit）的步驟 | 本專案（Archicad）現況 | 差異的原因 | 說明 |
+|---|---|---|---|
+| 適用對象：模型中已存在的原生 StructuralFraming 樑；IFC 或連結模型的轉換不在此流程 | `direct`：指定樓層的 Beam 元件，可用 `beam_guids` 限定 | 無 | 熱連結內與不可編輯的梁列為 `skipped`。`beam_guids` 裡不在該樓層的 GUID 也列為 `skipped`。 |
+| 對齊目標：樑頂貼齊樓板底 | `direct`：`slab_bottom`。另外多一種 `slab_top`（梁頂齊結構樓板頂），由使用者選，沒選就不給憑證 | 軟體不同（結構樓板與梁的畫法）／刻意改（2026-12-31 主人決定） | 主人的畫法是結構樓板貼著梁邊畫、梁頂和結構樓板頂齊平，完成面樓板另外蓋在上面。 |
+| 寫入目標：起始樓層偏移、結束樓層偏移兩個例證參數；不為此建立新參數 | `approximate`：只寫梁的 `level` 一個值 | 軟體不同（Revit 樑兩端各有樓層偏移參數；Archicad 梁以參考線的 `level` 表示高度） | Archicad 的水平梁兩端同高。 |
+| 兩端偏移可以分別寫入（斜樑） | `unsupported`：斜梁與垂直彎曲梁列為 `skipped` | 還沒做 | |
+| 偏移量直接代表高度調整 | `approximate`：先依斷面錨點把梁頂換算成參考線高度；讀不到錨點時假設上緣置中並附警告 | 軟體不同（Archicad 梁的斷面錨點） | 換算依 Tapir 欄位說明推定，實機要先確認（見「高度與位置換算」）。 |
+| 樓板候選只取結構樓板：名稱含 `樓板` 或以 `RC_` 開頭；排除完成面、包板、面板與其他非結構樓板，除非使用者明確指定 | `approximate`：用圖層名稱、結構功能（承重）篩選，可單用或並用，由使用者給條件；沒給就不給憑證（`beam_guids` 的每支梁都已指定樓板時除外） | 軟體不同（Revit 用樓板的類型名稱；Archicad 用圖層與結構功能）／刻意改（2026-12-31 主人決定） | 預覽列出幾片符合、排除、讀不到；讀不到的不當成符合。使用者可用 `target_slabs` 指定不符合條件的樓板，會附警告。Roof、Mesh、Shell 不在候選內。 |
+| 沿樑的 LocationCurve 取樣（`beamSampleCount` 9，兩端內縮） | `direct`：`slab_bottom` 沿梁身中線取 9 點。`slab_top` 改在梁的左右兩側外各取 9 點 | 軟體不同（Archicad 的參考線可以不在梁中間；樓板貼著梁邊時，梁的位置沒有結構樓板）／刻意改（2026-12-31 主人決定） | 9 是上游記錄的檢討值（須核驗）。上游沒有寫內縮多少，本專案用梁長的 5%。 |
+| `requireBothEnds`：兩端都要命中 | `approximate`：不要求兩端都命中；有取樣點沒落在樓板上時附警告，寫明幾點 | 還沒做 | |
+| 弧形樑沿實際 LocationCurve 取樣 | `unsupported`：平面弧形梁列為 `skipped` 並附原因 | 還沒做 | |
+| 搜尋距離 `maxSearchDistanceMm` 3000 內收集樓板底命中 | `direct`：`slab_bottom` 用 `search_distance_m`（預設 3 m），和位移上限分開。`slab_top` 只看 `max_gap_m` 內的樓板頂 | 無（`slab_top` 不在上游範圍） | 3000 mm 是上游記錄的檢討值（須核驗）。 |
+| 依樓板分組，以命中數最多者為主要覆蓋；組內取樓板底相對自身樓層偏移最低者，再比面積大、距離短。上游明寫正確樓板**不是最近的命中**，也不是面積最大的樓板 | `approximate`：`slab_bottom` 照同一個順序排；排第一的超過 `max_gap_m` 就略過這支梁，不改用較近的。兩種對齊方式遇到可及的樓板高度不同（超過 1 mm），都不自動挑，列入 `needs_decision` | 刻意改（2026-12-31 主人決定） | 使用者用 `target_slabs` 為個別梁指定樓板，指定的也要通過同樣的取樣點與位移檢查。上游另有警告：不得悄悄把選板規則切回 nearest-floor 或整個模型最大面積。 |
+| 起點與終點共用同一片目標樓板，避免端點分裂 | `direct`：一支梁只寫一個值 | 無 | |
+| 斜板或形狀編輯樓板：以取樣點所在三角面內插 Z；不得用整體 bounding box 或平均高程 | `unsupported`：樓板頂＝樓層標高＋`level`＋`offsetFromTop`，樓板底再減厚度，一片只有一個高度 | 還沒做 | Archicad 的 Slab 能不能傾斜、斜屋面類元件怎麼讀，未查證。 |
+| `toleranceMm` 5 內視為已貼齊 | `approximate`：差值在 0.000001 m 以內才算 `unchanged`，讀回容差 0.1 mm | 原因不明 | 5 mm 是上游記錄的檢討值（須核驗）。差 1 mm 的梁本專案也會移動。 |
+| `maxDeltaMm` 1000 作為位移安全上限；診斷時可暫時提高，未經使用者確認不套用大幅位移 | `direct`：超出 `max_gap_m`（預設 1 m）的梁不移動，可由使用者改值 | 無 | 1000 mm 是上游記錄的檢討值（須核驗）。使用者指定的樓板也受這個上限限制。 |
+| `alignWhenTopAboveFloorBottom`：梁頂高於樓板底就要降，即使還沒超過樓板頂 | `direct`：`slab_bottom` 只要高度不同就移 | 無 | |
+| 本流程以降梁為題；梁頂低於樓板底時是否上移，上游文件沒有寫明 | `approximate`：梁頂低於對齊目標時會往上移 | 原因不明 | 預覽的 `shift_m` 正值表示上移，確認前要看。 |
+| `disallowJoinsBeforeAlign`：套用前取消樑兩端接合；dry-run 不改接合 | `unsupported` | 還沒做 | Archicad 梁接合是否影響結果、Tapir 有無對應指令，未查證。校準時請在剖面上看梁端。 |
+| `postAlignGeometryCorrection`：寫入後重新取樣實際幾何，在 `maxGeometryCorrectionMm` 內補償凸出 | `unsupported`：只讀回 `level` 值 | 還沒做 | |
+| 先 `dryRun`，目標樓板驗證通過才 `apply` | `direct`：預覽列出每支梁的目標樓板、依據與新舊高度，單次憑證套用 | 無 | `ModifyBeams` 沒有 dryRun，預覽是由讀取值計算。 |
+| 校正案例：改選板邏輯後先 dry-run 指定的校正樑並確認樓板 ID | `discover`：由使用者指定一支梁先寫入，在剖面上確認 | 無 | 上游列的元素 ID 屬於該專案，不沿用。 |
+| 套用後再跑一次 dry-run，完成狀態是處理過的樑 `PlannedCount = 0` 或只剩可接受的略過原因 | `approximate`：套用後讀回 `level`；重跑預覽時已對齊者計入 `unchanged`，流程沒有要求重跑 | 原因不明 | |
+| 指令循序執行，每次指令一個 Transaction | `approximate`：每 100 支一批，每批一個復原步驟 | 軟體不同（Revit 的 Transaction；Archicad 以指令為復原步驟） | |

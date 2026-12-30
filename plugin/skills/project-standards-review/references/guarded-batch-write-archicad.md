@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "批次寫入閘門（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: "2026-12-22T00:00:00Z" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T00:40:10+08:00" }
 sources:
   - id: tapir
     resource: https://github.com/ENZYME-APD/tapir-archicad-automation
@@ -13,9 +13,9 @@ sources:
 name: guarded-batch-write-archicad
 description: "沒有專用工具可用時，把一批 Tapir 寫入指令先在 Archicad 內試跑並還原，使用者確認後再以單一復原步驟寫入、讀回核對。使用者要做專用工具以外的批次建立、修改、移動或刪除時讀這份。"
 metadata:
-  version: "1.6"
+  version: "1.7"
   created: "2026-12-22"
-  updated: "2026-12-30"
+  updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [archicad-terminology-map.md]
@@ -105,3 +105,9 @@ metadata:
 - Archicad 28 已實測一般流程、刪除核准、復原、寫明樓層的新元件、複本的說明、宿主牆的讀取與綁定、同一批其他指令改動新元件或宿主牆、明寫 `newCreationMode: false` 的 Zone 與牆，以及超過 100 筆的省略提示。這些實測用的是改動前的版本。只有離線測試的部分：沒寫明樓層的拒絕、不存在的樓層的拒絕、新牆絕對高程的預覽與讀回、樓層標高改變時的拒絕、送出前再核對專案、寫入後的樓層讀回與不符回報、有複本時不算成功、讀回失敗的回報、宿主牆讀不到、來源解析不到的複本、套用結果清單超過 100 筆時的省略。
 - 同一批先開門、再改宿主牆的樓層時，Archicad 28 讀回的門仍在原樓層，牆已在新樓層；讀回會把這扇門列為樓層不符。要改牆的樓層，請先改牆再開門。
 - 尚未實測：Teamwork、熱連結、大量寫入，以及 Archicad 28 以外的版本。
+
+## 上游方法對照
+
+上游沒有對應的方法：2026-12-31 在上游 BIM_MCP_study 提交 `031580c` 的 `domain/` 沒有找到這一條，本條目是本專案依 Tapir 的 `ExecuteCommands` 撰寫（見頁首 `sources`），所以沒有步驟差異表。
+
+上游另有概念相近的工具 `batch_modify_elements`（`MCP-Server/src/tools/model-review-tools.ts`）：預設試跑後回滾，改參數、換類型、移動、複製、旋轉，一次最多 200 個操作（上游記錄的檢討值，須核驗），不支援刪除。本條目沒有依據它改寫。
