@@ -49,7 +49,7 @@ license: MIT
 
 # Structure and setting out
 
-* [beam-slab-alignment](beam-slab-alignment/SKILL.md) - Beam levels to slab undersides with calibration
+* [beam-slab-alignment](beam-slab-alignment/SKILL.md) - Beam tops to structural slab tops or undersides, with calibration
 * [ifc-structural-sync](ifc-structural-sync/SKILL.md) - Structural IFC type review and non-native candidates
 * [cad-floor-grid-align](cad-floor-grid-align/SKILL.md) - Read grids and create an orthogonal grid
 

@@ -50,7 +50,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     # live_tests write run of 2026-12-30 (commit e5ff509, Tapir 3.2.0): preview, apply and read-back matched.
     **dict.fromkeys(("preview_zone_heights", "apply_zone_heights", "preview_text_edits", "apply_text_edits",
                      "preview_zone_numbering", "apply_zone_numbering", "preview_finish_code_remap",
-                     "apply_finish_code_remap", "preview_beam_slab_alignment", "apply_beam_slab_alignment",
+                     "apply_finish_code_remap",
                      "preview_layer_visibility", "apply_layer_visibility", "preview_create_columns",
                      "apply_create_columns", "preview_create_beams", "apply_create_beams", "apply_create_grids",
                      "preview_curtain_panel_pattern", "apply_curtain_panel_pattern", "preview_wall_sections",
@@ -63,6 +63,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "find_ifc_structural_candidates", "get_library_part_usage", "get_zone_contents"), "ran"),
     # Only designated exits count since its last live round; the one live case has a single door.
     "check_walking_distance": "retest",
+    # Rewritten after their live run: alignment, slab filter, samples along the beam. Offline tests only since then.
+    **dict.fromkeys(("preview_beam_slab_alignment", "apply_beam_slab_alignment"), "retest"),
     # The table texts were one row low live; the batch case stopped before apply.
     **dict.fromkeys(("preview_table_worksheet", "apply_table_worksheet", "preview_command_batch",
                      "apply_command_batch"), "retest"),
