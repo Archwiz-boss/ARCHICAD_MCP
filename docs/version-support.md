@@ -54,14 +54,15 @@
 - 同日，批次寫入的 2 支另外改了新元件樓層的規則：一律要寫明樓層，寫入後讀回實際樓層。維持待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 - 之後（2026-12-30）建柱、建梁、立面板的預覽加上沒列出的筆數與各尺寸數量，這 3 支改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 - 第十五輪（2026-12-30）用 **Tapir 3.2.0** 跑 `live_tests` 的案例：唯讀案例在 commit 8ccb8b0，寫入與拒絕案例在 commit e5ff509。唯讀那次讀到 `get_layout_book` 的 `subset` 與 `list_views` 的 `folder` 多帶了導覽器最上層以專案命名的節點，修正後在 commit a1e8397 重跑兩支，相符。28 支由「待重測」改為通過，6 支由「未核對」改為通過。工作圖表格的文字在畫面上低一格，批次寫入因比對腳本出錯沒有跑到套用，這 4 支和步行距離維持待重測。範圍見[第十五輪的範圍](#第十五輪的範圍)。
+- 之後（2026-12-31）Zone 重新編號改為從實際寫入的屬性讀舊號碼與檢查衝突，這 2 支改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 
 第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 測過第十輪的 2 支、第十一輪的 14 支（其中牆厚標註 2 支在第十二輪重測），第十三、十四輪的抽測，以及第十五輪的案例。抽測與第十五輪只確認下面列出的情境，不等於每支工具都在 3.2.0 完整重測。
 
-### 通過（60 支）
+### 通過（58 支）
 
 讀取結果與已知答案一致，或寫入後讀回正確：
 
-`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`check_wall_orientation`、`get_green_material_info`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`check_duplicate_marks`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`、`get_exterior_openings_by_zone`、`preview_create_grids`、`preview_place_views`、`preview_green_material_write`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`、`check_zone_area_definitions`、`check_detectors_by_zone`、`list_building_materials`、`get_attribute_folders`、`get_classification_tree`、`get_grids`、`preview_zone_heights`、`apply_zone_heights`、`preview_text_edits`、`apply_text_edits`、`preview_zone_numbering`、`apply_zone_numbering`、`preview_finish_code_remap`、`apply_finish_code_remap`、`preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`apply_create_grids`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_wall_sections`、`apply_wall_sections`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`apply_place_views`、`apply_green_material_write`、`get_layout_book`、`list_views`
+`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_finish_codes`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_columns`、`read_dxf_beams`、`check_wall_orientation`、`get_green_material_info`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`check_duplicate_marks`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`、`get_exterior_openings_by_zone`、`preview_create_grids`、`preview_place_views`、`preview_green_material_write`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`、`check_zone_area_definitions`、`check_detectors_by_zone`、`list_building_materials`、`get_attribute_folders`、`get_classification_tree`、`get_grids`、`preview_zone_heights`、`apply_zone_heights`、`preview_text_edits`、`apply_text_edits`、`preview_finish_code_remap`、`apply_finish_code_remap`、`preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`apply_create_grids`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_wall_sections`、`apply_wall_sections`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`apply_place_views`、`apply_green_material_write`、`get_layout_book`、`list_views`
 
 有些情境沒有測到：
 
@@ -114,7 +115,9 @@
 - `get_library_part_usage`：只核對已放置的物件；未使用的圖庫元件沒有核對。
 - `get_zone_contents`：只有一個 Zone 的一道牆，預期值也由同一個官方 API 讀出；家具、燈具等沒有核對。
 
-### 待重測（5 支）
+### 待重測（7 支）
+
+**Zone 重新編號（2 支）。** `preview_zone_numbering`、`apply_zone_numbering`：第十五輪（commit e5ff509、Tapir 3.2.0）只測過內建號碼屬性，結果相符。指定自訂號碼屬性時，舊號碼、「不用改」與衝突檢查誤讀內建號碼，會漏掉衝突或漏寫，仍回報成功。已改為一律讀要寫入的屬性；讀取失敗時不發憑證；同號的略過 Zone 全部列出。修正後只有離線測試。實機測試腳本已加上用自訂屬性編號的案例，還沒在實機跑過。
 
 **工作圖表格（2 支）。** `preview_table_worksheet`、`apply_table_worksheet`：第十五輪（commit e5ff509、Tapir 3.2.0）套用後工作圖、線與文字的數量和內容相符，但畫面上文字低一格：座標是按文字左下算的，送出時沒有指定錨點，實際用了文字工具預設的左上。已改為每個文字指定左下錨點、不旋轉，套用後讀回錨點、座標與角度比對；修正後只有離線測試。
 

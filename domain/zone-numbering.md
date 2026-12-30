@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "Zone 重新編號"
 status: draft
-generated: { by: claude-code/claude-opus-5-5, at: "2026-12-30T04:44:00+08:00" }
+generated: { by: claude-code/claude-opus-5-5, at: "2026-12-31T04:00:00+08:00" }
 sources:
   - id: bim-room-numbering
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/room-numbering-workflow.md
@@ -16,9 +16,9 @@ sources:
 name: zone-numbering
 description: "Archicad Zone 重新編號 SOP：指定樓層與起始號碼，依圖面位置由上到下、由左到右排序，先 dry-run 預覽再寫入，並以 IsEditable 過濾與逐筆 read-back 兩道關卡防止假成功。使用者要房間／區域重新編號時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-21"
-  updated: "2026-12-30"
+  updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [floor-level-ordering.md, element-query.md, write-preview-archicad.md]
@@ -46,6 +46,20 @@ Revit Room → Archicad Zone；Level → Story；房號 → Zone 號碼屬性（
 3. Y 由大到小（圖面上方往下），容差內為同一列；同列內 X 由小到大。
 4. 從起始號碼連續遞增。
 
+## 舊號碼與衝突以要寫入的屬性為準
+
+號碼屬性可以改用自訂屬性。舊號碼、「不用改」與衝突檢查，都讀**實際要寫入的那個屬性**，不看內建號碼：兩者可能不同，看錯會漏掉衝突，或把該改的當成不用改。衝突的比對範圍是這次不編號的所有 Zone：其他樓層的，以及同一層被略過的（不可編輯、沒有位置、讀不到詳細資料）。同一個號碼有多個 Zone 在用時全部列出。
+
+讀不到號碼時分三種，數量列在 `number_read`：
+
+| 狀態 | 意義 | 處理 |
+|---|---|---|
+| `undefined` | 屬性存在但沒有填值（Archicad 的「未定義」） | 視為沒有號碼，不算衝突，照常編號。使用者自己輸入的 `<Undefined>` 文字是值，不算未定義 |
+| `not_available` | 這個屬性不適用於該 Zone | 不在這次編號範圍的 Zone 不可能佔用號碼，不擋；要編號的 Zone 寫不進去，擋下 |
+| `read_failed` | 屬性存在但讀取失敗 | 不論在哪一層都擋下：不知道它的號碼，就不能說沒有衝突 |
+
+擋下時 `plan_token` 為空值，`number_unreadable` 列出是哪些 Zone（最多 50 筆，總數在 `number_unreadable_total`）。
+
 ## 兩道強制關卡
 
 1. **寫入前**：只處理通過 `IsEditable` 過濾的 Zone。鎖定樓層、Teamwork 未保留、熱連結內的 Zone 會掉出過濾，列為 skipped，**不得硬寫**。屬性本身的「可編輯」不代表元素現在能寫。
@@ -57,6 +71,7 @@ Revit Room → Archicad Zone；Level → Story；房號 → Zone 號碼屬性（
    - 解析出的樓層是否正確、數量與號碼範圍是否合理、順序是否由上到下由左到右；
    - `skipped` 是否可接受；
    - `conflicts` 必須為空（新號碼已被其他樓層或未處理的 Zone 使用）；
+   - `number_unreadable` 必須為空，見上面「舊號碼與衝突以要寫入的屬性為準」；
    - `dry_run_failures` 必須為空。
 2. **給使用者確認**預覽結果。
 3. **寫入**（`apply_zone_numbering`）：只交連接埠與預覽回傳的 `plan_token`，樓層與起始號碼沿用預覽時給的；專案前提、單次憑證規則與中斷處理見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#單次預覽與套用規則)。模型在預覽後有變動時會拒絕，必須重新預覽。

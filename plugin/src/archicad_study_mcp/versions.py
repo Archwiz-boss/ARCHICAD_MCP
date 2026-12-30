@@ -49,7 +49,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "get_attribute_folders", "get_classification_tree", "get_grids"), "passed"),
     # live_tests write run of 2026-12-30 (commit e5ff509, Tapir 3.2.0): preview, apply and read-back matched.
     **dict.fromkeys(("preview_zone_heights", "apply_zone_heights", "preview_text_edits", "apply_text_edits",
-                     "preview_zone_numbering", "apply_zone_numbering", "preview_finish_code_remap",
+                     "preview_finish_code_remap",
                      "apply_finish_code_remap", "preview_beam_slab_alignment", "apply_beam_slab_alignment",
                      "preview_layer_visibility", "apply_layer_visibility", "preview_create_columns",
                      "apply_create_columns", "preview_create_beams", "apply_create_beams", "apply_create_grids",
@@ -66,6 +66,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     # The table texts were one row low live; the batch case stopped before apply.
     **dict.fromkeys(("preview_table_worksheet", "apply_table_worksheet", "preview_command_batch",
                      "apply_command_batch"), "retest"),
+    # Old numbers and conflicts now come from the property that is written; live so far: the built-in one only.
+    **dict.fromkeys(("preview_zone_numbering", "apply_zone_numbering"), "retest"),
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that

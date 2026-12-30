@@ -153,6 +153,18 @@ def prepare_zone_numbering(read: Reader) -> Plan:
         [property_write(rows, prop, True)])
 
 
+def prepare_zone_numbering_property(read: Reader) -> Plan:
+    zones = story_2_zones(read)
+    prop = read.custom_property("Finish", "MCP-LIVE")
+    rows = [(zones["MCP-LIVE-ZA"], "F01"), (zones["MCP-LIVE-ZC"], "F03")]
+    return Plan(
+        {"story": STORY_2, "start_number": "F01", "number_property": "MCP-LIVE/Finish"},
+        lambda: dict(zip(zones, read.property_texts(list(zones.values()), prop))),
+        [property_write(rows, prop, False)],
+        lambda p: same_ids(guids(p, "plan"), list(zones.values())),
+        [property_write(rows, prop, True)])
+
+
 def prepare_finish_code_remap(read: Reader) -> Plan:
     zones = story_2_zones(read)
     prop = read.custom_property("Finish", "MCP-LIVE")
@@ -553,6 +565,20 @@ WRITE_CASES = (
          "before": {"MCP-LIVE-ZA": "F01", "MCP-LIVE-ZB": "F02", "MCP-LIVE-ZC": "F01"},
          "after": {"MCP-LIVE-ZA": "F09", "MCP-LIVE-ZB": "F02", "MCP-LIVE-ZC": "F09"}},
         prepare_finish_code_remap, stale=True),
+    WriteCase(
+        "apply_zone_numbering", "MCP-LIVE-02 的 Zone 用自訂屬性 MCP-LIVE/Finish 編號為 F01–F03",
+        "接在裝修代碼案例之後執行：MCP-LIVE/Finish 的 ZA 為 F09、ZB 為 F02、ZC 為 F09。其他樓層的 Zone 沒有用 "
+        "F01–F03。單獨執行時原值不同，會略過；要連同 apply_finish_code_remap 一起選。",
+        {"story": STORY_2, "start_number": "F01", "number_property": "MCP-LIVE/Finish"},
+        "順序和內建號碼案例相同：ZA、ZB、ZC。舊號碼要是 Finish 的值，不是內建號碼 201–203；ZB 已是 F02，"
+        "只寫 ZA 與 ZC 兩筆。讀回用 Finish 屬性。", UNDO_ONE,
+        {"preview": {"count": 3, "will_change": 2, "unchanged": 1, "range": ["F01", "F03"],
+                     "plan": [{"old_number": "F09", "new_number": "F01"}, {"old_number": "F02", "new_number": "F02"},
+                              {"old_number": "F09", "new_number": "F03"}],
+                     "skipped": [], "conflicts": [], "number_unreadable": [], "dry_run_failures": []},
+         "before": {"MCP-LIVE-ZA": "F09", "MCP-LIVE-ZB": "F02", "MCP-LIVE-ZC": "F09"},
+         "after": {"MCP-LIVE-ZA": "F01", "MCP-LIVE-ZB": "F02", "MCP-LIVE-ZC": "F03"}},
+        prepare_zone_numbering_property, stale=True, case_id="apply_zone_numbering_property"),
     WriteCase(
         "apply_command_batch", "批次：ZB 高度 3 → 3.4 m，並在 MCP-LIVE-02 建一個文字",
         "ZB 固定高度 3 m、無樓層連結；MCP-LIVE-02 為 index 1、標高 3 m，且是畫面上顯示的樓層；"
