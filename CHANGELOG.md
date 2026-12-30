@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: `check_walking_distance` now blocks an undesignated door for which Archicad reports no zone, so a path can no longer pass through it, and lists it in `doors_without_zone_relation` with a warning (offline tests only; the tool stays `retest`).
 - Docs: compare the upstream methods for regulatory reviews and quantity takeoffs against current Archicad capabilities, and require Domain step citations and explicit handling of missing data in review results.
 - Site: the generated knowledge site pages are no longer committed. The `pages` workflow builds them when `main` is deployed, and `gen_site.py --check` now renders the site and checks pages, links and images on every pull request instead of comparing committed pages. The published site is unchanged. README images, hand-written docs and screenshots stay in the repository. Tool behaviour is unchanged.
 - Docs: new `THIRD_PARTY_NOTICES.md` (Traditional Chinese and English) lists what comes from the upstream project BIM_MCP_study and the licenses that upstream and the dependencies state. No behaviour changed.

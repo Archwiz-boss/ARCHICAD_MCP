@@ -315,6 +315,7 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
     ways: list[_Way] = []
     door_report = []
     undesignated_exterior_doors = []
+    doors_without_zone_relation = []
     exits_report = [
         {
             "kind": "stair_zone",
@@ -327,6 +328,7 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         for z in sorted(stairs, key=lambda s: zinfo[s]["label"])
     ]
     touched_by_blocked_door: set[str] = set()
+    touched_by_unrelated_door: set[str] = set()
 
     for dgid in doors:
         dd = door_rows[dgid].get("details") or {}
@@ -356,19 +358,19 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         is_exit = bool(basis)
         one_sided = len(sides) == 1
         blocked_ext = one_sided and not is_exit
+        # With no zone relation it is unknown whether the door is inside or outside, so the zones found next to it in
+        # plan do not make it a way through.
+        unrelated = not sides and not is_exit
         way.exit = is_exit
-        if blocked_ext:
+        listed = {"door": dgid, "id": door_id, "libpart": libpart, "x": px, "y": py, "zones": door_zones}
+        if unrelated:
+            touched_by_unrelated_door.update(z for z in way.zones if z in zinfo)
+            doors_without_zone_relation.append(listed)
+        elif blocked_ext:
             # Undesignated one-sided (exterior) doors are not exits and are blocked during pathfinding so paths cannot
             # step outside through them or use them as shortcuts.
             touched_by_blocked_door.update(z for z in way.zones if z in zinfo)
-            undesignated_exterior_doors.append({
-                "door": dgid,
-                "id": door_id,
-                "libpart": libpart,
-                "x": px,
-                "y": py,
-                "zones": door_zones,
-            })
+            undesignated_exterior_doors.append(listed)
         else:
             ways.append(way)
 
@@ -378,6 +380,8 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
             entry["exit_basis"] = basis
         if blocked_ext:
             entry["blocked_as_undesignated_exterior"] = True
+        if unrelated:
+            entry["blocked_as_no_zone_relation"] = True
         door_report.append(entry)
         if is_exit:
             auto_only = default_stairs and basis == ["door_to_stair_zone (default_stair_zone_keywords)"]
@@ -432,15 +436,20 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
             at_cell.setdefault(c0, []).append(way)
     # A place on a path is a cell plus the way it is in; None means inside a zone. Stair zones are destinations.
     start = [(c, None) for z in stairs for c in zone_cells[z]] + [(c, way) for way in ways if way.exit for c in way.line]
+    def door_list(items: list[dict]) -> str:
+        return "; ".join(f"id={d['id'] or '(no id)'} guid={d['door']} at ({d['x']}, {d['y']}) zones={d['zones']}"
+                         for d in items)
+
     if not start:
         msg = ("No designated exits found on this story. Specify exit doors with exit_doors (door GUID or Element ID) "
                "or exit_door_keywords, mark a passage with exit: true, or match stair zones with stair_zone_keywords.")
         if undesignated_exterior_doors:
-            cands = "; ".join(
-                f"id={d['id'] or '(no id)'} guid={d['door']} at ({d['x']}, {d['y']}) zones={d['zones']}"
-                for d in undesignated_exterior_doors
-            )
-            msg += f" Candidate exterior doors (one-sided, not designated): {cands}."
+            msg += f" Candidate exterior doors (one-sided, not designated): {door_list(undesignated_exterior_doors)}."
+        if doors_without_zone_relation:
+            msg += (" Doors with no zone relation, blocked: Archicad did not report which zone they belong to (a zone "
+                    "may not reach the wall, its layer may be hidden, or no zone is placed there). Ask the user to "
+                    "check them, and pass one in exit_doors if it is a way out: "
+                    f"{door_list(doors_without_zone_relation)}.")
         raise ac.ArchicadDataError(msg)
     best: dict[tuple, float] = {n: 0.0 for n in start}
     heap = [(0.0, i, n) for i, n in enumerate(start)]  # i keeps the heap from comparing ways
@@ -493,9 +502,16 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         row = {"zone": i["label"], "guid": z, "max_walking_m": None if worst is None else round(worst, 2),
                "farthest_point": {"x": round(xmin + (far[0] + 0.5) * cell_m, 2), "y": round(ymin + (far[1] + 0.5) * cell_m, 2)}}
         if worst is None:
-            if z in connected or any(owner[c] in connected for c in cells):
+            near = {z} | {owner[c] for c in cells}
+            if near & connected:
                 row["warning"] = "no path to an exit (check doors and zone boundaries)"
-            elif z in touched_by_blocked_door or any(owner[c] in touched_by_blocked_door for c in cells):
+                if near & touched_by_unrelated_door:
+                    row["warning"] += (". Door(s) next to it have no zone relation and are blocked "
+                                       "(doors_without_zone_relation)")
+            elif near & touched_by_unrelated_door:
+                row["warning"] = ("no path to an exit (door(s) next to this zone have no zone relation and are "
+                                  "blocked; see doors_without_zone_relation)")
+            elif near & touched_by_blocked_door:
                 row["warning"] = ("no path to an exit (only undesignated exterior door(s) touch this zone; "
                                   "pass them in exit_doors or exit_door_keywords if they are designated exits)")
             else:
@@ -504,9 +520,9 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         elif limit_m is not None and worst > limit_m:
             row["over_limit_by_m"] = round(worst - limit_m, 2)
         rows.append(row)
+    with_door = connected | touched_by_blocked_door | touched_by_unrelated_door
     no_door = {r["guid"] for r in rows if r.get("max_walking_m", 0) is None
-               and r["guid"] not in connected and r["guid"] not in touched_by_blocked_door
-               and not any(owner[c] in connected or owner[c] in touched_by_blocked_door for c in zone_cells[r["guid"]])}
+               and not ({r["guid"]} | {owner[c] for c in zone_cells[r["guid"]]}) & with_door}
     windows = _floor_windows(gw, port, idx, no_door)
     for row in rows:
         if row["guid"] in windows:
@@ -515,13 +531,23 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                                "them is used as a door. If so, give its x, y and width_m in passages, with exit true "
                                "if it leads outside")
     rows.sort(key=lambda r: -(math.inf if r.get("max_walking_m") is None else r["max_walking_m"]))
+    door_warnings = []
+    if doors_without_zone_relation:
+        door_warnings.append(
+            f"{len(doors_without_zone_relation)} door(s) are blocked during pathfinding because Archicad did not report "
+            "which zone they belong to (doors_without_zone_relation). A zone may not reach the wall, its layer may be "
+            "hidden, or no zone is placed there: ask the user to check. Their zones only name the zones found next to "
+            "the door in plan. Distances may be too long, or a path missing. Pass a door that is a way out in "
+            "exit_doors. For one that people walk through inside the building, fix the zones and run again, or give its "
+            "x, y and width_m in passages.")
     return {"story": {"index": idx, "name": st.get("name")}, "status": STATUS, "cell_m": cell_m, "limit_m": limit_m,
             "grid_allowance_m": round(allowance, 3),
-            "warnings": ac.zone_layer_warnings(gw, port, idx) + overlap_warnings,
+            "warnings": ac.zone_layer_warnings(gw, port, idx) + overlap_warnings + door_warnings,
             "overlapping_zones": overlaps,
             "zones": rows, "stair_zones": sorted(zinfo[s]["label"] for s in stairs),
             "exits": exits_report,
             "undesignated_exterior_doors": undesignated_exterior_doors,
+            "doors_without_zone_relation": doors_without_zone_relation,
             "doors": door_report,
             "passages": passage_report, "opening_elements_ignored": len(ignored),
             "unreadable": zbad + dbad,
@@ -531,7 +557,9 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                      "and passages with exit true). Check exits for every recognized exit and its basis (auto_detected is "
                      "true when matched only by the default stair keywords). One-sided doors that are not designated are "
                      "not counted as exits and are blocked during pathfinding so paths cannot exit through them; they are "
-                     "listed in undesignated_exterior_doors for the user to review. grid_allowance_m (one cell diagonal) "
+                     "listed in undesignated_exterior_doors for the user to review. Doors that are not designated and "
+                     "for which Archicad reports no zone are blocked too and listed in doors_without_zone_relation; "
+                     "they are not known to be exterior doors. grid_allowance_m (one cell diagonal) "
                      "is included, so the result errs on the long side. Straight walls block the way except at walkable "
                      "doors and at the given passages; elements of the Opening tool are only counted "
                      "(opening_elements_ignored). A passage is the user's assumption: whether the model has an "
@@ -550,8 +578,10 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         zone, through interior doors, to the nearest designated exit only (stair zones matched by stair_zone_keywords
         or default stair keywords, doors into them, doors designated via exit_doors by GUID or Element ID, doors whose
         library part matches exit_door_keywords, and passages with exit true). One-sided exterior doors that are not
-        designated are blocked and listed in undesignated_exterior_doors; exits lists every recognized exit and its
-        basis. Reports the worst distance per zone and the farthest point, flagged against limit_m if given. passages
+        designated are blocked and listed in undesignated_exterior_doors. Doors that are not designated and have no
+        zone relation in Archicad (a zone may not reach the wall, be hidden or be missing) are blocked too and listed
+        in doors_without_zone_relation; ask the user about them and do not call them exterior. exits lists every
+        recognized exit and its basis. Reports the worst distance per zone and the farthest point, flagged against limit_m if given. passages
         ([{"x", "y", "width_m", "exit"}], project metres) adds ways through a wall that are not doors; exit true
         when it leads outside. They are the user's assumption and are not checked against the model. Read-only;
         status is always pending, never a verdict."""
