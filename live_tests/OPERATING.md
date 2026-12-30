@@ -11,9 +11,9 @@
 
 | 來源 | 案例 | 改了什麼 |
 | --- | --- | --- |
-| 代碼拆解與改號修正 | `check_finish_codes`、`apply_finish_code_remap_joined` | 新增；舊的模型副本要補屬性 `Wall Finish` |
+| 代碼拆解與改號修正 | `check_finish_codes`、`apply_finish_code_remap_joined` | 新增；模型要補的見「舊模型副本要補的項目」 |
 | 軸線字母照上游 | `preview_create_grids:letters` | 新增；只預覽 26 條橫向軸線的字母 |
-| 門窗編號比對照上游 | `check_duplicate_marks`、`check_duplicate_marks:elements` | 新增；舊的模型副本要在 `MCP-LIVE-W2` 補四扇窗 |
+| 門窗編號比對照上游 | `check_duplicate_marks`、`check_duplicate_marks:elements` | 新增；模型要補的見「舊模型副本要補的項目」 |
 | PR 36 | `apply_table_worksheet` | 一併比對每個文字的座標、錨點與角度 |
 | PR 36 | `apply_command_batch` | GUID 比對改為不分大小寫（寫入案例共用這個比對）；這支的套用還沒跑到過 |
 | PR 37 | `apply_command_batch_wall`、`reject_batch_unknown_story` | 新增 |
@@ -22,7 +22,7 @@
 | 梁頂對齊結構樓板 | `apply_beam_slab_alignment_flush`、`apply_beam_slab_alignment_named_slab`、`preview_beam_slab_alignment`、`preview_beam_slab_alignment:no_choice` | 新增 |
 | PR 40 | `check_walking_distance`（原案例）、`get_model_summary` | 測試模型多一道牆與一扇門，預期值跟著改 |
 | Zone 號碼屬性修正 | `apply_zone_numbering_property` | 新增：用自訂屬性 `MCP-LIVE/Finish` 編號，接在裝修代碼案例之後 |
-| 綠建材效期修正 | `reject_green_past_as_of`、`reject_green_existing_expired` | 新增；後者需要測試模型多兩個自訂屬性，沒有就記「沒測」 |
+| 綠建材效期修正 | `reject_green_past_as_of`、`reject_green_existing_expired` | 新增；後者需要的兩個自訂屬性沒有時記「沒測」 |
 | 文字修改範圍修正 | `apply_text_edits`、`apply_text_edits_all_stories` | 預覽多比對視窗與範圍；新增不給樓層的案例，接在原案例之後 |
 | DXF 柱外框修正 | `read_dxf_columns` | 新增；讀 `live_tests/columns.dxf`，不讀模型。沒有安裝 ezdxf 就記「沒測」 |
 
@@ -149,7 +149,7 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | 樓板 `MCP-LIVE-SS-S` | (20,28)–(28,31.85)，厚 0.2 | 承重，貼著同一支梁的南側；頂 5.7 |
 | 樓板 `MCP-LIVE-SA` | (20,38)–(28,44)，厚 0.2 | 承重，蓋過弧形梁；頂 6.0 |
 
-承重、非承重是元件設定「分類與屬性」裡的結構功能。整個模型只有這 8 片樓板。舊的模型副本要補上三支梁與七片樓板，並把 `MCP-LIVE-SLAB` 設為承重，否則梁的案例記「沒測」或「不符」。
+承重、非承重是元件設定「分類與屬性」裡的結構功能。整個模型只有這 8 片樓板。
 
 這一層只有一個 Zone、兩道牆、兩扇門。兩道牆與兩扇門的 Element ID 要和上表完全一致。
 
@@ -159,8 +159,6 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 2. `exit_door_keywords` 比對圖庫元件名稱，腳本從模型讀出 `MCP-LIVE-EXT` 的名稱當關鍵字，名稱不用寫進案例，也不用新增自訂圖庫。條件是 `MCP-LIVE-EXT` 的名稱不能包含在 `MCP-LIVE-EXIT` 的名稱裡（忽略空白、標點與大小寫）；不符時兩個關鍵字案例記「沒測」，換一種內建的門即可。
 
 別層的門用 `MCP-LIVE-04` 牆 `MCP-LIVE-SW` 上現有的那扇門，腳本依宿主牆找它，不用改那一層。
-
-舊的模型副本要補上牆 `MCP-LIVE-WE` 和門 `MCP-LIVE-EXT`，否則步行距離案例記「沒測」，`get_model_summary` 的牆數不符。
 
 #### 步行距離的手算
 
@@ -211,6 +209,21 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 七個自訂屬性（`Area A`、`Area B`、`Finish`、`Wall Finish`、`GreenMaterial_Certified`、`GreenMaterial_Mat1_CertNo`、`GreenMaterial_Mat1_ValidUntil`）要對元件使用的分類開放，沒開放的話元件上填不了值。現有模型開放給「Archicad 類別」分類系統的所有項目。
 
 沒有名稱 `MCP-LIVE-TABLE` 或 ID `LIVE-T1` 的視圖或工作圖。
+
+### 舊模型副本要補的項目
+
+先前建好的模型副本照下表補齊，每項只列一次；尺寸、座標與數值以上面各節為準。沒補時，用到該項目的案例會記「沒測」或「不符」。
+
+| 位置 | 要補的項目 | 用到的案例 |
+| --- | --- | --- |
+| 自訂屬性 | 文字屬性 `MCP-LIVE/Wall Finish`（用於 Zone），填 `MCP-LIVE-02` 的 ZA、ZB、ZC | `check_finish_codes`、`apply_finish_code_remap_joined` |
+| 自訂屬性 | 文字屬性 `GreenMaterial_Mat1_CertNo`、`GreenMaterial_Mat1_ValidUntil`（用於牆），填 `MCP-LIVE-04` 的牆 `MCP-LIVE-FW` | `reject_green_existing_expired` |
+| `MCP-LIVE-01` | 牆 `MCP-LIVE-W2` 上的四扇窗 | `check_duplicate_marks`、`check_duplicate_marks:elements` |
+| `MCP-LIVE-02` | 三支梁 `MCP-LIVE-BEAM-FLUSH`、`MCP-LIVE-BEAM-STEP`、`MCP-LIVE-BEAM-ARC`；原有的 `MCP-LIVE-BEAM` 確認參考線偏移 0 | 梁頂對齊樓板的案例 |
+| `MCP-LIVE-03` | 七片樓板 `MCP-LIVE-FIN-1`、`MCP-LIVE-SF-N`、`MCP-LIVE-SF-S`、`MCP-LIVE-FIN-2`、`MCP-LIVE-SS-N`、`MCP-LIVE-SS-S`、`MCP-LIVE-SA`；原有的 `MCP-LIVE-SLAB` 設為承重 | 梁頂對齊樓板的案例 |
+| `MCP-LIVE-03` | 牆 `MCP-LIVE-WE` 與門 `MCP-LIVE-EXT` | 步行距離的案例、`get_model_summary` |
+
+新的自訂屬性要對元件使用的分類開放。`read_dxf_columns` 的案例不用補模型，只要有 ezdxf（見「執行方式」）。
 
 ### 模型的建置現況
 
