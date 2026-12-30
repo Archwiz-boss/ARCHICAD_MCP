@@ -80,16 +80,17 @@ Revit Room → Archicad Zone；Level → Story；房號 → Zone 號碼屬性（
 | `level`：可給 `B1F`、`C-B1F` 等可唯一解析的名稱；有多個候選就停止 | `direct` 可給 story index、名稱或唯一別名；有多個候選會拒絕 | 無 | 全是數字的字串當成 index。 |
 | `startNumber`：必須以數字結尾，從前綴與尾碼連續遞增 | `direct` | 無 | 保留前綴與位數。 |
 | `yToleranceMm`：預設 `3000`（上游記錄的檢討值（須核驗）） | `direct` `y_tolerance_m` 預設 3.0 m | 無 | |
-| `includeUnnamed`：是否包含已放置但未命名的房間，預設 `true` | `approximate` 沒有這個選項，該樓層的 Zone 一律納入 | 原因不明 | 效果等同固定為 `true`。 |
-| 收集目標樓層所有已放置且 `Area > 0` 的 Room | `approximate` 依 Zone 的歸屬 story 收集，沒有面積條件 | 原因不明 | Archicad 是否會有未放置或面積 0 的 Zone，未查證。 |
+| `includeUnnamed`：是否包含已放置但未命名的房間，預設 `true` | `approximate` 沒有這個選項，該樓層的 Zone 一律納入 | 還沒做 | 效果等同固定為 `true`。 |
+| 收集目標樓層所有已放置且 `Area > 0` 的 Room | `approximate` 依 Zone 的歸屬 story 收集，沒有面積條件 | 還沒做 | Archicad 是否會有未放置或面積 0 的 Zone，未查證。 |
 | 中心點：優先 `LocationPoint`，其次 BoundingBox 中心；沒有中心點就列入 skipped | `approximate` 用 Zone 多邊形的面積形心，其次參考點或戳記位置；都沒有才 skipped | 原因不明 | 形心只用 `polygonOutline` 的頂點，弧段與洞不列入。L 形或有洞的 Zone，排序結果可能和上游不同。 |
 | Y 由大到小；容差內為同一列；同列 X 由小到大 | `direct` | 無 | 程式以每列第一個（Y 最大）為基準分列，上游文件沒寫基準。 |
 | 修改前先呼叫 `get_active_view` 確認文件與視圖（re-anchor） | `approximate` 要求平面圖或 3D 視窗在最前面，否則拒絕；專案身分綁在 `plan_token` | 軟體不同 | Archicad 依最前面的視窗列出元件，見 [element-query.md](element-query.md)。 |
 | `dryRun` 由 Agent 控制：先 `true` 預覽，再 `false` 寫入 | `direct` 預覽與套用分成兩支工具，套用只接受預覽給的單次 `plan_token` | 刻意改 | 本專案寫入工具的共同規則，見 [write-preview-archicad.md](write-preview-archicad.md)。 |
-| dry-run 要檢查樓層、數量、號碼範圍、順序、`SkippedRooms`、`Conflicts` | `direct` 回傳 `story`、`count`、`range`、`plan`、`skipped`、`conflicts`、`dry_run_failures` | 無 | 使用自訂號碼屬性時有缺陷，見下一列。 |
-| 候選編號已存在於其他樓層就停止；使用者明確允許才可覆蓋 | `approximate` 有衝突時套用會拒絕，沒有「允許覆蓋」的選項 | 原因不明 | 使用自訂 `number_property` 時，舊號碼與衝突檢查仍讀內建的 Zone 號碼，不讀自訂屬性：預覽的舊值不對、衝突會漏掉；內建號碼恰好等於新號碼的 Zone 會被當成「不用改」而沒寫入，`success` 仍可能是 `true`（離線假閘道重現）。讀不到的 Zone，其號碼也不在衝突檢查裡。 |
+| dry-run 要檢查樓層、數量、號碼範圍、順序、`SkippedRooms`、`Conflicts` | `direct` 回傳 `story`、`count`、`range`、`plan`、`skipped`、`conflicts`、`dry_run_failures` | 無 | 使用自訂號碼屬性時有缺陷，見下兩列。 |
+| 候選編號已存在於其他樓層就停止；使用者明確允許才可覆蓋 | `approximate` 有衝突時套用會拒絕，沒有「允許覆蓋」的選項 | 還沒做 | 讀不到的 Zone，其號碼不在衝突檢查裡。 |
+| 衝突檢查與舊號碼以要寫入的房號欄位為準 | `approximate` 用內建 Zone 號碼屬性時相同；用自訂 `number_property` 時，舊號碼與衝突檢查仍讀內建號碼 | 原因不明 | 程式缺陷：預覽的舊值不對、衝突會漏掉；內建號碼恰好等於新號碼的 Zone 會被當成「不用改」而沒寫入，`success` 仍可能是 `true`（離線假閘道重現）。上游工具只有房號一個欄位。 |
 | 單一 Revit Transaction 批次寫入；任一房間寫不進去就 rollback | `approximate` 每 500 個一批，沒有整體交易；失敗逐筆回報，已寫入的不會自動退回 | 軟體不同 | Revit 的 Transaction rollback 沒有對應：上游 `archicad-adapter-boundary.md` 第 3 節 E 記為「原子性未知」，本專案的分批與復原步驟見 [write-preview-archicad.md](write-preview-archicad.md#分批寫入與復原)。 |
 | （上游這份 SOP 沒有；上游的 Archicad 轉譯邊界要求）寫入前確認可編輯、寫入後逐筆檢查並 read-back | `direct` 不可編輯的 Zone 列為 skipped，其餘照常編號 | 刻意改 | 出處：上游 `archicad-adapter-boundary.md` 第 3 節 E。 |
 | 寫入後用 `get_rooms_by_level` 查詢驗證，回報樓層、房間數、編號範圍與是否全部成功 | `direct` 套用時逐筆 read-back，回報 `attempted`、`write_failed`、`read_back_mismatch`、`success` | 無 | |
 | fallback：工具不存在時確認 Revit add-in 與 MCP Server 已更新並重啟 | `approximate` 改查 Tapir Add-On 與 MCP 伺服器的連線與版本 | 軟體不同 | Revit add-in DLL 對應 Archicad 的 Tapir Add-On。 |
-| fallback：批次工具暫時不可用才逐筆 `modify_element_parameter`，並告知會較慢 | `unsupported` 沒有逐筆的退路 | 原因不明 | |
+| fallback：批次工具暫時不可用才逐筆 `modify_element_parameter`，並告知會較慢 | `unsupported` 沒有逐筆的退路 | 還沒做 | |

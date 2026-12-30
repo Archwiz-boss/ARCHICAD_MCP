@@ -71,8 +71,8 @@ Revit TextNote → Archicad Text 元件（Tapir `TextDetails`：text、rawText�
 | Step 1：從截圖或描述擷取獨特的子字串 | `direct` `search` | 無 | |
 | `textMatch` 必填，不分大小寫 | `direct` `search` 必填，預設不分大小寫 | 無 | 另有 `case_sensitive`。 |
 | 搜尋對象是 DraftingView 裡的文字 | `approximate` 最接近的是工作圖（Worksheet）；工具實際上處理「指定樓層」或「最前面視窗」的 Text | 軟體不同 | Revit 的 DraftingView 在 Archicad 沒有同名概念。給 `story` 時限平面圖該層；不給時是最前面視窗的資料庫，可能是平面圖、工作圖或圖冊，**不是整個專案**。本檔「對照」段寫「整個專案」「不含圖冊文字」，和程式不符。 |
-| 預設範圍是所有 DraftingView（不含 template），一次處理 | `unsupported` 一次只處理一個視窗，多個工作圖要逐一切換再各跑一次 | 原因不明 | Tapir 的 `GetElementsByType` 有 `databases` 參數，本專案沒有用。 |
-| `viewNames` 限定要搜尋的 view（選填） | `unsupported` 只能用 `story` 或切換前景視窗限定範圍 | 原因不明 | |
+| 預設範圍是所有 DraftingView（不含 template），一次處理 | `unsupported` 一次只處理一個視窗，多個工作圖要逐一切換再各跑一次 | 還沒做 | Tapir 的 `GetElementsByType` 有 `databases` 參數，本專案沒有用。 |
+| `viewNames` 限定要搜尋的 view（選填） | `unsupported` 只能用 `story` 或切換前景視窗限定範圍 | 還沒做 | |
 | `deltaXMm`、`deltaYMm`：正值為右、上，預設 `0`，單位 mm | `direct` `move_dx_m`、`move_dy_m`，單位 m | 軟體不同 | Tapir 的座標以公尺表示。圖冊視窗裡座標代表圖紙上還是模型裡的距離，未查證。 |
 | Step 2：`dryRun` 預覽（預設 `false`） | `direct` 一定要先預覽，套用只接受單次 `plan_token` | 刻意改 | 本專案寫入工具的共同規則，見 [write-preview-archicad.md](write-preview-archicad.md)。 |
 | 位移都是 `0` 時：非 dry-run 回報錯誤（dry-run 可以只搜尋） | `approximate` 沒給 `replace` 也沒給位移時，預覽就拒絕，不能只搜尋 | 原因不明 | |
