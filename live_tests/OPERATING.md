@@ -11,6 +11,7 @@
 
 | 來源 | 案例 | 改了什麼 |
 | --- | --- | --- |
+| 代碼拆解與改號修正 | `check_finish_codes`、`apply_finish_code_remap_joined` | 新增；舊的模型副本要補屬性 `Wall Finish` |
 | PR 36 | `apply_table_worksheet` | 一併比對每個文字的座標、錨點與角度 |
 | PR 36 | `apply_command_batch` | GUID 比對改為不分大小寫（寫入案例共用這個比對）；這支的套用還沒跑到過 |
 | PR 37 | `apply_command_batch_wall`、`reject_batch_unknown_story` | 新增 |
@@ -49,7 +50,7 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 1. 依「建立測試模型」做好副本，停在 `MCP-LIVE-01` 平面圖。
 2. 先跑一次唯讀（不加 `--write`），修正模型到唯讀案例都相符。
 3. 跑 `--write`。唯讀案例與四個拒絕案例先跑，不需要輸入。
-4. 依序看 18 份預覽，每份輸入 `APPLY`（輸入別的字就略過該案例）。
+4. 依序看 19 份預覽，每份輸入 `APPLY`（輸入別的字就略過該案例）。
 5. 第一個批次案例之前，腳本會請你把畫面切到 `MCP-LIVE-02` 平面圖再按 Enter（輸入 `s` 跳過）。最後的批次建牆需要 `MCP-LIVE-04`；完整執行時前面的案例已停在這一層，只有用 `--tool` 單獨跑時才會請你切換。
 6. Archicad 跳出對話框時，由你處理。腳本停在「請先開啟平面圖」時，切回平面圖，用 `--tool` 重跑還沒跑的案例。
 7. 看完「畫面核對」各項後復原：最簡單是不存檔關閉，重新開啟乾淨副本。
@@ -71,7 +72,7 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 | `apply_place_views` | 復原一次 | 無；畫面可能停在圖紙 |
 | `apply_table_worksheet` | 復原兩次（線、文字） | 空的工作圖 `MCP-LIVE-TABLE`，手動刪除 |
 | `apply_layer_visibility` | 不在復原清單；到圖層設定把 `MCP-LIVE-HIDE` 改回顯示 | 不改回就維持隱藏 |
-| `apply_green_material_write`、`apply_beam_slab_alignment`、`apply_command_batch`、`apply_finish_code_remap`、`apply_zone_numbering`、`apply_text_edits`、`apply_zone_heights` | 各復原一次 | 無 |
+| `apply_green_material_write`、`apply_beam_slab_alignment`、`apply_command_batch`、`apply_finish_code_remap`、`apply_finish_code_remap_joined`、`apply_zone_numbering`、`apply_text_edits`、`apply_zone_heights` | 各復原一次 | 無 |
 
 寫入後的副本不能直接重跑：建立類案例會發現同名元件或原值不符而略過，軸線等計數也會改變。重跑前用乾淨副本。
 
@@ -182,12 +183,12 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | 分類系統 `MCP-LIVE-CLASS` | 項目 A（名稱 `Parent`）下有 B（名稱 `Child`） |
 | MEP | Piping 表 `MCP-LIVE-PIPE`，恰有 25 mm、50 mm 兩筆有效直徑 |
 | 複雜斷面 | `MCP-LIVE-PROFILE` |
-| 屬性群組 `MCP-LIVE` | 面積型 `Area A`、`Area B`（用於 Zone，預設 1.0；只有 Zone 101 改成 24.0、23.5）；文字型 `Finish`（用於 Zone） |
+| 屬性群組 `MCP-LIVE` | 面積型 `Area A`、`Area B`（用於 Zone，預設 1.0；只有 Zone 101 改成 24.0、23.5）；文字型 `Finish`、`Wall Finish`（用於 Zone；`Wall Finish` 只填 ZA = `W01+W02`、ZB = `W 04`（中間一個空白）、ZC = `W05`，`check_finish_codes` 與 `apply_finish_code_remap_joined` 用） |
 | 屬性群組 `GreenMaterial` | 是／否屬性 `GreenMaterial_Certified`（用於牆） |
 | 圖紙 | 子集 `MCP-LIVE-SHEETS` 內一張空白圖紙 `MCP-LIVE-LAYOUT`，手動編號 `LIVE-01` |
 | 視圖地圖 | 根目錄資料夾 `MCP-LIVE-VIEWS` 內，存 `MCP-LIVE-01` 的平面視圖 `MCP-LIVE-PLAN`，ID `LIVE` |
 
-四個自訂屬性（`Area A`、`Area B`、`Finish`、`GreenMaterial_Certified`）要對元件使用的分類開放，沒開放的話元件上填不了值。現有模型開放給「Archicad 類別」分類系統的所有項目。
+五個自訂屬性（`Area A`、`Area B`、`Finish`、`Wall Finish`、`GreenMaterial_Certified`）要對元件使用的分類開放，沒開放的話元件上填不了值。現有模型開放給「Archicad 類別」分類系統的所有項目。
 
 沒有名稱 `MCP-LIVE-TABLE` 或 ID `LIVE-T1` 的視圖或工作圖。
 

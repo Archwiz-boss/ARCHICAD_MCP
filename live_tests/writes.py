@@ -167,6 +167,18 @@ def prepare_finish_code_remap(read: Reader) -> Plan:
         [property_write(rows, prop, True)])
 
 
+def prepare_finish_code_remap_joined(read: Reader) -> Plan:
+    zones = story_2_zones(read)
+    prop = read.custom_property("Wall Finish", "MCP-LIVE")
+    rows = [(zones["MCP-LIVE-ZA"], "W02+W03")]  # one zone only: the order Archicad lists zones in does not matter
+    return Plan(
+        {"code_properties": ["MCP-LIVE/Wall Finish"], "mapping": {"W01": "W02", "W02": "W03"}, "story": STORY_2},
+        lambda: dict(zip(zones, read.property_texts(list(zones.values()), prop))),
+        [property_write(rows, prop, False)],
+        lambda p: same_ids(guids(p, "plan"), [zones["MCP-LIVE-ZA"]]),
+        [property_write(rows, prop, True)])
+
+
 # -- command batch ---------------------------------------------------------
 
 BATCH_TEXT = "MCP-LIVE-BATCH-NEW"
@@ -553,6 +565,17 @@ WRITE_CASES = (
          "before": {"MCP-LIVE-ZA": "F01", "MCP-LIVE-ZB": "F02", "MCP-LIVE-ZC": "F01"},
          "after": {"MCP-LIVE-ZA": "F09", "MCP-LIVE-ZB": "F02", "MCP-LIVE-ZC": "F09"}},
         prepare_finish_code_remap, stale=True),
+    WriteCase(
+        "apply_finish_code_remap", "MCP-LIVE-02 的 W01+W02 連續遞補為 W02+W03",
+        "自訂文字屬性 MCP-LIVE/Wall Finish 可用於 Zone：ZA 為 W01+W02、ZB 為 W 04、ZC 為 W05。",
+        {"code_properties": ["MCP-LIVE/Wall Finish"], "mapping": {"W01": "W02", "W02": "W03"}, "story": STORY_2},
+        "對原值只查一次對照表：ZA 的 W01 改 W02、W02 改 W03，+ 保留，得 W02+W03（逐一取代會寫成 W03+W03）；"
+        "ZB、ZC 沒有對照表裡的代碼，不變。", UNDO_ONE,
+        {"preview": {"plan": [{"old": "W01+W02", "new": "W02+W03"}], "skipped": [], "unreadable": [],
+                     "dry_run_failures": []},
+         "before": {"MCP-LIVE-ZA": "W01+W02", "MCP-LIVE-ZB": "W 04", "MCP-LIVE-ZC": "W05"},
+         "after": {"MCP-LIVE-ZA": "W02+W03", "MCP-LIVE-ZB": "W 04", "MCP-LIVE-ZC": "W05"}},
+        prepare_finish_code_remap_joined, stale=True, case_id="apply_finish_code_remap_joined"),
     WriteCase(
         "apply_command_batch", "批次：ZB 高度 3 → 3.4 m，並在 MCP-LIVE-02 建一個文字",
         "ZB 固定高度 3 m、無樓層連結；MCP-LIVE-02 為 index 1、標高 3 m，且是畫面上顯示的樓層；"
