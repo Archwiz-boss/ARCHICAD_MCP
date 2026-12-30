@@ -74,6 +74,6 @@ Archicad 的內建圖層，提供給附加元件的名稱只有一個控制字�
 | 步驟 4：回報每個視圖、類別與結果 | `direct` 回報 `window`、`attempted`、`write_failed`、`read_back_mismatch`、`previous_state` | 無 | |
 | 注意：視圖套用視圖樣版且樣版控制可見性時，設定可能無效，要先解除或改樣版 | `approximate` 不檢查已存視圖的設定 | 軟體不同 | Revit 的 View Template 在 Archicad 沒有一對一的對應（上游 `archicad-terminology-map.md`）。已存視圖記住自己的圖層組合，改前景視窗不會改到它。 |
 | `hidden: true` 與 `false` 互為反操作，隨時可還原 | `approximate` 不能用 Ctrl+Z；要照 `previous_state` 反向再設一次 | 軟體不同 | 出處：本檔「改回原來的狀態」（AC28 實測：圖層顯示不在復原清單）。 |
-| 批次遇到空錯誤時逐一重試 | `approximate` 寫入結果不明時不自動重試，先檢查狀態 | 刻意改 | 出處：上游 `archicad-adapter-boundary.md`（曖昧寫入不得自動重試）與 [write-preview-archicad.md](write-preview-archicad.md#寫入中斷與結果不明)。 |
+| 批次遇到空錯誤時逐一重試 | `approximate` 寫入結果不明時不自動重試，先檢查狀態 | 刻意改 | 出處：上游 `archicad-adapter-boundary.md`（曖昧寫入不得自動重試）與 `write-preview-archicad.md`「寫入中斷與結果不明」節。 |
 | 直接執行，沒有預覽步驟 | `direct` 一定要先預覽；同時符合隱藏與顯示的圖層列為衝突、不寫入 | 刻意改 | 出處：本檔「方法」。 |
 | （上游沒有）Archicad 內建圖層的名稱改用官方 JSON API 補上 | `direct` | 軟體不同 | 見本檔「內建圖層的名稱」。 |

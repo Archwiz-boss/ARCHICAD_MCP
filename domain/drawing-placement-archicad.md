@@ -82,7 +82,7 @@ Revit Viewport → Archicad 圖面（Drawing 元件），放在圖紙的資料�
 
 | 上游（Revit）的步驟 | 本專案（Archicad）現況 | 差異的原因 | 說明 |
 |---|---|---|---|
-| `get_all_sheets`：查詢所有圖紙 | `direct` `get_layout_book` | 無 | 圖號、重號與未編號見 [layout-book-archicad.md](layout-book-archicad.md)。 |
+| `get_all_sheets`：查詢所有圖紙 | `direct` `get_layout_book` | 無 | 圖號、重號與未編號見 `layout-book-archicad.md`。 |
 | `get_titleblocks`、`create_sheets`：查圖框並批次建立空白圖紙（圖號必須唯一） | `unsupported` 不建立圖紙，目標圖紙要先存在 | 還沒做 | |
 | `auto_renumber_sheets`：解決 `-1` 插入後綴、補跳號、依括號語意排序；區塊斷點門檻 `50`、語意分段差距 `3`（上游記錄的檢討值（須核驗））；目標號碼衝突就中止 | `unsupported` | 還沒做 | |
 | `get_viewport_map`：查視圖放在哪張圖紙上 | `unsupported` | 還沒做 | |
@@ -91,7 +91,7 @@ Revit Viewport → Archicad 圖面（Drawing 元件），放在圖紙的資料�
 | `set_viewport_title_position`、`move_viewport_titles`：讀取或移動視埠標題 | `unsupported` 不改圖面標題樣式 | 刻意改 | 出處：本檔「不做」。 |
 | `position_viewports_on_sheet`：批次移動已在圖紙上的視埠 | `unsupported` 不搬移既有圖面 | 刻意改 | 出處：本檔「不做」。 |
 | 一個視圖只能放在一張圖紙；已放置或不能放的視圖略過並說明原因 | `approximate` 再放同一視圖會多一個圖面，不略過、不提醒是哪一張 | 軟體不同 | 上游記載 Revit 不允許同一視圖放兩次（`Viewport.CanAddViewToSheet`）；Archicad 端可重複放置，見本檔「關卡」。 |
-| 建立前先 `dryRun` 給使用者確認（`create_sheet_with_views` 建議、非強制） | `direct` 一定要先預覽，套用只接受單次 `plan_token` | 刻意改 | 本專案寫入工具的共同規則，見 [write-preview-archicad.md](write-preview-archicad.md)。 |
+| 建立前先 `dryRun` 給使用者確認（`create_sheet_with_views` 建議、非強制） | `direct` 一定要先預覽，套用只接受單次 `plan_token` | 刻意改 | 本專案寫入工具的共同規則，見 `write-preview-archicad.md`。 |
 | 排版邊界：使用者在圖紙上用細部線畫出可用範圍 | `approximate` 由使用者給欄數、格子大小與原點 | 刻意改 | 出處：本檔「不做」（不做 bin packing 自動排版，改用可預期、可重現的格狀排列）。工具不檢查是否超出圖紙或母圖可用範圍。 |
 | 先暫放視圖量「視埠框 ∪ 標題框」的真實佔用範圍（measure-then-pack），再膨脹列距 `15` mm、欄距 `10` mm（上游記錄的檢討值（須核驗）） | `unsupported` 放置前不量大小；寫入後讀回圖面 `bounds` 檢查重疊 | 刻意改 | 出處：本檔「不做」。重疊只回報，不自動重排。`bounds` 是否包含圖面標題，未查證。 |
 | MaxRects（BSSF）多排序二維裝箱，跨圖紙嚴格照剖面編號連續，裝不下就開新圖紙並自動命名編號 | `unsupported` 依使用者給的順序由左上往右下排在一張圖紙上 | 刻意改 | 出處：本檔「不做」。 |

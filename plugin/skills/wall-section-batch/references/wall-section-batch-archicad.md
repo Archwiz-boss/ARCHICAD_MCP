@@ -83,9 +83,9 @@ metadata:
 | 上下裁切：當層減 `150` mm 到上一層加 `150` mm，沒有上一層時取當層加 `4` m（上游記錄的檢討值（須核驗））；不自動裁切時為牆高上下加 `200` mm | `approximate` 牆底與牆頂上下各 `height_margin_m`（預設 0.5 m） | 原因不明 | |
 | 比例 `1:50`（`scale`） | `unsupported` 沒有比例參數 | 還沒做 | 剖面沿用 Archicad 的預設。 |
 | 只要有位置線的牆都處理，弧牆沒有另外排除 | `approximate` 只處理 `Straight` 的牆，其他列為 skipped | 刻意改 | 出處：本檔「範圍」段。梯形牆實際上也被略過，和該段「梯形以外的多邊形牆」的寫法不符。 |
-| 呼叫後直接建立 | `direct` 先預覽座標與名稱，確認後用單次 `plan_token` 建立 | 刻意改 | 本專案寫入工具的共同規則，見 [write-preview-archicad.md](write-preview-archicad.md)。 |
+| 呼叫後直接建立 | `direct` 先預覽座標與名稱，確認後用單次 `plan_token` 建立 | 刻意改 | 本專案寫入工具的共同規則，見 `write-preview-archicad.md`。 |
 | 單一 Transaction 建立全部剖面 | `approximate` 每 50 個一批，每批是一個復原步驟；其他附加元件可能另加復原步驟 | 軟體不同 | Revit 的 Transaction 沒有對應，見本檔「關卡」段。 |
 | Step 5：回報檢查幾面牆、幾面有開孔、建立幾個、命名範圍 | `approximate` 回報 `plan`、`skipped`、`created`、`write_failed`、`read_back_missing` | 原因不明 | 沒有開孔的牆直接不列，看不出檢查了幾面牆。 |
 | 診斷：列出長度大於 `4` m 卻沒有建立剖面的牆 | `unsupported` | 還沒做 | |
 | 可接續剖面排序編號（第二段） | `unsupported` | 還沒做 | |
-| 可接續把剖面放到圖紙（第三段） | `direct` 用 [drawing-placement-archicad.md](drawing-placement-archicad.md) | 無 | |
+| 可接續把剖面放到圖紙（第三段） | `direct` 用 `drawing-placement-archicad.md` | 無 | |

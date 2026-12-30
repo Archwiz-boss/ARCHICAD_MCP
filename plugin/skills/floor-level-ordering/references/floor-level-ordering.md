@@ -63,8 +63,8 @@ metadata:
 | 排序鍵 `(類別, 數值)`，必須數值排序；多棟時樓層優先，再依棟別 | `direct` | 無 | |
 | 使用者提供主清單順序時以主清單為準 | `unsupported` 沒有傳入主清單的參數 | 還沒做 | |
 | 外部清單比對：完整名稱與去前綴名稱都可當別名，唯一時才算同一樓層 | `approximate` 先比完整名稱，再比解析後的標記（例如「一樓」對到 `1F`）；多個候選就拒絕 | 原因不明 | 全是數字的字串當成 story index，不當樓層名稱。 |
-| `FN` 在樓高型計算中排除，不影響排序 | `direct` 排序照列；高度類計算的樓層排除見 [zone-takeoff-archicad.md](zone-takeoff-archicad.md) | 無 | |
-| 報表寫入原則：名單以資料來源為準；列不足要插列保留格式、多餘列清空；未知或缺列樓層的數量不可靜默併入相近樓層 | `approximate` 寫回 Excel 依 [excel-workbook-update-archicad.md](excel-workbook-update-archicad.md)（對不到的列出、不猜） | 還沒做 | 插列與清空多餘列的做法沒有寫進本專案的文件。 |
+| `FN` 在樓高型計算中排除，不影響排序 | `direct` 排序照列；高度類計算的樓層排除見 `zone-takeoff-archicad.md` | 無 | |
+| 報表寫入原則：名單以資料來源為準；列不足要插列保留格式、多餘列清空；未知或缺列樓層的數量不可靜默併入相近樓層 | `approximate` 寫回 Excel 依 `excel-workbook-update-archicad.md`（對不到的列出、不猜） | 還沒做 | 插列與清空多餘列的做法沒有寫進本專案的文件。 |
 | 彙總表用公式引用明細樓層小計；明細已完成乘算時彙總表不得再乘一次 | `discover` 由寫回 Excel 的一方遵守 | 還沒做 | 本專案公式欄不覆寫。 |
 | （上游沒有）核對名稱順序與 story index 是否一致；畫面序號可能因「跳過 0」差 1 | `direct` | 軟體不同 | 出處：本檔「Archicad 差異」。 |
 | 驗證清單（`10F` 在 `9F` 後、`B-1F` 與 `B1F` 不合併等） | `direct` | 無 | 見本檔「驗證」。 |

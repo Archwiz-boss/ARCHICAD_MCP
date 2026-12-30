@@ -74,8 +74,8 @@ Revit TextNote → Archicad Text 元件（Tapir `TextDetails`：text、rawText�
 | 預設範圍是所有 DraftingView（不含 template），一次處理 | `unsupported` 一次只處理一個視窗，多個工作圖要逐一切換再各跑一次 | 還沒做 | Tapir 的 `GetElementsByType` 有 `databases` 參數，本專案沒有用。 |
 | `viewNames` 限定要搜尋的 view（選填） | `unsupported` 只能用 `story` 或切換前景視窗限定範圍 | 還沒做 | |
 | `deltaXMm`、`deltaYMm`：正值為右、上，預設 `0`，單位 mm | `direct` `move_dx_m`、`move_dy_m`，單位 m | 軟體不同 | Tapir 的座標以公尺表示。圖冊視窗裡座標代表圖紙上還是模型裡的距離，未查證。 |
-| Step 2：`dryRun` 預覽（預設 `false`） | `direct` 一定要先預覽，套用只接受單次 `plan_token` | 刻意改 | 本專案寫入工具的共同規則，見 [write-preview-archicad.md](write-preview-archicad.md)。 |
+| Step 2：`dryRun` 預覽（預設 `false`） | `direct` 一定要先預覽，套用只接受單次 `plan_token` | 刻意改 | 本專案寫入工具的共同規則，見 `write-preview-archicad.md`。 |
 | 位移都是 `0` 時：非 dry-run 回報錯誤（dry-run 可以只搜尋） | `approximate` 沒給 `replace` 也沒給位移時，預覽就拒絕，不能只搜尋 | 原因不明 | |
-| 每個 view 一個 Transaction，可個別 Undo | `approximate` 每 100 個文字一批，每批是一個復原步驟 | 軟體不同 | Revit 的 Transaction 沒有對應，見 [write-preview-archicad.md](write-preview-archicad.md#分批寫入與復原)。 |
+| 每個 view 一個 Transaction，可個別 Undo | `approximate` 每 100 個文字一批，每批是一個復原步驟 | 軟體不同 | Revit 的 Transaction 沒有對應，見 `write-preview-archicad.md`「分批寫入與復原」節。 |
 | （上游沒有）取代文字內容 | `direct` `replace`；含自動文字的元件不改內容，只能平移 | 原因不明 | 查不到加入取代功能的理由。自動文字（autotext）是 Archicad 的概念。 |
 | （上游沒有）寫入前略過熱連結與不可編輯元件，寫入後逐筆讀回 | `direct` | 刻意改 | 出處：上游 `archicad-adapter-boundary.md` 第 3 節 E 的兩道寫入關卡。讀不到詳細資料的文字會直接略過，沒有列在 `skipped`。 |

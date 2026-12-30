@@ -90,13 +90,13 @@ HJPLUS 的內容採 CC BY-SA 4.0，也聲明不保證正確。引用時註明出
 
 | 上游（Revit）的步驟 | 本專案（Archicad）現況 | 差異的原因 | 說明 |
 |---|---|---|---|
-| 一、1.1 使用分區容積率上限 | `approximate` 數值放在 [floor-area-review-archicad.md](floor-area-review-archicad.md) | 刻意改 | 出處：本檔「用法」，本檔只列條號。 |
+| 一、1.1 使用分區容積率上限 | `approximate` 數值放在 `floor-area-review-archicad.md` | 刻意改 | 出處：本檔「用法」，本檔只列條號。 |
 | 一、1.2 面積計算規則（計入、陽台折減、露台、機房、地下室、屋頂突出物） | `approximate` 同上 | 刻意改 | 出處同上。上游同一份資料與它的 Domain 有衝突，兩者都保留，見該檔。 |
-| 二、2.1 防火構造標準、2.2 防火區劃 | `approximate` 放在 [fire-rating-review-archicad.md](fire-rating-review-archicad.md) | 刻意改 | 出處同上。 |
+| 二、2.1 防火構造標準、2.2 防火區劃 | `approximate` 放在 `fire-rating-review-archicad.md` | 刻意改 | 出處同上。 |
 | 二、2.3 材質防火等級 | `unsupported` 沒有收進來 | 刻意改 | 出處：本檔「用法」（不屬於這些主題）。 |
-| 三、3.1 走廊寬度 | `approximate` 放在 [corridor-width-review-archicad.md](corridor-width-review-archicad.md) | 刻意改 | 出處：本檔「用法」。 |
-| 三、3.2 樓梯寬度 | `approximate` 放在 [stair-review-archicad.md](stair-review-archicad.md) | 刻意改 | 出處同上。 |
-| 三、3.3 逃生距離（含自動灑水加成） | `approximate` 放在 [walking-distance-archicad.md](walking-distance-archicad.md) | 刻意改 | 出處同上。 |
+| 三、3.1 走廊寬度 | `approximate` 放在 `corridor-width-review-archicad.md` | 刻意改 | 出處：本檔「用法」。 |
+| 三、3.2 樓梯寬度 | `approximate` 放在 `stair-review-archicad.md` | 刻意改 | 出處同上。 |
+| 三、3.3 逃生距離（含自動灑水加成） | `approximate` 放在 `walking-distance-archicad.md` | 刻意改 | 出處同上。 |
 | 四、4.1 坡道、4.2 電梯 | `unsupported` 沒有收進來 | 刻意改 | 出處：本檔「用法」。無障礙另查「建築物無障礙設施設計規範」。 |
 | 五、參考法規清單 | `approximate` 本檔改列建築技術規則各主題條號與查證來源 | 刻意改 | 出處：本檔「主題與條號」「去哪裡查」。 |
 | 由 `fire-safety-check`、`building-compliance`、`smoke-exhaust` 三個 skill 引用 | `approximate` 各 skill 引用自己主題的 Domain | 刻意改 | 出處：本檔「用法」，數值寫在各主題。 |

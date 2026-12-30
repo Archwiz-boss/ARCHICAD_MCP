@@ -76,8 +76,8 @@ Revit 版把 Excel 匯入成 Drafting View，保留合併儲存格、框線、�
 | 文字水平置中、垂直置中 | `approximate` 左下對齊（`LeftBottom`），內距為列高的 0.2 倍 | 原因不明 | 明確指定錨點是為了避免文字工具預設造成位移（本檔「關卡」），靠左下而不置中沒有紀錄。 |
 | 匯入前把 `\r\n` 正規化為 `\n`（`TextNote.Create` 會丟錯） | `discover` 工具不做正規化 | 原因不明 | 含 CR 的字串在 Archicad 的結果未查證。 |
 | 公式值要用 `GetFormattedString()`，避免浮點尾數 | `discover` 由讀檔的一方保留顯示格式，工具不檢查 | 刻意改 | 出處：本檔「分工」。 |
-| 需要 Legend View（可在多張圖紙重複放置）時走手動模式 | `approximate` 工作圖用 [drawing-placement-archicad.md](drawing-placement-archicad.md) 放到圖紙，可重複放置 | 軟體不同 | |
+| 需要 Legend View（可在多張圖紙重複放置）時走手動模式 | `approximate` 工作圖用 `drawing-placement-archicad.md` 放到圖紙，可重複放置 | 軟體不同 | |
 | 匯入後詢問是否縮放表格寬度（`scale_drafting_view_width`，例如 `0.9`） | `unsupported` 要改欄寬須重畫一張 | 還沒做 | |
-| 直接匯入，沒有預覽步驟 | `direct` 一定要先預覽，套用只接受單次 `plan_token` | 刻意改 | 本專案寫入工具的共同規則，見 [write-preview-archicad.md](write-preview-archicad.md)。 |
-| 單一 Transaction；大量匯入時 client 端可能逾時，要看 log，不要重複呼叫 | `approximate` 格線與文字各一個復原步驟，工作圖本身退不掉；結果不明時先檢查模型 | 軟體不同 | 見本檔「關卡」與 [write-preview-archicad.md](write-preview-archicad.md#寫入中斷與結果不明)。 |
+| 直接匯入，沒有預覽步驟 | `direct` 一定要先預覽，套用只接受單次 `plan_token` | 刻意改 | 本專案寫入工具的共同規則，見 `write-preview-archicad.md`。 |
+| 單一 Transaction；大量匯入時 client 端可能逾時，要看 log，不要重複呼叫 | `approximate` 格線與文字各一個復原步驟，工作圖本身退不掉；結果不明時先檢查模型 | 軟體不同 | 見本檔「關卡」與 `write-preview-archicad.md`「寫入中斷與結果不明」節。 |
 | （上游沒有）檢查內容是否落在隱藏圖層、讀回文字錨點與座標 | `direct` | 刻意改 | 出處：本檔「關卡」（AC28 實測過隱藏圖層與文字低一格的問題）。 |

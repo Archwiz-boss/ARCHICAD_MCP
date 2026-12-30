@@ -51,7 +51,7 @@ metadata:
 
 ## 上游方法對照
 
-下表照上游 BIM_MCP_study `sleeve-classification-protocol.md` 的原文（2026-12-31 讀取，上游提交 `031580c`）列出每個步驟，以及本專案目前做到哪裡。本專案沒有套管分類的專用工具，做法是 AI 組合 `find_elements`、`get_element_table` 與 `check_collisions`；屬離線比對，沒有在 Archicad 重測。穿梁法規檢討的對照見 [beam-penetration-review-archicad.md](beam-penetration-review-archicad.md)。
+下表照上游 BIM_MCP_study `sleeve-classification-protocol.md` 的原文（2026-12-31 讀取，上游提交 `031580c`）列出每個步驟，以及本專案目前做到哪裡。本專案沒有套管分類的專用工具，做法是 AI 組合 `find_elements`、`get_element_table` 與 `check_collisions`；屬離線比對，沒有在 Archicad 重測。穿梁法規檢討的對照見 `beam-penetration-review-archicad.md`。
 
 「本專案現況」的用語：`direct` 可直接做到；`approximate` 用近似的方式做，差異寫在說明；`discover` 要先探索模型或由使用者提供資料；`unsupported` 目前做不到。「差異的原因」只分四種：軟體不同、刻意改、還沒做、原因不明；沒有差異寫「無」。
 
