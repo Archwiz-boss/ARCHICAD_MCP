@@ -241,4 +241,23 @@ SCENARIOS = (
              {"panel_count": 88, "plan_total": 88, "plan_listed": 60, "plan_omitted": 28,
               "sizes": [{"width_m": 0.3, "height_m": 0.3, "depth_m": 0.05, "count": 88}]}, 0.000001,
              adapter="wall_guid"),
+    Scenario("preview_beam_slab_alignment",
+             "MCP-LIVE-02 恰有四支梁：MCP-LIVE-BEAM、-BEAM-FLUSH、-BEAM-STEP（直梁，寬 0.3、錨點上緣置中、相對樓層高度 2.5）與"
+             "平面弧形梁 -BEAM-ARC；MCP-LIVE-03 恰有 6 片承重樓板與 2 片完成面樓板，位置照 OPERATING.md。只預覽，不套用。",
+             {"story": STORY_2, "alignment": "slab_top", "load_bearing_only": True},
+             "梁頂都是 5.5。BEAM 兩側都在 SLAB（頂 6.0）內 → 6 − 3 = 3.0；FLUSH 兩側頂 5.9 → 2.9；STEP 北側 5.9、南側 5.7，"
+             "不同高，要使用者決定；ARC 的弦中點下雖然有樓板，仍要因平面弧形略過。",
+             {"plan": [{"beam": "MCP-LIVE-BEAM", "new_level_m": 3.0, "slab_top_m": 6.0},
+                       {"beam": "MCP-LIVE-BEAM-FLUSH", "new_level_m": 2.9, "slab_top_m": 5.9}],
+              "needs_decision": [{"beam": "MCP-LIVE-BEAM-STEP", "candidates": [
+                  {"slab": "MCP-LIVE-SS-N", "slab_top_m": 5.9, "points": 9, "shift_m": 0.4},
+                  {"slab": "MCP-LIVE-SS-S", "slab_top_m": 5.7, "points": 9, "shift_m": 0.2}]}],
+              "skipped": [{"beam": "MCP-LIVE-BEAM-ARC", "reason": "curved in plan"}],
+              "slab_filter": {"matched": 6, "excluded": 2, "unreadable": 0}, "unchanged": 0, "unreadable": 0}, 0.001,
+             rows={"plan": ("beam", ("MCP-LIVE-BEAM", "MCP-LIVE-BEAM-FLUSH")),
+                   "needs_decision.0.candidates": ("slab", ("MCP-LIVE-SS-N", "MCP-LIVE-SS-S"))}),
+    Scenario("preview_beam_slab_alignment", "MCP-LIVE-02 存在。只預覽，不套用。", {"story": STORY_2},
+             "沒選對齊方式、也沒說怎麼認結構樓板：兩項都要問，不給憑證。",
+             {"needs_choice": [{"setting": "alignment"}, {"setting": "structural slabs"}], "plan": [], "plan_token": None},
+             name="no_choice"),
 )

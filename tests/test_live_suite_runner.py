@@ -177,13 +177,21 @@ def add_write_fixtures(ac):
                                          "width": 1.0, "height": 2.1, "centerOffset": offset}, eid=eid)
         ac.relations[g(n)] = {"openingRelations": {"toRoom": {"guid": g(30)}}}
 
-    ac.add_element(g(40), "Beam", 1, {"begCoordinate": pt(21, 12), "endCoordinate": pt(27, 12), "level": 2.5,
-                                      "zCoordinate": 5.5, "anchorPoint": "TopCenter", "isSlanted": False,
-                                      "isFlipped": False, "offsetFromRefLine": 0.0, "arcAngle": 0.0},
-                   eid="MCP-LIVE-BEAM")
-    ac.add_element(g(41), "Slab", 2, {"polygonOutline": box(20, 10, 28, 14), "level": 0.0, "offsetFromTop": 0.0,
-                                      "thickness": 0.2, "zCoordinate": 6.0}, eid="MCP-LIVE-SLAB")
-    ac.boxes3d[g(41)] = {"xMin": 20, "xMax": 28, "yMin": 10, "yMax": 14, "zMin": 5.8, "zMax": 6.0}
+    for n, name, y, arc in [(40, "BEAM", 12, 0.0), (42, "BEAM-FLUSH", 22, 0.0), (43, "BEAM-STEP", 32, 0.0),
+                            (44, "BEAM-ARC", 40, 1.0)]:
+        ac.add_element(g(n), "Beam", 1, {"begCoordinate": pt(21, y), "endCoordinate": pt(27, y), "level": 2.5,
+                                         "zCoordinate": 5.5, "anchorPoint": "TopCenter", "isSlanted": False,
+                                         "isFlipped": False, "offset": 0.0, "arcAngle": arc, "width": 0.3, "height": 0.6},
+                       eid=f"MCP-LIVE-{name}")
+    for n, name, y0, y1, top, thickness, function in [
+            (41, "SLAB", 10, 14, 6.0, 0.2, "load_bearing"), (45, "FIN-1", 10, 14, 6.05, 0.05, "non_load_bearing"),
+            (46, "SF-N", 22.15, 26, 5.9, 0.2, "load_bearing"), (47, "SF-S", 18, 21.85, 5.9, 0.2, "load_bearing"),
+            (48, "FIN-2", 18, 26, 5.95, 0.05, "non_load_bearing"), (49, "SS-N", 32.15, 36, 5.9, 0.2, "load_bearing"),
+            (53, "SS-S", 28, 31.85, 5.7, 0.2, "load_bearing"), (54, "SA", 38, 44, 6.0, 0.2, "load_bearing")]:
+        ac.add_element(g(n), "Slab", 2, {"polygonOutline": box(20, y0, 28, y1), "level": top - 6.0, "offsetFromTop": 0.0,
+                                         "thickness": thickness, "zCoordinate": top}, eid=f"MCP-LIVE-{name}")
+        ac.elements[g(n)]["function"] = function
+        ac.boxes3d[g(n)] = {"xMin": 20, "xMax": 28, "yMin": y0, "yMax": y1, "zMin": top - thickness, "zMax": top}
 
     ac.add_element(g(60), "Wall", 3, straight((0, 20), (6, 20)), eid="MCP-LIVE-SW")
     ac.add_element(g(61), "Door", 3, {"libPart": {"name": "Door"}, "ownerElementId": {"guid": g(60)}, "width": 0.9,
