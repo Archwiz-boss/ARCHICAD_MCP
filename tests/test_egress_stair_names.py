@@ -65,3 +65,24 @@ def test_the_error_without_a_stair_names_the_lift_zones_left_out(name):
     with pytest.raises(egress.ac.ArchicadDataError) as error:
         run(model)
     assert "電梯間" in str(error.value) and "word for a lift" in str(error.value)
+
+
+@pytest.mark.parametrize("name", ["1樓電梯間", "一樓電梯間", "B1樓電梯間", "大樓電梯間", "二樓升降梯間", "A棟樓電梯間", "1樓 電梯間",
+                                  "扶梯間", "自動扶梯間", "昇降機梯間", "升降機梯間", "電動梯間", "電梯梯間"])
+def test_the_word_樓_before_a_lift_belongs_to_the_storey_unless_the_name_starts_with_it(name):
+    out = run(corridor(name), limit_m=15)
+    assert out["stair_zones"] == ["安全梯"] and name in " ".join(out["warnings"])
+    assert next(r for r in out["zones"] if r["zone"] == "走廊")["over_limit_by_m"] > 0
+
+
+@pytest.mark.parametrize("name", ["樓電梯間", "樓 電梯間", "樓、電梯間", "樓/電梯間", "樓梯電梯間"])
+def test_a_name_that_starts_with_樓電梯_is_a_stair_and_a_lift(name):
+    assert sorted(run(corridor(name))["stair_zones"]) == sorted(["安全梯", name])
+
+
+def test_the_name_starts_after_the_zone_number():
+    model = corridor("樓電梯間")
+    for element in model.elements.values():
+        if element["details"].get("name") == "樓電梯間":
+            element["details"]["numberStr"] = "101"
+    assert "101 樓電梯間" in run(model)["stair_zones"]

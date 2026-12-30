@@ -14,21 +14,31 @@ def rect(x0, y0, x1, y1):
     return [{"x": x0, "y": y0}, {"x": x1, "y": y0}, {"x": x1, "y": y1}, {"x": x0, "y": y1}]
 
 
-def build(walls=(), doors=((0, 4.0, ("房間", "安全梯"), 0.9),), zones=None, thickness=0.2):
+def build(walls=(), doors=((0, 4.0, ("房間", "安全梯"), 0.9),), zones=None, thickness=0.2, ref=0, boxes=True):
     """A room 0..8 x 0..6 above a stair zone, a door between them in the wall y = -0.1. walls are more walls as
-    (x0, y0, x1, y1, thickness); doors as (wall number, offset, zone names, width), wall 0 being the door wall."""
+    (x0, y0, x1, y1, thickness[, ref]); doors as (wall number, offset, zone names, width), wall 0 being the door wall.
+    The coordinates are where the middle of each wall body runs. ref puts its reference line there (0), on the face to
+    the left of start → end (1) or to the right (-1); boxes=False leaves the walls without a 3D box."""
     m = FakeArchicad()
+    m.boxes3d = {}
     m.add_story(0, "1F", 0.0)
     ids, wall_ids, n = {}, [], 0
     for name, box in (zones or {"房間": (0, 0, 8, 6), "安全梯": (0, -2.2, 8, -0.2)}).items():
         n += 1
         ids[name] = g(n)
         m.add_element(g(n), "Zone", 0, {"numberStr": "", "name": name, "holes": [], "polygonOutline": rect(*box)})
-    for x0, y0, x1, y1, t in [(0, -0.1, 8, -0.1, thickness), *walls]:
+    for x0, y0, x1, y1, t, *side in [(0, -0.1, 8, -0.1, thickness, ref), *walls]:
         n += 1
         wall_ids.append(g(n))
-        m.add_element(g(n), "Wall", 0, {"begCoordinate": {"x": x0, "y": y0}, "endCoordinate": {"x": x1, "y": y1},
-                                        "begThickness": t})
+        at = side[0] if side else 0
+        ln = math.dist((x0, y0), (x1, y1))
+        dx, dy = -(y1 - y0) / ln * t / 2, (x1 - x0) / ln * t / 2  # half the thickness to the left
+        m.add_element(g(n), "Wall", 0, {"begCoordinate": {"x": x0 + dx * at, "y": y0 + dy * at},
+                                        "endCoordinate": {"x": x1 + dx * at, "y": y1 + dy * at}, "begThickness": t,
+                                        "referenceLineLocation": "Outside" if at else "Center"})
+        if boxes:
+            xs, ys = (x0 + dx, x0 - dx, x1 + dx, x1 - dx), (y0 + dy, y0 - dy, y1 + dy, y1 - dy)
+            m.boxes3d[g(n)] = {"xMin": min(xs), "xMax": max(xs), "yMin": min(ys), "yMax": max(ys), "zMin": 0, "zMax": 3}
     for i, (wall, offset, names, width) in enumerate(doors):
         n += 1
         m.add_element(g(n), "Door", 0, {"libPart": {"name": "Door"}, "ownerElementId": {"guid": wall_ids[wall]},
@@ -103,12 +113,14 @@ def test_a_door_with_no_other_wall_near_blocks_no_move_in_its_strip(monkeypatch)
     assert found == [{}]
 
 
-def veneer(thick, thin, with_veneer=True):
-    """A structural wall with the door in y = -0.1, a veneer against its room face, and the zones on both sides."""
+def veneer(thick, thin, with_veneer=True, refs=(0, 0), boxes=True):
+    """A structural wall with the door in y = -0.1, a veneer against its room face, and the zones on both sides. Also
+    returns where the middle of the veneer runs."""
     face = -0.1 + thick / 2
     zones = {"房間": (0, face + thin, 8, 6), "安全梯": (0, -2.2, 8, -0.1 - thick / 2)}
     y = face + thin / 2
-    return build(walls=[(0, y, 8, y, thin)] if with_veneer else [], zones=zones, thickness=thick), y
+    walls = [(0, y, 8, y, thin, refs[1])] if with_veneer else []
+    return build(walls=walls, zones=zones, thickness=thick, ref=refs[0], boxes=boxes), y
 
 
 def room(model, **kw):
@@ -165,3 +177,84 @@ def test_a_room_cut_off_for_another_reason_names_no_wall():
         model, 1, "1F", passages=[{"x": 4.0, "y": -0.1, "width_m": 0.9}])
     text = next(r for r in out_of_reach["zones"] if r["zone"] == "房間")["warning"]
     assert "stands in front" not in text
+
+
+# 1: the reference line on the room face of its wall, 0: in its middle, -1: on the face away from the room
+SIDES = [(a, b) for a in (-1, 0, 1) for b in (-1, 0, 1)]
+
+
+@pytest.mark.parametrize("cell_m", [0.1, 0.25, 0.5])
+@pytest.mark.parametrize("refs", SIDES)
+def test_a_wall_without_an_opening_blocks_wherever_the_reference_lines_are(cell_m, refs):
+    for thick, thin in ((0.2, 0.05), (0.15, 0.1), (0.2, 0.2)):
+        row, _ = room(veneer(thick, thin, refs=refs)[0], cell_m=cell_m)
+        assert row["max_walking_m"] is None, (thick, thin)
+
+
+@pytest.mark.parametrize("cell_m", [0.1, 0.25, 0.5])
+@pytest.mark.parametrize("refs", SIDES)
+def test_a_passage_on_the_veneer_works_wherever_the_reference_lines_are(cell_m, refs):
+    for thick, thin in ((0.2, 0.05), (0.15, 0.1), (0.12, 0.1), (0.2, 0.2)):
+        model, y = veneer(thick, thin, refs=refs)
+        row, out = room(model, cell_m=cell_m, passages=[{"x": 4.0, "y": y, "width_m": 0.9}])
+        assert row["max_walking_m"] is not None, (thick, thin)
+        assert out["passages"][0]["wall"] == g(4) and out["passages"][0]["wall_assumed"] is False
+
+
+@pytest.mark.parametrize("refs", SIDES)
+def test_the_point_in_the_warning_is_in_the_middle_of_that_wall_and_works(refs):
+    model, y = veneer(0.2, 0.1, refs=refs)
+    row, _ = room(model)
+    assert f"passage x=4.0, y={round(y, 3)}, width_m=0.9" in row["warning"] and "smaller cell_m" in row["warning"]
+    row, out = room(model, passages=[{"x": 4.0, "y": round(y, 3), "width_m": 0.9}])
+    assert out["passages"][0]["wall"] == g(4) and row["max_walking_m"] is not None
+
+
+@pytest.mark.parametrize("cell_m", [0.25, 0.5])
+@pytest.mark.parametrize("refs", SIDES)
+def test_one_wall_drawn_twice_stays_open_whichever_face_carries_the_reference_line(cell_m, refs):
+    found = walked(build(walls=[(0, -0.1, 8, -0.1, 0.2, refs[1])], ref=refs[0]), cell_m)
+    assert found is not None
+
+
+@pytest.mark.parametrize("cell_m", [0.25, 0.5])
+def test_two_walls_with_one_reference_line_and_their_bodies_on_either_side_are_two_walls(cell_m):
+    model = build(walls=[(0, 0.1, 8, 0.1, 0.2, -1)], ref=1)  # both reference lines on the face at y = 0
+    assert walked(model, cell_m) is None
+
+
+def test_with_no_3d_box_the_wall_blocks_and_the_result_says_it_is_an_assumption():
+    model, _ = veneer(0.2, 0.05, refs=(1, 0), boxes=False)
+    row, out = room(model)
+    assert row["max_walking_m"] is None and "may be part of the door's own wall" in row["warning"]
+    text = " ".join(out["warnings"])
+    assert "Assumption" in text and g(4) in text and "3D box" in text
+    # a wall drawn twice is blocked too: with no box it cannot be told from two walls on either side of one line
+    row, out = room(build(walls=[(0, -0.1, 8, -0.1, 0.2, 1)], ref=-1, boxes=False))
+    assert row["max_walking_m"] is None and "Assumption" in " ".join(out["warnings"])
+
+
+def test_a_wall_that_only_carries_on_the_door_wall_needs_no_box():
+    """The door wall split in two beside the opening: the second piece does not run in front of the door."""
+    model = build(walls=[(4.5, -0.1, 8, -0.1, 0.2, 1)], ref=1, boxes=False)
+    row, out = room(model)
+    assert row["max_walking_m"] is not None and "Assumption" not in " ".join(out["warnings"])
+
+
+def test_a_passage_chosen_without_a_3d_box_is_marked():
+    model, y = veneer(0.2, 0.05, refs=(1, 0), boxes=False)
+    _, out = room(model, passages=[{"x": 4.0, "y": y, "width_m": 0.9}])
+    assert out["passages"][0]["wall_assumed"] is True
+    assert "wall_assumed" in " ".join(out["warnings"])
+    _, out = room(build(boxes=False), passages=[{"x": 2.0, "y": -0.1, "width_m": 0.9}])  # only one wall there
+    assert out["passages"][0]["wall_assumed"] is False
+
+
+@pytest.mark.parametrize("walls", [1, 4])
+def test_the_3d_boxes_are_read_in_one_call(walls):
+    more = [(0, 2.0 + k, 8, 2.0 + k, 0.1, 1) for k in range(walls)]
+    model = build(walls=more, ref=1)
+    calls, real = [], model._t_Get3DBoundingBoxes
+    model._t_Get3DBoundingBoxes = lambda p: calls.append(len(p["elements"])) or real(p)
+    room(model, passages=[{"x": 4.0, "y": 2.0, "width_m": 0.9}])
+    assert calls == [walls + 1]
