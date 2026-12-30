@@ -86,7 +86,7 @@ def test_a_later_failure_keeps_earlier_results_and_stops_the_rest(model, monkeyp
     report, _ = run_writes(model)
     assert statuses(report, WRITE_IDS[:3]) == [MATCH, MISMATCH, SKIPPED]
     assert STOPPED in report["stop_reason"]
-    assert "SetPropertyValuesOfElements" not in model.commands
+    assert model.writes == []  # property writes; the trial run of a refused preview is none
     assert [row["id"] for row in report["scenarios"] if row["wrote"]] == WRITE_IDS[:2]
 
 

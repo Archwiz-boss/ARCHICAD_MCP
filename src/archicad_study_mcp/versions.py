@@ -42,7 +42,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "count_openings_by_zone", "get_stories", "list_properties", "get_element_table",
                      "check_duplicate_marks", "highlight_elements_by_value", "clear_highlight", "get_zone_takeoff",
                      "get_exterior_openings_by_zone", "preview_create_grids", "preview_place_views",
-                     "preview_green_material_write", "preview_wall_thickness_dimensions",
+                     "preview_wall_thickness_dimensions",
                      "get_curtain_wall_panels"), "passed"),
     # live_tests read-only run of 2026-12-30 (commit 8ccb8b0, Tapir 3.2.0) matched the known answers.
     **dict.fromkeys(("check_zone_area_definitions", "check_detectors_by_zone", "list_building_materials",
@@ -55,7 +55,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "apply_create_columns", "preview_create_beams", "apply_create_beams", "apply_create_grids",
                      "preview_curtain_panel_pattern", "apply_curtain_panel_pattern", "preview_wall_sections",
                      "apply_wall_sections", "apply_wall_thickness_dimensions", "preview_facade_panels",
-                     "apply_facade_panels", "apply_place_views", "apply_green_material_write"), "passed"),
+                     "apply_facade_panels", "apply_place_views"), "passed"),
     # Rerun after their path fix (commit a1e8397, Tapir 3.2.0).
     **dict.fromkeys(("get_layout_book", "list_views"), "passed"),
     **dict.fromkeys(("get_version_support", "get_model_summary", "check_parking_spaces", "find_tall_walls",
@@ -66,6 +66,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     # The table texts were one row low live; the batch case stopped before apply.
     **dict.fromkeys(("preview_table_worksheet", "apply_table_worksheet", "preview_command_batch",
                      "apply_command_batch"), "retest"),
+    # Licences written without ValidUntil are judged by the date on the element, and as_of may not be in the past.
+    **dict.fromkeys(("preview_green_material_write", "apply_green_material_write"), "retest"),
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that

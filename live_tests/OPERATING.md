@@ -16,6 +16,7 @@
 | PR 37 | `apply_command_batch_wall`、`reject_batch_unknown_story` | 新增 |
 | PR 40 | `check_walking_distance` 的 `exit_by_guid`、`exit_by_keyword`、`two_exits`、`no_designated_exit`、`door_on_other_story`、`door_not_found` | 新增 |
 | PR 40 | `check_walking_distance`（原案例）、`get_model_summary` | 測試模型多一道牆與一扇門，預期值跟著改 |
+| 綠建材效期修正 | `reject_green_past_as_of`、`reject_green_existing_expired` | 新增；後者需要測試模型多兩個自訂屬性，沒有就記「沒測」 |
 
 本目錄另有離線測試（`tests/fake_archicad.py` 的假 gateway）。本文的數值是依測試模型手算的預期值，不是實機讀回值。
 
@@ -48,7 +49,7 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 
 1. 依「建立測試模型」做好副本，停在 `MCP-LIVE-01` 平面圖。
 2. 先跑一次唯讀（不加 `--write`），修正模型到唯讀案例都相符。
-3. 跑 `--write`。唯讀案例與四個拒絕案例先跑，不需要輸入。
+3. 跑 `--write`。唯讀案例與六個拒絕案例先跑，不需要輸入。
 4. 依序看 18 份預覽，每份輸入 `APPLY`（輸入別的字就略過該案例）。
 5. 第一個批次案例之前，腳本會請你把畫面切到 `MCP-LIVE-02` 平面圖再按 Enter（輸入 `s` 跳過）。最後的批次建牆需要 `MCP-LIVE-04`；完整執行時前面的案例已停在這一層，只有用 `--tool` 單獨跑時才會請你切換。
 6. Archicad 跳出對話框時，由你處理。腳本停在「請先開啟平面圖」時，切回平面圖，用 `--tool` 重跑還沒跑的案例。
@@ -167,7 +168,7 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | --- | --- | --- |
 | 牆 `MCP-LIVE-SW` | (0,20)→(6,20) | 牆上一扇門：中心距起點 3.0、寬 0.9、高 2.1 |
 | 牆 `MCP-LIVE-DIM` | (0,24)→(6,24) | 沒有牆厚標註；`GreenMaterial_Certified` = 否 |
-| 牆 `MCP-LIVE-FW` | (0,28)→(4,28) | — |
+| 牆 `MCP-LIVE-FW` | (0,28)→(4,28) | `GreenMaterial_Mat1_CertNo` = `MCP-LIVE-GBM`、`GreenMaterial_Mat1_ValidUntil` = `2020-01-01` |
 | 帷幕牆 `MCP-LIVE-CW` | (0,32)→(4,32)，單段直線、高 2 | 直立（90°）、參考線偏移 0.25（面板在參考線南側，y = 31.75）；分格 1 × 1、圖樣從起點開始；面板類別 1、2 都存在（名稱不要是純數字），8 片都是類別 1，沒有合併或刪除 |
 
 這一層沒有柱、梁、軸線、Morph，也沒有 Element ID 為 `MCP-LIVE-BW` 的牆；(10,12)–(14,12) 附近留空，批次建牆案例會用到。牆工具的預設圖層要顯示、不鎖定。沒有名稱以 `MCP-LIVE-S` 開頭的剖面。
@@ -183,11 +184,11 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | MEP | Piping 表 `MCP-LIVE-PIPE`，恰有 25 mm、50 mm 兩筆有效直徑 |
 | 複雜斷面 | `MCP-LIVE-PROFILE` |
 | 屬性群組 `MCP-LIVE` | 面積型 `Area A`、`Area B`（用於 Zone，預設 1.0；只有 Zone 101 改成 24.0、23.5）；文字型 `Finish`（用於 Zone） |
-| 屬性群組 `GreenMaterial` | 是／否屬性 `GreenMaterial_Certified`（用於牆） |
+| 屬性群組 `GreenMaterial` | 是／否屬性 `GreenMaterial_Certified`、文字屬性 `GreenMaterial_Mat1_CertNo` 與 `GreenMaterial_Mat1_ValidUntil`（都用於牆） |
 | 圖紙 | 子集 `MCP-LIVE-SHEETS` 內一張空白圖紙 `MCP-LIVE-LAYOUT`，手動編號 `LIVE-01` |
 | 視圖地圖 | 根目錄資料夾 `MCP-LIVE-VIEWS` 內，存 `MCP-LIVE-01` 的平面視圖 `MCP-LIVE-PLAN`，ID `LIVE` |
 
-四個自訂屬性（`Area A`、`Area B`、`Finish`、`GreenMaterial_Certified`）要對元件使用的分類開放，沒開放的話元件上填不了值。現有模型開放給「Archicad 類別」分類系統的所有項目。
+六個自訂屬性（`Area A`、`Area B`、`Finish`、`GreenMaterial_Certified`、`GreenMaterial_Mat1_CertNo`、`GreenMaterial_Mat1_ValidUntil`）要對元件使用的分類開放，沒開放的話元件上填不了值。現有模型開放給「Archicad 類別」分類系統的所有項目。
 
 沒有名稱 `MCP-LIVE-TABLE` 或 ID `LIVE-T1` 的視圖或工作圖。
 
@@ -218,7 +219,7 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | server 重啟後舊憑證 | 腳本在單一行程內呼叫工具 | 預覽 → 重啟 MCP server → 套用，應拒絕 |
 | 建立類工具套用第二次預覽 | 第二份預覽在寫入後套用可能合法地再建一份 | 預覽兩次 → 套用第一份 → 套用第二份，看它是否拒絕或警告重複 |
 | 批次的刪除核准與 `resultOf` | 刪除需要另一份可消耗的元件 | 副本中預覽一筆刪除，確認沒給 `allow_delete` 時拒絕 |
-| 綠建材過期標章 `allow_expired` | 需要另備整組屬性與日期 | 填一個過期日期，確認預設拒絕 |
+| 綠建材過期標章核准後寫入（`allow_expired`） | 沒有核准的拒絕已有案例；核准後的寫入還沒有 | 填一個過期日期，核准後寫入並讀回 |
 | 超過單批上限的多批寫入與多步復原 | 產生大量元件，復原步數需要目視 | 在另一副本建超過 200 個元件後照回報的步數復原 |
 | 手動編輯過框的、多段或弧形帷幕牆 | 狀態無法用固定尺寸描述 | 各建一道，確認預覽回報無法保留時不寫入 |
 | 鎖定、熱連結、Teamwork 保留造成的略過 | 需要額外專案設定；Teamwork 被安全閘門排除 | 鎖定一個目標圖層，確認預覽列在 skipped |
