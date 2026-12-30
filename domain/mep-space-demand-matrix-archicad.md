@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "機電空間需求矩陣（Archicad）"
 status: draft
-generated: { by: claude-code/claude-opus-5-6, at: "2026-12-22T00:00:00Z" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T00:38:46+08:00" }
 sources:
   - id: bim-mep-space-demand-matrix
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/mep-space-demand-matrix.md
@@ -10,9 +10,9 @@ sources:
 name: mep-space-demand-matrix-archicad
 description: "前期用 Zone 清單整理各空間的機電需求，再推算容量與機房空間，並記錄每個數字的來源與狀態。使用者在規劃或基本設計階段談機電需求時讀這份。"
 metadata:
-  version: "1.0"
+  version: "1.1"
   created: "2026-12-22"
-  updated: "2026-12-22"
+  updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [zone-takeoff-archicad.md, mep-preference-tables-archicad.md, building-code-lookup-tw.md]
@@ -72,3 +72,47 @@ Revit 有 Room 與 Space 兩種元件，Archicad 只有 Zone。需求欄位可�
 ## 來源
 
 改寫自 BIM_MCP_study 的同主題文件，只保留方法，Revit API 與 Revit 工具的部分已改成 Archicad 做法。原文連結在頁首的 `sources`。
+
+## 上游方法對照
+
+下表照上游 BIM_MCP_study `mep-space-demand-matrix.md` 的原文（2026-12-31 讀取，上游提交 `031580c`）列出方法，以及本條目收到哪裡。本專案沒有機電矩陣的專用工具，只有 `get_zone_takeoff` 提供 Zone 的編號、名稱、面積、高度與多邊形面積乘高度的體積，其餘由人與 AI 手動進行。表中數值是上游記錄的檢討值（須核驗）。
+
+「本專案現況」的用語：`direct` 本條目已寫、可照做；`approximate` 只寫了一部分或做法不同；`discover` 要先探索模型或由使用者提供資料；`unsupported` 本條目沒有寫、也沒有工具。「差異的原因」只用：軟體不同（註明是哪個概念）、刻意改（註明紀錄出處）、還沒做、原因不明；沒有差異寫「無」。
+
+| 上游的內容 | 本專案現況 | 差異的原因 | 說明 |
+|---|---|---|---|
+| 原則 1 容量先於幾何：需求→容量→空間→配置 | `direct` | 無 | |
+| 原則 2 不可直接相加：電力不得混加一般、UPS、不同電壓相別；冷負荷要帶 ΔT；用水量不等於揚程、排水要分流；不同性質排氣不得合併 | `approximate`：保留同時使用率、餘裕、備援與排氣不可合併，沒有電力、冷負荷、給排水三項警告 | 原因不明 | |
+| 原則 3 放不下不可默默把已確認容量改小 | `direct` | 無 | |
+| 原則 4 每個數字標 `Confirmed`／`Provisional`／`Derived`／`RFI`；`Derived` 要註明來源案與推估方式，`RFI` 要有負責人與截止日 | `approximate`：四個狀態照列，沒有這兩項附帶要求 | 原因不明 | |
+| 「決策者」欄：填不出代表沒人有資格決定；§102、§36 類判定須由具簽章資格者決定；演練時拆成【教學假設】與【決定】兩欄組，字串自帶標記 | `approximate`：保留決策者與「教學假設／暫定」，沒有簽章資格與分欄 | 原因不明 | **注意**：AI 與不具資格者填的內容不是判定。 |
+| Room 與 Space 疊加；Space 提供 `Actual Supply Airflow` 等欄位，可逐室檢核法定通風 | `unsupported`：只有 Zone，需求欄放自訂屬性或外部表格，沒有自動的實際送風量 | 軟體不同（Revit Space；見上方「Archicad 的對應」） | |
+| 四類 Tag（`DEMAND`、`SUPPLY`、`DISTRIB`、`CONSTRAINT`），是工作分類法、沒有法源 | `direct` | 無 | |
+| 依據等級 `Name`／`Model`／`Doc`／`Confirmed`，僅憑名稱一定標 `Name`；套用行業慣例要降級標記 | `approximate`：記錄依據（名稱推測、模型、文件、已確認），沒有行業慣例降級的提醒 | 原因不明 | |
+| 不要為了升級依據回頭找還不存在的證據；塞不下時依 Tag 依據決定解讀（`Name` 先重新確認 Tag，`Confirmed` 才是空間不足） | `unsupported` | 原因不明 | |
+| Space Demand Matrix 欄位群：識別、幾何、分類、環境條件、需求量、檢核、治理；全專業共用一份 | `approximate`：步驟只列需求量、來源與狀態 | 原因不明 | 環境條件（溫濕度、壓差、潔淨、噪音、關鍵性）與檢核欄沒有列。 |
+| 建自建欄位前先盤點內建欄位；內建的 `Space Type` 預設值是美規、不可直接當本地用途 | `unsupported` | 刻意改（上方「來源」：Revit 工具部分改寫） | Archicad 側要用哪些既有屬性，需在專案裡查（`list_properties`）。 |
+| Equipment Space Claim Matrix：N／Standby／Future 分列、單機尺寸重量、維修淨空、拆換路徑、附帶需求；**要跟建築要的是最小空間包絡**，不是設備佔地 | `unsupported`：只比較 `SUPPLY`、`DISTRIB` 的 Zone 放不放得下 | 原因不明 | 只拿設備尺寸比對會低估。 |
+| 前期面積是「提出值」，依據加 `Benchmark`／`Vendor`／`Calculated`；縮放因子是判斷，要記採用值、理由、決策者、範圍；功能驅動空間（控制室、值班室等）不跟容量縮放 | `unsupported` | 原因不明 | 上游註明案例數值（面積 1.75 倍、機房 1.2 倍）是單一案例觀察，不是通則。 |
+| 上游資料驗收六項（面積無法計算、未放置、淨高異常、同名不同用途、用途未定義、編號不唯一）；不通過不得進需求計算、標 `RFI`；不得用同類面積代填；交付總數與面積對帳 | `unsupported` | 原因不明 | **最大的缺漏**：沒有驗收就彙總，有問題的 Zone 會照樣算進去。 |
+| 轉換鏈：彙總→同時使用率與運轉情境→餘裕→N／N+1／2N→設計容量→系統型式→設備列→最小空間包絡 | `approximate`：有同時使用率、餘裕、備援、系統型式，沒有運轉情境與設備列 | 原因不明 | |
+| 運轉、設計、備援、預留四個數字分開記 | `direct` | 無 | |
+| 未來擴充分管路、空間、設備位置、控制四種預留，各自定比例 | `unsupported` | 原因不明 | 只寫「預留 20%」意義不明確。 |
+| 系統型式未定之前，機房大小、豎井、淨高、屋頂載重無法回答；容量檢核要註明系統型式假設 | `direct` | 無 | |
+| 系統分組的依據要可追溯；系統流量和端點需求加總比對 | `approximate`：只保留流量比對 | 原因不明 | 由設計決定的分組事後無法重建，要當下記錄。 |
+| 單位凍結、工具限制 L-A 到 L-F、批次填值分工、明細表公式與條件格式 | `unsupported` | 刻意改（上方「來源」：Revit API 與工具部分改寫） | |
+| Space 垂直範圍：`Upper Limit`／`Limit Offset`，天花進場要撤掉假設偏移 | `unsupported` | 軟體不同（Revit Space 的上界參數） | Archicad 側同理要注意高度是 Zone 設定值、不是量到的天花高度。 |
+| 前期沒有天花板，體積偏大、ACH 偏低（上游記：高度通常差 1.4～1.7 倍） | `direct` | 無 | |
+| 天花高度＝樓層高度−結構深度−天花內淨空；法定下限居室 2.1 m、浴廁廚房 2.0 m（建技規 §36）；不要照抄示範模型的天花高度 | `approximate`：只有算式 | 原因不明 | 下限須核驗現行條文；用下限當高度時要標明是佔位值。 |
+| 通風款別決定值進「送風」或「排風」，款別要雙向記錄；未判定留 0 且看得出是判定結果 | `approximate`：只要求「0」與「還沒填」分得出來 | 原因不明 | |
+| 交叉驗算必須獨立於原表；驗算抓不到分派錯誤 | `approximate`：要求另一種方法重算，沒有後半句 | 原因不明 | |
+| 迭代表：面積、淨高、位置、相鄰關係、機房縮小（**不得**縮容量）、樓層或結構各自要重檢什麼；每次留版本與理由 | `approximate`：依變更內容重算並記版本與理由，沒有對照表 | 原因不明 | |
+| 迴圈後把事項分瓶頸、高槓桿、無關；清單分待做、待決、卡住、查無 | `unsupported` | 原因不明 | |
+| 比較方案要挑不隨假設改變的判別量；敏感度先測沒出處的數；保守假設不得用來否決方案 | `approximate`：只有第一句 | 原因不明 | |
+| 三個凍結關卡（Programming、Concept／BOD、30% 細部設計） | `unsupported` | 原因不明 | |
+| 製程建築分 room-driven 與 tool-driven，兩者資料模型不同 | `direct` | 無 | |
+| 台灣法規落點：§101／§102 機械通風下限、§106 排煙管內風速下限 450 m/min（僅排煙）、用戶用電設備裝置規則 §36、§37、§55、§52（需量因數有但書） | `unsupported`：只要求查現行條文 | 原因不明 | 條文號與數值未在本專案核驗。 |
+| 法條沒列有三種成因（要比照、不需單列、未達門檻如配電室 15 m²）處置不同 | `unsupported` | 原因不明 | 混為一談會漏算或重複算。 |
+| 手冊值（風速、摩擦率、ACH 等）不得寫成法規要求、狀態標 `Provisional`／`Derived`；ACH 可以靠壓低天花「達標」 | `unsupported` | 原因不明 | |
+| 設備計算書屬細部設計交付物，前期檢核是建議實務、不是法定交付；基本設計階段全部不合格是正常的 | `unsupported` | 原因不明 | |
+| 誠實邊界：不提供專案數值、參考案不等於本案基準、用水量與尖峰冷負荷不涵蓋 | `approximate`：有「不取代技師計算」的待核驗提醒 | 原因不明 | |
