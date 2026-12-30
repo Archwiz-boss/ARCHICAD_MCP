@@ -28,6 +28,10 @@
 - Fixed table worksheet texts landing one row low (explicit anchor, read back after apply; offline tests only), and updated per-tool live results for Archicad 28 after the 2026-12-30 retest (60 passed, 10 ran, 5 retest).
 - Changed, offline tests only: batch previews now list the absolute bottom elevation of every new wall, bind it to the story level and read it back after the write (tolerance 1 mm). A story the project does not have is refused before the trial run. The project is checked once more as the last read before the batch is sent.
 - Changed, offline tests only: every list in the result of `apply_command_batch` has at most 100 entries, with `<list>_total` and `<list>_omitted` next to it, as in the preview. `success` and `verification` still count every entry, and walls that could not be checked do not push out walls at another height. The raw answers of Tapir are not cut.
+- Docs: move the shared undo rules of batched writes into `domain/write-preview-archicad.md`; 12 write skills and 10 domain files keep their own batch size and point to it, and 6 more write domain files link to the single-use preview rules. Tool behaviour is unchanged.
+- Live tests: walking distance cases for designated exits, undesignated exterior doors and exit refusals; the test model gains a second wall and door on `MCP-LIVE-03` (offline tested only). Earlier entries say the live suite had not been run: it was run on Archicad 28 on 2026-12-30 (see `docs/version-support.md`), but the cases added or changed after that run, these included, have not been.
+- Changed, offline tests only: the previews for zone heights, zone numbers, texts, finish codes, beam alignment, curtain wall panel patterns, wall sections, layer visibility and table worksheets refuse a project that is not saved, like the other seven dedicated write previews.
+- Changed, offline tests only: passing an empty `stair_zone_keywords` list to `check_walking_distance` now means that no zone counts as a stair zone; it used to fall back to the default keywords.
 
 ## 0.20.0 — 2026-12-29
 

@@ -15,7 +15,7 @@ description: "Archicad 專用寫入工具共用的單次預覽憑證規則：專
 metadata:
   version: "1.0"
   created: "2026-12-30"
-  updated: "2026-12-30"
+  updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [guarded-batch-write-archicad.md, zone-numbering.md, zone-height-batch-archicad.md, text-batch-edit-archicad.md, green-material-properties-archicad.md, wall-thickness-dimension-archicad.md, grid-setout-archicad.md, dxf-column-beam-import-archicad.md, facade-panels-archicad.md, drawing-placement-archicad.md, beam-slab-alignment-archicad.md, curtain-wall-pattern-archicad.md, finish-code-governance-archicad.md, layer-visibility-archicad.md, table-worksheet-archicad.md, wall-section-batch-archicad.md]
@@ -74,6 +74,12 @@ metadata:
 
 ## 測試狀態
 
-- **單次預覽與憑證消耗**：僅在「套用仍需重給設定」的版本中，對 7 組專用寫入工具（建柱、建梁、軸線、立面板、放置視圖、綠建材寫入、牆厚標註）於 Windows 版 Archicad 28（Tapir 3.2.0）實測過。
-- **其餘 9 組專用寫入工具**（Zone 編號、Zone 高度、文字、裝修代碼、梁底對齊、帷幕面板、牆剖面、圖層顯示、表格工作圖）是在套用改為只收連接埠與 `plan_token` 時才改用單次預覽憑證並要求已儲存專案，目前只有離線測試。
-- **套用改為只收連接埠與 `plan_token`**（全部 16 組專用寫入工具的套用端）以及**寫入或讀回中斷時的回報**，目前均只有離線測試。
+分清楚兩個時間點：套用還要重給設定的舊版，和現在只收連接埠與 `plan_token` 的版本。
+
+- **舊版的單次預覽與憑證消耗**：7 組（建柱、建梁、軸線、立面板、放置視圖、綠建材寫入、牆厚標註）於 Windows 版 Archicad 28（Tapir 3.2.0）實測過。
+- **現行版本的實機紀錄**（2026-12-30，Windows 版 Archicad 28、Tapir 3.2.0，每支只測一組小型案例）：下列 15 組只交連接埠與 `plan_token` 套用，寫入後讀回相符，同一份預覽再套用被拒絕：Zone 高度、文字、Zone 編號、裝修代碼、梁底對齊、圖層顯示、帷幕面板、牆剖面、建柱、建梁、軸線、立面板、放置視圖、綠建材寫入、牆厚標註。
+  - 「預覽後模型改變要拒絕」只測了其中 9 組：Zone 高度、文字、Zone 編號、裝修代碼、梁底對齊、圖層顯示、帷幕面板、牆剖面、綠建材寫入。
+  - 套用時多給設定被拒絕，只測 Zone 高度。拿別支工具的憑證被拒絕，只測了兩種組合：文字預覽交給 Zone 高度套用、Zone 高度預覽交給批次寫入套用。
+  - 這一輪沒有測復原、超過一批、寫入中斷與讀回失敗。
+- **表格工作圖**：套用後讀回的內容相符，但畫面上文字低一格；修正後只有離線測試，仍待重測。
+- **現行版本只有離線測試**：專案未儲存時拒絕預覽；換專案、換連接埠、伺服器重啟、超過 256 份時清除舊預覽、缺少核准旗標的拒絕；寫入或讀回中斷時的回報。

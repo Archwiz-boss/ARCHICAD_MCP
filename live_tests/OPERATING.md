@@ -1,10 +1,27 @@
 # Archicad 28 實機測試
 
-腳本還沒在實機跑過。本目錄只做過離線測試（`tests/fake_archicad.py` 的假 gateway）。本文的數值是依測試模型手算的預期值，不是實機讀回值。
+2026-12-30 已用本腳本在 Archicad 28 build 3001（Windows）、Tapir 3.2.0 跑過唯讀部分與寫入部分：唯讀案例在 commit 8ccb8b0，寫入與拒絕案例在 commit e5ff509，寫入在模型的副本上做、沒有按復原。結果與範圍見 `docs/version-support.md` 的「第十五輪的範圍」，各工具目前的狀態以 `src/archicad_study_mcp/versions.py` 為準。
+
+- `get_layout_book`、`list_views` 的路徑多帶了專案名稱，修正後在 commit a1e8397 重跑，相符。
+- `apply_table_worksheet` 讀回內容相符，但畫面上文字低一格。
+- `apply_command_batch` 因腳本比對 GUID 時分大小寫，沒有跑到套用。
+- `preview_table_worksheet`、`apply_table_worksheet`、`preview_command_batch`、`apply_command_batch`、`check_walking_distance` 仍是 `retest`。
+
+上面那次之後，下列新增或改過的案例還沒用本腳本在實機跑過：
+
+| 來源 | 案例 | 改了什麼 |
+| --- | --- | --- |
+| PR 36 | `apply_table_worksheet` | 一併比對每個文字的座標、錨點與角度 |
+| PR 36 | `apply_command_batch` | GUID 比對改為不分大小寫（寫入案例共用這個比對）；這支的套用還沒跑到過 |
+| PR 37 | `apply_command_batch_wall`、`reject_batch_unknown_story` | 新增 |
+| PR 40 | `check_walking_distance` 的 `exit_by_guid`、`exit_by_keyword`、`two_exits`、`no_designated_exit`、`door_on_other_story`、`door_not_found` | 新增 |
+| PR 40 | `check_walking_distance`（原案例）、`get_model_summary` | 測試模型多一道牆與一扇門，預期值跟著改 |
+
+本目錄另有離線測試（`tests/fake_archicad.py` 的假 gateway）。本文的數值是依測試模型手算的預期值，不是實機讀回值。
 
 ## 執行方式
 
-從 repo 根目錄執行。`--list` 不連 Archicad，列出每個案例的代號、工具與前置條件。`--tool` 後面接工具名稱，可以重複指定；選到預覽或套用名稱，會選到所有用到它的案例。
+從 repo 根目錄執行。`--list` 不連 Archicad，列出每個案例的代號、工具與前置條件。`--tool` 後面接工具名稱，可以重複指定；選到預覽或套用名稱，會選到所有用到它的案例。拒絕不存在樓層的 `reject_batch_unknown_story` 只用到預覽，`--tool apply_command_batch` 選不到，要加 `--tool preview_command_batch`。
 
 ```powershell
 uv run python -m live_tests --list
