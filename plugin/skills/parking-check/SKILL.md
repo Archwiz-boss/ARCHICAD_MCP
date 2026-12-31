@@ -18,8 +18,8 @@ Method: `references/parking-space-check-archicad.md`.
 
 1. `archicad-connect` → `port`.
 2. Confirm how spaces are modelled: library part keywords (default 停車, 車位, parking), accessible keywords, and any category property (find it with `list_properties`). Confirm the minimum sizes to review against (current law values and their conditions are in `references/parking-space-check-archicad.md`; read them there, not from memory).
-3. `check_parking_spaces(port, story, libpart_keywords, min_width_m, min_length_m, accessible_keywords, accessible_min_width_m, group_property)`. `min_length_m` also applies to accessible spaces, whose required length differs (6.0 m): run the tool a second time with `min_length_m=6.0` and read only the `below_minimum` entries with `accessible` true.
-4. Present `groups`, `total`, `below_minimum` (with required sizes) and `size_unknown`. Relay `warnings`. If a group is `(empty)`, `(unreadable)` or a quoted label such as `"(empty)"`, read `references/parking-space-check-archicad.md` section 分類 before comparing or adding groups.
+3. `check_parking_spaces(port, story, libpart_keywords, min_width_m, min_length_m, accessible_keywords, accessible_min_width_m, group_property, accessible_min_length_m)`. Standard and accessible spaces have separate minimums; `min_width_m` and `min_length_m` never apply to accessible spaces. Omit a minimum to use the tool default; pass one only when the user gives it. A space is accessible only when its library part name matches `accessible_keywords`, not because of the category property.
+4. Present `groups`, `total`, `below_minimum` (with required sizes) and `size_unknown`, and state the thresholds used for each category with their source from `rules.thresholds`. Say that the loading bay, slope and motorcycle spaces are not checked. Relay `warnings`. If a group is `(empty)`, `(unreadable)` or a quoted label such as `"(empty)"`, read `references/parking-space-check-archicad.md` section 分類 before comparing or adding groups.
 5. Offer `highlight_elements_by_value` on the category property to review visually; remind to `clear_highlight`.
 
 ## Rules

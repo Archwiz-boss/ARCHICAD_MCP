@@ -59,6 +59,7 @@
 - 之後（2026-12-31）文字批次修改的範圍改成和文件一致，這 2 支改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 - 之後（2026-12-31）讀 DXF 柱外框改為只認封閉的矩形，`read_dxf_columns` 改回待重測，只有離線測試。範圍見下面「待重測」一節。
 - 之後（2026-12-31）梁頂對齊樓板改寫了對齊方式、結構樓板篩選與取樣，2 支改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
+- 之後（2026-12-31）停車位檢查的無障礙車位長度改為單獨的門檻，`check_parking_spaces` 改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 
 第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 測過第十輪的 2 支、第十一輪的 14 支（其中牆厚標註 2 支在第十二輪重測），第十三、十四輪的抽測，以及第十五輪的案例。抽測與第十五輪只確認下面列出的情境，不等於每支工具都在 3.2.0 完整重測。
 
@@ -101,15 +102,15 @@
 - `get_exterior_openings_by_zone`、`get_zone_takeoff` 的警告：開口、Zone 或開口所在的牆讀不到，Zone 缺底部偏移，隱藏圖層的檢查失敗。
 - `get_zone_takeoff`、`get_exterior_openings_by_zone`、`get_wall_takeoff`：開口尺寸或 Zone 高度不是有限數值（例如 NaN）時視為缺值。
 
-### 可執行，數值未核對（10 支）
+### 可執行，數值未核對（9 支）
 
 指令正常回應，但沒有獨立核對數值，或只核對了主要輸出的一部分。下面各支在第十五輪的唯讀案例都相符，列出的是還沒核對的部分：
 
-`get_version_support`、`get_model_summary`、`check_parking_spaces`、`find_tall_walls`、`get_unused_attributes`、`get_mep_preference_tables`、`get_profile_preview`、`find_ifc_structural_candidates`、`get_library_part_usage`、`get_zone_contents`
+`get_version_support`、`get_model_summary`、`find_tall_walls`、`get_unused_attributes`、`get_mep_preference_tables`、`get_profile_preview`、`find_ifc_structural_candidates`、`get_library_part_usage`、`get_zone_contents`
 
 - `get_version_support`：回傳內建的版本表，不讀模型，不是實機讀值。
 - `get_model_summary`：案例只核對牆與 Zone 兩類的數量（6、5），其他類型沒有核對。
-- `check_parking_spaces`、`find_tall_walls`：先前改過讀不到屬性時的處理。`find_tall_walls` 新舊版在實機比較過，有填值的結果相同；這次核對了牆的編號、高度與長度，但每道牆所在的 Zone 沒有核對。第八輪的模型沒有車位；之後另放 6 個車位補測，分組、數量與寬長不足都和手算相同，這次另核對 1 個車位，熱連結與讀不到尺寸的車位沒有測到，所以維持未核對。
+- `find_tall_walls`：先前改過讀不到屬性時的處理。新舊版在實機比較過，有填值的結果相同；這次核對了牆的編號、高度與長度，但每道牆所在的 Zone 沒有核對。
 - `get_unused_attributes`：只核對一個人工建立的未使用圖層，其他屬性類型沒有核對。
 - `get_mep_preference_tables`：只核對一張管線表；風管、電纜架與無效列沒有核對。
 - `get_profile_preview`：圖檔和工具自己呼叫的官方 API 輸出一致，沒有和斷面編輯器的外觀核對。
@@ -117,7 +118,7 @@
 - `get_library_part_usage`：只核對已放置的物件；未使用的圖庫元件沒有核對。
 - `get_zone_contents`：只有一個 Zone 的一道牆，預期值也由同一個官方 API 讀出；家具、燈具等沒有核對。
 
-### 待重測（20 支）
+### 待重測（21 支）
 
 **粉刷代碼（3 支）。** `check_finish_codes`、`preview_finish_code_remap`、`apply_finish_code_remap`：通過之後改了代碼拆解與改號方式：`+` 串接視為多個代碼；字首與數字之間的一個空白算同一個代碼；改號改為每個代碼只換一次（原本連續遞補或互換的對照表會寫錯值）。只有離線測試。本頁先前各輪這 3 支的結果是舊做法。
 
@@ -163,6 +164,8 @@
 **步行距離（1 支）。**
 
 - `check_walking_distance`：行為已改為只認指定出口，不再把只有一側有 Zone 的門一律視為出口；改為可依門的 GUID 或 Element ID 逐扇指定出口門並驗證同層與唯一性，未指定的單側外門於計算期間阻斷並另列候選清單，且結果會標明出口認定依據。第十五輪（commit 8ccb8b0、Tapir 3.2.0）用一個 Zone、一道牆、一扇指定的出口門核對，最遠距離 11.18 m 與超過上限 1.18 m 都和手算相同。模型只有一扇門，沒有測到阻斷未指定的單側外門、列出候選門、用門名關鍵字或 GUID 指定出口，所以改掉的行為仍算沒有實機核對。先前實測未涵蓋的情境也仍未實測：前後兩層牆各有一扇門、逐一以量測工具核對距離，以及 Zone 只有一部分走不到時的拆分顯示。
+
+**停車位檢查（1 支）。** `check_parking_spaces`：先前在實機放 6 個車位補測，分組、數量與寬長不足都和手算相同，另一次核對過 1 個車位，熱連結與讀不到尺寸的車位沒有測到，當時列為數值未核對。之後修正一個錯誤：無障礙車位的長度和一般車位共用 5.5 m。已改為無障礙車位用自己的長度參數（預設 6.0 m），結果寫出各類門檻與出處；不是有限數值的尺寸列為讀不到。修正後只有離線測試。實機測試腳本的案例沒有無障礙車位。
 
 ### 第八輪的範圍
 
