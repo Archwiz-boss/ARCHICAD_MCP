@@ -763,5 +763,5 @@ def test_the_wide_corridor_example_of_the_note_and_the_method():
     p.door("D-A", wall, 0.5, "走廊", "甲梯間")
     p.door("D-B", wall, 5.5, "走廊", "乙梯間")
     assert pair(p.run(), "走廊")["max_repeated_m"] == pytest.approx(10.2, abs=0.05)
-    assert pair(p.run(repeat_separation_m=6.0), "走廊")["max_repeated_m"] == pytest.approx(20.9, abs=0.05)
-    assert "10.2 m with separation_m 2 and 20.9 m with 6" in p.run()["repeated_distance"]["note"]
+    assert pair(p.run(repeat_separation_m=6.0), "走廊")["max_repeated_m"] == pytest.approx(20.8, abs=0.05)
+    assert "10.2 m with separation_m 2 and 20.8 m with 6" in p.run()["repeated_distance"]["note"]

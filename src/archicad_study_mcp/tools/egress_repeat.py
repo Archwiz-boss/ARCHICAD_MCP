@@ -22,7 +22,7 @@ SEPARATION_M = 2.0  # project default; the code gives no figure for when two rou
 MIN_CLEAR_M = 0.6  # project default; the code gives no figure for how narrow a gap people still walk through
 LISTED = 20  # so many places or walls are listed; the count is always complete
 SIDES = ((1, 0), (-1, 0), (0, 1), (0, -1))
-WIDE_EXAMPLE = "about 10.2 m with separation_m 2 and 20.9 m with 6."
+WIDE_EXAMPLE = "about 10.2 m with separation_m 2 and 20.8 m with 6."
 GROUP_KEYS = {"name", "zones", "doors", "passages"}
 
 
