@@ -196,6 +196,10 @@ class FakeArchicad:
                 row["hotlinkId"] = {"guid": e["hotlink"]}
             if "details" in p["fields"]:
                 d = copy.deepcopy(e["details"])
+                if e["type"] == "Text" and e.get("text_memo_unreadable"):
+                    d.update(text="", paragraphCount=0)
+                    d.pop("rawText", None)
+                    d.pop("runs", None)
                 if e["type"] == "Wall":  # Tapir gives these for every wall
                     d = {"structureType": "Basic", "profileType": "Normal"} | d
                 if e["type"] == "Zone" and "num" in e["props"]:

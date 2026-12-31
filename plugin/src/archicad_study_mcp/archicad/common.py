@@ -107,6 +107,12 @@ def details_of(gw: ArchicadGateway, port: int, guids: list[str], fields: list[st
     return out
 
 
+def text_memo_unreadable(details: dict) -> bool:
+    """Tapir returns empty text and zero paragraphs when it cannot read the text memo."""
+    paragraphs = details.get("paragraphCount")
+    return details.get("text") == "" and not (type(paragraphs) in (int, float) and 0 < paragraphs < math.inf)
+
+
 def element_types(gw: ArchicadGateway, port: int, guids: list[str]) -> list[str | None]:
     out: list[str | None] = []
     for part in chunks(guids):

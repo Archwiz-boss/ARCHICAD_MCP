@@ -319,6 +319,38 @@ def test_the_summary_comes_first_and_counts_what_is_not_done(m):
     assert result["success"] and result["not_changed"] == 2 and "by hand" in result["note"]
 
 
+@pytest.mark.parametrize("replace", ["new", None], ids=["replace", "move"])
+def test_unreadable_text_memo_is_reported_in_preview_and_apply(m, replace):
+    m.elements[g(11)]["text_memo_unreadable"] = True
+    out = preview(m, replace=replace, move_dx_m=0.01 if replace is None else 0)
+    assert out["summary"]["unreadable_match_unknown"] == 1
+    assert out["pages"][0]["unreadable_match_unknown"] == 1
+    assert planned(out) == [g(12)]
+    skipped, = out["skipped"]
+    assert skipped["guid"] == g(11) and skipped["match_unknown"]
+    assert any("look at them in Archicad" in line for line in out["read_first"])
+    result = apply(m, out)
+    assert result["unreadable_match_unknown"] == 1
+    assert result["skipped"] == [skipped]
+    assert result["attempted"] == 1
+    assert "look at them in Archicad" in result["note"]
+
+
+@pytest.mark.parametrize("count", [{}, {"paragraphCount": -1}, {"paragraphCount": True}, {"paragraphCount": "1"}])
+def test_empty_text_without_a_positive_numeric_paragraph_count_is_unreadable(m, count):
+    d = m.elements[g(11)]["details"]
+    d.pop("paragraphCount")
+    d.update(text="", **count)
+    assert preview(m)["summary"]["unreadable_match_unknown"] == 1
+
+
+def test_readable_empty_text_does_not_match(m):
+    m.add_text(11, A1, "")
+    out = preview(m)
+    assert out["summary"]["unreadable_match_unknown"] == 0
+    assert planned(out) == [g(12)]
+
+
 def test_a_move_alone_says_nothing_about_indents(m):
     assert "indents" not in "\n".join(preview(m, replace=None, move_dx_m=0.01)["read_first"])
     assert "indents" in "\n".join(preview(m)["read_first"])

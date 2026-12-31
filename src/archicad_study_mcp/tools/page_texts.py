@@ -274,7 +274,7 @@ def build_plan(gw, port, search: str, replace: str | None, move_dx_m: float, mov
             if row.get("fromOtherDatabase"):
                 raise _page_failed(page, "only the headers of its texts can be read")
             d = row.get("details") or {}
-            if "error" in row or not isinstance(d.get("text"), str):
+            if "error" in row or not isinstance(d.get("text"), str) or ac.text_memo_unreadable(d):
                 page["unreadable_match_unknown"] += 1
                 skipped.append({"page": page["label"], "guid": guid, "reasons": ["unreadable"], "match_unknown": True, "reason":
                                 f"details unreadable: {ac.error_text(row)}" if "error" in row else "text unreadable"})
@@ -326,6 +326,11 @@ def build_plan(gw, port, search: str, replace: str | None, move_dx_m: float, mov
 
 # ---------------------------------------------------------------- preview
 
+def _unknown_match_note(count: int) -> str:
+    return (f"{count} more texts on these pages could not be read, so it is not known whether they contain the search text. "
+            "The user has to look at them in Archicad.")
+
+
 def _read_first(p: dict, replacing: bool, moving: bool) -> list[str]:
     s = p["summary"]
     out = ["Scope: " + "; ".join(page["label"] for page in p["pages"]) + ". No model texts, no other pages, no master layouts "
@@ -337,8 +342,7 @@ def _read_first(p: dict, replacing: bool, moving: bool) -> list[str]:
         out.append(f"The {s['not_changed']} texts left out, by reason (one text can have several): {why}. These pages are not "
                    "finished after the apply: the user has to change those texts by hand in Archicad. They are in skipped.")
     if s["unreadable_match_unknown"]:
-        out.append(f"{s['unreadable_match_unknown']} more texts on these pages could not be read, so it is not known whether they "
-                   "contain the search text. The user has to look at them in Archicad.")
+        out.append(_unknown_match_note(s["unreadable_match_unknown"]))
     if replacing:
         out.append("Paragraph indents and tab stops cannot be read, so it is not known whether any of the "
                    f"{s['to_change']} texts to change has them. This does not mean that they have none. Replacing the content "
@@ -468,11 +472,14 @@ def apply(run, gw, port) -> dict:
                            "read_back": {"text": got.get("text"), "position": got.get("position")}})
     bad = {x["guid"] for x in failed + mismatched}
     planned, wrong = Counter(r["page"] for r in p["plan"]), Counter(r["page"] for r in p["plan"] if r["guid"] in bad)
+    unknown = p["summary"]["unreadable_match_unknown"]
     return with_preview_result({
         "attempted": len(p["plan"]), "changed_as_planned": len(p["plan"]) - len(bad), "write_failed": failed,
         "read_back_ok": len(p["plan"]) - len(mismatched), "read_back_mismatch": mismatched,
-        "pages": [{k: page[k] for k in ("kind", "number", "name", "label", "not_changed")} |
+        "pages": [{k: page[k] for k in ("kind", "number", "name", "label", "not_changed", "unreadable_match_unknown")} |
                   {"attempted": planned[page["label"]], "failed": wrong[page["label"]]} for page in p["pages"]],
-        "not_changed": p["summary"]["not_changed"], "skipped": p["skipped"], "success": not failed and not mismatched,
+        "not_changed": p["summary"]["not_changed"], "unreadable_match_unknown": unknown,
+        "skipped": p["skipped"], "success": not failed and not mismatched,
         "note": _undo_note(wrote) + (" The texts in skipped were not changed: the user has to change them by hand in Archicad."
-                                     if p["skipped"] else "")})
+                                     if any(not item.get("match_unknown") for item in p["skipped"]) else "") +
+        (" " + _unknown_match_note(unknown) if unknown else "")})
