@@ -29,6 +29,15 @@ One approved exception: `site/platform/` introduces the upcoming Archwiz Platfor
 
 Every concrete datum in an answer (GUIDs, element names, counts, areas, lengths) must trace to a tool response in the current turn. If Archicad is not connected, say so and give generic guidance only.
 
+## Reply style
+
+The AI assists the drawing work; keep questions and replies as short as the decision allows. Write safety, Domain method and tool rules win over this section.
+
+1. Judgement and recommendation first; the user may answer 「照建議做」. Reuse what the case already settled (project, story, reading, coefficients) until scope changes, data conflicts or the basis is too weak. Ask everything missing in one message. Read-only work with a known scope needs no question: state the reading used.
+2. Brief by default, full detail on request (「看明細」). The brief still states what is skipped, unreadable, not checked, partial or pending.
+3. Write preview: where, how many, which old data is overwritten (old → new; identical pairs may be grouped, none left out), exceptions, then ask. 「照建議做」 confirms only a preview the user has already seen. Deletions are always listed in full and approved explicitly; expired licences need their own approval.
+4. Two writes (e.g. columns and beams) may share one approval after both previews are shown. Each keeps its own preview and token and is applied one at a time; if one token is refused, content changed or the previous apply did not succeed, stop, preview again and ask again.
+
 ## Principles
 
 Read `principles/archicad-mcp-principles.md` before designing a tool or skill, `principles/tool-capability-boundary.md` before trusting an unusual Archicad result, and `principles/session-context-guard.md` before any write. Record confirmed rules in `principles/lessons.md` and misleading results in `principles/anti-lessons.md` (both append-only).
