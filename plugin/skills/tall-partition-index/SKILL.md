@@ -19,5 +19,5 @@ Method: `references/tall-partition-index-archicad.md`.
 1. `archicad-connect` → `port`; resolve the story.
 2. Confirm the threshold, the wall filter (e.g. Element IDs starting TYPE, or a property) and zone exclusions (管道間, 樓梯間, 電梯間).
 3. `find_tall_walls(port, story, min_height_m, wall_keywords, wall_property, exclude_zone_keywords)`.
-4. Present walls (ID, height, length, zones) and the list of zones affected. If `property_unreadable` is not empty, say the keywords could not be checked on those walls.
+4. Present walls (ID, height, length, zones) and the list of zones affected. Say which zones were taken out (`removed_zones`), and list `walls_only_excluded_zones` apart; excluded rooms never remove a wall. If `property_unreadable` is not empty, say the keywords could not be checked on those walls.
 5. Offer to mark them with `highlight_elements_by_value` (temporary, model unchanged).

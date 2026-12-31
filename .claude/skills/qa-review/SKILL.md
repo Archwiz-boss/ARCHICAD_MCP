@@ -12,15 +12,14 @@ description: Reviews an Archicad model (overview plus user-picked checks) and li
 
 # Model QA review (Archicad)
 
-Method: `domain/model-qa-archicad.md`.
+Method: `domain/model-qa-archicad.md`. Read `domain/reply-style-archicad.md` for the reply style.
 
 ## Steps
 
 1. `archicad-connect` → `port`.
-2. `get_model_summary(port)` for the overview; point out obvious anomalies.
-3. Ask which checks to run (default: duplicate marks, zone area definitions, sheet numbers).
-4. Run each chosen tool as listed in the domain table, per story where the tool needs one.
-5. Summarise: per check, the number of findings, the first GUIDs, unreadable counts; mark unrun checks as "not checked".
+2. Default is 快速出圖: do not ask what to run. `get_model_summary(port)` (point out obvious anomalies), `check_duplicate_marks` (the settled reading, else `judgement="types"`), `check_zone_area_definitions`, `get_layout_book` (sheet numbers).
+3. 詳細總檢 when the user asks: add the chosen checks of the domain table (牆內外、碰撞、粉刷代碼), per story where the tool needs one; ask what they need in one message.
+4. Reply briefly: mode and reading used, findings and unreadable or unjudged counts per check, one line naming what was not checked (採光、排煙 are outside this review and stay 待核驗), and that 「改詳細」 is available. GUIDs on 「看明細」.
 
 ## Never
 

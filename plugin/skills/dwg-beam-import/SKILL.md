@@ -12,13 +12,13 @@ description: Creates Archicad beams from a DXF layer, one beam type per batch. W
 
 # DXF beam import (Archicad)
 
-Method: `references/dxf-column-beam-import-archicad.md`.
+Method: `references/dxf-column-beam-import-archicad.md`. Read `references/reply-style-archicad.md` for the reply style.
 
 ## Steps
 
-1. `read_dxf_layers(path)`; pick the beam layer per batch; check the unit.
-2. `read_dxf_beams(path, layer, min_length_m)`; show count and skipped shapes; double-line beams need centrelines first.
-3. Agree alignment offset, reference level above the story and section (width, height) for this batch.
-4. `archicad-connect` → `port`; `preview_create_beams(port, story, beams, level_m, width_m, height_m, dx_m, dy_m, favorite_name, building_material)`. Pass a building material unless the user wants the profile of a favorite. If `plan_omitted` is above 0, the preview lists only the first `plan_listed` rows: before asking for confirmation, tell the user `plan_total`, `plan_omitted` and the count of each size in `sizes`. Show the preview and warn that duplicates added after the preview are not refused (read `references/write-preview-archicad.md` section 重複套用不會被擋).
-5. After confirmation: `apply_create_beams(port, plan_token)`. Apply takes only `port` and `plan_token`; to change a setting, preview again and get a new confirmation. If apply is refused, interrupted, or its result cannot be verified, read `references/write-preview-archicad.md` section 單次預覽與套用規則 and section 寫入中斷與結果不明.
-6. Report created count and every `read_back_mismatch`; a mismatch is a failure; ask the user to check the model afterwards, offer `beam-slab-alignment` afterwards, and ask before the next batch. When `note` gives a number of times to press Undo, relay it (every 200 beams are one undo step, so one Undo takes back only the last batch). Relay any warning in `note` too (`references/write-preview-archicad.md` section 分批寫入與復原).
+1. `read_dxf_layers(path)`; propose the beam layer per batch and the unit.
+2. `read_dxf_beams(path, layer, min_length_m)`; report count and skipped shapes by reason; double-line beams need centrelines first.
+3. `archicad-connect` → `port`. Propose alignment offset (the columns' verified one for the same drawing), reference level above the story, section (width, height) and building material; ask what is missing in one message.
+4. `preview_create_beams(port, story, beams, level_m, width_m, height_m, dx_m, dy_m, favorite_name, building_material)`; pass a building material unless the user wants the profile of a favorite. Show a brief preview: story, number of new beams (nothing overwritten), centrelines and section, skipped, and that duplicates added after the preview are not refused (read `references/write-preview-archicad.md` section 重複套用不會被擋). If `plan_omitted` is above 0, the preview lists only the first `plan_listed` rows: before asking for confirmation, tell the user `plan_total`, `plan_omitted` and the count of each size in `sizes`. One approval may cover this and an unapplied column preview (`references/reply-style-archicad.md` section 兩份預覽一次同意).
+5. After confirmation: `apply_create_beams(port, plan_token)`. Apply takes only `port` and `plan_token`; a changed setting needs a new preview and confirmation. If apply is refused, interrupted or unverified, read `references/write-preview-archicad.md` section 單次預覽與套用規則 and section 寫入中斷與結果不明.
+6. Report created count and every `read_back_mismatch`; a mismatch is a failure. Ask the user to check the model, offer `beam-slab-alignment`, and ask before a batch the user has not seen previewed. Relay `note`: the number of Undo presses (every 200 beams are one undo step, so one Undo takes back only the last batch) and any warning (`references/write-preview-archicad.md` section 分批寫入與復原).

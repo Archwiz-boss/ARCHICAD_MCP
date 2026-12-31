@@ -23,5 +23,6 @@ Method: `references/zone-contents-archicad.md`.
 
 ## Never
 
+- Use per-zone content counts as a pricing basis; they are for inventory only.
 - Add up per-zone counts; bounding elements belong to several zones.
 - Report a failed zone as empty.

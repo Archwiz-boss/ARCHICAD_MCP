@@ -21,10 +21,10 @@ Method: `references/partition-takeoff-archicad.md`.
 3. `get_wall_takeoff(port, story, filter_property, include_keywords, exclude_keywords, group_property)`.
 4. Present `groups` (walls, length, gross, openings, net), then per-wall rows if asked.
 5. Report `skipped` (hotlinked, not matching), walls with `warnings`, and `unreadable`. Relay the top-level `warnings`: walls whose property could not be read are not walls without a value. If a group is `(empty)`, `(unreadable)` or a quoted label such as `"(empty)"`, read `references/partition-takeoff-archicad.md` section 怎麼認出輕隔間牆 before using the totals.
-6. Explain that length is the reference line, not a face length.
+6. Explain that length is the reference line, not a face length. Areas are the whole wall. Say how many walls are in `walls_above_zone_top.walls` and `.unjudged` (rows with `above_m` on 「看明細」); unjudged is not "not above", and a null list means not checked.
 
 ## Rules
 
-- Openings are deducted only from their owner wall; never by proximity.
+- Openings are deducted only from their owner wall, whatever their home story (`home_story` marks another one); never by proximity. If `unreadable.openings` is not 0, say net areas may be too large.
 - Do not invent the identification rule; if the user is unsure, show the distinct values first.
 - Every number comes from this turn's tool output.
