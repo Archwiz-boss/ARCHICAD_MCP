@@ -115,6 +115,14 @@ def repeat_result(row: dict, summary: dict) -> dict:
 
 
 SCENARIOS = (
+    Scenario("get_green_material_info",
+             "牆 MCP-LIVE-FW 的 Mat1 證號為 MCP-LIVE-GBM，ValidUntil 填「民國109年1月1日」。"
+             "其餘槽未填，查詢用的綠建材屬性已設置。",
+             {"as_of": "2020-01-02"},
+             "民國 109 年 1 月 1 日是 2020 年 1 月 1 日，早於判定日。",
+             {"elements_checked": 1, "with_data": 1, "expired": ["MCP-LIVE-GBM"], "unparsed_validity": [],
+              "certificates": [{"cert_no": "MCP-LIVE-GBM", "valid_until": "民國109年1月1日"}]},
+             adapter="green_material_wall"),
     Scenario("read_dxf_columns", "不讀 Archicad，讀 live_tests/columns.dxf；要安裝 ezdxf（uv run --extra dxf）。",
              {"path": "columns.dxf", "layer": "MCP-LIVE-COL"},
              "單位 mm。五個圖形依序是：封閉矩形 400 × 500、把第一點重複畫在最後的矩形 600 × 800、沒有封閉的四點折線、"

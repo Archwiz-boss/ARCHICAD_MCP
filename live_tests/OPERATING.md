@@ -25,7 +25,7 @@
 | PR 40 | `check_walking_distance`（原案例）、`get_model_summary` | 測試模型多一道牆與一扇門，預期值跟著改 |
 | 重複步行距離 | `check_walking_distance` 的 `repeated_two_stairs`、`repeated_not_grouped` | 新增；測試模型不用改 |
 | Zone 號碼屬性修正 | `apply_zone_numbering_property` | 新增：用自訂屬性 `MCP-LIVE/Finish` 編號，接在裝修代碼案例之後 |
-| 綠建材效期修正 | `reject_green_past_as_of`、`reject_green_existing_expired` | 新增；後者需要的兩個自訂屬性沒有時記「沒測」 |
+| 綠建材效期與換證 | `get_green_material_info`、`reject_green_past_as_of`、`reject_green_existing_expired`、`reject_green_unparsed`、`apply_green_material_replacement` | 查詢比對效期原文；換證讀回效期與 TVOC 為未定義。缺自訂屬性時記「沒測」。 |
 | 文字修改範圍修正 | `apply_text_edits`、`apply_text_edits_all_stories` | 預覽多比對視窗與範圍；新增不給樓層的案例，接在原案例之後 |
 | 文字修改指定頁面 | `apply_text_edits_layout`、`apply_text_edits_two_layouts`、`apply_text_edits_worksheet`、`apply_text_edits_layout_wrapped`、`apply_text_edits_layout_move` | 新增；模型要補兩張圖紙與一張工作圖，見「舊模型副本要補的項目」 |
 | DXF 柱外框修正 | `read_dxf_columns` | 新增；讀 `live_tests/columns.dxf`，不讀模型。沒有安裝 ezdxf 就記「沒測」 |
@@ -61,8 +61,8 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 
 1. 依「建立測試模型」做好副本，停在 `MCP-LIVE-01` 平面圖。
 2. 先跑一次唯讀（不加 `--write`），修正模型到唯讀案例都相符。
-3. 跑 `--write`。唯讀案例與六個拒絕案例先跑，不需要輸入。
-4. 依序看 28 份預覽，每份輸入 `APPLY`（輸入別的字就略過該案例）。
+3. 跑 `--write`。唯讀案例與七個拒絕案例先跑，不需要輸入。
+4. 依序看 29 份預覽，每份輸入 `APPLY`（輸入別的字就略過該案例）。
 5. 第一個批次案例之前，腳本會請你把畫面切到 `MCP-LIVE-02` 平面圖再按 Enter（輸入 `s` 跳過）。最後的批次建牆需要 `MCP-LIVE-04`；完整執行時前面的案例已停在這一層，只有用 `--tool` 單獨跑時才會請你切換。
 6. Archicad 跳出對話框時，由你處理。腳本停在「請先開啟平面圖」時，切回平面圖，用 `--tool` 重跑還沒跑的案例。
 7. 看完「畫面核對」各項後復原：最簡單是不存檔關閉，重新開啟乾淨副本。
@@ -84,6 +84,7 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 | `apply_place_views` | 復原一次 | 無；畫面可能停在圖紙 |
 | `apply_table_worksheet` | 復原兩次（線、文字） | 空的工作圖 `MCP-LIVE-TABLE`，手動刪除 |
 | `apply_layer_visibility` | 不在復原清單；到圖層設定把 `MCP-LIVE-HIDE` 改回顯示 | 不改回就維持隱藏 |
+| `apply_green_material_replacement` | 復原一次（步驟名稱 `Replace green material certificates`） | 無 |
 | `apply_green_material_write`、`apply_beam_slab_alignment` 的三個案例、`apply_command_batch`、`apply_finish_code_remap`、`apply_finish_code_remap_joined`、`apply_zone_numbering`、`apply_text_edits`、`apply_zone_heights`、`apply_zone_numbering_property`、`apply_text_edits_all_stories` | 各復原一次 | 無 |
 | `apply_text_edits_layout`、`apply_text_edits_two_layouts`、`apply_text_edits_worksheet`、`apply_text_edits_layout_wrapped`、`apply_text_edits_layout_move` | 次數不確定，沒有實測過。每次按復原前先看「編輯」選單的步驟名稱，並把實際次數記下來 | 退回後核對圖紙與工作圖上的文字 |
 
@@ -218,7 +219,7 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | --- | --- | --- |
 | 牆 `MCP-LIVE-SW` | (0,20)→(6,20) | 牆上一扇門：中心距起點 3.0、寬 0.9、高 2.1 |
 | 牆 `MCP-LIVE-DIM` | (0,24)→(6,24) | 沒有牆厚標註；`GreenMaterial_Certified` = 否 |
-| 牆 `MCP-LIVE-FW` | (0,28)→(4,28) | `GreenMaterial_Mat1_CertNo` = `MCP-LIVE-GBM`、`GreenMaterial_Mat1_ValidUntil` = `2020-01-01` |
+| 牆 `MCP-LIVE-FW` | (0,28)→(4,28) | `GreenMaterial_Mat1_CertNo` = `MCP-LIVE-GBM`、`GreenMaterial_Mat1_ValidUntil` = `民國109年1月1日`、`GreenMaterial_Mat1_TVOC` = `0.05`；其他 Mat1 欄位未填 |
 | 帷幕牆 `MCP-LIVE-CW` | (0,32)→(4,32)，單段直線、高 2 | 直立（90°）、參考線偏移 0.25（面板在參考線南側，y = 31.75）；分格 1 × 1、圖樣從起點開始；面板類別 1、2 都存在（名稱不要是純數字），8 片都是類別 1，沒有合併或刪除 |
 
 這一層沒有柱、梁、軸線、Morph，也沒有 Element ID 為 `MCP-LIVE-BW` 的牆；(10,12)–(14,12) 附近留空，批次建牆案例會用到。牆工具的預設圖層要顯示、不鎖定。沒有名稱以 `MCP-LIVE-S` 開頭的剖面。另有陽台案例的兩個 Zone、一道牆與一扇窗（見上面「`MCP-LIVE-04` 的陽台案例」）。
@@ -270,7 +271,7 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | 位置 | 要補的項目 | 用到的案例 |
 | --- | --- | --- |
 | 自訂屬性 | 文字屬性 `MCP-LIVE/Wall Finish`（用於 Zone），填 `MCP-LIVE-02` 的 ZA、ZB、ZC | `check_finish_codes`、`apply_finish_code_remap_joined` |
-| 自訂屬性 | 文字屬性 `GreenMaterial_Mat1_CertNo`、`GreenMaterial_Mat1_ValidUntil`（用於牆），填 `MCP-LIVE-04` 的牆 `MCP-LIVE-FW` | `reject_green_existing_expired` |
+| 自訂屬性 | 文字屬性 `GreenMaterial_Mat1_CertNo`、`GreenMaterial_Mat1_ValidUntil` 與數字屬性 `GreenMaterial_Mat1_TVOC` 用於牆，填在 `MCP-LIVE-FW`。查詢另需 `GreenMaterial_Certified` 及各槽的名稱、證號、類別與效期屬性。 | 綠建材效期與換證案例 |
 | 圖冊與專案對應表 | 圖紙 `MCP-LIVE-TEXT-A`、`MCP-LIVE-TEXT-B`，工作圖 `MCP-LIVE-NOTES` 與上面的 7 個文字 | 文字修改的 5 個指定頁面案例 |
 | `MCP-LIVE-01` | 牆 `MCP-LIVE-W2` 上的四扇窗 | `check_duplicate_marks`、`check_duplicate_marks:elements` |
 | `MCP-LIVE-02` | 三支梁 `MCP-LIVE-BEAM-FLUSH`、`MCP-LIVE-BEAM-STEP`、`MCP-LIVE-BEAM-ARC`；原有的 `MCP-LIVE-BEAM` 確認參考線偏移 0 | 梁頂對齊樓板的案例 |

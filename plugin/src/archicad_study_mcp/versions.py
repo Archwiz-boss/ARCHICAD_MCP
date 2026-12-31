@@ -41,7 +41,7 @@ LiveResult = Literal["passed", "ran", "retest"]
 LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("list_archicad_instances", "find_elements", "list_layers",
                      "check_collisions", "check_green_material_schema", "read_dxf_layers",
-                     "read_dxf_beams", "get_green_material_info",
+                     "read_dxf_beams",
                      "count_openings_by_zone", "get_stories", "list_properties", "get_element_table",
                      "highlight_elements_by_value", "clear_highlight",
                      "preview_wall_thickness_dimensions",
@@ -81,7 +81,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     # Old numbers and conflicts now come from the property that is written; live so far: the built-in one only.
     **dict.fromkeys(("preview_zone_numbering", "apply_zone_numbering"), "retest"),
     # Licences written without ValidUntil are judged by the date on the element, and as_of may not be in the past.
-    **dict.fromkeys(("preview_green_material_write", "apply_green_material_write"), "retest"),
+    **dict.fromkeys(("get_green_material_info", "preview_green_material_write", "apply_green_material_write"), "retest"),
     # Without a story they now cover the model texts of every story instead of the window in front. Named layouts and
     # worksheets are written with another command; offline-tested only.
     **dict.fromkeys(("preview_text_edits", "apply_text_edits"), "retest"),
