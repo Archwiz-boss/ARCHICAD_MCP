@@ -212,7 +212,10 @@ def read_dxf_beams_impl(path: str, layer: str, unit_scale: float | None = None, 
                         double_line: bool = False, min_width_m: float = beam_lines.MIN_WIDTH_M,
                         max_width_m: float = beam_lines.MAX_WIDTH_M, min_overlap_m: float = beam_lines.MIN_OVERLAP_M,
                         parallel_tolerance_deg: float = beam_lines.PARALLEL_DEG, text_layer_x: str | None = None,
-                        text_layer_y: str | None = None, size_table: list[dict] | None = None) -> dict:
+                        text_layer_y: str | None = None, size_table: list[dict] | None = None,
+                        skip_beams: int = 0) -> dict:
+    if skip_beams < 0:
+        raise ac.ArchicadDataError("skip_beams must be 0 or more.")
     if not 0 < min_width_m < max_width_m or min_overlap_m <= 0 or not 0 < parallel_tolerance_deg <= 18:
         raise ac.ArchicadDataError("Give 0 < min_width_m < max_width_m, min_overlap_m > 0 and a "
                                    "parallel_tolerance_deg above 0 and up to 18.")
@@ -228,10 +231,27 @@ def read_dxf_beams_impl(path: str, layer: str, unit_scale: float | None = None, 
                       parallel_tolerance_deg)
     if text_layer_x or text_layer_y:
         _add_marks(out, _beam_texts(doc, text_layer_x, text_layer_y, sc), table)
-    out["beams"] = out["beams"][:MAX_ITEMS]
+    _return_part(out, skip_beams)
     if "not_built" in out:
         out["not_built"] = _listed(out["not_built"])
     return out
+
+
+def _warn(out: dict, text: str) -> None:
+    out["warning"] = f"{out['warning']} {text}" if out.get("warning") else text
+
+
+def _return_part(out: dict, skip: int) -> None:
+    """Return at most MAX_ITEMS beams, and say how many are missing and how to get them."""
+    total = len(out["beams"])
+    out["beams"] = out["beams"][skip:skip + MAX_ITEMS]
+    returned = len(out["beams"])
+    if returned == total:
+        return
+    out["not_returned"] = total - returned
+    rest = skip + returned < total
+    _warn(out, f"{total} beams in all: {returned} are returned (after skipping {skip}), {total - returned} are not returned."
+          + (f" Read again with skip_beams={skip + returned} for the next ones." if rest else ""))
 
 
 def _read_beams(doc, layer, sc, min_length_m, double_line, min_width_m, max_width_m, min_overlap_m, tolerance) -> dict:
@@ -587,16 +607,17 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                        double_line: bool = False, min_width_m: float = 0.1, max_width_m: float = 2.5,
                        min_overlap_m: float = 0.3, parallel_tolerance_deg: float = 0.5,
                        text_layer_x: str | None = None, text_layer_y: str | None = None,
-                       size_table: list[dict] | None = None) -> dict:
+                       size_table: list[dict] | None = None, skip_beams: int = 0) -> dict:
         """Beam axes from a DXF layer (lines and polyline segments) in metres. Reads the file only.
 
         double_line=true: beams are drawn as two parallel lines; returns centreline and width of each pair, and lists
         what is no clear pair in not_built. Without it every line is one beam, with a warning if pairs are likely.
         text_layer_x / text_layer_y: layers with the marks of X and Y beams (the same name twice if they share one).
         size_table: rows of mark, width_m, height_m given by the user; marks are case-sensitive and "其餘 b開頭" covers
-        the other marks that begin with b. Beams without one clear mark and size are listed in not_built."""
+        the other marks that begin with b. Beams without one clear mark and size are listed in not_built.
+        At most 2000 beams are returned; warning says how many are left and which skip_beams reads them."""
         return read_dxf_beams_impl(path, layer, unit_scale, min_length_m, double_line, min_width_m, max_width_m,
-                                   min_overlap_m, parallel_tolerance_deg, text_layer_x, text_layer_y, size_table)
+                                   min_overlap_m, parallel_tolerance_deg, text_layer_x, text_layer_y, size_table, skip_beams)
 
     def preview_create_columns(port: int, story: str, columns: list[dict], height_m: float, dx_m: float = 0.0,
                                dy_m: float = 0.0, favorite_name: str | None = None,

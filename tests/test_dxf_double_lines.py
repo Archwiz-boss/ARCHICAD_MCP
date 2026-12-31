@@ -286,3 +286,20 @@ def test_the_warning_counts_lines_with_several_partners(read):
 def test_the_shortest_length_also_holds_for_pairs(read):
     out = read(Drawing().beam(0, 0, 2000, 300).beam(0, 5000, 3000, 5300), min_length_m=3)
     assert rows(out) == [(0, 5.15, 3, 5.15, 0.3)] and left(out) == {bl.SHORT: 1}
+
+
+@pytest.mark.parametrize("double", [True, False])
+def test_beams_above_the_limit_are_announced_and_can_be_read(read, monkeypatch, double):
+    monkeypatch.setattr(dxf, "MAX_ITEMS", 2)
+    d = Drawing()
+    for n in range(5):
+        d.line((0, 4000 * n), (6000, 4000 * n))
+        if double:
+            d.line((0, 4000 * n + 300), (6000, 4000 * n + 300))
+    first, last = read(d, double_line=double), read(d, double_line=double, skip_beams=4)
+    assert (first["count"], len(first["beams"]), first["not_returned"]) == (5, 2, 3)
+    assert "5 beams in all" in first["warning"] and "3 are not returned" in first["warning"] and "skip_beams=2" in first["warning"]
+    assert (last["count"], len(last["beams"]), last["not_returned"]) == (5, 1, 4) and last["beams"] != first["beams"][:1]
+    assert "skip_beams" not in last["warning"]
+    with pytest.raises(ArchicadDataError, match="skip_beams"):
+        read(d, double_line=double, skip_beams=-1)
