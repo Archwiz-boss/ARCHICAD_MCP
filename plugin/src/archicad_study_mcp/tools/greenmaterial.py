@@ -483,27 +483,57 @@ def _check_old_values(old: dict, now: dict) -> None:
         refuse(f"{len(changed)} field(s) to write or to judge validity by changed since the preview", changed)
 
 
-def _set_values(gw, port, items, dry_run):
+def _property_batch(items):
+    # Tapir 3.2.0 sets UserUndefined without a propertyValue, including for Real properties.
+    return {"elementPropertyValues": [
+        ac.eid(g) | ac.pid(p) |
+        ({"valueStatus": "UserUndefined"} if v is None else {"propertyValue": {"value": ac.property_text(v)}})
+        for g, p, v in items
+    ]}
+
+
+def _preview_values(gw, port, items):
     if all(v is not None for _, _, v in items):
-        return ac.set_property_values(gw, port, items, dry_run)
-    results = []
+        return ac.set_property_values(gw, port, items, True)
+    rows = []
     for part in ac.chunks(items):
-        # Tapir 3.2.0 sets the variant's status without a propertyValue, including for Real properties.
-        res = gw.tapir(port, "SetPropertyValuesOfElements", {
-            "elementPropertyValues": [
-                ac.eid(g) | ac.pid(p) |
-                ({"valueStatus": "UserUndefined"} if v is None else {"propertyValue": {"value": ac.property_text(v)}})
-                for g, p, v in part
-            ],
-            "dryRun": dry_run,
-        })
-        if dry_run and not res.get("dryRun"):
+        res = gw.tapir(port, "SetPropertyValuesOfElements", _property_batch(part) | {"dryRun": True})
+        if not res.get("dryRun"):
             raise ac.ArchicadDataError("Tapir ignored dryRun. Nothing is safe to assume; stop.")
-        rows = res.get("executionResults", [])
-        if len(rows) != len(part):
+        answers = res.get("executionResults", [])
+        if len(answers) != len(part):
             raise ac.ArchicadDataError("SetPropertyValuesOfElements results not aligned with the input.")
-        results.extend(rows)
-    return results
+        rows.extend(answers)
+    return rows
+
+
+REPLACEMENT_UNDO = "Replace green material certificates"
+
+
+def _apply_replacement(gw, port, plan, run):
+    items = plan["items"]
+    parts = list(ac.chunks(items))
+    commands = [{"command": "SetPropertyValuesOfElements", "parameters": _property_batch(part)} for part in parts]
+    run.sending(len(items))
+    result = gw.tapir(port, "ExecuteCommands", {"commands": commands, "undoName": REPLACEMENT_UNDO})
+    if result.get("success") is False and type(result.get("rolledBack")) is bool:
+        error = (result.get("failure") or {}).get("message") or "Tapir refused the replacement."
+        for _ in items:
+            run.answered(None)
+        raise ac.ArchicadDataError(f"Tapir did not keep the replacement changes: {error}")
+    answers = result.get("results") or []
+    if (result.get("success") is not True or len(answers) != len(parts)
+            or any(a.get("command") != c["command"] for a, c in zip(answers, commands))):
+        raise ac.ArchicadDataError("Tapir did not confirm the replacement transaction.")
+    rows = []
+    for part, answer in zip(parts, answers):
+        batch = (answer.get("response") or {}).get("executionResults", [])
+        if len(batch) != len(part) or any(x.get("success") is not True for x in batch):
+            raise ac.ArchicadDataError("Tapir did not confirm every replacement write.")
+        rows.extend(batch)
+    for g, p, _ in items:
+        run.answered(f"{g}/{p}")
+    return rows
 
 
 def preview_green_material_write_impl(gw, port, element_guids, certified=None, recycled_ratio=None,
@@ -511,7 +541,7 @@ def preview_green_material_write_impl(gw, port, element_guids, certified=None, r
     project = project_identity(gw, port)
     inputs = (element_guids, certified, recycled_ratio, acoustic_nrc, slots, as_of)
     p = build_gm_plan(gw, port, *inputs)
-    dry = _set_values(gw, port, p["items"], True)
+    dry = _preview_values(gw, port, p["items"])
     fails = [{"guid": i[0], "error": ac.error_text(x)} for i, x in zip(p["items"], dry) if not x.get("success")]
     replacement_failed = p["cleared"] and fails
     old = _old_values(gw, port, p)
@@ -566,13 +596,14 @@ def apply_green_material_write_impl(gw, port, plan_token_: str, *, allow_expired
         current = _guarded_values(p["validity_read"], now)
         _check_old_values(before, {key: cell for key, cell in current.items() if key in before})
         run.consume((p, now), writes=len(p["items"]), confirmation_error=" ".join(confirmation_errors) or None)
-        res = []
-        for part in ac.chunks(p["items"]):
-            run.sending(len(part))
-            rows = _set_values(gw, port, part, False)
-            for (guid, prop, _), x in zip(part, rows):
-                run.answered(f"{guid}/{prop}" if x.get("success") else None)
-            res += rows
+        res = _apply_replacement(gw, port, p, run) if p["cleared"] else []
+        if not p["cleared"]:
+            for part in ac.chunks(p["items"]):
+                run.sending(len(part))
+                rows = ac.set_property_values(gw, port, part, False)
+                for (guid, prop, _), x in zip(part, rows):
+                    run.answered(f"{guid}/{prop}" if x.get("success") else None)
+                res += rows
         failed = [{"guid": i[0], "error": ac.error_text(x)} for i, x in zip(p["items"], res) if not x.get("success")]
         ids = list(dict.fromkeys(i[0] for i in p["items"]))
         props = list(dict.fromkeys(i[1] for i in p["items"]))
@@ -589,7 +620,8 @@ def apply_green_material_write_impl(gw, port, plan_token_: str, *, allow_expired
                 "skipped_not_editable": p["skipped_not_editable"],
                 "written_with_expired_licence": p["expired_licences"] if allow_expired else [],
                 "success": not failed and not mismatched,
-                "note": undo_note((outcome(x, x.get("success")) for x in res), ac.BATCH, "values")})
+                "note": (f"To revert, check Archicad's Undo menu for '{REPLACEMENT_UNDO}'."
+                         if p["cleared"] else undo_note((outcome(x, x.get("success")) for x in res), ac.BATCH, "values"))})
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:

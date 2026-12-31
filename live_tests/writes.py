@@ -307,6 +307,19 @@ def prepare_green_expired(read: Reader) -> Plan:
         [property_write(rows, cert, True)])
 
 
+def prepare_green_unparsed(read: Reader) -> Plan:
+    wall = straight_wall(read, "MCP-LIVE-FW", STORY_4, (0, 28), (4, 28))
+    until = read.custom_property("GreenMaterial_Mat1_ValidUntil")
+    invalid = "日期待確認"
+    rows = [(wall, invalid)]
+    return Plan(
+        {"element_guids": [wall], "slots": {"Mat1": {"ValidUntil": invalid}}},
+        lambda: {"valid_until": read.property_texts([wall], until)[0]},
+        [property_write(rows, until, False)],
+        lambda p: len(p.get("unparsed_validity", [])) == 1,
+        [property_write(rows, until, True)])
+
+
 # -- layer visibility ------------------------------------------------------
 
 def prepare_layer_visibility(read: Reader) -> Plan:
@@ -895,6 +908,14 @@ GREEN_EXPIRED = WriteCase(
     {"preview": {}, "before": {"cert_no": "MCP-LIVE-GBM", "valid_until": GREEN_PAST}, "after": {}},
     prepare_green_expired)
 
+GREEN_UNPARSED = WriteCase(
+    "apply_green_material_write", "牆 MCP-LIVE-FW 預覽填入無法解析的效期",
+    "自訂文字屬性 GreenMaterial_Mat1_ValidUntil 可用於牆，原效期為 2020-01-01。",
+    {"element_guids": ["MCP-LIVE-FW"], "slots": {"Mat1": {"ValidUntil": "日期待確認"}}},
+    "預覽列一筆讀不懂的效期，未逐筆核准時套用拒絕。", UNDO_ONE,
+    {"preview": {}, "before": {"valid_until": GREEN_PAST}, "after": {}},
+    prepare_green_unparsed)
+
 BY_TOOL = {case.tool: case for case in reversed(WRITE_CASES)}  # the first case of a tool stands for it
 
 
@@ -963,4 +984,7 @@ REJECTIONS = (
     Rejection("reject_green_existing_expired", "apply_green_material_write", "apply_green_material_write",
               "重填同一證號、沒給效期，牆上既有效期已過期。未核准就套用應拒絕，證號與效期都不變。",
               expect="Expired licences", own_case=GREEN_EXPIRED),
+    Rejection("reject_green_unparsed", "apply_green_material_write", "apply_green_material_write",
+              "無法解析的效期沒有逐筆核准，套用應拒絕，牆上效期不變。",
+              expect="Unparsed validity", own_case=GREEN_UNPARSED),
 )

@@ -387,3 +387,21 @@ def test_a_failed_dry_run_for_the_new_certificate_prevents_clear_only_apply(repl
     monkeypatch.setattr(replacement, "_t_SetPropertyValuesOfElements", reject_number)
     out = preview(replacement, NEW)
     assert out["cleared_fields"] and out["plan_token"] is None and not replacement.writes
+
+
+def test_replacement_rolls_back_when_apply_refuses_one_clear(replacement, monkeypatch):
+    out = preview(replacement, NEW)
+    write = replacement._t_SetPropertyValuesOfElements
+    before = replacement.elements[g(1)]["props"].copy()
+
+    def reject_clear(params):
+        result = write(params)
+        for row, item in zip(result["executionResults"], params["elementPropertyValues"]):
+            if item.get("valueStatus") == "UserUndefined":
+                row.update(success=False, error={"message": "clear refused"})
+        return result
+
+    monkeypatch.setattr(replacement, "_t_SetPropertyValuesOfElements", reject_clear)
+    with pytest.raises(ArchicadDataError, match="did not keep.*clear refused"):
+        apply(replacement, out)
+    assert replacement.elements[g(1)]["props"] == before
