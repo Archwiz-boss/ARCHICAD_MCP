@@ -313,3 +313,21 @@ def test_all_walls_in_front_of_a_door_are_named_at_once(cell_m, walls):
     passages = [{"x": 4.0, "y": y, "width_m": 0.9} for _, y, _, _, _ in walls]
     row, _ = room(model, cell_m=cell_m, passages=passages)
     assert row["max_walking_m"] is not None
+
+
+@pytest.mark.parametrize("cell_m, over", [(0.25, 0.2), (0.5, 0.3), (0.1, 0.25)])
+def test_an_outline_that_runs_past_a_wall_line_is_named_as_the_reason(cell_m, over):
+    """The room's outline goes a little past the middle of its far wall: the cells out there cannot be reached."""
+    wall = [(0, 6.0, 8, 6.0, 0.2)]
+    row, _ = room(build(walls=wall, zones={"房間": (0, 0, 8, 6 + over), "安全梯": (0, -2.2, 8, -0.2)}), cell_m=cell_m)
+    text = row["warning"]
+    assert row["max_walking_m"] is None and "check doors" not in text
+    assert g(4) in text and "zone outline" in text and "wall face" in text
+    fine = build(walls=wall, zones={"房間": (0, 0, 8, 5.9), "安全梯": (0, -2.2, 8, -0.2)})
+    assert room(fine, cell_m=cell_m)[0]["max_walking_m"] is not None
+
+
+def test_a_room_cut_in_two_by_a_wall_is_not_blamed_on_its_outline():
+    model = build(walls=[(0, 3.0, 8, 3.0, 0.2)])
+    row, _ = room(model)
+    assert row["max_walking_m"] is None and "zone outline" not in row["warning"]

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: `check_walking_distance` with `repeated_distance` no longer fails when the curtain walls cannot be read: the walking distance is still reported and no repeated length is given, with the reason. Its no-path warnings now name an undesignated door in front of an exit, a zone outline that runs past a wall line, and every wall in front of a door at once. Distances are calculated as before. Offline tests only; the tool stays `retest`.
 - Fixed: green material apply results count slots with approved unparsed validity when their writes and read-back succeed, even if a different slot on the same element fails. Offline tests only.
 - Fixed: issue readiness reports layout database errors once and still warns when navigator branches could not be read. Offline tests only.
 - Fixed: recording a tool-status reason leaves existing reasons intact for tools whose code still matches their recorded override.

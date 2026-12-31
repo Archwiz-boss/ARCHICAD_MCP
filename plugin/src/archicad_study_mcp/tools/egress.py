@@ -816,6 +816,22 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                     "the space between that wall and the door is narrow, first run again with a smaller cell_m. If "
                     "people can walk through the wall there, ask the user and add that passage")
         return out
+    def outline_past_wall(cells: list) -> str:
+        """For a zone with cells both with and without a path: a warning when all those without lie just across a wall
+        line from the rest, as where the zone outline runs a little past a wall. Empty otherwise."""
+        inside = set(cells)
+        stuck = [c for c in cells if c not in dist]
+        across = {blocked[(c, n)] for c in stuck for i, j, _ in moves
+                  if (n := (c[0] + i, c[1] + j)) in inside and n in dist and (c, n) in blocked}
+        if not across or not all(any(
+                _distance({"x": xmin + (c[0] + 0.5) * cell_m, "y": ymin + (c[1] + 0.5) * cell_m}, segs[n][0], segs[n][1])
+                <= segs[n][2] / 2 + cell_m for n in across) for c in stuck):
+            return ""
+        named = "; ".join(f"id={wall_names[n]['id'] or '(no id)'} guid={wall_names[n]['guid']}" for n in sorted(across))
+        return (f"no path to an exit from {len(stuck)} of the {len(cells)} cells of this zone: they are cut off between "
+                f"the line of wall {named} and the zone outline, which runs past it. Move the outline back to the wall "
+                "face, update the zone and run again")
+
     # Distances run between cell centres; add the two half cells at the ends so that rounding never under-reports.
     allowance = cell_m * math.sqrt(2)
     overlaps, overlap_warnings = zone_overlaps({z: zrows[z]["details"] for z in zinfo})
@@ -840,7 +856,9 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                "farthest_point": {"x": round(xmin + (far[0] + 0.5) * cell_m, 2), "y": round(ymin + (far[1] + 0.5) * cell_m, 2)}}
         if worst is None:
             near = {z} | {owner[c] for c in cells}
-            if near & connected:
+            if past := outline_past_wall(cells):
+                row["warning"] = past
+            elif near & connected:
                 row["warning"] = "no path to an exit (check doors and zone boundaries)"
                 if near & touched_by_unrelated_door:
                     row["warning"] += (". Door(s) next to it have no zone relation and are blocked "
@@ -854,7 +872,8 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
             else:
                 row["warning"] = ("no path to an exit: no door touches this zone. If people walk through an empty "
                                   "opening, a gap or past a low wall there, give that point in passages")
-            row["warning"] += walls_in_front(cells)
+            if not past:
+                row["warning"] += walls_in_front(cells)
         elif limit_m is not None and worst > limit_m:
             row["over_limit_by_m"] = round(worst - limit_m, 2)
         rows.append(row)
