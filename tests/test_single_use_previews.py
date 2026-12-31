@@ -521,7 +521,8 @@ def test_every_apply_argument_is_previewed_and_bound(tool):
     module, _, args, changed = BOUND[tool]
     preview, apply = (set(signature(getattr(module, f"{kind}_{tool}_impl")).parameters)
                       for kind in ("preview", "apply"))
-    assert apply == {"gw", "port", "plan_token_"} | ({"allow_expired"} if tool == "green_material_write" else set())
+    consent = {"allow_expired", "approved_unparsed_validity"} if tool == "green_material_write" else set()
+    assert apply == {"gw", "port", "plan_token_"} | consent
     assert preview - UNBOUND == set(args) == set(changed)
 
 

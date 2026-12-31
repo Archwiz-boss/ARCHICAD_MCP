@@ -242,6 +242,8 @@ def read_scenario(gw, case, row):
         inputs = case.inputs
         if case.adapter == "wall_guid":
             inputs = inputs | {"wall_guid": Reader(gw).one("Wall", inputs["wall_guid"])[0]}
+        if case.adapter == "green_material_wall":
+            inputs = {**inputs, "element_guids": [Reader(gw).one("Wall", "MCP-LIVE-FW")[0]]}
         if case.adapter in ("walking", "walking_refused"):
             inputs, keyword = walking_inputs(gw, case, check_walking_fixture(gw, case))
         if case.adapter == "walking_refused":
