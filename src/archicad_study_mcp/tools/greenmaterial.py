@@ -40,21 +40,51 @@ def schema_names() -> list[str]:
     return names
 
 
-def parse_valid_until(text: str | None) -> dt.date | None:
-    """End date from 'YYYY-MM-DD', 'YYYY/MM/DD', ROC 'YYY/MM/DD', or a period 'a ~ b' (end is used). None if unparsed."""
-    if not text:
+DATE_NORMALIZATION = str.maketrans("０１２３４５６７８９～〜／．－", "0123456789~~/.-")
+DATE_WITH_SLASH_OR_DOT = r"[0-9]{3,4}[/.][0-9]{1,2}[/.][0-9]{1,2}"
+
+
+def _parse_date(text: str) -> dt.date | None:
+    chinese = re.fullmatch(r"(民國\s*)?([0-9]{3,4})年\s*([0-9]{1,2})月\s*([0-9]{1,2})日", text)
+    separated = re.fullmatch(r"([0-9]{3,4})([/.-])([0-9]{1,2})\2([0-9]{1,2})", text)
+    compact = re.fullmatch(r"([0-9]{4})([0-9]{2})([0-9]{2})", text)
+    if chinese:
+        roc, year, month, day = chinese.groups()
+        if roc and len(year) != 3:
+            return None
+    elif separated:
+        year, _, month, day = separated.groups()
+    elif compact:
+        year, month, day = compact.groups()
+    else:
         return None
-    s = str(text).split("~")[-1].strip()
-    m = re.match(r"^(\d{2,4})[/.-](\d{1,2})[/.-](\d{1,2})$", s)
-    if not m:
-        return None
-    y, mo, d = (int(x) for x in m.groups())
-    if y < 1911:
-        y += 1911  # ROC calendar
     try:
-        return dt.date(y, mo, d)
+        y = int(year)
+        if len(year) == 3 and y > 0:
+            y += 1911
+        elif len(year) != 4 or y < 1000:
+            return None
+        return dt.date(y, int(month), int(day))
     except ValueError:
         return None
+
+
+def parse_valid_until(text: str | None) -> dt.date | None:
+    """Read an unambiguous date or the end of a valid date range."""
+    if not text:
+        return None
+    normalized = str(text).translate(DATE_NORMALIZATION).strip()
+    if normalized.startswith("至"):
+        return _parse_date(normalized[1:].strip())
+    dash_range = re.fullmatch(rf"({DATE_WITH_SLASH_OR_DOT})\s*-\s*({DATE_WITH_SLASH_OR_DOT})", normalized)
+    parts = dash_range.groups() if dash_range else normalized.split("~")
+    if len(parts) == 1:
+        return _parse_date(parts[0])
+    if len(parts) == 2:
+        start, end = (_parse_date(part.strip()) for part in parts)
+        if start and end and start <= end:
+            return end
+    return None
 
 
 def _flag(value) -> bool | None:

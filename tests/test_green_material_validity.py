@@ -245,6 +245,28 @@ def test_the_read_only_query_still_takes_a_past_as_of(model):
     assert gm.get_green_material_info_impl(model, 1, [g(1)])["expired"] == ["GBM-OLD"]
 
 
+@pytest.mark.parametrize("date", [
+    "113年1月1日", "民國113年1月1日", "至 113/01/01", "20240101",
+    "112／01／01～１１３／０１／０１", "2023－01－01〜2024－01－01",
+    "2023/01/01-2024/01/01", "112．01．01－113．01．01",
+])
+def test_supported_dates_are_used_by_the_parser_and_query(model, date):
+    assert gm.parse_valid_until(date) == dt.date(2024, 1, 1)
+    for name in [n for n in gm.schema_names() if n not in {p["propertyName"] for p in model.properties}]:
+        model.add_property(g(5000 + len(model.properties)), "Green Material", name)
+    model.elements[g(1)]["props"][UNTIL] = date
+    assert gm.get_green_material_info_impl(model, 1, [g(1)], as_of="2024-01-02")["expired"] == ["GBM-OLD"]
+    assert preview(model, {"Mat1": {"ValidUntil": date}}, as_of=FUTURE)["expired_licences"]
+
+
+@pytest.mark.parametrize("date", [
+    "24/01/01", "2023/02/29", "2024/1.1", "garbage~2024/01/01",
+    "113/13/01~2024/01/01", "2025/01/01~2024/01/01", "2024/01/01~2024/01/02~2024/01/03",
+])
+def test_invalid_or_ambiguous_dates_are_unparsed(date):
+    assert gm.parse_valid_until(date) is None
+
+
 def test_fields_outside_a_slot_do_not_ask_for_a_date(model):
     out = preview(model, certified=True)
     assert out["expired_licences"] == out["unknown_validity"] == []
