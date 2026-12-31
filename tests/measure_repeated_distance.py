@@ -44,8 +44,9 @@ def turned() -> None:
     print(f"open room turned and shifted: {len(at)} cases, {min(found):.2f} to {max(found):.2f} m")
 
 
-def rooms_floor() -> Plan:
-    """40 x 30 m: 20 rooms on both sides of a corridor, stairs at its ends."""
+def rooms_floor(doors: int = 1) -> Plan:
+    """40 x 30 m: 20 rooms on both sides of a corridor, stairs at its ends. With two doors to each room every room can be
+    walked through or past, so there are very many ways."""
     p = Plan()
     p.zone("走廊", 0, 13.9, 40, 16.1)
     p.zone("西梯間", -3, 13.9, -0.2, 16.1)
@@ -57,7 +58,8 @@ def rooms_floor() -> Plan:
         for name, box, wall in ((f"S{i}", (4 * i + 0.1, 0, 4 * i + 3.9, 13.7), south),
                                 (f"N{i}", (4 * i + 0.1, 16.3, 4 * i + 3.9, 30), north)):
             p.zone(name, *box)
-            p.door(f"D-{name}", wall, 4 * i + 2, name, "走廊")
+            for k, at in enumerate((2.0,) if doors == 1 else (0.7, 3.3)):
+                p.door(f"D-{name}-{k}", wall, 4 * i + at, name, "走廊")
         p.wall(4 * i + 4, 0, 4 * i + 4, 13.7)
         p.wall(4 * i + 4, 16.3, 4 * i + 4, 30)
     return p
@@ -77,10 +79,11 @@ def open_floor(stairs: int) -> Plan:
 
 
 def speed() -> None:
-    """Seconds for one call on the fake model, best of two."""
+    """Seconds for one call on the fake model, best and worst of two."""
     for label, make in (("open floor, two stairs", lambda: open_floor(2)),
                         ("open floor, three stairs", lambda: open_floor(3)),
-                        ("20 rooms and a corridor, two stairs", rooms_floor)):
+                        ("20 rooms and a corridor, two stairs", rooms_floor),
+                        ("20 rooms with two doors each, two stairs", lambda: rooms_floor(2))):
         for cell in (0.25, 0.5):
             took = {}
             for flag in (True, False):
@@ -88,8 +91,9 @@ def speed() -> None:
                     plan = make()
                     start = time.perf_counter()
                     plan.run(repeated_distance=flag, cell_m=cell)
-                    took[flag] = min(took.get(flag, 1e9), time.perf_counter() - start)
-            print(f"{label}, cell_m {cell}: {took[True]:.1f} s (without the repeated distance {took[False]:.1f} s)")
+                    took.setdefault(flag, []).append(time.perf_counter() - start)
+            print(f"{label}, cell_m {cell}: {min(took[True]):.1f} to {max(took[True]):.1f} s (without the repeated "
+                  f"distance {max(took[False]):.1f} s)", flush=True)
 
 
 if __name__ == "__main__":

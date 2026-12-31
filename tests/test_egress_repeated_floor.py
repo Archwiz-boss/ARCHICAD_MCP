@@ -419,6 +419,8 @@ def test_points_where_the_longest_of_many_ways_is_not_known_get_no_length(monkey
     (r,) = [z["repeated"] for z in out["zones"] if "points_not_determined" in z["repeated"]]
     assert r["status"] == "incomplete" and r["points_not_determined"] == 1
     assert r["points_with_two_stairs"] == r["sample_points"] - 1
+    assert len(out["repeated_distance"]["zones_with_points_not_determined"]) == 1
+    assert out["repeated_distance"]["zones_lacking_a_second_stair"] == []
     assert "At 1 more" in r["reason"] and "No repeated length is given there" in r["reason"]
     _, r = run(0.5)
     assert r["status"] == "undetermined" and r["points_not_determined"] == r["sample_points"]
@@ -437,7 +439,7 @@ def test_a_floor_that_cannot_be_worked_out_gives_no_figures_and_names_the_place(
         r = repeated(out, zone)
         assert r["status"] == "undetermined" and r["points_not_determined"] == r["sample_points"] > 0
         assert "max_repeated_m" not in str(r) and row(out, zone)["max_walking_m"] is not None
-    assert whole["zones_lacking_a_second_stair"]
+    assert whole["zones_with_points_not_determined"] and not whole["zones_lacking_a_second_stair"]
 
 
 def test_a_broken_floor_is_never_passed_over(monkeypatch):
@@ -454,3 +456,11 @@ def test_walls_that_block_by_their_reference_line_only_are_listed():
     assert told["count"] == len(p.walls) and {w["guid"] for w in told["walls"]} == set(p.walls)
     assert ends_of_corridor(Solid(1), 10, 2).run()["repeated_distance"]["walls_by_reference_line"] == \
         {"count": 0, "walls": []}
+
+
+def test_equally_near_stairs_are_all_among_the_two_nearest():
+    """One stair nearest and two others equally far behind it: either may be the second, and the pair that repeats
+    more is reported."""
+    assert egress_repeat._nearest_pairs([(5.0, 0), (8.0, 1), (8.0, 2), (9.0, 3)]) == [(0, 1), (0, 2)]
+    assert egress_repeat._nearest_pairs([(5.0, 2), (5.0, 0), (5.0, 1)]) == [(0, 1), (0, 2), (1, 2)]
+    assert egress_repeat._nearest_pairs([(5.0, 1), (6.0, 0), (8.0, 2)]) == [(0, 1)]

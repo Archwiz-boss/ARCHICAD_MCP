@@ -946,7 +946,10 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
             row["repeated"] = per_zone[row["guid"]]
         repeated["zones_lacking_a_second_stair"] = [
             row["zone"] for row in rows  # a zone too small to have a sample point has not been checked either
-            if row["repeated"]["points_with_two_stairs"] < max(row["repeated"]["sample_points"], 1)]
+            if row["repeated"]["points_with_one_stair"] + row["repeated"]["points_with_no_stair"]
+            or not row["repeated"]["sample_points"]]
+        repeated["zones_with_points_not_determined"] = [
+            row["zone"] for row in rows if row["repeated"].get("points_not_determined")]
     out = {"story": {"index": idx, "name": st.get("name")}, "status": STATUS, "cell_m": cell_m, "limit_m": limit_m,
             "grid_allowance_m": round(allowance, 3),
             "warnings": ac.zone_layer_warnings(gw, port, idx) + overlap_warnings + door_warnings,
@@ -1006,7 +1009,16 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         joint of a wall in front of a door drawn in two pieces on different reference lines, and a wall behind an exit
         or stair door, so have the user confirm that exit doors are not sealed off. Passages are the user's assumption and are not checked against
         the model. Read-only;
-        status is always pending, never a verdict."""
+        status is always pending, never a verdict. repeated_distance true adds the repeated walking distance to two
+        stairs (建築技術規則建築設計施工編第 95 條第 2 項): repeated per zone, repeated_distance for the story. It is
+        worked out on the drawn geometry, not on the grid: the zones and doorways less the bodies of the walls. Two
+        routes count as separate where they are more than repeat_separation_m apart (default 2); gaps narrower than
+        repeat_min_clear_m (default 0.6; 0 closes none) count as closed, doorways never. Both are project defaults, not
+        figures from the code, so say which were used. limit_m also decides which stairs may be paired; repeat_limit_m
+        is the limit for the repeated length (default half of limit_m). stair_groups ([{"name", "zones", "doors",
+        "passages"}]) says which exits are one stair. A zone may list places where max_walking_m goes through and the
+        repeated distance does not (closed_gaps_in_the_way, only_on_walking_grid): tell the user that the two figures
+        do not agree there. Points without a figure are counted, never given as 0."""
         return check_walking_distance_impl(gateway_provider(), port, story, cell_m, limit_m, stair_zone_keywords,
                                            exit_door_keywords, exit_doors, exclude_zone_keywords, passages,
                                            repeated_distance, stair_groups, repeat_limit_m, repeat_separation_m,
