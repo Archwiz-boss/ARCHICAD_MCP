@@ -885,27 +885,53 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         return out
 
     # Curved, polygonal and curtain walls block nothing on the grid: say where a reported distance runs through one.
-    unseen = egress_unseen.Unseen(egress_unseen.read(gw, port, idx, all_walls), cell_m, (xmin, ymin))
-    for way in ways:
-        if id(way) in host_of:
-            unseen.add_door(host_of[id(way)], local({"x": way.at[0], "y": way.at[1]}), way.dir, way.width)
-    walking_warnings = []
-    for row in rows:  # longest first
-        if not unseen.placed or (far := farthest.get(row["guid"])) is None:
-            continue
-        route = egress_routes.Line([((x + 0.5) * cell_m, (y + 0.5) * cell_m) for x, y in [far, *grid_path(far)]])
-        if met := sorted((unseen.listed(n) for n in unseen.met_by(route)), key=lambda w: w["guid"]):
-            row["max_walking_through_walls"] = [w["guid"] for w in met]
-            names = "; ".join(f"id={w['id'] or '(no id)'} guid={w['guid']} ({w['kind']})" for w in met)
+    def walls_not_blocking(failed: list | None) -> egress_unseen.Unseen:
+        unseen = egress_unseen.Unseen(egress_unseen.read(gw, port, idx, all_walls, failed), cell_m, (xmin, ymin))
+        for way in ways:
+            if id(way) in host_of:
+                unseen.add_door(host_of[id(way)], local({"x": way.at[0], "y": way.at[1]}), way.dir, way.width)
+        return unseen
+
+    walking_warnings: list[str] = []
+
+    def check_walking_paths(unseen: egress_unseen.Unseen) -> None:
+        for row in rows:  # longest first
+            if not unseen.placed or (far := farthest.get(row["guid"])) is None:
+                continue
+            route = egress_routes.Line([((x + 0.5) * cell_m, (y + 0.5) * cell_m) for x, y in [far, *grid_path(far)]])
+            numbers = unseen.met_by(route) | unseen.around(route)
+            if met := sorted((unseen.listed(n) for n in numbers), key=lambda w: w["guid"]):
+                row["max_walking_through_walls"] = [w["guid"] for w in met]
+                names = "; ".join(f"id={w['id'] or '(no id)'} guid={w['guid']} ({w['kind']})" for w in met)
+                walking_warnings.append(
+                    f"Zone {row['zone']}: the path of max_walking_m ({row['max_walking_m']} m) goes through {names}. "
+                    "Curved, polygonal and curtain walls do not block, so the distance can be too short: measure it by "
+                    "hand.")
+        if unread := [w for w in unseen.walls if not w.placed]:
             walking_warnings.append(
-                f"Zone {row['zone']}: the path of max_walking_m ({row['max_walking_m']} m) goes through {names}. "
-                "Curved, polygonal and curtain walls do not block, so the distance can be too short: measure it by hand.")
-    if unread := [w for w in unseen.walls if not w.placed]:
-        walking_warnings.append(
-            f"Walking distance: the position of {len(unread)} wall(s) could not be read, so no path was checked against "
-            "them and a distance may be too short: "
-            + "; ".join(f"id={w.name or '(no id)'} guid={w.guid}" for w in unread[:egress_unseen.LISTED])
-            + (" and more." if len(unread) > egress_unseen.LISTED else "."))
+                f"Walking distance: the position of {len(unread)} wall(s) could not be read, so no path was checked "
+                "against them and a distance may be too short: "
+                + "; ".join(f"id={w.name or '(no id)'} guid={w.guid}" for w in unread[:egress_unseen.LISTED])
+                + (" and more." if len(unread) > egress_unseen.LISTED else "."))
+
+    # The check is an addition: without the repeated distance, whatever goes wrong in it leaves the distances standing.
+    unseen = None
+    if repeated_distance:
+        unseen = walls_not_blocking(None)
+        check_walking_paths(unseen)
+    else:
+        try:
+            failed: list = []
+            checked = walls_not_blocking(failed)
+            if failed:
+                walking_warnings.append(
+                    f"Walking distance: curtain walls were not checked because they could not be read ({failed[0]}), so "
+                    "a distance may be too short.")
+            check_walking_paths(checked)
+        except Exception as error:
+            walking_warnings.append(
+                "Walking distance: the paths could not be checked against curved, polygonal or curtain walls "
+                f"({type(error).__name__}: {error}), so a distance may be too short.")
     repeated, unseen_warnings = None, []
     if repeated_distance:
         def make_space() -> egress_space.Space:

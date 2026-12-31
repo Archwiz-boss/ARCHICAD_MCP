@@ -6,6 +6,7 @@ import math
 import pytest
 
 from archicad_study_mcp.tools.egress_routes import Line
+from archicad_study_mcp.tools.egress_space import Space
 from archicad_study_mcp.tools.egress_unseen import Unseen, UnseenWall
 from test_egress_repeated import Plan, corridor_plan, pair, repeated, room_between, row
 
@@ -462,3 +463,114 @@ def test_without_such_walls_only_the_curtain_walls_are_asked_for():
         ask(port, command, params)
     p.run(repeated_distance=False)
     assert calls.count(("GetElementsByType", "Wall")) == 1 and calls.count(("GetElementsByType", "CurtainWall")) == 1
+
+
+def one_way_out():
+    """A hall 8 by 0.5 with its stair zone against it: the way out runs along y = 0.125."""
+    p = Plan()
+    p.zone("大廳", 0, 0, 8, 0.5)
+    p.zone("東梯間", 8, 0, 9, 0.5)
+    return p
+
+
+def plain(p):
+    return p.run(repeated_distance=False)
+
+
+def test_a_path_that_stays_inside_the_body_of_a_polygonal_wall_is_mentioned():
+    p = one_way_out()
+    guid = body(p, (-0.2, -0.2), (9, -0.2), (9, 0.7), (-0.2, 0.7))
+    out = plain(p)
+    assert row(out, "大廳")["max_walking_through_walls"] == [guid] and guid in through(out)[0]
+    assert row(out, "大廳")["max_walking_m"] == row(plain(one_way_out()), "大廳")["max_walking_m"]
+
+
+def not_checked(out):
+    return [w for w in out["warnings"] if "could not be read, so no path" in w]
+
+
+@pytest.mark.parametrize("kind, field, value", [
+    ("curtain_wall", "referenceLine", [{"x": 4}, {"x": 4, "y": 0.7}]),
+    ("curtain_wall", "referenceLine", [{"x": 4, "y": 0}, {"x": 4, "y": 1e-9}]),
+    ("curved_wall", "begCoordinate", {"x": 4}),
+    ("polygonal_wall", "polygonOutline", [{"x": 4}, {"x": 5, "y": 0}, {"x": 5, "y": 1}]),
+    ("polygonal_wall", "polygonOutline", [{"x": x, "y": 0.4} for x in (4, 4, 4, 4)]),
+    ("polygonal_wall", "polygonArcs", [{"begIndex": 0}]),
+])
+def test_a_wall_with_incomplete_coordinates_is_one_whose_position_cannot_be_read(kind, field, value):
+    p = one_way_out()
+    guid = unseen(p, kind, (4, -0.2), (4, 0.7))
+    p.m.elements[guid]["details"][field] = value
+    p.m.boxes3d = {}
+    before = row(plain(one_way_out()), "大廳")["max_walking_m"]
+    for repeated_too in (False, True):
+        out = p.run(repeated_distance=repeated_too)
+        assert row(out, "大廳")["max_walking_m"] == before
+        (warning,) = not_checked(out)
+        assert guid in warning
+
+
+@pytest.mark.parametrize("box", [{"xMin": 3.9}, {"xMin": "a", "yMin": 0, "xMax": 4, "yMax": 1}])
+def test_a_box_with_missing_values_is_not_used(box):
+    p = one_way_out()
+    guid = unseen(p, "curtain_wall", (4, -0.2), (4, 0.7))
+    p.m.elements[guid]["details"].clear()
+    p.m.boxes3d = {guid: box}
+    (warning,) = not_checked(plain(p))
+    assert guid in warning
+
+
+def test_a_door_panel_with_incomplete_coordinates_is_no_door():
+    p = one_way_out()
+    guid = unseen(p, "curtain_wall", (4, -0.2), (4, 0.7))
+    door_panel(p, guid, (4, 0), (4, 0.35))
+    (panel,) = p.m.elements[guid]["panels"]
+    del p.m.elements[panel]["details"]["polygonCoordinates"][0]["y"]
+    assert row(plain(p), "大廳")["max_walking_through_walls"] == [guid]
+
+
+def failing(p, command, element_type=None):
+    ask = p.m.tapir
+
+    def tapir(port, name, params=None):
+        asked = [e["elementId"]["guid"] for e in (params or {}).get("elements", [])]
+        if name == command and (element_type is None or (params or {}).get("elementType") == element_type or
+                                any(p.m.elements[g]["type"] == element_type for g in asked if g in p.m.elements)):
+            raise RuntimeError(f"{name} unavailable")
+        return ask(port, name, params)
+
+    p.m.tapir = tapir
+    return p
+
+
+@pytest.mark.parametrize("command", ["GetElementsByType", "GetDetailsOfElements"])
+def test_curtain_walls_that_cannot_be_queried_leave_the_distance_and_say_so(command):
+    p = one_way_out()
+    unseen(p, "curtain_wall", (2, -0.2), (2, 0.7))
+    polygonal = unseen(p, "polygonal_wall", (4, -0.2), (4, 0.7))
+    before = row(plain(one_way_out()), "大廳")["max_walking_m"]
+    out = plain(failing(p, command, "CurtainWall"))
+    assert row(out, "大廳")["max_walking_m"] == before
+    assert row(out, "大廳")["max_walking_through_walls"] == [polygonal]  # the other walls are still checked
+    assert len([w for w in out["warnings"] if "curtain walls were not checked" in w]) == 1
+
+
+def test_a_check_that_breaks_down_leaves_the_distance_and_says_so(monkeypatch):
+    def broken(*args, **kwargs):
+        raise ZeroDivisionError("broken")
+
+    monkeypatch.setattr(Unseen, "met_by", broken)
+    p = one_way_out()
+    unseen(p, "curtain_wall", (4, -0.2), (4, 0.7))
+    out = plain(p)
+    assert row(out, "大廳")["max_walking_m"] == row(plain(one_way_out()), "大廳")["max_walking_m"]
+    assert len([w for w in out["warnings"] if "could not be checked" in w]) == 1
+
+
+def test_crossings_found_before_the_walls_are_carried_to_the_floor_are_not_kept():
+    """The walking distance asks before close_to() adds the gap at the end of a wall; the repeated distance after."""
+    route = Line([(0.125, 0.02), (1, 0.02), (2, 0.02), (3, 0.02)])
+    walls = Unseen([UnseenWall("W", "W", "curtain_wall", line=[(2.5, 0.04), (2.5, 1)])], 0.25, (0, 0))
+    assert walls.met_by(route) == set()
+    walls.close_to(Space({"大廳": [[(0, 0), (4, 0), (4, 1), (0, 1)]]}, [], [], 0.5, 0.05))
+    assert walls.met_by(route) == {0}

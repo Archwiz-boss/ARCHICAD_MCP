@@ -27,6 +27,7 @@ BEHIND = 0.3  # a route that ends at the open edge of a stair is followed this f
 SEEN = (None, "Straight", "Trapezoid")
 LISTED = 20  # so many walls whose position is not known are listed; the count is always complete
 DOOR_WORDS = ["門", "door"]
+DATA_ERRORS = (AttributeError, IndexError, KeyError, TypeError, ValueError, ZeroDivisionError)  # incomplete data
 
 
 class Opening:
@@ -313,6 +314,12 @@ class Unseen:
         return {number for number, met in cuts.items()
                 if self.placed[number].stops(route, met, lambda *way: self._way_beside(route, *way))}
 
+    def around(self, line: Line) -> set:
+        """The numbers of the polygonal walls a route stays inside from end to end: it crosses none of their faces, so
+        met_by() finds nothing."""
+        return {n for n, wall in enumerate(self.placed) if wall.ring and inside(*line.points[0], wall.ring)
+                and not any(_meets(a, b, c, d) is not None for a, b in line.segments for c, d in wall.pieces)}
+
     def _way_beside(self, route: Line, s0: float, s1: float, size: float) -> bool:
         """Whether a way leads from one place on a route to another within ASIDE of it that crosses no wall and no edge of
         the floor. Looked for on a small grid; every step is checked, so no wall is too thin for it."""
@@ -529,28 +536,56 @@ def _door_panels(gw, port: int, guid: str) -> list:
         return []
     out = []
     for row in rows:
-        d = row.get("details") or {}
-        points = d.get("polygonCoordinates") or []
-        if d.get("isHidden") or len(points) < 3 or not keyword_hit(d.get("className"), DOOR_WORDS) or \
-                min(p.get("z", 0.0) for p in points) > 0.5:
+        try:
+            d = row.get("details") or {}
+            points = d.get("polygonCoordinates") or []
+            if d.get("isHidden") or len(points) < 3 or not keyword_hit(d.get("className"), DOOR_WORDS) or \
+                    min(p.get("z", 0.0) for p in points) > 0.5:
+                continue
+            a, b = max((((p["x"], p["y"]), (q["x"], q["y"])) for p in points for q in points),
+                       key=lambda pq: math.dist(*pq))
+            if (width := math.dist(a, b)) > 1e-3:
+                out.append((((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), ((b[0] - a[0]) / width, (b[1] - a[1]) / width),
+                            width))
+        except DATA_ERRORS:  # a panel that cannot be read is no door: paths through it are given up
             continue
-        a, b = max((((p["x"], p["y"]), (q["x"], q["y"])) for p in points for q in points), key=lambda pq: math.dist(*pq))
-        if (width := math.dist(a, b)) > 1e-3:
-            out.append((((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), ((b[0] - a[0]) / width, (b[1] - a[1]) / width), width))
     return out
 
 
-def read(gw, port: int, story: int, walls: tuple | None = None) -> list[UnseenWall]:
+def _usable(points: list | None) -> list | None:
+    """The points of a wall, if they give it any length."""
+    return points if points and any(math.dist(a, b) > 1e-6 for a, b in zip(points, points[1:])) else None
+
+
+def _box(row) -> dict | None:
+    """A 3D box with all four sides in plan, or nothing."""
+    try:
+        box = row.get("boundingBox3D")
+        for key in ("xMin", "yMin", "xMax", "yMax"):
+            float(box[key])
+    except DATA_ERRORS:
+        return None
+    return box
+
+
+def read(gw, port: int, story: int, walls: tuple | None = None, failed: list | None = None) -> list[UnseenWall]:
     """The walls of a story that are neither straight nor trapezoid, and its curtain walls. One whose data cannot be
     read has no position; its story is not known then either. walls: (guids, rows) of the Wall elements, if already
-    read with these fields."""
+    read with these fields. failed: if given, a failure to list or read the curtain walls is put in it and the other
+    walls are still returned."""
     found, ask = [], []
     for etype in ("Wall", "CurtainWall"):
         if etype == "Wall" and walls:
             guids, rows = walls
         else:
-            guids = ac.elements_by_type(gw, port, etype)
-            rows = ac.details_of(gw, port, guids, ["type", "id", "floorIndex", "details"])
+            try:
+                guids = ac.elements_by_type(gw, port, etype)
+                rows = ac.details_of(gw, port, guids, ["type", "id", "floorIndex", "details"])
+            except Exception as error:
+                if failed is None or etype != "CurtainWall":
+                    raise
+                failed.append(error)
+                continue
         for guid, row in zip(guids, rows):
             name = row.get("id")
             if "error" in row or row.get("floorIndex") is None:
@@ -559,21 +594,30 @@ def read(gw, port: int, story: int, walls: tuple | None = None) -> list[UnseenWa
                 continue
             if int(row["floorIndex"]) != story:
                 continue
-            d = row.get("details") or {}
-            b, e = ((float(p["x"]), float(p["y"])) if p else None for p in (d.get("begCoordinate"), d.get("endCoordinate")))
-            angle, thickness = float(d.get("arcAngle") or 0.0), float(d.get("begThickness") or 0.3)
-            if etype == "CurtainWall":
-                line = [(float(p["x"]), float(p["y"])) for p in d.get("referenceLine") or []]
-                line = [p for n, p in enumerate(line) if not n or p != line[n - 1]]
-                wall = UnseenWall(guid, name, "curtain_wall", line if len(line) > 1 else None, thickness=0.2,
-                                  doors=lambda guid=guid: _door_panels(gw, port, guid))
-            elif d.get("geometryType") not in SEEN:
-                wall = UnseenWall(guid, name, "polygonal_wall", ring=_outline(d), thickness=thickness)
-            elif b and e and abs(angle) <= 1e-9:
-                continue  # the walkable floor has this one
-            else:
-                wall = UnseenWall(guid, name, "curved_wall" if abs(angle) > 1e-9 else "wall",
-                                  _arc(b, e, angle) if b and e and b != e else None, thickness=thickness)
+            b = e = None
+            angle = 0.0
+            try:
+                d = row.get("details") or {}
+                b, e = ((float(p["x"]), float(p["y"])) if p else None
+                        for p in (d.get("begCoordinate"), d.get("endCoordinate")))
+                angle, thickness = float(d.get("arcAngle") or 0.0), float(d.get("begThickness") or 0.3)
+                if etype == "CurtainWall":
+                    line = [(float(p["x"]), float(p["y"])) for p in d.get("referenceLine") or []]
+                    line = [p for n, p in enumerate(line) if not n or p != line[n - 1]]
+                    wall = UnseenWall(guid, name, "curtain_wall", _usable(line), thickness=0.2,
+                                      doors=lambda guid=guid: _door_panels(gw, port, guid))
+                elif d.get("geometryType") not in SEEN:
+                    ring = _outline(d)
+                    wall = UnseenWall(guid, name, "polygonal_wall", ring=ring if _usable(ring) else None,
+                                      thickness=thickness)
+                elif b and e and abs(angle) <= 1e-9:
+                    continue  # the walkable floor has this one
+                else:
+                    wall = UnseenWall(guid, name, "curved_wall" if abs(angle) > 1e-9 else "wall",
+                                      _usable(_arc(b, e, angle)) if b and e and b != e else None, thickness=thickness)
+            except DATA_ERRORS:  # data that is incomplete gives no position
+                kind = "curtain_wall" if etype == "CurtainWall" else "wall"
+                wall = UnseenWall(guid, name, kind)
             found.append(wall)
             if not wall.placed or wall.kind == "curved_wall":
                 ask.append((wall, b, e, angle))
@@ -584,9 +628,9 @@ def read(gw, port: int, story: int, walls: tuple | None = None) -> list[UnseenWa
         except Exception:  # without boxes a wall keeps the position it has, if any
             boxes = []
         for (wall, b, e, angle), box in zip(ask, boxes if len(boxes) == len(ask) else []):
-            wall.box = box.get("boundingBox3D") if isinstance(box, dict) else None
-            if wall.box and wall.line:  # the box shows to which side the wall bulges
+            wall.box = _box(box)
+            if wall.box and wall.line and b and e:  # the box shows to which side the wall bulges
                 wall.line = min((wall.line, _arc(b, e, -angle)), key=lambda line: round(_fits(line, wall.box), 3))
             elif wall.box:
-                wall.line = _along_box(wall.box)
+                wall.line = _usable(_along_box(wall.box))
     return found
