@@ -68,14 +68,15 @@
 - 之後（2026-12-31）視圖放上圖紙改為先讀圖紙上原有的圖、跳過會重疊的格子，`preview_place_views`、`apply_place_views` 改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 - 之後（2026-12-31）新增房間淨寬、淨深標註 2 支，待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 - 之後（2026-12-31）讀 DXF 梁加上雙線配對、梁號與尺寸表的選項，建梁改為每支可帶自己的斷面與梁號，3 支改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
+- 之後（2027-01-01）圖層顯示的預覽改為綁定那一個視窗，`preview_layer_visibility`、`apply_layer_visibility` 改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 
 第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 測過第十輪的 2 支、第十一輪的 14 支（其中牆厚標註 2 支在第十二輪重測），第十三、十四輪的抽測，以及第十五輪的案例。抽測與第十五輪只確認下面列出的情境，不等於每支工具都在 3.2.0 完整重測。
 
-### 通過（31 支）
+### 通過（29 支）
 
 讀取結果與已知答案一致，或寫入後讀回正確：
 
-`list_archicad_instances`、`find_elements`、`list_layers`、`check_collisions`、`check_green_material_schema`、`read_dxf_layers`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`highlight_elements_by_value`、`clear_highlight`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`、`check_zone_area_definitions`、`check_detectors_by_zone`、`list_building_materials`、`get_attribute_folders`、`get_classification_tree`、`get_grids`、`preview_zone_heights`、`apply_zone_heights`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`get_layout_book`、`list_views`
+`list_archicad_instances`、`find_elements`、`list_layers`、`check_collisions`、`check_green_material_schema`、`read_dxf_layers`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`highlight_elements_by_value`、`clear_highlight`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`、`check_zone_area_definitions`、`check_detectors_by_zone`、`list_building_materials`、`get_attribute_folders`、`get_classification_tree`、`get_grids`、`preview_zone_heights`、`apply_zone_heights`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`get_layout_book`、`list_views`
 
 有些情境沒有測到：
 
@@ -120,7 +121,9 @@
 - `get_library_part_usage`：只核對已放置的物件；未使用的圖庫元件沒有核對。
 - `get_zone_contents`：只有一個 Zone 的一道牆，預期值也由同一個官方 API 讀出；家具、燈具等沒有核對。
 
-### 待重測（39 支）
+### 待重測（41 支）
+
+**圖層顯示（2 支）。** `preview_layer_visibility`、`apply_layer_visibility`：第十五輪（commit e5ff509、Tapir 3.2.0）在平面圖隱藏過一個圖層，讀回相符。之後預覽改為綁定最前面那一個視窗（資料庫識別），不只綁視窗類型：換到另一張圖紙、工作圖或剖面就拒絕；認不出是哪一個視窗時不發憑證，平面圖與 3D 視窗除外。只有離線測試。還沒在實機確認圖紙、工作圖與剖面在最前面時，Archicad 回傳的識別是否各不相同，以及切換樓層時平面圖的識別會不會變。
 
 **房間淨寬、淨深標註（2 支）。** `preview_room_clear_dimensions`、`apply_room_clear_dimensions`：2026-12-31 新增，只有離線測試。實機測試腳本有牆面與柱面兩個案例，還沒跑過。還沒確認：
 

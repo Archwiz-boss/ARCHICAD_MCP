@@ -30,6 +30,7 @@
 | 文字修改指定頁面 | `apply_text_edits_layout`、`apply_text_edits_two_layouts`、`apply_text_edits_worksheet`、`apply_text_edits_layout_wrapped`、`apply_text_edits_layout_move` | 新增；模型要補兩張圖紙與一張工作圖，見「舊模型副本要補的項目」 |
 | 房間淨寬、淨深標註 | `apply_room_clear_dimensions`、`apply_room_clear_dimensions_columns` | 新增；`MCP-LIVE-02` 要補兩支柱，見「舊模型副本要補的項目」 |
 | DXF 柱外框修正 | `read_dxf_columns` | 新增；讀 `live_tests/columns.dxf`，不讀模型。沒有安裝 ezdxf 就記「沒測」 |
+| 圖層顯示綁定視窗 | `apply_layer_visibility` | 案例不變，仍只在平面圖做；兩張圖紙的情況見「沒有自動化的項目」 |
 | DXF 雙線梁與梁號 | `read_dxf_beams`、`preview_create_beams:marks` | 新增；前者讀 `live_tests/beams.dxf`，不讀模型，沒有安裝 ezdxf 就記「沒測」；後者只預覽 |
 
 本目錄另有離線測試（`tests/fake_archicad.py` 的假 gateway）。本文的數值是依測試模型手算的預期值，不是實機讀回值。
@@ -317,6 +318,7 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | 預覽後換專案再套用 | 腳本不開關專案；安全閘門會先停（離線測試涵蓋） | 用 MCP 用戶端預覽 → 開另一個測試副本 → 套用，應拒絕 |
 | server 重啟後舊憑證 | 腳本在單一行程內呼叫工具 | 預覽 → 重啟 MCP server → 套用，應拒絕 |
 | 建立類工具套用第二次預覽 | 內容相同的第二份預覽應該作廢；目前只有離線測試 | 預覽兩次 → 套用第一份 → 套用第二份，應拒絕、說明相同內容已套用過，且模型沒有多出元件 |
+| 圖層顯示：兩張圖紙（或兩個工作圖）各自預覽 | 腳本要求平面圖在最前面，不切換視窗 | 圖紙 A 預覽 → 切到圖紙 B → 套用，應拒絕；再各自預覽、各自切回套用，兩張都要改到。另在平面圖預覽後換樓層再套用，記下是否被拒絕 |
 | 批次的刪除核准與 `resultOf` | 刪除需要另一份可消耗的元件 | 副本中預覽一筆刪除，確認沒給 `allow_delete` 時拒絕 |
 | 綠建材過期標章核准後寫入（`allow_expired`） | 沒有核准的拒絕已有案例；核准後的寫入還沒有 | 填一個過期日期，核准後寫入並讀回 |
 | 超過單批上限的多批寫入與多步復原 | 產生大量元件，復原步數需要目視 | 在另一副本建超過 200 個元件後照回報的步數復原 |

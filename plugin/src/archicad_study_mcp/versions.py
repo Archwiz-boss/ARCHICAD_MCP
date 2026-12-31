@@ -49,7 +49,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("check_zone_area_definitions", "check_detectors_by_zone", "list_building_materials",
                      "get_attribute_folders", "get_classification_tree", "get_grids"), "passed"),
     # live_tests write run of 2026-12-30 (commit e5ff509, Tapir 3.2.0): preview, apply and read-back matched.
-    **dict.fromkeys(("preview_zone_heights", "apply_zone_heights", "preview_layer_visibility", "apply_layer_visibility",
+    **dict.fromkeys(("preview_zone_heights", "apply_zone_heights",
                      "preview_curtain_panel_pattern", "apply_curtain_panel_pattern",
                      "apply_wall_thickness_dimensions", "preview_facade_panels",
                      "apply_facade_panels"), "passed"),
@@ -100,6 +100,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("preview_create_columns", "apply_create_columns"), "retest"),
     # Every beam may carry its own section and mark, and the batch section became optional; offline-tested only.
     **dict.fromkeys(("preview_create_beams", "apply_create_beams"), "retest"),
+    # The preview is now bound to the very window, not only its type; offline-tested only.
+    **dict.fromkeys(("preview_layer_visibility", "apply_layer_visibility"), "retest"),
     # Rewritten after their live run: alignment, slab filter, samples along the beam. Offline tests only since then.
     **dict.fromkeys(("preview_beam_slab_alignment", "apply_beam_slab_alignment"), "retest"),
     # Behaviour changed after its live run; offline-tested only.

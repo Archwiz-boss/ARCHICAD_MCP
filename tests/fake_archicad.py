@@ -79,6 +79,7 @@ class FakeArchicad:
                 [("PublicViewMap", "FolderItem"), ("ProjectMap", "ProjectItem"), ("LayoutBook", "BookItem")])}
         self.databases: dict[str, str] = {}  # navigator item guid -> database guid
         self.window = "FloorPlan"
+        self.window_databases = {}  # window type: GUID of the database it shows, None if not reported
         self.shown_story = 0
         self.hidden: set[str] = set()  # elements on hidden layers
         self.hidden_text_layer = False  # the Text tool default layer is hidden
@@ -143,7 +144,10 @@ class FakeArchicad:
              "projectName": self.project_location.rsplit("/", 1)[-1]} if self.project_location else {})
 
     def _t_GetCurrentWindowType(self, p):
-        return {"currentWindowType": self.window}
+        """The database of the window as in Tapir 3.2.0: one per window type, unless the test names one. None leaves
+        it out."""
+        database = self.window_databases.get(self.window, f"database-of-{self.window}")
+        return {"currentWindowType": self.window} | ({"databaseId": {"guid": database}} if database else {})
 
     def _t_ChangeWindow(self, p):
         self.window = p["windowType"]

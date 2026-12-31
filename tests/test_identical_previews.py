@@ -1,6 +1,7 @@
 """Applying one preview cancels the pending previews with the same tool, port, project and plan."""
 
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 from dataclasses import replace
 from threading import Barrier
 
@@ -160,6 +161,70 @@ def test_missing_approval_of_expired_licences_cancels_nothing(monkeypatch):
     assert not run.sent
     assert apply(run, second)["success"] is True
     refused(run, first)
+
+
+# ---- layer visibility belongs to one window -----------------------------------
+
+class Windows:
+    """Two windows of one type, each with its own layer states, as layouts and worksheets have in Archicad."""
+
+    def __init__(self, monkeypatch, window="Layout"):
+        self.run = Run("apply_layer_visibility", monkeypatch)
+        self.gw, self.window = self.run.gw, window
+        self.layers = {name: deepcopy(self.gw.layers) for name in ("A", "B")}
+
+    def show(self, name, database=...):
+        self.gw.window, self.gw.layers = self.window, self.layers[name]
+        self.gw.window_databases[self.window] = f"DB-{name}" if database is ... else database
+
+    def hidden(self, name):
+        return self.layers[name][0]["isHidden"]
+
+
+@pytest.mark.parametrize("window", ["Layout", "Worksheet", "Section"])
+def test_layers_of_two_windows_of_one_type_are_both_changed(window, monkeypatch):
+    windows, tokens = Windows(monkeypatch, window), {}
+    for name in ("A", "B"):
+        windows.show(name)
+        tokens[name] = preview_again(windows.run)
+    for name in ("A", "B"):
+        windows.show(name)
+        assert apply(windows.run, tokens[name])["success"] is True and windows.hidden(name)
+
+
+def test_layers_are_not_changed_in_another_window_of_the_same_type(monkeypatch):
+    windows = Windows(monkeypatch)
+    windows.show("A")
+    token = preview_again(windows.run)
+    windows.show("B")
+    refused(windows.run, token, "window in front changed.*Preview again")
+    assert not windows.run.sent and not windows.hidden("A") and not windows.hidden("B")
+
+
+@pytest.mark.parametrize("window", ["Layout", "Worksheet", "Section", "Unknown"])
+def test_a_window_that_cannot_be_identified_gets_no_token(window, monkeypatch):
+    windows = Windows(monkeypatch, window)
+    windows.show("A", database=None)
+    out = call(windows.gw, "preview_layer_visibility", {"port": 1} | windows.run.case.args)
+    assert out["plan_token"] is None and out["window_database"] is None and out["plan"]
+    assert "cannot be applied" in out["note"] and "single-use" not in out["note"]
+
+
+def test_a_window_that_cannot_be_identified_any_more_is_refused(monkeypatch):
+    windows = Windows(monkeypatch)
+    windows.show("A")
+    token = preview_again(windows.run)
+    windows.show("A", database=None)
+    refused(windows.run, token, "window in front changed.*Preview again")
+
+
+@pytest.mark.parametrize("window", ["FloorPlan", "3DModel"])
+def test_the_floor_plan_and_3d_window_work_without_a_database(window, monkeypatch):
+    windows = Windows(monkeypatch, window)
+    windows.show("A", database=None)
+    first, same = preview_again(windows.run), preview_again(windows.run)
+    assert apply(windows.run, first)["success"] is True and windows.hidden("A")
+    refused(windows.run, same)
 
 
 # ---- writes that add up when repeated ----------------------------------------
