@@ -49,7 +49,7 @@
 
 | 小批 | Skill | 工具 | 狀態 |
 |---|---|---|---|
-| 3a 檢討 | `smoke-detector-check`、`tall-partition-index`、`finish-schedule-governance`、`qa-review` | `check_detectors_by_zone`、`find_tall_walls`、`check_finish_codes`、`preview_finish_code_remap`、`apply_finish_code_remap`、`get_model_summary` | 0.8.0 已實作；梁下距離、區格未檢查 |
+| 3a 檢討 | `smoke-detector-check`、`tall-partition-index`、`finish-schedule-governance`、`qa-review` | `check_detectors_by_zone`、`find_tall_walls`、`check_finish_codes`、`preview_finish_code_remap`、`apply_finish_code_remap`、`get_model_summary`、`check_issue_readiness` | 0.8.0 已實作；梁下距離、區格未檢查 |
 | 3b 屬性與圖庫 | `batch-material`、`family-inventory-cleanup`、`mep-settings-curation` | `get_library_part_usage`、`get_unused_attributes`、`list_building_materials`、`get_mep_preference_tables` | 0.9.0 已實作；全部唯讀，刪除與改表留給 Archicad 對話框，白模改走圖形取代 |
 | 3c 結構與對位 | `beam-slab-alignment`、`ifc-structural-sync`、`cad-floor-grid-align` | `preview_beam_slab_alignment`、`apply_beam_slab_alignment`、`find_ifc_structural_candidates`、`get_grids`、`preview_create_grids`、`apply_create_grids` | 0.10.0 已實作；IFC 候選改建原生、讀 DWG 內容不做 |
 | 3d 綠建材 | `GM_query`、`GM_inject`（`GM_import`、`GM_set`、`GM_update` 沿用上游） | `check_green_material_schema`、`get_green_material_info`、`preview_green_material_write`、`apply_green_material_write` | 0.11.0 已實作；資料流定為「Archicad 自訂屬性沿用上游 v5 欄位名」，屬性由使用者建立；不收錄 TABC 資料 |

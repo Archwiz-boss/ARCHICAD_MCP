@@ -39,12 +39,11 @@ VERIFICATION: dict[int, VerificationLevel] = {v: "offline" for v in SUPPORTED_AR
 #   retest - it failed, or it passed and its behaviour changed afterwards; treat it as offline-tested
 LiveResult = Literal["passed", "ran", "retest"]
 LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
-    **dict.fromkeys(("list_archicad_instances", "find_elements", "list_layers", "get_wall_takeoff",
+    **dict.fromkeys(("list_archicad_instances", "find_elements", "list_layers",
                      "check_collisions", "check_green_material_schema", "read_dxf_layers",
-                     "read_dxf_beams", "check_wall_orientation", "get_green_material_info",
+                     "read_dxf_beams", "get_green_material_info",
                      "count_openings_by_zone", "get_stories", "list_properties", "get_element_table",
-                     "highlight_elements_by_value", "clear_highlight", "get_zone_takeoff",
-                     "preview_place_views",
+                     "highlight_elements_by_value", "clear_highlight",
                      "preview_wall_thickness_dimensions",
                      "get_curtain_wall_panels"), "passed"),
     # live_tests read-only run of 2026-12-30 (commit 8ccb8b0, Tapir 3.2.0) matched the known answers.
@@ -52,12 +51,12 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "get_attribute_folders", "get_classification_tree", "get_grids"), "passed"),
     # live_tests write run of 2026-12-30 (commit e5ff509, Tapir 3.2.0): preview, apply and read-back matched.
     **dict.fromkeys(("preview_zone_heights", "apply_zone_heights", "preview_layer_visibility", "apply_layer_visibility", "preview_create_columns",
-                     "apply_create_columns", "preview_create_beams", "apply_create_beams", "preview_curtain_panel_pattern", "apply_curtain_panel_pattern", "preview_wall_sections",
-                     "apply_wall_sections", "apply_wall_thickness_dimensions", "preview_facade_panels",
-                     "apply_facade_panels", "apply_place_views"), "passed"),
+                     "apply_create_columns", "preview_create_beams", "apply_create_beams", "preview_curtain_panel_pattern", "apply_curtain_panel_pattern",
+                     "apply_wall_thickness_dimensions", "preview_facade_panels",
+                     "apply_facade_panels"), "passed"),
     # Rerun after their path fix (commit a1e8397, Tapir 3.2.0).
     **dict.fromkeys(("get_layout_book", "list_views"), "passed"),
-    **dict.fromkeys(("get_version_support", "get_model_summary", "find_tall_walls",
+    **dict.fromkeys(("get_version_support", "get_model_summary",
                      "get_unused_attributes", "get_mep_preference_tables", "get_profile_preview",
                      "find_ifc_structural_candidates", "get_library_part_usage", "get_zone_contents"), "ran"),
     # Only designated exits count since its last live round; the one live case has a single door.
@@ -75,6 +74,10 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("preview_create_grids", "apply_create_grids"), "retest"),
     # Marks are compared after NFKC, without spaces and in upper case, by a reading the user chooses; offline only.
     **dict.fromkeys(("check_duplicate_marks",), "retest"),
+    # Balcony zones count as outdoors and walls can be partly exterior; offline-tested only since its live run.
+    "check_wall_orientation": "retest",
+    # New tool; offline-tested only.
+    "check_issue_readiness": "retest",
     # Old numbers and conflicts now come from the property that is written; live so far: the built-in one only.
     **dict.fromkeys(("preview_zone_numbering", "apply_zone_numbering"), "retest"),
     # Licences written without ValidUntil are judged by the date on the element, and as_of may not be in the past.
@@ -82,10 +85,20 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     # Without a story they now cover the model texts of every story instead of the window in front. Named layouts and
     # worksheets are written with another command; offline-tested only.
     **dict.fromkeys(("preview_text_edits", "apply_text_edits"), "retest"),
+    # Numbered by position in plan by default; the one live section says nothing about the order.
+    **dict.fromkeys(("preview_wall_sections", "apply_wall_sections"), "retest"),
+    # They now read the drawings already on the layout and skip the cells those block; live so far: an empty layout.
+    **dict.fromkeys(("preview_place_views", "apply_place_views"), "retest"),
     # Only closed rectangles are columns now; the live runs before had no open or slanted outlines.
     "read_dxf_columns": "retest",
     # Rewritten after their live run: alignment, slab filter, samples along the beam. Offline tests only since then.
     **dict.fromkeys(("preview_beam_slab_alignment", "apply_beam_slab_alignment"), "retest"),
+    # Behaviour changed after its live run; offline-tested only.
+    "get_zone_takeoff": "retest",
+    # Behaviour changed after its live run; offline-tested only.
+    "get_wall_takeoff": "retest",
+    # Behaviour changed after its live run; offline-tested only.
+    "find_tall_walls": "retest",
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that
