@@ -34,6 +34,7 @@ SAME_POINT_M = 0.0003048  # 0.001 ft: closer points are one point
 SIDE_TOL_M = 0.005  # opposite sides may differ by this
 COLUMN_SIDE_M = (0.1, 3.0)  # the method's range of column sides; others are kept, but shown for the user to confirm
 SHOWN_PLACES = 5
+MAX_MARKS_NAMED = 20
 MAX_LISTED = 200  # rows listed per reason; the count is always complete
 
 
@@ -190,7 +191,7 @@ def _straight_segments(entities, sc: float) -> tuple[list[tuple], int]:
 
 
 def _listed(not_built: dict[str, list[dict]]) -> list[dict]:
-    return [{"reason": reason, "count": len(rows), "rows": rows[:MAX_LISTED], "omitted": max(0, len(rows) - MAX_LISTED)}
+    return [{"reason": reason, "count": len(rows), "rows": [r | {"not_built": reason} for r in rows[:MAX_LISTED]], "omitted": max(0, len(rows) - MAX_LISTED)}
             for reason, rows in sorted(not_built.items(), key=lambda r: -len(r[1]))]
 
 
@@ -530,6 +531,32 @@ def _beam_section(n: int, beam: dict, batch: dict) -> dict:
     return out
 
 
+def _left_out_before(beams: list[dict], plan: list[dict]) -> str | None:
+    """One message about the beams that come from not_built: why they were left out, and the section they get now."""
+    reasons: dict[str, dict] = {}
+    for b, row in zip(beams, plan):
+        if reason := b.get("not_built"):
+            batch = " and ".join(key for key in ("width", "height") if b.get(key) is None)
+            size = f"{row['width']:g} x {row['height']:g} m" + (f", {batch} from the batch" if batch else "")
+            marks, _ = reasons.setdefault(reason, {}).setdefault(size, ({}, []))
+            if mark := b.get("id") or "/".join(b.get("marks") or []):
+                marks[str(mark)] = None
+            reasons[reason][size][1].append(b)
+    if not reasons:
+        return None
+    parts, total = [], 0
+    for reason, sizes in reasons.items():
+        texts = []
+        for size, (marks, rows) in sizes.items():
+            total += len(rows)
+            names = ", ".join(list(marks)[:MAX_MARKS_NAMED]) + (f" and {len(marks) - MAX_MARKS_NAMED} more marks"
+                                                              if len(marks) > MAX_MARKS_NAMED else "")
+            texts.append(f"{len(rows)}{f' ({names})' if names else ''} as {size}")
+        parts.append(f"{reason}: {', '.join(texts)}")
+    return (f"Tell the user first: {total} of these {len(plan)} beams were not built when the drawing was read, and would "
+            f"be created now. {'; '.join(parts)}.")
+
+
 def _count_marks(plan: list[dict]) -> list[dict]:
     """Every mark with its size and count, all rows of the plan; empty when no beam has a mark."""
     marks = Counter((str(b["id"]) if b["id"] else None, b["width"], b["height"]) for b in plan)
@@ -582,7 +609,9 @@ def preview_create_beams_impl(gw, port, story, beams: list[dict], level_m: float
             listing["marks_with_several_sizes"] = several
         omitted_note += (" The mark is written as Element ID. Show the user marks: the count and size of every mark"
                          + (", and that marks_with_several_sizes have more than one size." if several else "."))
-    return plan | listing | {"plan_token": token, "note": plan["note"] + omitted_note + SINGLE_USE_NOTE}
+    warning = _left_out_before(beams, plan["plan"])
+    return ({"warning": warning} if warning else {}) | plan | listing | {
+        "plan_token": token, "note": plan["note"] + omitted_note + SINGLE_USE_NOTE}
 
 
 def apply_create_beams_impl(gw, port, plan_token_: str) -> dict:

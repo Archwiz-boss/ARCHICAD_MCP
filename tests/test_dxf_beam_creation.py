@@ -114,3 +114,30 @@ def test_an_impossible_column_height_or_offset_is_refused(value):
         with pytest.raises(PreviewInputError, match=name):
             dxf.preview_create_columns_impl(model(), 1, "1F", good, size, building_material="RC", **more)
     assert dxf.preview_create_columns_impl(model(), 1, "1F", good, 3.0, building_material="RC")["plan_token"]
+
+
+def test_beams_that_were_not_built_are_announced_first(monkeypatch):
+    """The rows of not_built can be previewed as they are; one message says why they were left out and what they get."""
+    d = Drawing()
+    for n, text in enumerate(("B1", "B1", "G9", None)):
+        d.beam(0, 5000 * n, 6000, 5000 * n + (400 if text == "B1" else 300))
+        if text:
+            d.text(text, (2800, 5000 * n + 450))
+    d.beam(0, 20000, 6000, 20300).text("B1", (1000, 20350)).text("G9", (4000, 20350))
+    out = dxf.read_dxf_beams_impl(d.stand_in(monkeypatch), "B", double_line=True, text_layer_x="T", text_layer_y="T",
+                                  size_table=[{"mark": "B1", "width_m": 0.3, "height_m": 0.6}])
+    rows = [r for group in out["not_built"] for r in group["rows"]]
+    p = preview(model(), [beam(-5, id="B1", width=0.3, height=0.6), *rows], 0.9, 0.8)
+    assert next(iter(p)) == "warning" and p["plan_token"]
+    assert p["warning"] == (
+        "Tell the user first: 5 of these 6 beams were not built when the drawing was read, and would be created now. "
+        "width differs from the size table: 2 (B1) as 0.9 x 0.6 m, width from the batch; "
+        "mark not in the size table: 1 (G9) as 0.3 x 0.8 m, height from the batch; "
+        "no mark: 1 as 0.3 x 0.8 m, height from the batch; "
+        "two different marks: 1 (B1/G9) as 0.3 x 0.8 m, height from the batch.")
+
+
+def test_rows_with_their_own_size_say_so_and_other_beams_say_nothing():
+    row = beam(0, id="B1", width=0.35, height=0.6, not_built="width differs from the size table")
+    assert "1 (B1) as 0.35 x 0.6 m." in preview(model(), [row], 0.9, 0.9)["warning"]
+    assert "warning" not in preview(model(), [beam(0, id="B1")], 0.9, 0.9)
