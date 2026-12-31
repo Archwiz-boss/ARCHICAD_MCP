@@ -185,6 +185,15 @@ def add_write_fixtures(ac):
                                           (34, 33, "Double Door 28", 3.0, "MCP-LIVE-EXT")]:
         ac.add_element(g(n), "Door", 2, {"libPart": {"name": libpart}, "ownerElementId": {"guid": g(wall)},
                                          "width": 1.0, "height": 2.1, "centerOffset": offset}, eid=eid)
+        ac.elements[g(n)]["details"]["sillHeight"] = 0.0
+        ac.relations[g(n)] = {"openingRelations": {"toRoom": {"guid": g(30)}}}
+    ac.add_property(g(127), "General", "Top elevation to home story", builtin="General_TopElevationToHomeStory")
+    ac.elements[g(30)]["props"][g(127)] = "3.0"
+    for n, wall, libpart, offset, eid in [(35, 31, "MCP-LIVE-橫拉窗", 3.0, "MCP-LIVE-SF1"),
+                                          (36, 33, "MCP-LIVE-橫拉固定組合窗", 1.0, "MCP-LIVE-SF2")]:
+        ac.add_element(g(n), "Window", 2, {"libPart": {"name": libpart}, "ownerElementId": {"guid": g(wall)},
+                                           "width": 1.0, "height": 1.2, "sillHeight": 1.0, "centerOffset": offset},
+                       eid=eid, props={g(124): eid})
         ac.relations[g(n)] = {"openingRelations": {"toRoom": {"guid": g(30)}}}
 
     for n, name, y, arc in [(40, "BEAM", 12, 0.0), (42, "BEAM-FLUSH", 22, 0.0), (43, "BEAM-STEP", 32, 0.0),
