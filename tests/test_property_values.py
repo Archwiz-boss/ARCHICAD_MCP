@@ -207,11 +207,11 @@ def _green(model):
 
 def test_green_material_unreadable_fields_are_not_missing_data(model):
     props, ids = _green(model)
-    full = dict(Mat1_Name="N", Mat1_CertNo="C-1", Mat1_Category="K", Mat1_ValidUntil="2099-01-01")
+    full = dict(Mat1_Name="N", Mat1_CertNo="C-1", Mat1_Category="K", Mat1_ValidUntil="2035-01-01")
     model.elements[A]["props"] = props()                       # nothing filled in
     model.elements[B]["props"] = props()                       # number and name cannot be read
     model.elements[C]["props"] = props(**full)                 # date cannot be read
-    model.elements[D]["props"] = props(Mat1_Name="N", Mat1_ValidUntil="2099-01-01")          # number cannot be read
+    model.elements[D]["props"] = props(Mat1_Name="N", Mat1_ValidUntil="2035-01-01")          # number cannot be read
     model.elements[E]["props"] = {}                            # none can
     p = gm.PREFIX + "Mat1_"
     for guid, fields in ((B, ("Name", "CertNo")), (C, ("ValidUntil",)), (D, ("CertNo",))):
@@ -428,7 +428,7 @@ def test_library_part_without_a_name_stays_apart_from_the_same_typed_text(model)
 
 # ---- one certificate on several elements ----
 
-FULL = dict(Mat1_Name="N", Mat1_CertNo="C-1", Mat1_Category="K", Mat1_ValidUntil="2099-01-01")
+FULL = dict(Mat1_Name="N", Mat1_CertNo="C-1", Mat1_Category="K", Mat1_ValidUntil="2035-01-01")
 
 
 def _certificate(model, *elements, lost=()):
@@ -446,7 +446,7 @@ def _certificate(model, *elements, lost=()):
 def test_each_certificate_field_takes_its_own_readable_value(model, order):
     lost = [(order[0], "ValidUntil"), (order[1], "Name"), (order[1], "Category")]
     out = _certificate(model, FULL, FULL, lost=lost)
-    assert out["certificates"] == [{"cert_no": "C-1", "name": "N", "category": "K", "valid_until": "2099-01-01",
+    assert out["certificates"] == [{"cert_no": "C-1", "name": "N", "category": "K", "valid_until": "2035-01-01",
                                     "licence": "valid", "elements": 2}]
     assert out["conflicting_validity"] == [] and len(out["warnings"]) == 1
 
@@ -455,7 +455,7 @@ def test_contradicting_certificate_values_are_listed_not_chosen(model):
     out = _certificate(model, FULL, FULL | {"Mat1_Name": "M", "Mat1_ValidUntil": "2001-01-01"})
     c = out["certificates"][0]
     assert (c["name"], c["category"], c["valid_until"], c["licence"]) == (None, "K", None, "conflicting")
-    assert c["conflicts"] == {"name": ["N", "M"], "valid_until": ["2099-01-01", "2001-01-01"]}
+    assert c["conflicts"] == {"name": ["N", "M"], "valid_until": ["2035-01-01", "2001-01-01"]}
     assert out["conflicting_validity"] == ["C-1"] and out["expired"] == []
     assert len(out["warnings"]) == 1 and "C-1 (name, valid_until)" in out["warnings"][0]
 
@@ -466,9 +466,9 @@ def test_different_dates_with_one_verdict_keep_the_verdict(model):
 
 
 def test_the_same_date_written_differently_and_an_empty_field_are_no_contradiction(model):
-    out = _certificate(model, FULL | {"Mat1_Name": ""}, FULL | {"Mat1_ValidUntil": "188/01/01"})
+    out = _certificate(model, FULL | {"Mat1_Name": ""}, FULL | {"Mat1_ValidUntil": "124/01/01"})
     c = out["certificates"][0]
-    assert (c["name"], c["valid_until"], c["licence"]) == ("N", "2099-01-01", "valid")
+    assert (c["name"], c["valid_until"], c["licence"]) == ("N", "2035-01-01", "valid")
     assert "conflicts" not in c and out["warnings"] == []
 
 
