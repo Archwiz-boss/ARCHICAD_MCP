@@ -482,7 +482,7 @@ def prepare_wall_sections(read: Reader) -> Plan:
 
     return Plan(
         {"story": STORY_4, "wall_guids": [wall], "name_prefix": "MCP-LIVE-S", "start_number": 1, "mode": "parallel",
-         "offset_m": 0.5, "margin_m": 0.3, "height_margin_m": 0.5},
+         "offset_m": 0.5, "margin_m": 0.3, "height_margin_m": 0.5, "sort_order": "x_then_y", "column_tolerance_m": 0.5},
         state,
         [switch_story(index), Approval("CreateSections", {"sectionsData": [{
             "startCoordinate": xy(-0.3, 19.3), "endCoordinate": xy(6.3, 19.3), "depth": 1.2, "name": "MCP-LIVE-S01",
@@ -892,11 +892,13 @@ WRITE_CASES = (
         "MCP-LIVE-04（標高 9 m）有直牆 MCP-LIVE-SW (0,20)–(6,20)，厚 0.2、高 3 m，牆上有一扇門；"
         "沒有名稱以 MCP-LIVE-S 開頭的剖面。",
         {"story": STORY_4, "wall_guids": ["MCP-LIVE-SW"], "name_prefix": "MCP-LIVE-S", "start_number": 1,
-         "mode": "parallel", "offset_m": 0.5, "margin_m": 0.3, "height_margin_m": 0.5},
+         "mode": "parallel", "offset_m": 0.5, "margin_m": 0.3, "height_margin_m": 0.5, "sort_order": "x_then_y",
+         "column_tolerance_m": 0.5},
         "退距 0.5 + 0.2 = 0.7，線從 (-0.3, 19.3) 到 (6.3, 19.3)；深度 0.7 + 0.2 + 0.3 = 1.2；"
-        "範圍 9 − 0.5 = 8.5 到 9 + 3 + 0.5 = 12.5。讀回只核對專案對應表的名稱。",
+        "範圍 9 − 0.5 = 8.5 到 9 + 3 + 0.5 = 12.5。只有一道牆，中點 (3, 20)，第 1 欄；多道牆的先後次序沒有測到。讀回只核對專案對應表的名稱。",
         "按一次復原；其他附加元件可能多加復原步驟，按之前看「編輯」選單的步驟名稱。",
-        {"preview": {"mode": "parallel", "plan": [{"name": "MCP-LIVE-S01", "start": xy(-0.3, 19.3),
+        {"preview": {"mode": "parallel", "sort_order": "x_then_y", "plan": [{
+            "name": "MCP-LIVE-S01", "column": 1, "wall_midpoint": xy(3.0, 20.0), "start": xy(-0.3, 19.3),
                                                    "end": xy(6.3, 19.3), "depth_m": 1.2, "bottom_m": 8.5,
                                                    "top_m": 12.5}],
                      "skipped": [], "name_conflicts": [], "unreadable": 0},

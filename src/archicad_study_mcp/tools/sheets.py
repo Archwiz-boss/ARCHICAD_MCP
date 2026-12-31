@@ -38,6 +38,8 @@ DIMENSION_TOL = 1e-5  # metres (0.01 mm); GetDimensionData gives metres, not rou
 NAMED_WALLS = 10  # walls named in the note of an apply; the lists hold more
 FEW_WALLS = "which was tried on only a few walls in Archicad and is not used as a check"
 TRIED_PROFILES = ("Slanted", "Trapez")
+SORT_ORDERS = ("x_then_y", "element_id")
+COLUMN_TOLERANCE_M = 0.5  # proposed here, not an upstream value: domain/wall-section-batch-archicad.md
 
 
 # ---------------------------------------------------------------- navigator
@@ -246,16 +248,43 @@ def _pt(x: float, y: float) -> dict:
     return {"x": round(x, 6), "y": round(y, 6)}
 
 
+def _by_position(walls: list[dict], tolerance: float) -> list[dict]:
+    """Columns from left to right, each from top to bottom, by the midpoint of the reference line. A column holds the
+    walls up to the tolerance to the right of its first wall, so a row of close walls does not chain into one column.
+    Equal positions go by element ID, then by GUID. Sets "column", counted from 1."""
+    columns: list[list[dict]] = []
+    for w in sorted(walls, key=lambda w: w["mid"][0]):
+        if columns and w["mid"][0] - columns[-1][0]["mid"][0] <= tolerance + 1e-9:
+            columns[-1].append(w)
+        else:
+            columns.append([w])
+    return [w | {"column": n} for n, column in enumerate(columns, 1)
+            for w in sorted(column, key=lambda w: (-w["mid"][1], w["mid"][0], w["id"], w["guid"].lower()))]
+
+
+def _runs_backwards(u: tuple[float, float, float], tolerance: float) -> bool:
+    """Whether a wall runs from right to left, or, when its ends are in one column, from bottom to top."""
+    dx, dy = u[0] * u[2], u[1] * u[2]
+    if abs(dy) > abs(dx) and abs(dx) <= max(tolerance, 0.001):
+        return dy > 0
+    return dx < 0
+
+
 def build_wall_section_plan(gw, port, story, mode: str = "parallel", name_prefix: str = "WS-",
                             offset_m: float = 0.5, margin_m: float = 0.3, opening_keywords: list[str] | None = None,
                             wall_guids: list[str] | None = None, start_number: int = 1,
-                            height_margin_m: float | None = 0.5) -> dict:
+                            height_margin_m: float | None = 0.5, sort_order: str = "x_then_y",
+                            column_tolerance_m: float = COLUMN_TOLERANCE_M) -> dict:
     if mode not in ("parallel", "perpendicular"):
         raise ac.ArchicadDataError("mode must be 'parallel' or 'perpendicular'.")
     if offset_m <= 0 or margin_m < 0:
         raise ac.ArchicadDataError("offset_m must be > 0 and margin_m >= 0.")
     if height_margin_m is not None and height_margin_m < 0:
         raise ac.ArchicadDataError("height_margin_m must be >= 0, or null for an unlimited height.")
+    if sort_order not in SORT_ORDERS:
+        raise ac.ArchicadDataError(f"sort_order must be one of {list(SORT_ORDERS)}.")
+    if not 0 <= column_tolerance_m < math.inf:
+        raise ac.ArchicadDataError("column_tolerance_m must be a number >= 0.")
     st = resolve_story(gw, port, story)
     idx = int(st["index"])
     walls, rows, bad = _on_story(gw, port, "Wall", idx, ["type", "id", "floorIndex", "details", "hotlinkId"])
@@ -269,12 +298,10 @@ def build_wall_section_plan(gw, port, story, mode: str = "parallel", name_prefix
             continue
         by_wall.setdefault(o.get("owner"), []).append(o)
     existing = {i["name"] for i in _flatten(_tree(gw, port, "project")) if i["type"] == "SectionItem"}
-    plan, skipped = [], []
-    n = start_number
-    ordered = sorted(walls, key=lambda w: (rows[w].get("id") or "", w))
-    for w in ordered:
+    plan, skipped, usable = [], [], []
+    for w in sorted(walls, key=lambda w: (rows[w].get("id") or "", w)):
         d = rows[w].get("details") or {}
-        ops = sorted(by_wall.get(w, []), key=lambda o: o.get("center_offset_m") or 0.0)
+        ops = by_wall.get(w, [])
         label = rows[w].get("id") or w
         if not ops:
             continue
@@ -290,9 +317,26 @@ def build_wall_section_plan(gw, port, story, mode: str = "parallel", name_prefix
         if not u or not isinstance(t, (int, float)):
             skipped.append({"wall": label, "reason": "geometry unreadable"})
             continue
-        ux, uy, ln = u
+        if mode == "perpendicular":
+            skipped += [{"wall": label, "opening": o["guid"], "reason": "opening position unreadable"}
+                        for o in ops if not isinstance(o.get("center_offset_m"), (int, float))]
+            ops = [o for o in ops if isinstance(o.get("center_offset_m"), (int, float))]
+            if not ops:
+                continue
+        sign = -1 if sort_order == "x_then_y" and _runs_backwards(u, column_tolerance_m) else 1
+        ops = sorted(ops, key=lambda o: (sign * (o.get("center_offset_m") or 0.0), o.get("id") or "", o["guid"].lower()))
+        # to the millimetre, so that rounding inside Archicad does not decide between walls at one position
+        mid = tuple(round((float(b[k]) + float(e[k])) / 2, 3) for k in "xy")
+        usable.append({"guid": w, "id": rows[w].get("id") or "", "label": label, "details": d, "u": u, "t": t,
+                       "openings": ops, "mid": mid})
+    if sort_order == "x_then_y":
+        usable = _by_position(usable, column_tolerance_m)
+    n = start_number
+    for item in usable:
+        w, label, d, t, ops = (item[k] for k in ("guid", "label", "details", "t", "openings"))
+        ux, uy, ln = item["u"]
         nx, ny = -uy, ux  # left of the reference line
-        bx, by = float(b["x"]), float(b["y"])
+        bx, by = float(d["begCoordinate"]["x"]), float(d["begCoordinate"]["y"])
         if mode == "parallel":
             dist = offset_m + t  # beyond either face whichever side the reference line sits on
             sx, sy = bx - ux * margin_m - nx * dist, by - uy * margin_m - ny * dist
@@ -302,10 +346,7 @@ def build_wall_section_plan(gw, port, story, mode: str = "parallel", name_prefix
         else:
             sections = []
             for o in ops:
-                c = o.get("center_offset_m")
-                if not isinstance(c, (int, float)):
-                    skipped.append({"wall": label, "opening": o["guid"], "reason": "opening position unreadable"})
-                    continue
+                c = o["center_offset_m"]
                 cx, cy = bx + ux * c, by + uy * c
                 half = t + margin_m
                 sections.append({"wall": label, "wall_guid": w, "openings": [o["guid"]],
@@ -317,27 +358,38 @@ def build_wall_section_plan(gw, port, story, mode: str = "parallel", name_prefix
             if height_margin_m is not None and isinstance(h, (int, float)):
                 s["bottom_m"], s["top_m"] = round(z0 - height_margin_m, 6), round(z0 + h + height_margin_m, 6)
             s["name"] = f"{name_prefix}{n:02d}"
+            s["wall_midpoint"] = _pt(*item["mid"])
+            if "column" in item:
+                s["column"] = item["column"]
             n += 1
             plan.append(s)
     conflicts = [s["name"] for s in plan if s["name"] in existing]
     token = plan_token("sections", idx, mode, [(s["name"], s["start"], s["end"], s["depth_m"], s.get("bottom_m"),
                                                  s.get("top_m")) for s in plan])
-    return {"story": {"index": idx, "name": st.get("name")}, "mode": mode, "plan": plan, "skipped": skipped,
+    return {"story": {"index": idx, "name": st.get("name")}, "mode": mode, "sort_order": sort_order,
+            "column_tolerance_m": column_tolerance_m, "plan": plan, "skipped": skipped,
             "name_conflicts": conflicts, "unreadable": bad + obad, "plan_token": token}
 
 
 def preview_wall_sections_impl(gw, port, story, mode="parallel", name_prefix="WS-", offset_m=0.5, margin_m=0.3,
-                               opening_keywords=None, wall_guids=None, start_number=1, height_margin_m=0.5) -> dict:
+                               opening_keywords=None, wall_guids=None, start_number=1, height_margin_m=0.5,
+                               sort_order="x_then_y", column_tolerance_m=COLUMN_TOLERANCE_M) -> dict:
     project = project_identity(gw, port)
     inputs = (story, mode, name_prefix, offset_m, margin_m, opening_keywords, wall_guids, start_number,
-              height_margin_m)
+              height_margin_m, sort_order, column_tolerance_m)
     p = build_wall_section_plan(gw, port, *inputs)
     token = issue_preview(gw, port, project, "wall_sections", inputs, p)
     return p | {"plan_token": token, "preview_only": True,
                 "note": ("Computed from a read of the model; nothing changed (CreateSections has no dryRun). Each "
                          "section looks to the left of start→end. Parallel lines sit offset_m plus one wall "
                          "thickness from the reference line so they clear the wall whichever side it is on. "
-                         "bottom_m and top_m limit the height, measured from project zero.") + SINGLE_USE_NOTE}
+                         "bottom_m and top_m limit the height, measured from project zero. Each row of plan gives "
+                         "the number (name) and the wall it belongs to. ") +
+                ("Numbers run from left to right, then from top to bottom, by wall_midpoint: the midpoint of the "
+                 "reference line in project coordinates, not in a rotated view. Walls whose midpoints are within "
+                 "column_tolerance_m in X are one column." if sort_order == "x_then_y" else
+                 "Numbers follow the element ID of the wall, then the opening position from the start of the wall.") +
+                SINGLE_USE_NOTE}
 
 
 def apply_wall_sections_impl(gw, port, plan_token_: str) -> dict:
@@ -692,13 +744,17 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
     def preview_wall_sections(port: int, story: str, mode: str = "parallel", name_prefix: str = "WS-",
                               offset_m: float = 0.5, margin_m: float = 0.3, opening_keywords: list[str] | None = None,
                               wall_guids: list[str] | None = None, start_number: int = 1,
-                              height_margin_m: float | None = 0.5) -> dict:
+                              height_margin_m: float | None = 0.5, sort_order: str = "x_then_y",
+                              column_tolerance_m: float = COLUMN_TOLERANCE_M) -> dict:
         """Preview sections for the straight walls of one story that host openings (optionally only openings whose
         library part matches opening_keywords, or only wall_guids). mode="parallel": one section per wall looking
         at it; "perpendicular": one section across the wall through each opening. The height is
-        limited to the wall plus height_margin_m above and below (null: unlimited). Nothing changes."""
+        limited to the wall plus height_margin_m above and below (null: unlimited). sort_order="x_then_y" numbers by
+        the midpoint of the walls in plan, left to right, then top to bottom within column_tolerance_m in X;
+        "element_id" numbers by the element ID of the wall. Nothing changes."""
         return preview_wall_sections_impl(gateway_provider(), port, story, mode, name_prefix, offset_m, margin_m,
-                                          opening_keywords, wall_guids, start_number, height_margin_m)
+                                          opening_keywords, wall_guids, start_number, height_margin_m, sort_order,
+                                          column_tolerance_m)
 
     def apply_wall_sections(port: int, plan_token: str) -> dict:
         """Apply the preview from preview_wall_sections using its single-use plan_token and the same port.

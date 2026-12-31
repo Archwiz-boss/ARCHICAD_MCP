@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "牆面開口剖面批次建立（Archicad）"
 status: draft
-generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T00:32:00+08:00" }
+generated: { by: claude-code/claude-opus-5-6, at: "2026-12-31T14:22:00+08:00" }
 sources:
   - id: bim-wall-section
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/.claude/skills/wall-section-batch/SKILL.md
@@ -13,7 +13,7 @@ sources:
 name: wall-section-batch-archicad
 description: "為一層樓有開口（門窗、套管）的直牆批次建立剖面：平行模式每道牆一個朝向牆面的剖面，垂直模式每個開口一個橫切剖面。先預覽座標與命名，確認後建立，再到專案對應表核對。使用者要批次建立套管剖面、牆面剖面時讀這份。"
 metadata:
-  version: "1.3"
+  version: "1.4"
   created: "2026-12-21"
   updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
@@ -31,7 +31,28 @@ metadata:
 
 ## 命名
 
-先問使用者前綴與起始號碼，預設 `WS-01` 起。排序依牆的 Element ID，再依開口沿牆的位置。專案對應表已有同名剖面就列為名稱衝突，**有衝突不寫入**。
+先問使用者前綴與起始號碼，預設 `WS-01` 起。專案對應表已有同名剖面就列為名稱衝突，**有衝突不寫入**。
+
+### 編號順序
+
+`sort_order` 決定流水號怎麼排：
+
+| 值 | 排法 |
+|---|---|
+| `x_then_y`（預設） | 照平面位置：先由左到右，再由上到下 |
+| `element_id` | 依牆的 Element ID；垂直模式同一道牆內依開口離牆起點的距離 |
+
+`x_then_y` 的規則：
+
+1. **牆的位置**取參考線起點與終點的中點，用專案座標（X 向右、Y 向上），取到 mm。視圖有旋轉時，畫面上的左右會和編號不同。
+2. **先分欄**：中點由左到右看，和該欄最左邊那道牆的 X 相差不超過 `column_tolerance_m` 的牆算同一欄。量的是和第一道牆的距離，不是和隔壁那道的距離，所以一排靠得很近的牆不會一道接一道全併成一欄。只有會建立剖面的牆參加分欄。
+3. **同一欄內由上到下**（Y 大的在前）。
+4. **位置相同時**依序比 X、Element ID、GUID，重跑的結果一致。
+5. **垂直模式**同一道牆內的開口也由左到右；牆的兩端落在同一欄（X 相差不超過 `column_tolerance_m`，而且上下方向較長）時由上到下。開口位置相同時比開口的 Element ID，再比 GUID。
+
+`column_tolerance_m` 預設 0.5 m。這是**本專案提出的值，不是上游的數值，待使用者核對**：上游直接比兩個中點的 X，沒有容差，上下對齊的兩道牆只要差幾 mm，就會變成左邊的先編。0.5 m 大於一般牆厚與參考線位置（牆面、中心）造成的偏差，小於一般房間的寬度，不會把相鄰兩排牆併成一欄。設為 0 就和上游一樣直接比 X。從第一道牆量起、不逐道串接，依據是上游 `section-auto-numbering.md` 的防橋接（Chaining）原則。
+
+預覽的每一列寫明編號（`name`）、牆（`wall`、`wall_guid`）、中點（`wall_midpoint`）與第幾欄（`column`），給使用者核對編號對應哪道牆。
 
 ## 幾何
 
@@ -68,7 +89,7 @@ metadata:
 | 上游（Revit）的步驟 | 本專案（Archicad）現況 | 差異的原因 | 說明 |
 |---|---|---|---|
 | Step 1：先問命名前綴 | `direct` 問前綴與起始號碼，預設 `WS-` 起 | 無 | |
-| Step 1：流水號排序 `x_then_y`（預設）、`y_then_x` 或 `creation` | `approximate` 固定依牆的 Element ID，再依開口沿牆的位置 | 原因不明 | |
+| Step 1：流水號排序 `x_then_y`（預設）、`y_then_x` 或 `creation` | `approximate` 預設 `x_then_y`，另有 `element_id`；沒有 `y_then_x` 與 `creation` | 刻意改 | 同樣取牆位置線的中點、先比 X。差別有二：上游同一個 X 由下往上（Y 小的在前），本專案依使用者決定由上到下；上游沒有容差，本專案有可調的 `column_tolerance_m`。見本檔「編號順序」段。`element_id` 是本專案原本的排法。 |
 | Step 2：確認目前視圖，只處理視圖範圍內的牆 | `approximate` 改由使用者指定樓層，可再用牆 GUID 縮小範圍 | 原因不明 | |
 | 長度小於 `minWallLength` `500` mm 的牆不處理（上游記錄的檢討值（須核驗）） | `unsupported` 沒有最短牆長條件 | 還沒做 | |
 | Step 3：取得結構連結模型（ST、RC），牆取自連結模型 | `unsupported` 只處理本模型的牆；熱連結內的牆列為 skipped | 還沒做 | Revit Link 在 Archicad 最接近 Hotlink Module（上游 `archicad-terminology-map.md`）。 |

@@ -121,9 +121,9 @@ def test_place_views_preview_apply(model):
 
 def test_wall_sections_parallel(model):
     p = sheets.preview_wall_sections_impl(model, 1, "1F")
-    assert [s["wall"] for s in p["plan"]] == ["W1", "W2"]
+    assert [s["wall"] for s in p["plan"]] == ["W2", "W1"]  # midpoints (0, 2.5) and (5, 0): left to right
     assert {s["reason"] for s in p["skipped"]} == {"hotlinked", "not a straight wall"}
-    s1 = p["plan"][0]
+    s1 = p["plan"][1]
     assert s1["start"] == {"x": -0.3, "y": -0.7} and s1["end"] == {"x": 10.3, "y": -0.7}
     assert math.isclose(s1["depth_m"], 1.2)
     assert p["name_conflicts"] == ["WS-02"]
