@@ -26,6 +26,6 @@ Method: `references/opening-count-by-zone.md`.
 ## Rules
 
 - An opening touching an excluded zone on either side is excluded; do not override this.
-- `opening_width_sum_m` is opening width in metres, not threshold length. Ask the user for the length source before computing lengths.
+- Give counts only by default, grouped by library part name. `opening_width_sum_m` is opening width in metres, not threshold length. When lengths are wanted, ask for the size source in each case before computing.
 - Openings with no zone on either side are not counted and are not blockers; list them so the user can check zone coverage.
 - Every number in the answer comes from this turn's tool output.

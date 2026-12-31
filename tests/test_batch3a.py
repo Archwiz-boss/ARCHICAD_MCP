@@ -54,8 +54,10 @@ def test_detectors(model):
 
 def test_tall_walls(model):
     out = checks.find_tall_walls_impl(model, 1, "1F", wall_keywords=["TYPE"], exclude_zone_keywords=["樓梯"])
-    assert [w["id"] for w in out["walls"]] == ["TYPE-A", "TYPE-F"]
-    assert out["filtered_out"] == 1 and out["zones"] == ["101 辦公室"]
+    listed = out["walls"] + out["walls_only_excluded_zones"]
+    assert sorted(w["id"] for w in listed) == ["TYPE-A", "TYPE-B", "TYPE-F"]
+    assert out["filtered_out"] == 0 and out["zones"] == ["101 辦公室", "102 會議室"]
+    assert out["removed_zones"] == ["103 樓梯間"]
     out = checks.find_tall_walls_impl(model, 1, "1F", min_height_m=7.2)
     assert {w["id"] for w in out["walls"]} == {"TYPE-F", "TYPE-B"}
 

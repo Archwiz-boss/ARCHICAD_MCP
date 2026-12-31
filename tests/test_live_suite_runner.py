@@ -115,8 +115,10 @@ def model():
     ac.add_property(g(111), "MCP-LIVE", "Area B", value_type="Real", measure="Area")
     for num, height in [(1, 7.0), (2, 3.0)]:
         ac.add_element(g(num + 1), "Wall", eid=f"MCP-LIVE-W{num}", details={"height": height,
-                       "geometryType": "Straight", "begCoordinate": {"x": 0, "y": 0},
+                       "geometryType": "Straight", "bottomOffset": 0.0, "begCoordinate": {"x": 0, "y": 0},
                        "endCoordinate": {"x": 6, "y": 0}})
+    ac.add_property(g(127), "General", "Top elevation to home story", builtin="General_TopElevationToHomeStory")
+    ac.elements[g(1)]["props"][g(127)] = "3.0"
     ac.zone_related = {g(1): [g(2)]}
     ac.relations = {g(1): {"zoneRelations": {"wallParts": [{"elementId": {"guid": g(2)}}]}}}
     ac.add_element(g(4), "Text", details={"text": "MCP-LIVE-TEXT-OLD"})  # Archicad 28 Text has no Element ID
@@ -205,7 +207,9 @@ def add_write_fixtures(ac):
                                          "width": 1.0, "height": 2.1, "centerOffset": offset}, eid=eid)
         ac.elements[g(n)]["details"]["sillHeight"] = 0.0
         ac.relations[g(n)] = {"openingRelations": {"toRoom": {"guid": g(30)}}}
-    ac.add_property(g(127), "General", "Top elevation to home story", builtin="General_TopElevationToHomeStory")
+    ac.relations[g(30)] = {"zoneRelations": {"wallParts": [
+        {"elementId": {"guid": g(w)}, "begDistance": 0.0, "endDistance": 4.0} for w in (31, 33)]}}
+    ac.elements[g(30)]["details"] |= {"bottomOffset": 0.0, "floorThickness": 0.0}
     ac.elements[g(30)]["props"][g(127)] = "3.0"
     for n, wall, libpart, offset, eid in [(35, 31, "MCP-LIVE-橫拉窗", 3.0, "MCP-LIVE-SF1"),
                                           (36, 33, "MCP-LIVE-橫拉固定組合窗", 1.0, "MCP-LIVE-SF2")]:
