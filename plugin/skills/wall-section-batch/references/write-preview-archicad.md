@@ -58,7 +58,7 @@ metadata:
 |---|---|---|
 | 同位置、同尺寸 | `duplicates`，`kind` 為 `same place and size` | 不建，除非使用者點名 |
 | 同位置、尺寸不同 | `duplicates`，`kind` 為 `same place, other size` | 不建，除非使用者點名 |
-| 部分重疊（長短不同的共線軸線或梁、蓋到一部分的板件、同一平面位置而高程不同的梁） | `overlaps` | 照建，只提醒 |
+| 部分重疊（長短不同的共線軸線或梁、蓋到一部分的板件、上下兩支梁身不重疊的梁、弧形梁或斜梁） | `overlaps` | 照建，只提醒 |
 | 個別現有元件讀不到 | `unreadable_existing` 的數量，`note` 最前面有警告 | 照建，但不能說沒有重複 |
 
 位置比法與容差見 [重複的軸線](grid-setout-archicad.md#重複的軸線)、[重複的板件](facade-panels-archicad.md#重複的板件)、[重複的柱](dxf-column-beam-import-archicad.md#重複的柱) 與 [重複的梁](dxf-column-beam-import-archicad.md#重複的梁)。

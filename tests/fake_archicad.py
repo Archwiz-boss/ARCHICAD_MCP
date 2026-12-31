@@ -184,7 +184,10 @@ class FakeArchicad:
             if e is None:
                 rows.append({"error": {"code": -2130313115, "message": "Failed to get the details of element"}})
                 continue
-            row = {"type": e["type"], "floorIndex": float(e["floorIndex"])}
+            # As Tapir: with fields, only the fields that are asked for come back, type and floorIndex too.
+            asked = p.get("fields")
+            row = {k: v for k, v in (("type", e["type"]), ("floorIndex", float(e["floorIndex"])))
+                   if not asked or k in asked}
             if (self.header_only_elsewhere and e.get("database")
                     and (not p.get("readFromOtherDatabases") or e["database"] in self.unopened)):
                 rows.append(row | {"fromOtherDatabase": True})

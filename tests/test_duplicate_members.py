@@ -309,8 +309,9 @@ def test_a_beam_that_is_there_is_listed_and_not_created(gw, start, end, z, dista
     assert ys(p) == [0.0, 8.0] and (p["to_create"], p["not_created"], p["count"], p["plan_total"]) == (2, 1, 2, 2)
     [d] = p["duplicates"]
     assert (d["item"], d["start"], d["create"], d["kind"]) == (2, {"x": 0.0, "y": 4.0}, False, "same place and size")
-    assert d["existing"] == [{"guid": g(50), "id": "G2", "distance_m": pytest.approx(distance, abs=1e-6), "same_size": True}]
-    assert "1 of 3 are not created" in p["note"] and p["overlaps"] == []
+    assert d["existing"] == [{"guid": g(50), "id": "G2", "distance_m": pytest.approx(distance, abs=1e-6), "same_size": True,
+                              "level_difference_m": pytest.approx(z - 3.0)}]
+    assert "1 of 3 are not created" in p["note"] and p["overlaps"] == [] and p["other_level_not_created"] == 0
     assert apply_beams(gw, p)["success"]
     assert [b["begCoordinate"]["y"] for b in written(gw, "CreateBeams")] == [0.0, 8.0]
 
@@ -325,18 +326,183 @@ def test_beams_of_another_story_or_farther_away_are_no_duplicates(gw):
     assert apply_beams(gw, p)["created"] == 3
 
 
-@pytest.mark.parametrize("z, crosses", [(2.4, False), (3.6, False), (1.0, False), (2.7, True), (3.3, True), (2.949, True)])
-def test_a_beam_at_another_level_is_a_reminder_and_is_created(gw, z, crosses):
-    """An upper and a lower beam at one place in plan are two beams. Which is which is not decided here."""
-    add_beam(gw, g(50), (6, 4), (0, 4), z, eid="LOW")
+@pytest.mark.parametrize("z, more", [(2.4, {}), (3.6, {}), (1.0, {}), (3.3, {"anchorPoint": "BottomCenter"}),
+                                     (3.3, {"anchorPoint": "Center", "segments": [{"geometry": {"width": 0.3, "height": 0.4}}]}),
+                                     (2.7, {"segments": []}), (3.3, {"segments": 1})], ids=str)
+def test_a_beam_above_or_below_another_is_a_reminder_and_is_created(gw, z, more):
+    """An upper and a lower beam at one place in plan are two beams. The new one hangs below its reference line (3.0 to
+    2.4); the existing one lies where its anchor says, and one whose depth is not known cannot be said to cross."""
+    add_beam(gw, g(50), (6, 4), (0, 4), z, eid="LOW", **more)
     p = beams(gw)
     assert ys(p) == [0.0, 4.0, 8.0] and p["duplicates"] == [] and p["not_created"] == 0
     [o] = p["overlaps"]
     assert o["item"] == 2 and o["existing"] == [
-        {"guid": g(50), "id": "LOW", "level_difference_m": pytest.approx(z - 3.0), "same_place_in_plan": True}
-        | ({"crosses_in_height": True} if crosses else {})]
+        {"guid": g(50), "id": "LOW", "level_difference_m": pytest.approx(z - 3.0), "same_place_in_plan": True}]
     assert p["same_place_other_level"] == 1 and "may be an upper and a lower beam" in p["note"]
     assert apply_beams(gw, p)["created"] == 3
+
+
+@pytest.mark.parametrize("z, more", [(2.7, {}), (3.3, {}), (2.949, {}), (3.59, {}), (2.41, {}),
+                                     (2.2, {"anchorPoint": "BottomCenter"}), (2.5, {"anchorPoint": "MiddleLeft"}),
+                                     (3.3, {"width": 0.5})], ids=str)
+def test_a_beam_at_another_level_that_shares_height_is_not_created(gw, z, more):
+    """Most likely the same beam at another level: listed, and created only when the user names it."""
+    add_beam(gw, g(50), (6, 4.02), (0, 4), z, eid="SAME", **more)
+    p = beams(gw)
+    assert ys(p) == [0.0, 8.0] and p["overlaps"] == [] and (p["not_created"], p["other_level_not_created"]) == (1, 1)
+    [d] = p["duplicates"]
+    assert d["item"] == 2 and d["create"] is False and d["kind"] == (
+        "same place, other size" if "width" in more else "same place and size")
+    assert d["existing"] == [{"guid": g(50), "id": "SAME", "distance_m": pytest.approx(0.02, abs=1e-6),
+                              "same_size": "width" not in more, "level_difference_m": pytest.approx(z - 3.0),
+                              "crosses_in_height": True}]
+    assert "would share some height" in p["note"]
+    q = beams(gw, approved_duplicates=[d["approval_id"]])
+    assert ys(q) == [0.0, 4.0, 8.0] and apply_beams(gw, q)["created"] == 3
+    assert {b["zCoordinate"] for b in written(gw, "CreateBeams")} == {3.0}  # at its own level, not that of the other
+
+
+def test_the_approval_of_a_beam_that_shares_height_ends_with_its_level(gw):
+    add_beam(gw, g(50), (0, 4), (6, 4), 2.7)
+    seen = beams(gw)["duplicates"][0]["approval_id"]
+    for other in ({"level_m": 3.1}, {"height_m": 0.65}):
+        assert beams(gw, **other)["not_created"] == 1
+        with pytest.raises(ArchicadDataError, match="ids that no duplicate has now"):
+            beams(gw, approved_duplicates=[seen], **other)
+    gw.elements[g(50)]["details"]["anchorPoint"] = "Center"  # its body moves up, still crossing
+    with pytest.raises(ArchicadDataError, match="ask the user again"):
+        beams(gw, approved_duplicates=[seen])
+
+
+@pytest.mark.parametrize("bent, name", [({"arcAngle": 1.0}, "curved in plan"), ({"beamShape": "HorizontallyCurved"}, "curved in plan"),
+                                        ({"isSlanted": True}, "slanted or curved in height"),
+                                        ({"slantAngle": 0.2}, "slanted or curved in height"),
+                                        ({"verticalCurveHeight": 0.3}, "slanted or curved in height"),
+                                        ({"beamShape": "VerticallyCurved"}, "slanted or curved in height"),
+                                        ({"arcAngle": "1"}, "curved in plan")], ids=str)
+@pytest.mark.parametrize("z", [3.0, 2.7])
+def test_the_ends_of_a_curved_or_slanted_beam_are_a_reminder_only(gw, bent, name, z):
+    add_beam(gw, g(50), (0, 4), (6, 4), z, eid="ARC", **bent)
+    p = beams(gw)
+    assert ys(p) == [0.0, 4.0, 8.0] and p["duplicates"] == [] and p["not_created"] == 0
+    [o] = p["overlaps"]
+    assert o["existing"] == [{"guid": g(50), "id": "ARC", "level_difference_m": pytest.approx(z - 3.0),
+                              "same_place_in_plan": True, "curved_or_slanted": name}]
+    assert (p["curved_or_slanted"], p["same_place_other_level"]) == (1, 0) and "Only its two ends were compared" in p["note"]
+    gw.elements[g(50)]["details"]["zCoordinate"] = z + 0.01  # still what the preview stands on
+    with pytest.raises(ArchicadDataError, match=REFUSED):
+        apply_beams(gw, p)
+
+
+def test_a_straight_beam_with_explicit_zeros_is_still_a_duplicate(gw):
+    add_beam(gw, g(50), (0, 4), (6, 4), arcAngle=0.0, isSlanted=False, slantAngle=0.0, verticalCurveHeight=0,
+             beamShape="Straight", anchorPoint="TopCenter")
+    assert beams(gw)["not_created"] == 1
+
+
+# ---- short beams ---------------------------------------------------------------
+
+def short(x0, y0, x1, y1, **more):
+    return {"start": {"x": x0, "y": y0}, "end": {"x": x1, "y": y1}} | more
+
+
+def test_short_beams_that_only_meet_at_an_end_are_both_created(gw):
+    """Drawn in millimetres: 40 mm along x and 20 mm along y from one point. Both ends of one are within 50 mm of
+    both ends of the other, but they are two beams."""
+    p = beams(gw, [short(0, 0, 0.04, 0), short(0, 0, 0, 0.02), short(0, 0, 0.03, 0.03)])
+    assert (p["to_create"], p["not_created"], p["duplicates"]) == (3, 0, [])
+    add_beam(gw, g(50), (0, 0), (0, 0.04))
+    add_beam(gw, g(51), (0.04, 0), (0, 0))
+    q = beams(gw, [short(0, 0, 0.04, 0), short(0, 0, 0.03, 0.03)])
+    assert [(d["item"], d["existing"][0]["guid"]) for d in q["duplicates"]] == [(1, g(51))] and q["to_create"] == 1
+
+
+@pytest.mark.parametrize("other, same", [((0, 0, 0.04, 0), True), ((0.04, 0, 0, 0), True), ((0.01, 0.002, 0.045, 0.004), True),
+                                         ((0, 0, 0.04, 0.012), False), ((0, 0, 0.11, 0), False)],
+                         ids=["same", "other way round", "3 degrees", "17 degrees", "longer than 100 mm"])
+def test_short_beams_are_one_beam_only_in_the_same_direction(gw, other, same):
+    p = beams(gw, [short(0, 0, 0.04, 0), short(*other)])
+    assert p["not_created"] == int(same)
+
+
+# ---- an approval is for the row the user saw -----------------------------------------
+
+def test_a_column_approval_ends_when_the_row_is_another_one(gw):
+    add_column(gw, g(50), 0.0)
+    row = col(0.0, id="C1", angle=0.5)
+    seen = columns(gw, [row, col(6.0)])["duplicates"][0]["approval_id"]
+    # the same rows in another order, and the mark given as label
+    q = columns(gw, [col(9.0), col(6.0), col(0.0, label="C1", angle=0.5)], approved_duplicates=[seen])
+    assert [c["id"] for c in q["plan"]] == [None, None, "C1"]
+    for other in ({"id": "C2"}, {"id": None}, {"angle": 1.57}, {"angle": 0.0}, {"width": 0.5}, {"round": True}, {"x": 0.01}):
+        with pytest.raises(ArchicadDataError, match="ids that no duplicate has now"):
+            columns(gw, [col(6.0), row | other], approved_duplicates=[seen])
+    assert not gw.writes
+
+
+def test_a_beam_approval_ends_when_the_row_is_another_one(gw):
+    add_beam(gw, g(50), (0, 0), (6, 0))
+    row = beam(0.0, id="B1")
+    seen = beams(gw, [row, beam(4.0)])["duplicates"][0]["approval_id"]
+    q = beams(gw, [beam(9.0), beam(4.0), row], approved_duplicates=[seen])
+    assert [b["id"] for b in q["plan"]] == [None, None, "B1"]
+    for other in ({"id": "B2"}, {"id": None}, {"width": 0.4}, {"height": 0.7}, {"end": {"x": 6.01, "y": 0.0}}):
+        with pytest.raises(ArchicadDataError, match="ids that no duplicate has now"):
+            beams(gw, [beam(4.0), row | other], approved_duplicates=[seen])
+    assert not gw.writes
+
+
+# ---- Archicad answers with the fields that were asked for, and with forms that are not expected ---------
+
+@pytest.mark.parametrize("kind", ["Column", "Beam"])
+def test_the_story_of_existing_elements_is_asked_for(gw, kind):
+    """Tapir gives only the fields that are named, so the story has to be one of them."""
+    asked = []
+    details = gw._t_GetDetailsOfElements
+    gw._t_GetDetailsOfElements = lambda p: asked.append(p.get("fields")) or details(p)
+    if kind == "Column":
+        add_column(gw, g(50), 6.0)
+        p = columns(gw)
+    else:
+        add_beam(gw, g(50), (0, 4), (6, 4))
+        p = beams(gw)
+    assert (p["not_created"], p["unreadable_existing"]) == (1, 0)
+    assert {"type", "floorIndex", "details"} <= set(asked[0])
+
+
+def test_the_fake_gives_only_the_fields_asked_for(gw):
+    add_column(gw, g(50), 6.0, eid="C")
+    ask = lambda fields: gw.tapir(1, "GetDetailsOfElements", {  # noqa: E731
+        "elements": [{"elementId": {"guid": g(50)}}]} | ({"fields": fields} if fields else {}))["detailsOfElements"][0]
+    assert set(ask(["details"])) == {"details"} and set(ask(["id"])) == {"id"}
+    assert set(ask(["type", "floorIndex"])) == {"type", "floorIndex"}
+
+
+@pytest.mark.parametrize("segments", [1, {"0": {}}, "x", [1], [None], [[]], None], ids=str)
+def test_details_in_another_form_keep_the_place_and_lose_the_size(gw, segments):
+    add_column(gw, g(50), 6.0, segments=segments)
+    add_beam(gw, g(51), (0, 4), (6, 4), segments=segments)
+    for p in (columns(gw), beams(gw)):
+        [d] = p["duplicates"]
+        assert d["kind"] == "same place, other size" and p["unreadable_existing"] == 0
+
+
+@pytest.mark.parametrize("broken", [{"begCoordinate": 1}, {"endCoordinate": "x"}, {"zCoordinate": [3.0]},
+                                    {"begCoordinate": {"x": [0], "y": 4}}], ids=str)
+def test_a_beam_whose_place_is_in_another_form_is_counted(gw, broken):
+    add_beam(gw, g(50), (0, 4), (6, 4), **broken)
+    p = beams(gw)
+    assert (p["unreadable_existing"], p["not_created"]) == (1, 0) and p["plan_token"]
+
+
+def test_a_beam_moved_in_plan_and_in_height_is_told_by_the_distance_of_its_ends(gw):
+    """40 mm in plan and 40 mm in height are 56.6 mm: more than 50, so no duplicate by the ends. The two share height,
+    so it is not created all the same."""
+    add_beam(gw, g(50), (0, 4.04), (6, 4.04), 3.04)
+    p = beams(gw)
+    [d] = p["duplicates"]
+    assert d["existing"][0]["distance_m"] == pytest.approx(0.04) and d["existing"][0]["level_difference_m"] == 0.04
+    assert d["existing"][0]["crosses_in_height"] is True and p["other_level_not_created"] == 1
 
 
 @pytest.mark.parametrize("other", [{"width": 0.4}, {"height": 0.7}, {"segments": []},
