@@ -352,3 +352,27 @@ def test_balcony_zone_of_another_story_is_still_outdoors():
     door = {o["id"]: o for o in numbered(out)["101"]["openings"]}["D1"]
     assert door["adjoins_outdoor_zone"]["number"] == "102"
     assert [z["number"] for z in out["outdoor_zones"]] == ["102"]
+
+
+def test_same_zone_flag_follows_the_final_result_beside_a_balcony():
+    p = corridor_plan()                                 # the corridor has no wall part
+    p.opening(22, 1, "SAME", ROOM, ROOM, etype="Door")
+    out = p.run()
+    assert "SAME" not in ids(numbered(out)["101"])
+    assert out["interior_openings_skipped"] == 1
+    assert {o["id"]: o["skipped_as_interior"] for o in out["same_zone_both_sides"]["openings"]} == {"SAME": True}
+
+
+@pytest.mark.parametrize("empty", [None, ""])
+def test_opening_without_owner_does_not_match_a_wall_part_without_wall(empty):
+    p = balcony_plan()
+    p.opening(22, 1, "LOOSE", etype="Door")
+    owner = {} if empty is None else {"ownerElementId": {"guid": empty}}
+    details = p.m.elements[g(22)]["details"]
+    details.pop("ownerElementId")
+    details.update(owner)
+    p.parts[ROOM].append({"elementId": {} if empty is None else {"guid": empty}, "begDistance": 0, "endDistance": 1})
+    out = p.run()
+    assert out["openings_without_zone"] == 1
+    assert "unrelated_openings_on_zone_walls" not in out
+    assert not any("unrelated_openings_on_zone_walls" in w for w in out["warnings"])

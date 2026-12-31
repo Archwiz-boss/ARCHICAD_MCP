@@ -125,11 +125,13 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
     # A wall base is given above the wall's own home story, a zone top above the zone's: bring both to the zone's story.
     wall_base = heights.wall_bases(dict(zip(owners, owner_details)), idx, levels)
 
-    outdoor_walls = {same(ac.guid_of(wp)) for z, rel in zrel.items() if z in outdoor
-                     for wp in (rel or {}).get("wallParts") or []}
+    outdoor_walls = {same(w) for z, rel in zrel.items() if z in outdoor
+                     for wp in (rel or {}).get("wallParts") or [] if (w := ac.guid_of(wp))}
     outdoor_parts: dict[str, list[tuple[str, float, float]]] = defaultdict(list)
     for z, rel in zrel.items():
         for wp in ((rel or {}).get("wallParts") or []) if z in outdoor else []:
+            if not ac.guid_of(wp):
+                continue
             outdoor_parts[same(ac.guid_of(wp))].append(
                 (z, float(wp.get("begDistance") or 0.0), float(wp.get("endDistance") or 0.0)))
     indoor = [zone_rows[z].get("details") or {} for z in zone_ids if z not in outdoor]
@@ -139,7 +141,8 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
     per_zone: dict[str, list[dict]] = defaultdict(list)
     interior, no_zone, same_zone = 0, 0, []
     outdoor_only, used_outdoor, unrelated = [], {}, []
-    zoned_walls = {same(ac.guid_of(wp)) for rel in zrel.values() for wp in (rel or {}).get("wallParts") or []}
+    zoned_walls = {same(w) for rel in zrel.values() for wp in (rel or {}).get("wallParts") or []
+                   if (w := ac.guid_of(wp))}
     for oid, o in openings.items():
         rel = orel.get(oid) or {}
         sides = [same(s) for s in ((rel.get("fromRoom") or {}).get("guid"), (rel.get("toRoom") or {}).get("guid")) if s]
@@ -161,13 +164,6 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                                  "owner_wall_has_room_zone": owner is not None and bool(wall_zones.get(owner))})
             continue
         one_side = len(rooms) == 1
-        if len(sides) == 2 and sides[0] == sides[1] and sides[0] in zone_rows:
-            d = zone_rows[sides[0]].get("details") or {}
-            if not keyword_hit(f"{d.get('numberStr') or ''} {d.get('name') or ''}".strip(), kw):
-                w, h = heights.finite_number(o["width_m"]), heights.finite_number(o["height_m"])
-                area = None if w is None or h is None else w * h
-                same_zone.append(same_zone_row(o | {"width_m": w, "height_m": h}, area, sides[0], d)
-                                 | {"skipped_as_interior": not wall_one_side})
         # A balcony changes the reading only of the openings related to it. For the others on its wall, the wall stays
         # two-sided while an indoor zone may be across it.
         if wall_one_side and beyond is None and owner in outdoor_walls:
@@ -183,6 +179,17 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                           and None not in room_sides
                           and _side(wall_d.get(owner, {}), zone_rows[z].get("details") or {}, beg, end)
                           not in (None, *room_sides)), None)
+        skipped = not (wall_one_side or one_side)  # the final reading: nothing below changes it
+        if len(sides) == 2 and sides[0] == sides[1] and sides[0] in zone_rows:
+            d = zone_rows[sides[0]].get("details") or {}
+            if not keyword_hit(f"{d.get('numberStr') or ''} {d.get('name') or ''}".strip(), kw):
+                w, h = heights.finite_number(o["width_m"]), heights.finite_number(o["height_m"])
+                area = None if w is None or h is None else w * h
+                same_zone.append(same_zone_row(o | {"width_m": w, "height_m": h}, area, sides[0], d)
+                                 | {"skipped_as_interior": skipped})
+        if skipped:
+            interior += 1
+            continue
         if wall_one_side and one_side and beyond:
             evidence = ("exterior candidate: every room zone along the owner wall is on one side of it, and the other "
                         "side of the opening is the outdoor zone in adjoins_outdoor_zone")
@@ -192,11 +199,8 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         elif wall_one_side and one_side:
             evidence = ("exterior candidate: every zone along the owner wall is on one side of it, "
                         "and the other side of the opening has no zone")
-        elif wall_one_side or one_side:
-            evidence = "uncertain: only one of the two exterior signals holds"
         else:
-            interior += 1
-            continue
+            evidence = "uncertain: only one of the two exterior signals holds"
         adjoins = {"adjoins_outdoor_zone": {k: beyond[k] for k in ("guid", "number", "name")}} if beyond else {}
         if maybe:
             adjoins = {"may_adjoin_outdoor_zone": {k: maybe[k] for k in ("guid", "number", "name")}}
