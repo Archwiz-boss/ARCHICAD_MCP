@@ -43,8 +43,8 @@ def test_one_mark_with_two_sizes_is_pointed_out():
 @pytest.mark.parametrize("rows, size, message", [
     ([beam(0, id="B1", width=0.3)], (), "Beam 1 .B1. has no height"),
     ([beam(0, width=0.3, height=0.6), beam(1, height=0.6)], (), "Beam 2 .no mark. has no width"),
-    ([beam(0, id="B1", width=0.3, height=0)], (0.3, 0.6), "height must be > 0"),
-    ([beam(0)], (0, 0.6), "must be > 0"),
+    ([beam(0, id="B1", width=0.3, height=0)], (0.3, 0.6), "height must be a number > 0"),
+    ([beam(0)], (0, 0.6), "width_m must be a number > 0"),
 ])
 def test_a_missing_or_impossible_section_gives_no_token(rows, size, message):
     with pytest.raises(PreviewInputError, match=message):
@@ -69,3 +69,48 @@ def test_from_the_drawing_to_the_model(monkeypatch):
     assert sent.keys() == {"B1", "G1"}
     assert sent["B1"]["begCoordinate"] == {"x": 10.0, "y": 0.15} and sent["B1"]["endCoordinate"] == {"x": 16.0, "y": 0.15}
     assert sent["G1"]["begCoordinate"] == {"x": 18.2, "y": 1.0} and (sent["G1"]["width"], sent["G1"]["height"]) == (0.4, 0.8)
+
+
+BAD = [float("nan"), float("inf"), float("-inf")]
+
+
+@pytest.mark.parametrize("value", [*BAD, 0, -0.3, "0.3", True])
+@pytest.mark.parametrize("key", ["width", "height"])
+def test_an_impossible_section_is_refused(key, value):
+    rows = [beam(0, id="B1", **({"width": 0.3, "height": 0.6} | {key: value}))]
+    with pytest.raises(PreviewInputError, match=f"Beam 1 .B1.: {key}"):
+        preview(model(), rows)
+    with pytest.raises(PreviewInputError, match=f"{key}_m"):
+        preview(model(), [beam(0)], *(value if k == key else 0.5 for k in ("width", "height")))
+
+
+@pytest.mark.parametrize("value", [*BAD, None, "1"])
+def test_an_impossible_place_is_refused(value):
+    with pytest.raises(PreviewInputError, match="Beam 2 .no mark.: end x"):
+        preview(model(), [beam(0), {"start": {"x": 0, "y": 0}, "end": {"x": value, "y": 0}}], 0.3, 0.6)
+    with pytest.raises(PreviewInputError, match="dx_m"):
+        preview(model(), [beam(0)], 0.3, 0.6, dx_m=value)
+    with pytest.raises(PreviewInputError, match="level_m"):
+        dxf.preview_create_beams_impl(model(), 1, "1F", [beam(0)], value, 0.3, 0.6)
+
+
+def test_a_row_without_ends_is_refused():
+    with pytest.raises(PreviewInputError, match="Beam 1 .no mark.: start x"):
+        preview(model(), [{"x": 0.3, "y": 0.4, "width": 0.6, "depth": 0.8}], 0.3, 0.6)
+
+
+@pytest.mark.parametrize("key, value", [(k, v) for k in ("width", "depth") for v in (*BAD, 0, -0.4)]
+                         + [(k, v) for k in ("x", "y", "angle") for v in BAD])
+def test_an_impossible_column_is_refused(key, value):
+    column = {"x": 0, "y": 0, "width": 0.4, "depth": 0.5, "angle": 0.0, "label": "C1"} | {key: value}
+    with pytest.raises(PreviewInputError, match=f"Column 1 .C1.: {key}"):
+        dxf.preview_create_columns_impl(model(), 1, "1F", [column], 3.0, building_material="RC")
+
+
+@pytest.mark.parametrize("value", BAD)
+def test_an_impossible_column_height_or_offset_is_refused(value):
+    good = [{"x": -1, "y": -2, "width": 0.4, "depth": 0.5}]
+    for size, more, name in ((value, {}, "height_m"), (3.0, {"dy_m": value}, "dy_m")):
+        with pytest.raises(PreviewInputError, match=name):
+            dxf.preview_create_columns_impl(model(), 1, "1F", good, size, building_material="RC", **more)
+    assert dxf.preview_create_columns_impl(model(), 1, "1F", good, 3.0, building_material="RC")["plan_token"]

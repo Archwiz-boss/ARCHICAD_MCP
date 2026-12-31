@@ -404,6 +404,13 @@ def _story_level(gw, port, story) -> tuple[int, float, str | None]:
     return int(st["index"]), float(st.get("level") or 0.0), st.get("name")
 
 
+def _number(value, name: str, positive: bool = False):
+    """The value if it is a finite number (above 0 for a size); anything else gets no plan_token."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or (positive and value <= 0):
+        raise PreviewInputError(f"{name} must be a number{' > 0' if positive else ''}, not {value!r}.")
+    return value
+
+
 def _shift(p, dx, dy):
     return {"x": round(p["x"] + dx, 6), "y": round(p["y"] + dy, 6)}
 
@@ -425,17 +432,19 @@ def _build_columns_plan(gw, port, story, columns: list[dict], height_m: float, d
                                 building_material: str | None = None) -> dict:
     if not columns or len(columns) > MAX_ITEMS:
         raise PreviewInputError(f"Give 1 to {MAX_ITEMS} columns.")
-    if height_m <= 0:
-        raise PreviewInputError("height_m must be > 0.")
+    _number(height_m, "height_m", positive=True)
+    for key, value in (("dx_m", dx_m), ("dy_m", dy_m)):
+        _number(value, key)
     if not building_material and not favorite_name:
         raise PreviewInputError("Name a building_material (from list_building_materials) or a Column favorite. Without "
                                    "one the column takes the tool default, and a profile there ignores width and depth.")
     mat = _material(gw, port, building_material)
     idx, lvl, name = _story_level(gw, port, story)
     plan = []
-    for c in columns:
-        if not (c.get("width") and c.get("depth")):
-            raise PreviewInputError("Every column needs width and depth (metres).")
+    for n, c in enumerate(columns, start=1):
+        for key in ("x", "y", "width", "depth", "angle"):
+            _number(c.get(key, 0.0 if key == "angle" else None),
+                    f"Column {n} ({c.get('label') or c.get('id') or 'no mark'}): {key}", positive=key in ("width", "depth"))
         p = _shift(c, dx_m, dy_m)
         plan.append({"x": p["x"], "y": p["y"], "width": c["width"], "depth": c["depth"], "angle": c.get("angle", 0.0),
                      "round": bool(c.get("round")), "id": c.get("label") or c.get("id")})
@@ -506,17 +515,18 @@ def _beam_differences(want: dict, d: dict) -> dict:
             if (got[k] != v if isinstance(v, str) else _differs(got[k], v))}
 
 
+def _beam_name(n: int, beam: dict) -> str:
+    return f"Beam {n} ({beam.get('id') or 'no mark'})"
+
+
 def _beam_section(n: int, beam: dict, batch: dict) -> dict:
     """Width and height of one beam: its own, else the ones of the batch."""
     out = {}
     for key, default in batch.items():
         value = beam.get(key) if beam.get(key) is not None else default
         if value is None:
-            raise PreviewInputError(f"Beam {n} ({beam.get('id') or 'no mark'}) has no {key}, and no {key}_m is given for "
-                                    "the batch.")
-        if value <= 0:
-            raise PreviewInputError(f"Beam {n} ({beam.get('id') or 'no mark'}): {key} must be > 0.")
-        out[key] = value
+            raise PreviewInputError(f"{_beam_name(n, beam)} has no {key}, and no {key}_m is given for the batch.")
+        out[key] = _number(value, f"{_beam_name(n, beam)}: {key}", positive=True)
     return out
 
 
@@ -534,8 +544,15 @@ def _build_beams_plan(gw, port, story, beams: list[dict], level_m: float, width_
                               building_material: str | None = None) -> dict:
     if not beams or len(beams) > MAX_ITEMS:
         raise PreviewInputError(f"Give 1 to {MAX_ITEMS} beams.")
-    if any(v is not None and v <= 0 for v in (width_m, height_m)):
-        raise PreviewInputError("Beam width and height must be > 0.")
+    for key, value in (("width_m", width_m), ("height_m", height_m)):
+        if value is not None:
+            _number(value, key, positive=True)
+    for key, value in (("level_m", level_m), ("dx_m", dx_m), ("dy_m", dy_m)):
+        _number(value, key)
+    for n, b in enumerate(beams, start=1):
+        for end in ("start", "end"):
+            for axis in ("x", "y"):
+                _number((b.get(end) or {}).get(axis), f"{_beam_name(n, b)}: {end} {axis}")
     batch = {"width": width_m, "height": height_m}
     mat = _material(gw, port, building_material)
     idx, lvl, name = _story_level(gw, port, story)
