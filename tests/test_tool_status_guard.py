@@ -370,6 +370,29 @@ def test_cli_workflow_end_to_end(tmp_path, monkeypatch, capsys):
     assert guard.main(["--src", str(pkg), "--baseline", str(baseline_path)]) == 0
 
 
+def test_cli_preserves_already_recorded_reasons(tmp_path, monkeypatch):
+    pkg, live_tools = _make_mini_pkg(tmp_path)
+    baseline_path = tmp_path / "baseline.json"
+    monkeypatch.setattr(guard, "_load_live_tools", lambda: live_tools)
+    args = ["--src", str(pkg), "--baseline", str(baseline_path)]
+    assert guard.main(args + ["--record-live", "--all"]) == 0
+
+    alpha = pkg / "tools" / "alpha.py"
+    with alpha.open("a", encoding="utf-8") as stream:
+        stream.write("\n\ndef tool_isolated_impl(gw, value):\n    return 10 + value\n")
+    record = args + ["--no-behaviour-change", "--reason"]
+    assert guard.main(record + ["Reordered isolated addition."]) == 0
+    previous = guard.load_baseline(baseline_path)["versions"]["28"]["tool_isolated"]
+    assert previous["no_behaviour_change"]["reason"] == "Reordered isolated addition."
+
+    with alpha.open("a", encoding="utf-8") as stream:
+        stream.write("\n\ndef tool_a_impl(gw, value):\n    return OFFSET + ac.shared_calc(value)\n")
+    assert guard.main(record + ["Reordered shared addition."]) == 0
+    entries = guard.load_baseline(baseline_path)["versions"]["28"]
+    assert entries["tool_a"]["no_behaviour_change"]["reason"] == "Reordered shared addition."
+    assert entries["tool_isolated"] == previous
+
+
 def test_baseline_file_is_excluded_from_wheel_mcpb_and_plugin():
     baseline = guard.DEFAULT_BASELINE
     assert baseline.is_file()

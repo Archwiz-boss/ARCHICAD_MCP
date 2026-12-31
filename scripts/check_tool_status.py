@@ -779,8 +779,14 @@ def record_no_behaviour_change(
             if not delta:
                 if requested:
                     raise ValueError(f"Tool {tool!r} already matches its live baseline; no override needed.")
-                entry.pop("no_behaviour_change", None)
+                if "no_behaviour_change" in entry:
+                    del entry["no_behaviour_change"]
+                    updated.append(tool)
                 continue
+            if "no_behaviour_change" in entry:
+                expected, _ = _apply_override(ver, tool, entry["live"], entry["no_behaviour_change"])
+                if current == expected:
+                    continue
             override: dict[str, Any] = {"reason": cleaned}
             override.update(delta)
             entry["no_behaviour_change"] = override
@@ -844,7 +850,7 @@ def main(argv: list[str] | None = None) -> int:
                 version=args.version,
             )
             if not changed_tools:
-                print("No passed tools differ from their live baseline; nothing updated.")
+                print("No new changes to record for passed tools.")
                 return 0
             save_baseline(updated, args.baseline)
             print(f"Recorded no_behaviour_change for {len(changed_tools)} tool(s): {', '.join(changed_tools)}")

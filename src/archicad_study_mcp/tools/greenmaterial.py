@@ -673,7 +673,8 @@ def apply_green_material_write_impl(gw, port, plan_token_: str, *, allow_expired
                 for (guid, prop, _), x in zip(part, rows):
                     run.answered(f"{guid}/{prop}" if x.get("success") else None)
                 res += rows
-        failed = [{"guid": i[0], "error": ac.error_text(x)} for i, x in zip(p["items"], res) if not x.get("success")]
+        failed_fields = [(i[:2], ac.error_text(x)) for i, x in zip(p["items"], res) if not x.get("success")]
+        failed = [{"guid": guid, "error": error} for (guid, _), error in failed_fields]
         ids = list(dict.fromkeys(i[0] for i in p["items"]))
         props = list(dict.fromkeys(i[1] for i in p["items"]))
         back = dict(zip(ids, ac.property_values(gw, port, ids, props, True))) if ids else {}
@@ -685,10 +686,16 @@ def apply_green_material_write_impl(gw, port, plan_token_: str, *, allow_expired
             if not matches:
                 mismatched.append({"guid": g, "property_guid": pg, "expected": v, "read_back": got}
                                   | ({"error": cell["error"]} if "error" in cell else {}))
-        unconfirmed = {row["guid"] for row in failed + mismatched}
+        unconfirmed_fields = {key for key, _ in failed_fields} | {
+            (row["guid"], row["property_guid"]) for row in mismatched}
+        slot_by_property = {definition["propertyId"]["guid"]: name.removeprefix(PREFIX).partition("_")[0]
+                            for name, definition in p["definitions"].items()}
+        unconfirmed_slots = defaultdict(set)
+        for guid, property_guid in unconfirmed_fields:
+            unconfirmed_slots[slot_by_property[property_guid]].add(guid)
         written_unparsed = []
         for entry in p["unparsed_validity"]:
-            confirmed = len(set(p["unparsed_targets"][entry["approval_id"]]) - unconfirmed)
+            confirmed = len(set(p["unparsed_targets"][entry["approval_id"]]) - unconfirmed_slots[entry["slot"]])
             if confirmed:
                 written_unparsed.append({k: entry[k] for k in ("slot", "cert_no", "valid_until")} | {"elements": confirmed})
         return with_preview_result({"attempted": len(p["items"]), "written": len(p["items"]) - len(failed), "write_failed": failed[:50], "read_back_mismatch": mismatched[:50],
