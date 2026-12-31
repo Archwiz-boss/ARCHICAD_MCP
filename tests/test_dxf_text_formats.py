@@ -8,8 +8,6 @@ from archicad_study_mcp.tools import beam_lines as bl
 from archicad_study_mcp.tools import dxf
 from archicad_study_mcp.tools.mtext_format import read_mtext
 
-ezdxf = pytest.importorskip("ezdxf")
-
 UNDERSTOOD = [
     "G1", r"{\f字型|b0|i0|c136|p34;G1}", r"{\fArial|b1|i0|c0|p34;G1}", r"{\fArial|b0|i0;G1}", r"\fArial;G1", r"{\Ftxt.shx;G1}",
     r"{\Ftxt.shx,chineset.shx;G1}", r"{\fMicrosoft JhengHei UI|b0|i0|c136|p34;\C1;G1}", r"\C256;G1", r"\c16711680;G1",
@@ -59,6 +57,7 @@ class Plan:
     """One beam from 0 to 6 m with its mark on it, and a second one 3 m above."""
 
     def __init__(self, tmp_path):
+        ezdxf = pytest.importorskip("ezdxf")
         self.path, self.doc = tmp_path / "plan.dxf", ezdxf.new(units=6)
         self.msp = self.doc.modelspace()
         self.beam(0, 6, 0).beam(0, 6, 3)
@@ -183,6 +182,7 @@ def test_a_height_factor_in_an_aligned_text_is_the_reviewed_case(plan):
 
 def test_what_is_read_agrees_with_a_full_reader():
     """Random codes, whole and broken: whenever the text is read, ezdxf's own reader sees the same letters and sizes."""
+    pytest.importorskip("ezdxf")
     from ezdxf.tools.text import MTextContext, MTextParser, TokenType
     rng, read = random.Random(11), 0
     parts = ["{", "}", "{", "}", "G1", " ", "30x60", r"\P", ";", r"\C1;", r"\c255;", r"\L", r"\l", r"\H0.5x;", r"\H2;", r"\W0.8;", r"\W+8;", r"\H-2;",
