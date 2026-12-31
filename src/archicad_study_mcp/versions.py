@@ -75,6 +75,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("preview_create_grids", "apply_create_grids"), "retest"),
     # Marks are compared after NFKC, without spaces and in upper case, by a reading the user chooses; offline only.
     **dict.fromkeys(("check_duplicate_marks",), "retest"),
+    # New tool; offline-tested only.
+    "check_issue_readiness": "retest",
     # Old numbers and conflicts now come from the property that is written; live so far: the built-in one only.
     **dict.fromkeys(("preview_zone_numbering", "apply_zone_numbering"), "retest"),
     # Licences written without ValidUntil are judged by the date on the element, and as_of may not be in the past.

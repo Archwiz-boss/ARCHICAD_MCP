@@ -1,7 +1,7 @@
 import pytest
 
 from archicad_study_mcp.archicad.common import ArchicadDataError
-from archicad_study_mcp.tools import consistency, query, stories, visual, walls, zones
+from archicad_study_mcp.tools import consistency, query, readiness, stories, visual, walls, zones
 from fake_archicad import FakeArchicad, g
 
 NUM = g(9001)
@@ -226,3 +226,60 @@ def test_duplicate_marks_needs_a_reading_that_fits(model, judgement, types):
     assert [r["guid"] for r in out["inconsistent"]] == [g(1)]
     assert out["consistent"] == 1
     assert {r["guid"] for r in out["unreadable"]} == {g(3), g(4), g(5)}
+
+
+# ---- checks before issuing drawings
+
+
+def _drawing(model, n, database, link, source=None, path=None):
+    details = {"linkType": link} if link else {}
+    if source:
+        details["sourceNavigatorItemId"] = {"guid": source["navigatorItemId"]["guid"]}
+    if path:
+        details["linkPath"] = path
+    model.add_element(g(n), "Drawing", 0, details)
+    model.elements[g(n)]["database"] = database
+
+
+def _views_and_a_layout(model):
+    lay = model.add_nav("LayoutBook", "LayoutItem", "平面圖", "A-1")
+    model.databases[lay["navigatorItemId"]["guid"]] = g(500)
+    return [model.add_nav("PublicViewMap", "StoryItem", name, str(i))
+            for i, name in enumerate(("一層平面", "二層平面", "工作用平面"), 1)]
+
+
+def test_issue_readiness_lists_zones_without_name_or_number(model):
+    for i, (name, number) in enumerate((("客廳", "101"), ("", "102"), ("臥室", " "), (None, "104"), ("書房", "201")), 1):
+        model.elements[g(i)]["details"]["name"] = name
+        model.elements[g(i)]["props"]["num"] = number  # what the fake reports as numberStr
+    zones = readiness.check_issue_readiness_impl(model, 1)["zones"]
+    assert zones["count"] == 5 and zones["unreadable"] == [g(4)]
+    assert [z["guid"] for z in zones["missing_name"]] == [g(2)]
+    assert [z["guid"] for z in zones["missing_number"]] == [g(3)]
+
+
+def test_issue_readiness_lists_views_on_no_layout_and_keeps_external_drawings_apart(model):
+    first, second, third = _views_and_a_layout(model)
+    _drawing(model, 600, g(500), "InternalView", first)
+    _drawing(model, 601, g(500), "ExternalView", second, "Fixtures/folder/other.pln")
+    _drawing(model, 602, g(500), "PDF", path="C:\\folder\\detail.pdf")
+    views = readiness.check_issue_readiness_impl(model, 1, ["工作用"])["views"]
+    assert views["on_layouts"] == 1 and views["not_determined"] == []
+    assert [v["view"] for v in views["not_on_layouts"]] == ["2 二層平面"]
+    assert [v["view"] for v in views["excluded"]] == ["3 工作用平面"]
+    assert [(d["link_type"], d["file"]) for d in views["external_drawings"]] \
+        == [("ExternalView", "other.pln"), ("PDF", "detail.pdf")]
+
+
+@pytest.mark.parametrize("case", ["no link", "layout not opened"])
+def test_issue_readiness_does_not_call_a_view_unplaced_when_a_source_is_unreadable(model, case):
+    first, _, _ = _views_and_a_layout(model)
+    _drawing(model, 600, g(500), "InternalView", first)
+    if case == "no link":
+        _drawing(model, 601, g(500), None)
+    else:
+        model.unopened = {g(500)}
+    views = readiness.check_issue_readiness_impl(model, 1)["views"]
+    assert views["not_on_layouts"] == []
+    assert len(views["not_determined"]) == (2 if case == "no link" else 3)
+    assert views["drawings_with_unknown_source"] if case == "no link" else views["unread_layouts"]
