@@ -354,3 +354,42 @@ def test_issue_readiness_when_drawing_sources_are_not_in_the_view_map(model, sou
     assert (len(views["not_on_layouts"]), len(views["not_determined"])) == (not_placed, not_determined)
     assert bool(views["warnings"]) is warned
     assert views["drawings_of_other_items"] == sources.count("elsewhere")
+
+
+@pytest.mark.parametrize("child_count", [1, None])
+@pytest.mark.parametrize("where", ["subset", "book"])
+def test_issue_readiness_does_not_call_a_view_unplaced_when_a_layout_branch_is_not_read(model, where, child_count):
+    first, _, _ = _views_and_a_layout(model)
+    _drawing(model, 600, g(500), "InternalView", first)
+    node = model.add_nav("LayoutBook", "SubSetItem", "立面圖") if where == "subset" else model.project_item("LayoutBook")
+    node["childCount"] = len(node.get("children") or []) + child_count if child_count else None
+    if child_count is None:  # Archicad could not count them, and none came
+        node.pop("children", None)
+    views = readiness.check_issue_readiness_impl(model, 1)["views"]
+    assert views["not_on_layouts"] == [] and len(views["not_determined"]) >= 2
+    [warning] = views["warnings"]
+    assert (node["name"] or "layout book") in warning
+
+
+def test_issue_readiness_judges_an_empty_subset_as_usual(model):
+    _views_and_a_layout(model)
+    model.add_nav("LayoutBook", "SubSetItem", "空子集")
+    views = readiness.check_issue_readiness_impl(model, 1)["views"]
+    assert len(views["not_on_layouts"]) == 3 and views["warnings"] == []
+
+
+def test_issue_readiness_warns_when_a_view_map_folder_is_not_read(model):
+    _views_and_a_layout(model)
+    model.add_nav("PublicViewMap", "FolderItem", "剖面資料夾")["childCount"] = 2
+    views = readiness.check_issue_readiness_impl(model, 1)["views"]
+    assert len(views["not_on_layouts"]) == 3 and "剖面資料夾" in views["warnings"][0]
+
+
+@pytest.mark.parametrize("answer", [{}, {"elements": [{}]}])
+def test_issue_readiness_does_not_take_a_missing_drawing_list_for_none(model, answer):
+    _views_and_a_layout(model)
+    real = model._t_GetElementsByType
+    model._t_GetElementsByType = lambda p: (answer | {"executionResultForDatabases": [{"success": True}]}
+                                            if p["elementType"] == "Drawing" else real(p))
+    views = readiness.check_issue_readiness_impl(model, 1)["views"]
+    assert views["not_on_layouts"] == [] and views["unread_layouts"]

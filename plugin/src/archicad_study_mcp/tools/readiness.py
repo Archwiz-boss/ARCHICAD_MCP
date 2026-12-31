@@ -13,10 +13,34 @@ from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.openings import keyword_hit
-from archicad_study_mcp.tools.sheets import VIEW_TYPES, _flatten, _label, _tree
+from archicad_study_mcp.tools.sheets import MAPS, VIEW_TYPES, _flatten, _label, _without_project_item
 
 # Link types of the Drawing Manager whose drawing shows a file, another project or an Add-On: no view of this project.
 EXTERNAL_LINKS = {"ExternalView", "Drawing", "DXF_DWG", "PDF", "Image", "PlotMaker", "AddOn"}
+
+
+# Navigator items that hold other items. Tapir leaves "children" out both for an empty one and when it could not read
+# them, so the two are told apart by childCount.
+CONTAINERS = {"BookItem", "ProjectItem", "SubSetItem", "MasterFolderItem", "FolderItem"}
+
+
+def _unread_branches(node: dict, top: str) -> list[str]:
+    """The names of the items whose children did not all arrive, or whose number of children is not known."""
+    children = [c.get("navigatorItem", c) for c in node.get("children") or []]
+    count, kind = node.get("childCount"), node.get("type")
+    short = (count > len(children) if isinstance(count, (int, float)) else not children and kind in CONTAINERS)
+    found = [node.get("name") or top] if short and kind not in ("LayoutItem", "MasterLayoutItem") else []
+    return found + [name for child in children for name in _unread_branches(child, top)]
+
+
+def _read_tree(gw: ArchicadGateway, port: int, which: str) -> tuple[list[dict], list[str]]:
+    res = gw.tapir(port, "GetNavigatorItemTree", {"navigatorMapId": MAPS[which], "includeChildCount": True})
+    root = res.get("navigatorItemTree")
+    if not isinstance(root, dict):
+        raise ac.ArchicadDataError("GetNavigatorItemTree returned no tree.")
+    top = "layout book" if which == "layout" else "View Map"
+    unread = _unread_branches(root, top)  # before the project item is taken out of the tree
+    return _flatten(_without_project_item(root, MAPS[which])), unread
 
 
 def _zone_names_and_numbers(gw: ArchicadGateway, port: int) -> dict:
@@ -39,14 +63,16 @@ def _zone_names_and_numbers(gw: ArchicadGateway, port: int) -> dict:
 
 def _layout_drawings(gw: ArchicadGateway, port: int) -> tuple[list[tuple[str, str]], list[dict]]:
     """(layout label, drawing GUID) for every drawing on a layout or master layout, and the layouts not read."""
-    pages = [i for i in _flatten(_tree(gw, port, "layout")) if i["type"] in ("LayoutItem", "MasterLayoutItem")]
+    items, branches = _read_tree(gw, port, "layout")
+    unread = [{"layout": name, "error": "the layouts in it could not be read from the navigator"} for name in branches]
+    pages = [i for i in items if i["type"] in ("LayoutItem", "MasterLayoutItem")]
     if not pages:
-        return [], []
+        return [], unread
     rows = gw.tapir(port, "GetDatabaseIdFromNavigatorItemId", {
         "navigatorItemIds": [{"navigatorItemId": {"guid": p["guid"]}} for p in pages]}).get("databases") or []
     if len(rows) != len(pages):
         raise ac.ArchicadDataError("GetDatabaseIdFromNavigatorItemId returned a list not aligned with the input.")
-    drawings, unread = [], []
+    drawings = []
     for page, row in zip(pages, rows):
         label = _label(page) if page["type"] == "LayoutItem" else f"master layout {_label(page)}"
         database = (row.get("databaseId") or {}).get("guid")
@@ -60,7 +86,11 @@ def _layout_drawings(gw: ArchicadGateway, port: int) -> tuple[list[tuple[str, st
             unread.append({"layout": label, "error": (ac.error_text(status[0]) if status else None)
                            or "Archicad did not confirm the layout; open it once and run the check again"})
             continue
-        drawings.extend((label, g) for g in map(ac.guid_of, res.get("elements") or []) if g)
+        found = res.get("elements")
+        guids = [ac.guid_of(e) for e in found] if isinstance(found, list) else [None]
+        if not all(guids):
+            unread.append({"layout": label, "error": "the answer did not name every drawing on it"})
+        drawings.extend((label, g) for g in guids if g)
     return drawings, unread
 
 
@@ -77,7 +107,8 @@ def _drawing_details(gw: ArchicadGateway, port: int, guids: list[str]) -> list[d
 
 
 def _views_on_layouts(gw: ArchicadGateway, port: int, exclude_keywords: list[str]) -> dict:
-    views = [i for i in _flatten(_tree(gw, port, "view")) if i["type"] in VIEW_TYPES]
+    items, unread_folders = _read_tree(gw, port, "view")
+    views = [i for i in items if i["type"] in VIEW_TYPES]
     drawings, unread = _layout_drawings(gw, port)
     placed: dict[str, list[str]] = {}  # view guid in lower case -> layouts
     external, unknown = [], []
@@ -98,6 +129,12 @@ def _views_on_layouts(gw: ArchicadGateway, port: int, exclude_keywords: list[str
     # Never tried live: if the source of a drawing were another kind of GUID than the View Map's, nothing would match.
     nothing_matches = bool(placed) and not view_guids & placed.keys()
     warnings = []
+    if branches := [r["layout"] for r in unread if "navigator" in r["error"]]:
+        warnings.append(f"The layouts in {', '.join(branches)} could not be read: unmatched views are in "
+                        "not_determined.")
+    if unread_folders:
+        warnings.append(f"The View Map folders {', '.join(unread_folders)} could not be read: the views in them were "
+                        "not checked.")
     if nothing_matches:
         warnings.append(f"{other_source} drawings show a view of this project, but none of their sources is a view of "
                         "the View Map, so the comparison cannot be relied on: unmatched views are in not_determined.")
