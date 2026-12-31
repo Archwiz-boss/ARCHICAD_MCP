@@ -328,6 +328,7 @@ def test_the_summary_comes_first_and_counts_what_is_not_done(m):
     assert "by hand in Archicad" in text and "not finished after the apply" in text
     assert "1 more texts on these pages could not be read" in text
     assert "it is not known whether any of the 1 texts to change has them. This does not mean that they have none" in text
+    assert "the alignment and line spacing of the whole text" in text
     assert "0.001 is 1 mm on the printed sheet" in text and "worksheets in" not in text
     result = apply(m, out)
     assert result["success"] and result["not_changed"] == 2 and "by hand" in result["note"]

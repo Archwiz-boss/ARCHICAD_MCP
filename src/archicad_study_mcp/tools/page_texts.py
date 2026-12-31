@@ -354,7 +354,7 @@ def _read_first(p: dict, replacing: bool, moving: bool) -> list[str]:
     if replacements:
         out.append("Paragraph indents and tab stops cannot be read, so it is not known whether any of the "
                    f"{replacements} texts to change has them. This does not mean that they have none. Replacing the content "
-                   "clears them.")
+                   "clears them and gives each paragraph the alignment and line spacing of the whole text.")
     if moving:
         out.append("Units of the move: " + "; ".join(f"{kind}s in {MOVE_UNITS[kind]}" for kind in KINDS
                                                       if any(page["kind"] == kind for page in p["pages"])) + ".")
