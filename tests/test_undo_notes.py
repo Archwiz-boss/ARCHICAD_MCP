@@ -50,7 +50,7 @@ def green(n):
     for guid in guids:
         gw.add_element(guid, "Wall", 0, {}, {PROP: "false"})
     return gw, greenmaterial, "green_material_write", {"element_guids": guids, "certified": True,
-                                                       "as_of": "2026-12-21"}
+                                                       "as_of": "2099-12-21"}
 
 
 def views(n):
@@ -77,7 +77,7 @@ def zone_model(n):
     for i in range(n):
         gw.add_element(g(100 + i), "Zone", 0, {
             "name": "Room", "numberStr": f"old{i}", "height": 2.8, "relativeTopStory": 0,
-            "referencePosition": {"x": i, "y": 0}, "stampPosition": {"x": i, "y": 0}})
+            "referencePosition": {"x": i, "y": 0}, "stampPosition": {"x": i, "y": 0}}, {"num": f"old{i}"})
     return gw
 
 
@@ -110,11 +110,12 @@ def alignment(n):
     outline = [{"x": -1, "y": -1}, {"x": 10, "y": -1}, {"x": 10, "y": n + 1}, {"x": -1, "y": n + 1}]
     gw.add_element(g(1), "Slab", 0, {"thickness": 0.2, "level": 3.5, "offsetFromTop": 0.0, "polygonOutline": outline,
                                      "holes": []})
+    gw.elements[g(1)]["function"] = "load_bearing"
     for i in range(n):
         gw.add_element(g(100 + i), "Beam", 0, {
             "begCoordinate": {"x": 0, "y": i}, "endCoordinate": {"x": 6, "y": i}, "level": 3.0,
-            "anchorPoint": "TopCenter", "height": 0.6, "slantAngle": 0.0, "verticalCurveHeight": 0.0})
-    return gw, structure, "beam_slab_alignment", {"story": "1F"}
+            "anchorPoint": "TopCenter", "height": 0.6, "offset": 0.0, "slantAngle": 0.0, "verticalCurveHeight": 0.0})
+    return gw, structure, "beam_slab_alignment", {"story": "1F", "alignment": "slab_bottom", "load_bearing_only": True}
 
 
 # builder, command that writes, items per batch

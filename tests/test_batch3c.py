@@ -18,9 +18,10 @@ def model():
     m.add_element(g(1), "Slab", 1, {"thickness": 0.15, "level": 0.0, "offsetFromTop": 0.0,
                                     "polygonOutline": rect(0, 0, 10, 10), "holes": [{"polygonOutline": rect(8, 8, 9, 9)}]},
                   eid="S2F")
+    m.elements[g(1)]["function"] = "load_bearing"
     beam = lambda x0, y0, x1, y1, level, anchor="TopCenter", h=0.6, **kw: {
         "begCoordinate": {"x": x0, "y": y0}, "endCoordinate": {"x": x1, "y": y1}, "level": level,
-        "anchorPoint": anchor, "height": h, "slantAngle": 0.0, "verticalCurveHeight": 0.0} | kw
+        "anchorPoint": anchor, "width": 0.3, "height": h, "offset": 0.0, "arcAngle": 0.0, "slantAngle": 0.0, "verticalCurveHeight": 0.0} | kw
     m.add_element(g(10), "Beam", 0, beam(0, 5, 10, 5, 3.20), eid="B1")                    # top 3.20 -> 3.35
     m.add_element(g(11), "Beam", 0, beam(5, 0, 5, 10, 2.75, anchor="BottomCenter"), eid="B2")  # top 3.35 already
     m.add_element(g(12), "Beam", 0, beam(2, 2, 4, 2, 3.05, anchor="Center"), eid="B3")    # top 3.35 already? 3.05+0.3
@@ -34,8 +35,11 @@ def model():
     return m
 
 
+UNDERSIDE = {"alignment": "slab_bottom", "load_bearing_only": True}
+
+
 def test_beam_alignment(model):
-    p = structure.preview_beam_slab_alignment_impl(model, 1, "1F")
+    p = structure.preview_beam_slab_alignment_impl(model, 1, "1F", **UNDERSIDE)
     assert [(r["beam"], r["new_level_m"]) for r in p["plan"]] == [("B1", 3.35)]
     assert p["unchanged"] == 2
     reasons = {s["beam"]: s["reason"] for s in p["skipped"]}
@@ -47,7 +51,7 @@ def test_beam_alignment(model):
 
 def test_beam_alignment_silent_failure(model):
     model.silently_drop_writes = True
-    p = structure.preview_beam_slab_alignment_impl(model, 1, "1F")
+    p = structure.preview_beam_slab_alignment_impl(model, 1, "1F", **UNDERSIDE)
     out = structure.apply_beam_slab_alignment_impl(model, 1, p["plan_token"])
     assert not out["success"] and out["read_back_mismatch"]
 
@@ -72,3 +76,21 @@ def test_grids(model):
     assert structure.get_grids_impl(model, 1)["count"] == 5
     with pytest.raises(ArchicadDataError):
         structure.preview_create_grids_impl(model, 1, [6], [8], x_labels=["1"])
+
+
+@pytest.mark.parametrize("index, label", [
+    (0, "A"), (7, "H"), (8, "J"), (12, "N"), (13, "P"), (23, "Z"), (24, "AA"), (25, "AB"), (31, "AH"), (32, "AJ"),
+    (47, "AZ"), (48, "BA"), (599, "ZZ"), (600, "AAA"),
+])
+def test_default_grid_letters_skip_i_and_o(index, label):
+    assert structure.grid_letter(index) == label
+
+
+def test_grid_preview_shows_default_letters_and_keeps_given_labels(model):
+    p = structure.preview_create_grids_impl(model, 1, [6], [3] * 25, label_parameter="AC_MarkerText")
+    letters = [r["label"] for r in p["plan"][2:]]
+    assert letters == list("ABCDEFGHJKLMNPQRSTUVWXYZ") + ["AA", "AB"]
+    out = structure.apply_create_grids_impl(model, 1, p["plan_token"])
+    assert out["success"] and [r["label"] for r in out["created"]][2:] == letters
+    given = structure.preview_create_grids_impl(model, 1, [6], [8], x_labels=["X1", "X2"], y_labels=["I", "O"])
+    assert [r["label"] for r in given["plan"]] == ["X1", "X2", "I", "O"]

@@ -51,6 +51,12 @@ WALK_MODEL = (
     "中心距牆起點 1.5 m，WE 上的門 MCP-LIVE-EXT 中心距牆起點 3.0 m，兩扇都寬 1 m、只有 Zone 301 一側。"
 )
 
+WINDOW_MODEL = (
+    "整個模型只有四扇窗，都在 MCP-LIVE-01 的牆 MCP-LIVE-W2 上、同一個內建窗圖庫元件、高 1.0："
+    "Element ID MCP-LIVE-D1（寬 1.0）、mcp-live-d 1（小寫、d 與 1 之間一個空白，寬 1.2）、"
+    "兩扇 MCP-LIVE-D2（寬都是 0.8）。"
+)
+
 
 def door_at(door: str) -> dict:
     x, y = WALK_DOORS[door]
@@ -86,6 +92,19 @@ def repeat_result(row: dict, summary: dict) -> dict:
 
 
 SCENARIOS = (
+    Scenario("read_dxf_columns", "不讀 Archicad，讀 live_tests/columns.dxf；要安裝 ezdxf（uv run --extra dxf）。",
+             {"path": "columns.dxf", "layer": "MCP-LIVE-COL"},
+             "單位 mm。五個圖形依序是：封閉矩形 400 × 500、把第一點重複畫在最後的矩形 600 × 800、沒有封閉的四點折線、"
+             "封閉的梯形、半徑 250 的圓。只有兩個矩形與圓是柱。",
+             {"count": 3, "columns": [
+                 {"x": 0.2, "y": 0.25, "width": 0.4, "depth": 0.5, "round": False},
+                 {"x": 2.3, "y": 0.4, "width": 0.6, "depth": 0.8, "round": False},
+                 {"x": 8.0, "y": 0.0, "width": 0.5, "depth": 0.5, "round": True}],
+              "skipped_entities": {"POLYLINE": 2},
+              "skipped_polylines": [{"reason": "not closed", "count": 1, "at": [{"x": 4.0, "y": 0.0}]},
+                                    {"reason": "corners are not right angles", "count": 1,
+                                     "at": [{"x": 6.0, "y": 0.0}]}]},
+             tolerance=0.000001, adapter="dxf"),
     Scenario("get_version_support", "不讀模型；預期值照 docs/version-support.md 的版本表。", {},
              "版本表寫明支援 25–29、最低 Tapir 3.0.0，只有 28 為部分工具通過。",
              {"archicad_versions": [25, 26, 27, 28, 29], "min_tapir_version": "3.0.0",
@@ -103,6 +122,21 @@ SCENARIOS = (
              "其他 4 個 Zone 兩值相同；Zone 101 手算差 0.5 m²，超過 0.01 m²。",
              {"zones": 5, "consistent": 4, "inconsistent": [{"a_m2": 24.0, "b_m2": 23.5, "diff_m2": 0.5}],
               "unreadable": []}, 0.0001),
+    Scenario("check_duplicate_marks", WINDOW_MODEL,
+             {"element_types": ["Window"], "judgement": "types"},
+             "正規化後 MCP-LIVE-D1 與 mcp-live-d 1 相同、開口寬不同，是兩種類型；兩扇 MCP-LIVE-D2 尺寸相同，不算重複。",
+             {"judgement": "types",
+              "by_type": {"Window": {"elements": 4, "duplicates": [
+                  {"mark": "MCP-LIVE-D1", "original_marks": ["MCP-LIVE-D1", "mcp-live-d 1"], "count": 2,
+                   "type_count": 2}], "type_undetermined": [], "empty_mark": [], "unreadable": []}}}),
+    Scenario("check_duplicate_marks", WINDOW_MODEL,
+             {"element_types": ["Window"], "judgement": "elements"},
+             "每個元件一號的讀法：正規化後的兩組各有 2 扇。",
+             {"judgement": "elements",
+              "by_type": {"Window": {"elements": 4, "duplicates": [
+                  {"mark": "MCP-LIVE-D1", "original_marks": ["MCP-LIVE-D1", "mcp-live-d 1"], "count": 2},
+                  {"mark": "MCP-LIVE-D2", "original_marks": ["MCP-LIVE-D2"], "count": 2}],
+                  "empty_mark": [], "unreadable": []}}}, name="elements"),
     Scenario("check_parking_spaces", "測試樓層有一個名稱含 MCP-LIVE-PARKING 的非無障礙物件，尺寸 5.5 × 2.4 m。",
              {"story": STORY, "libpart_keywords": ["MCP-LIVE-PARKING"], "min_width_m": 2.5, "min_length_m": 5.5},
              "手算短邊是寬度，2.4 m 小於 2.5 m。",
@@ -252,6 +286,16 @@ SCENARIOS = (
                            {"status": "undetermined", "limit_m": 5.0,
                             "exits_not_identified_as_stair": [{"id": EXIT_DOOR}, {"id": EXT_DOOR}]}),
              0.011, adapter="walking", name="repeated_not_grouped"),
+    Scenario("check_finish_codes",
+             "自訂文字屬性 MCP-LIVE/Wall Finish 可用於 Zone：MCP-LIVE-02 的 ZA 為 W01+W02、ZB 為 W 04（中間一個空白）、"
+             "ZC 為 W05。在寫入案例之前執行。",
+             {"code_properties": ["MCP-LIVE/Wall Finish"], "story": STORY_2},
+             "W01+W02 是兩個代碼、W 04 是一個代碼，所以用到 W01、W02、W04、W05，跳號只有 W03，各用在 1 個 Zone，"
+             "沒有格式錯誤或缺漏。",
+             {"zones_checked": 3,
+              "by_prefix": {"W": {"codes": ["W01", "W02", "W04", "W05"], "count": 4, "gaps": ["W03"],
+                                  "zones_per_code": {"W01": 1, "W02": 1, "W04": 1, "W05": 1}}},
+              "malformed": [], "missing": [], "unreadable": []}),
     # Long previews: more rows than the 60 a preview lists. Nothing is applied and the tokens are dropped.
     Scenario("preview_create_columns",
              "MCP-LIVE-04 與建材 MCP-LIVE-MATERIAL 存在。只預覽，不套用。",
@@ -272,6 +316,11 @@ SCENARIOS = (
              {"count": 61, "plan_total": 61, "plan_listed": 60, "plan_omitted": 1,
               "sizes": [{"width_m": 0.3, "height_m": 0.6, "count": 60},
                         {"width_m": 0.4, "height_m": 0.8, "count": 1}]}, 0.000001),
+    Scenario("preview_create_grids", "MCP-LIVE-04 存在。只預覽，不套用。",
+             {"story": STORY_4, "x_spacings_m": [5.0], "y_spacings_m": [1.0] * 25, "origin_x_m": 60.0},
+             "直向 2 條編 1、2；橫向 26 條由下到上：24 個字母（沒有 I、O）之後接 AA、AB。",
+             {"plan": [{"label": label} for label in ["1", "2", *"ABCDEFGHJKLMNPQRSTUVWXYZ", "AA", "AB"]]},
+             name="letters"),
     Scenario("preview_facade_panels",
              "MCP-LIVE-04 有直牆 MCP-LIVE-FW (0,28)–(4,28)，厚 0.2、高 3 m。Tapir 3.2.0 以上。只預覽，不套用。",
              {"wall_guid": "MCP-LIVE-FW", "panel_width_m": 0.3, "panel_height_m": 0.3, "gap_m": 0.05,
@@ -280,4 +329,23 @@ SCENARIOS = (
              {"panel_count": 88, "plan_total": 88, "plan_listed": 60, "plan_omitted": 28,
               "sizes": [{"width_m": 0.3, "height_m": 0.3, "depth_m": 0.05, "count": 88}]}, 0.000001,
              adapter="wall_guid"),
+    Scenario("preview_beam_slab_alignment",
+             "MCP-LIVE-02 恰有四支梁：MCP-LIVE-BEAM、-BEAM-FLUSH、-BEAM-STEP（直梁，寬 0.3、錨點上緣置中、相對樓層高度 2.5）與"
+             "平面弧形梁 -BEAM-ARC；MCP-LIVE-03 恰有 6 片承重樓板與 2 片完成面樓板，位置照 OPERATING.md。只預覽，不套用。",
+             {"story": STORY_2, "alignment": "slab_top", "load_bearing_only": True},
+             "梁頂都是 5.5。BEAM 兩側都在 SLAB（頂 6.0）內 → 6 − 3 = 3.0；FLUSH 兩側頂 5.9 → 2.9；STEP 北側 5.9、南側 5.7，"
+             "不同高，要使用者決定；ARC 的弦中點下雖然有樓板，仍要因平面弧形略過。",
+             {"plan": [{"beam": "MCP-LIVE-BEAM", "new_level_m": 3.0, "slab_top_m": 6.0},
+                       {"beam": "MCP-LIVE-BEAM-FLUSH", "new_level_m": 2.9, "slab_top_m": 5.9}],
+              "needs_decision": [{"beam": "MCP-LIVE-BEAM-STEP", "candidates": [
+                  {"slab": "MCP-LIVE-SS-N", "slab_top_m": 5.9, "points": 9, "shift_m": 0.4},
+                  {"slab": "MCP-LIVE-SS-S", "slab_top_m": 5.7, "points": 9, "shift_m": 0.2}]}],
+              "skipped": [{"beam": "MCP-LIVE-BEAM-ARC", "reason": "curved in plan"}],
+              "slab_filter": {"matched": 6, "excluded": 2, "unreadable": 0}, "unchanged": 0, "unreadable": 0}, 0.001,
+             rows={"plan": ("beam", ("MCP-LIVE-BEAM", "MCP-LIVE-BEAM-FLUSH")),
+                   "needs_decision.0.candidates": ("slab", ("MCP-LIVE-SS-N", "MCP-LIVE-SS-S"))}),
+    Scenario("preview_beam_slab_alignment", "MCP-LIVE-02 存在。只預覽，不套用。", {"story": STORY_2},
+             "沒選對齊方式、也沒說怎麼認結構樓板：兩項都要問，不給憑證。",
+             {"needs_choice": [{"setting": "alignment"}, {"setting": "structural slabs"}], "plan": [], "plan_token": None},
+             name="no_choice"),
 )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Callable
 
 from archicad_study_mcp.archicad import common as ac
@@ -12,33 +13,91 @@ DEFAULT_MARK_PROPERTY = "BuiltIn:General_ElementID"
 # Built-in names confirmed on Archicad 28 only; if another version rejects them, pick properties with list_properties.
 DEFAULT_AREA_A = "BuiltIn:Zone_CalculatedArea"
 DEFAULT_AREA_B = "BuiltIn:Zone_MeasuredArea"
+# The two readings of "duplicate mark": shared by different types, or by more than one element.
+JUDGEMENTS = ("types", "elements")
+TYPED_ELEMENTS = {"Door", "Window", "Skylight"}  # element types with a library part and an opening size
+
+
+def normalise_mark(value: str) -> str:
+    """The key marks are compared by: NFKC (full width to half width), no whitespace at all, upper case."""
+    return "".join(unicodedata.normalize("NFKC", value).split()).upper()
+
+
+def _type_of(row: dict) -> tuple[str, float, float] | None:
+    """Library part and opening size, which stand for a type; None when they cannot be read."""
+    d = row.get("details") or {}
+    name, width, height = (d.get("libPart") or {}).get("name"), d.get("width"), d.get("height")
+    if "error" in row or not name or not isinstance(width, (int, float)) or not isinstance(height, (int, float)):
+        return None
+    return name, round(float(width), 3), round(float(height), 3)
+
+
+def _type_fields(found: tuple[str, float, float] | None) -> dict:
+    if found is None:
+        return {"type_unreadable": True}
+    return dict(zip(("library_part", "width_m", "height_m"), found))
 
 
 def check_duplicate_marks_impl(gw: ArchicadGateway, port: int, element_types: list[str] | None = None,
-                               mark_property: str = DEFAULT_MARK_PROPERTY) -> dict:
+                               mark_property: str = DEFAULT_MARK_PROPERTY, judgement: str | None = None) -> dict:
+    if judgement not in JUDGEMENTS:
+        raise ac.ArchicadDataError(
+            'Ask the user which reading of a duplicate mark applies, then pass judgement: "types" (one mark on '
+            'different types; a door or window schedule, where many elements share a mark) or "elements" (one mark '
+            'on more than one element; every element has its own number).')
     types = element_types or ["Door", "Window"]
+    if judgement == "types" and set(types) - TYPED_ELEMENTS:
+        raise ac.ArchicadDataError(f'judgement "types" covers {sorted(TYPED_ELEMENTS)} only; use "elements" for '
+                                   f'{sorted(set(types) - TYPED_ELEMENTS)}.')
     prop = ac.resolve_property(gw, port, mark_property)
     report = {}
     for t in types:
         guids = ac.elements_by_type(gw, port, t)
         values = ac.property_values(gw, port, guids, [prop["guid"]], si_units=False,
                                     availability=True) if guids else []
-        by_mark: dict[str, list[str]] = {}
+        by_mark: dict[str, list[tuple[str, str]]] = {}
         empty, errors = [], []
         for g, cells in zip(guids, values):
             c = cells[0]
             if "error" in c:
                 errors.append(g)
-            elif not (c.get("value") or "").strip():
-                empty.append(g)
+                continue
+            original = c.get("value") or ""
+            if mark := normalise_mark(original):
+                by_mark.setdefault(mark, []).append((g, original))
             else:
-                by_mark.setdefault(c["value"].strip(), []).append(g)
-        dups = [{"mark": m, "count": len(gs), "elements": gs} for m, gs in sorted(by_mark.items()) if len(gs) > 1]
+                empty.append(g)
+        shared = {m: found for m, found in sorted(by_mark.items()) if len(found) > 1}
+        type_of: dict[str, tuple | None] = {}
+        if judgement == "types" and shared:
+            ids = [g for found in shared.values() for g, _ in found]
+            type_of = {g: _type_of(row) for g, row in zip(ids, ac.details_of(gw, port, ids, ["type", "details"]))}
+        dups, undetermined = [], []
+        for mark, found in shared.items():
+            items = [{"guid": g, "original_mark": original}
+                     | (_type_fields(type_of[g]) if judgement == "types" else {}) for g, original in found]
+            entry = {"mark": mark, "original_marks": sorted({original for _, original in found}),
+                     "count": len(found), "elements": [g for g, _ in found], "items": items}
+            if judgement == "elements":
+                dups.append(entry)
+                continue
+            known = {type_of[g] for g, _ in found} - {None}
+            entry["type_count"] = len(known)
+            if len(known) > 1:
+                dups.append(entry)
+            elif any(type_of[g] is None for g, _ in found):
+                undetermined.append(entry)
         report[t] = {"elements": len(guids), "duplicates": dups, "empty_mark": empty, "unreadable": errors,
-                     "not_available": [g for g, c in zip(guids, values) if c[0].get("not_available")]}
-    return {"mark_property": prop["ref"], "by_type": report,
-            "note": "Same type only; a Door and a Window sharing a mark are not reported. Empty marks are "
-                    "listed separately. not_available names the unreadable ones the property does not exist for."}
+                     "not_available": [g for g, c in zip(guids, values) if c[0].get("not_available")]} \
+            | ({"type_undetermined": undetermined} if judgement == "types" else {})
+    return {"mark_property": prop["ref"], "judgement": judgement, "by_type": report,
+            "note": "Each element type is checked on its own; a Door and a Window sharing a mark are not reported. "
+                    "mark is the compared value (NFKC, no spaces, upper case); original_marks are what the model "
+                    "holds. Show the user both. Empty marks are listed separately. not_available names the unreadable "
+                    "ones the property does not exist for."
+                    + (' A type here is the library part with its opening width and height. type_undetermined lists '
+                       'marks that could not be judged because a type could not be read.'
+                       if judgement == "types" else "")}
 
 
 def check_zone_area_definitions_impl(gw: ArchicadGateway, port: int, area_property_a: str = DEFAULT_AREA_A,
@@ -72,11 +131,16 @@ def check_zone_area_definitions_impl(gw: ArchicadGateway, port: int, area_proper
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
-    def check_duplicate_marks(port: int, element_types: list[str] | None = None,
+    def check_duplicate_marks(port: int, judgement: str,
+                              element_types: list[str] | None = None,
                               mark_property: str = DEFAULT_MARK_PROPERTY) -> dict:
         """Find duplicate marks (Element ID by default) within each element type (Door and Window by default).
+        Ask the user which reading applies and pass it as judgement ("types" or "elements"); do not choose for them. "types" (suggested for a
+        door or window schedule): one mark on different types, a type being library part + opening width and height;
+        many elements may share a mark. "elements": one mark on more than one element, when each has its own number.
+        Marks are compared after NFKC, removing all spaces and upper-casing; the original marks are returned too.
         Empty and unreadable marks are listed separately. Read-only."""
-        return check_duplicate_marks_impl(gateway_provider(), port, element_types, mark_property)
+        return check_duplicate_marks_impl(gateway_provider(), port, element_types, mark_property, judgement)
 
     def check_zone_area_definitions(port: int, area_property_a: str = DEFAULT_AREA_A,
                                     area_property_b: str = DEFAULT_AREA_B, tolerance_m2: float = 0.01) -> dict:
