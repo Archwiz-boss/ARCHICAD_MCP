@@ -111,7 +111,7 @@
 | `curtain-wall` | B | candidate | `CreateCurtainWalls`、`RecreateCurtainWalls`；0.12.0 | 3e |
 | `facade-generation` | B | candidate | `CreateMorphs`、`CreateShells`；0.12.0 平板方塊 | 3e |
 | `ifc-structural-sync` | B | candidate | `GetIFCPropertiesOfElements`、`CreateBeams`、`CreateColumns`；0.10.0 只找候選 | 3c |
-| `beam-slab-alignment` | B | *新分級* | 梁頂與樓板底，需讀幾何與寫入偏移；0.10.0 | 3c |
+| `beam-slab-alignment` | B | *新分級* | 梁頂與結構樓板頂或樓板底，需讀幾何與寫入偏移；0.10.0 | 3c |
 | `mep-settings-curation` | B | *新分級* | `GetMEPPreferenceTables`、`ModifyMEPPreferenceTables`；0.9.0 唯讀 | 3b |
 | `cad-floor-grid-align` | B | *新分級* | `CreateHotlinkInstances`、`CreateGridElements`、`CreateSlabs`；0.10.0 軸線 | 3c |
 | `qa-review` | B | candidate | 框架共用，逐項路由到第一、二批工具；0.8.0 | 3a |

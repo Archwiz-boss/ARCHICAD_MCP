@@ -17,7 +17,7 @@ Method: `references/dxf-column-beam-import-archicad.md`. To compare a new drawin
 ## Steps
 
 1. `read_dxf_layers(path)`; pick the column layer and label layer with the user; check the unit.
-2. `read_dxf_columns(path, layer, text_layer)`; show count, size summary, labels found, skipped shapes.
+2. `read_dxf_columns(path, layer, text_layer)`; show count, size summary, labels found, skipped shapes, and every row of `skipped_polylines` (reason, count, places). An outline that is not closed or has no right angles is no column; if the user says it is one, have it corrected in the CAD file and read it again.
 3. `archicad-connect` → `port`. Alignment: compare one column (or a grid crossing from `get_grids(port)`) with the model and agree dx_m, dy_m.
 4. Ask for the building material (`list_building_materials`). Column favorites failed on Archicad 28 (name not found), so prefer the material. `preview_create_columns(port, story, columns, height_m, dx_m, dy_m, favorite_name, building_material)`. If `plan_omitted` is above 0, the preview lists only the first `plan_listed` rows: before asking for confirmation, tell the user `plan_total`, `plan_omitted` and the count of each size in `sizes`. Show the preview and warn that duplicates added after the preview are not refused (read `references/write-preview-archicad.md` section 重複套用不會被擋).
 5. After confirmation: `apply_create_columns(port, plan_token)`. Apply takes only `port` and `plan_token`; to change a setting, preview again and get a new confirmation. If apply is refused, interrupted, or its result cannot be verified, read `references/write-preview-archicad.md` section 單次預覽與套用規則 and section 寫入中斷與結果不明.

@@ -2,6 +2,7 @@
 
 import base64
 import json
+from importlib.util import find_spec
 from pathlib import Path, PureWindowsPath
 
 import pytest
@@ -150,6 +151,11 @@ def model():
     ac.databases[layout["navigatorItemId"]["guid"]] = g(700)
     views = ac.add_nav("PublicViewMap", "FolderItem", "MCP-LIVE-VIEWS")
     ac.add_nav("PublicViewMap", "StoryItem", "MCP-LIVE-PLAN", "LIVE", parent=views)
+    ac.add_property(g(124), "ID", "Element ID", builtin="General_ElementID")
+    for n, (mark, width) in enumerate([("MCP-LIVE-D1", 1.0), ("mcp-live-d 1", 1.2), ("MCP-LIVE-D2", 0.8),
+                                       ("MCP-LIVE-D2", 0.8)]):
+        ac.add_element(g(91 + n), "Window", 0, {"libPart": {"name": "Window"}, "ownerElementId": {"guid": g(3)},
+                                                "width": width, "height": 1.0}, eid=mark, props={g(124): mark})
     add_write_fixtures(ac)
     return ac
 
@@ -159,13 +165,17 @@ def add_write_fixtures(ac):
     ac.add_property(g(120), "Zone", "Zone Number", builtin="Zone_ZoneNumber")
     ac.add_property(g(121), "MCP-LIVE", "Finish")
     ac.add_property(g(122), "GreenMaterial", "GreenMaterial_Certified", value_type="Boolean")
+    ac.add_property(g(123), "MCP-LIVE", "Wall Finish")
+    ac.add_property(g(125), "GreenMaterial", "GreenMaterial_Mat1_CertNo")
+    ac.add_property(g(126), "GreenMaterial", "GreenMaterial_Mat1_ValidUntil")
 
     zones = [("ZA", "901", "F01", box(0, 6, 4, 9)), ("ZB", "902", "F02", box(5, 6, 9, 9)),
              ("ZC", "903", "F01", box(0, 0, 4, 3))]
     for n, (name, number, finish, outline) in enumerate(zones):
         ac.add_element(g(20 + n), "Zone", 1, {"name": f"MCP-LIVE-{name}", "numberStr": number, "height": 3.0,
                                               "polygonOutline": outline}, eid=f"MCP-LIVE-{name}",
-                       props={"num": number, g(121): finish, g(110): "1.0", g(111): "1.0"})
+                       props={"num": number, g(121): finish, g(110): "1.0", g(111): "1.0",
+                              g(123): ("W01+W02", "W 04", "W05")[n]})
     ac.add_element(g(30), "Zone", 2, {"name": "MCP-LIVE-WALK", "numberStr": "301", "height": 3.0,
                                       "polygonOutline": box(0, 0, 10, 4)}, props={g(110): "1.0", g(111): "1.0"})
     ac.add_element(g(31), "Wall", 2, straight((-0.2, 0), (-0.2, 4)), eid="MCP-LIVE-WW")
@@ -177,19 +187,28 @@ def add_write_fixtures(ac):
                                          "width": 1.0, "height": 2.1, "centerOffset": offset}, eid=eid)
         ac.relations[g(n)] = {"openingRelations": {"toRoom": {"guid": g(30)}}}
 
-    ac.add_element(g(40), "Beam", 1, {"begCoordinate": pt(21, 12), "endCoordinate": pt(27, 12), "level": 2.5,
-                                      "zCoordinate": 5.5, "anchorPoint": "TopCenter", "isSlanted": False,
-                                      "isFlipped": False, "offsetFromRefLine": 0.0, "arcAngle": 0.0},
-                   eid="MCP-LIVE-BEAM")
-    ac.add_element(g(41), "Slab", 2, {"polygonOutline": box(20, 10, 28, 14), "level": 0.0, "offsetFromTop": 0.0,
-                                      "thickness": 0.2, "zCoordinate": 6.0}, eid="MCP-LIVE-SLAB")
-    ac.boxes3d[g(41)] = {"xMin": 20, "xMax": 28, "yMin": 10, "yMax": 14, "zMin": 5.8, "zMax": 6.0}
+    for n, name, y, arc in [(40, "BEAM", 12, 0.0), (42, "BEAM-FLUSH", 22, 0.0), (43, "BEAM-STEP", 32, 0.0),
+                            (44, "BEAM-ARC", 40, 1.0)]:
+        ac.add_element(g(n), "Beam", 1, {"begCoordinate": pt(21, y), "endCoordinate": pt(27, y), "level": 2.5,
+                                         "zCoordinate": 5.5, "anchorPoint": "TopCenter", "isSlanted": False,
+                                         "isFlipped": False, "offset": 0.0, "arcAngle": arc, "width": 0.3, "height": 0.6},
+                       eid=f"MCP-LIVE-{name}")
+    for n, name, y0, y1, top, thickness, function in [
+            (41, "SLAB", 10, 14, 6.0, 0.2, "load_bearing"), (45, "FIN-1", 10, 14, 6.05, 0.05, "non_load_bearing"),
+            (46, "SF-N", 22.15, 26, 5.9, 0.2, "load_bearing"), (47, "SF-S", 18, 21.85, 5.9, 0.2, "load_bearing"),
+            (48, "FIN-2", 18, 26, 5.95, 0.05, "non_load_bearing"), (49, "SS-N", 32.15, 36, 5.9, 0.2, "load_bearing"),
+            (53, "SS-S", 28, 31.85, 5.7, 0.2, "load_bearing"), (54, "SA", 38, 44, 6.0, 0.2, "load_bearing")]:
+        ac.add_element(g(n), "Slab", 2, {"polygonOutline": box(20, y0, 28, y1), "level": top - 6.0, "offsetFromTop": 0.0,
+                                         "thickness": thickness, "zCoordinate": top}, eid=f"MCP-LIVE-{name}")
+        ac.elements[g(n)]["function"] = function
+        ac.boxes3d[g(n)] = {"xMin": 20, "xMax": 28, "yMin": y0, "yMax": y1, "zMin": top - thickness, "zMax": top}
 
     ac.add_element(g(60), "Wall", 3, straight((0, 20), (6, 20)), eid="MCP-LIVE-SW")
     ac.add_element(g(61), "Door", 3, {"libPart": {"name": "Door"}, "ownerElementId": {"guid": g(60)}, "width": 0.9,
                                       "height": 2.1, "centerOffset": 3.0}, eid="MCP-LIVE-SW-DOOR")
     ac.add_element(g(62), "Wall", 3, straight((0, 24), (6, 24)), eid="MCP-LIVE-DIM", props={g(122): "False"})
-    ac.add_element(g(63), "Wall", 3, straight((0, 28), (4, 28)), eid="MCP-LIVE-FW")
+    ac.add_element(g(63), "Wall", 3, straight((0, 28), (4, 28)), eid="MCP-LIVE-FW",
+                   props={g(125): "MCP-LIVE-GBM", g(126): "2020-01-01"})
 
     ac.panel_class_names = {1: "Glass", 2: "Solid"}
     panels = []
@@ -227,6 +246,13 @@ def scenario(report, name):
     return next(row for row in report["scenarios"] if row["id"] == name)
 
 
+def assert_matches(row):
+    if row["id"] == "read_dxf_columns" and find_spec("ezdxf") is None:  # an optional package, not installed in CI
+        assert row["status"] == SKIPPED and "ezdxf" in row["reason"], row
+    else:
+        assert row["status"] == MATCH, row
+
+
 def test_catalog_exercises_every_read_case_and_keeps_writes_opt_in(model):
     case_tools = {tool for case in ALL_CASES for tool in case.tools}
     assert case_tools | DEFERRED.keys() == TOOL_POLICY.keys()
@@ -234,8 +260,7 @@ def test_catalog_exercises_every_read_case_and_keeps_writes_opt_in(model):
     report = run_fake(model)
     assert report["stop_reason"] is None
     for case in SCENARIOS:
-        row = scenario(report, case.id)
-        assert row["status"] == MATCH, row
+        assert_matches(scenario(report, case.id))
     for case in (*REJECTIONS, *WRITE_CASES):
         assert scenario(report, case.id)["status"] == SKIPPED
     assert not WRITE_COMMANDS.intersection(model.commands)
@@ -329,12 +354,12 @@ def test_confirmed_writes_read_back_independently(model):
     prompts = []
 
     def approve(case, preview):
-        prompts.append((case.tool, preview))
+        prompts.append((case.id, preview))
         return True
 
     report = run_fake(model, write=True, selected=["apply_zone_heights", "apply_text_edits"], confirm=approve)
     ran = [name for name, _ in prompts]
-    assert ran == ["apply_zone_heights", "apply_text_edits"]
+    assert ran == ["apply_zone_heights", "apply_text_edits", "apply_text_edits_all_stories"]
     for name, preview in prompts:
         row = scenario(report, name)
         assert row["status"] == MATCH and row["observed"] == row["expected"], row
@@ -342,7 +367,7 @@ def test_confirmed_writes_read_back_independently(model):
         assert row["observed"]["token_reuse_refused"] is True
         assert row["observed"]["stale_token_refused"] is True
         assert row["wrote"] and row["cleanup"]
-    assert model.commands.count("ModifyZones") == model.commands.count("ModifyTexts") == 1
+    assert (model.commands.count("ModifyZones"), model.commands.count("ModifyTexts")) == (1, 2)
     assert not {"ChangeWindow", "SaveProject", "Quit"}.intersection(model.commands)
 
 

@@ -153,13 +153,64 @@ def test_duplicate_marks(model):
     model.add_element(g(21), "Door", 0, props={EID: "D1"})
     model.add_element(g(22), "Door", 0, props={EID: ""})
     model.add_element(g(23), "Window", 0, props={EID: "D1"})
-    out = consistency.check_duplicate_marks_impl(model, 1)
-    assert out["by_type"]["Door"]["duplicates"] == [{"mark": "D1", "count": 2, "elements": [g(20), g(21)]}]
+    out = consistency.check_duplicate_marks_impl(model, 1, judgement="elements")
+    assert [(d["mark"], d["count"], d["elements"]) for d in out["by_type"]["Door"]["duplicates"]] \
+        == [("D1", 2, [g(20), g(21)])]
     assert out["by_type"]["Door"]["empty_mark"] == [g(22)]
     assert out["by_type"]["Window"]["duplicates"] == []
 
 
-def test_zone_area_definitions(model):
+def _openings(model, rows, etype="Door"):
+    """rows: (GUID number, mark, library part, width, height)."""
+    for n, mark, libpart, width, height in rows:
+        model.add_element(g(n), etype, 0, {"libPart": {"name": libpart}, "width": width, "height": height},
+                          props={EID: mark})
+
+
+@pytest.mark.parametrize("raw", ["Ｄ１", "D 1", "d1", " d\u30001 ", "D1\t"])
+def test_marks_are_compared_after_nfkc_without_spaces_in_upper_case(model, raw):
+    _openings(model, [(20, "D1", "Door", 0.9, 2.1), (21, raw, "Door", 0.9, 2.1)])
+    door = consistency.check_duplicate_marks_impl(model, 1, ["Door"], judgement="elements")["by_type"]["Door"]
+    [dup] = door["duplicates"]
+    assert dup["mark"] == "D1" and dup["original_marks"] == sorted({"D1", raw})
+    assert [(i["guid"], i["original_mark"]) for i in dup["items"]] == [(g(20), "D1"), (g(21), raw)]
+
+
+def test_duplicate_marks_two_readings(model):
+    """The upstream example: D1 on two library parts, D2 twice on one type, D9 and D10 on two sizes, one blank."""
+    _openings(model, [(20, "D1", "F1", 0.9, 2.1), (21, "Ｄ１", "F1", 0.9, 2.1), (22, "D1", "F2", 0.9, 2.1),
+                      (23, "D2", "F1", 1.6, 2.1), (24, "D2", "F1", 1.6, 2.1), (25, "　", "F1", 1.6, 2.1),
+                      (26, "D10", "F1", 0.8, 2.1), (27, "D10", "F1", 0.9, 2.1),
+                      (28, "D9", "F1", 0.9, 2.0), (29, "D9", "F1", 0.9, 2.1)])
+    out = consistency.check_duplicate_marks_impl(model, 1, ["Door"], judgement="types")
+    door = out["by_type"]["Door"]
+    assert out["judgement"] == "types"
+    assert [(d["mark"], d["type_count"], d["count"]) for d in door["duplicates"]] \
+        == [("D1", 2, 3), ("D10", 2, 2), ("D9", 2, 2)]
+    assert door["type_undetermined"] == [] and door["empty_mark"] == [g(25)]
+    assert door["duplicates"][0]["items"][2] == {"guid": g(22), "original_mark": "D1", "library_part": "F2",
+                                                 "width_m": 0.9, "height_m": 2.1}
+    door = consistency.check_duplicate_marks_impl(model, 1, ["Door"], judgement="elements")["by_type"]["Door"]
+    assert [(d["mark"], d["count"]) for d in door["duplicates"]] == [("D1", 3), ("D10", 2), ("D2", 2), ("D9", 2)]
+    assert "type_undetermined" not in door and "library_part" not in door["duplicates"][0]["items"][0]
+
+
+def test_a_type_that_cannot_be_read_is_not_taken_for_another_type_or_the_same(model):
+    _openings(model, [(20, "D1", "F1", 0.9, 2.1), (22, "D2", "F1", 0.9, 2.1), (23, "D2", "F2", 0.9, 2.1)])
+    for n, mark in ((21, "D1"), (24, "D2")):
+        model.add_element(g(n), "Door", 0, {}, props={EID: mark})  # no library part or size
+    door = consistency.check_duplicate_marks_impl(model, 1, ["Door"], judgement="types")["by_type"]["Door"]
+    assert [(d["mark"], d["type_count"]) for d in door["duplicates"]] == [("D2", 2)]
+    [unknown] = door["type_undetermined"]
+    assert unknown["mark"] == "D1" and unknown["items"][1] == {"guid": g(21), "original_mark": "D1",
+                                                               "type_unreadable": True}
+
+
+@pytest.mark.parametrize("judgement, types", [(None, None), ("type", None), ("types", ["Wall"])])
+def test_duplicate_marks_needs_a_reading_that_fits(model, judgement, types):
+    with pytest.raises(ArchicadDataError, match="types"):
+        consistency.check_duplicate_marks_impl(model, 1, types, judgement=judgement)
+
     for i, (a, b) in zip((1, 2, 3), (("49.95", "53.34"), ("10", "10.005"), ("x", "1"))):
         model.elements[g(i)]["props"].update({AREA_A: a, AREA_B: b})
     out = consistency.check_zone_area_definitions_impl(model, 1)

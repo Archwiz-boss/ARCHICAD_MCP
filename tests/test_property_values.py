@@ -55,9 +55,9 @@ def test_highlight_puts_undefined_in_the_deep_purple_empty_group(model):
 def test_undefined_marks_are_not_duplicates(model):
     for i, mark in enumerate((None, None, "D1", "D1")):
         model.add_element(g(20 + i), "Door", props={MARK: mark})
-    door = consistency.check_duplicate_marks_impl(model, 1)["by_type"]["Door"]
+    door = consistency.check_duplicate_marks_impl(model, 1, judgement="elements")["by_type"]["Door"]
     assert door["empty_mark"] == [g(20), g(21)]
-    assert door["duplicates"] == [{"mark": "D1", "count": 2, "elements": [g(22), g(23)]}]
+    assert [(d["mark"], d["count"], d["elements"]) for d in door["duplicates"]] == [("D1", 2, [g(22), g(23)])]
 
 
 def test_undefined_finish_code_is_missing_not_malformed(model):
@@ -522,7 +522,7 @@ def test_warnings_count_not_available_and_failed_reads(unreadable):
     assert "2 not available for the element, 1 available but not evaluated, or a read error" in out["warnings"][0]
     out = visual.highlight_elements_by_value_impl(unreadable, 1, [g(130), g(132)], TEXT)
     assert out["legend"] == [{"value": "(unreadable)", "count": 2, "rgba": visual.ERROR_COLOR, "not_available": 1}]
-    out = consistency.check_duplicate_marks_impl(unreadable, 1, ["Door"], TEXT)["by_type"]["Door"]
+    out = consistency.check_duplicate_marks_impl(unreadable, 1, ["Door"], TEXT, "elements")["by_type"]["Door"]
     assert out["unreadable"] == [g(110), g(112)] and out["not_available"] == [g(112)]
 
 

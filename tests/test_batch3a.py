@@ -84,3 +84,53 @@ def test_finish_remap(model):
 def test_model_summary(model):
     out = checks.get_model_summary_impl(model, 1)
     assert out["element_count"] == len(model.elements)
+
+
+@pytest.mark.parametrize("value, codes", [
+    ("W01+W02", ["W01", "W02"]),
+    (" W01 + W02 +", ["W01", "W02"]),
+    ("W 12", ["W 12"]),
+    ("W\u300012+F 01", ["W\u300012", "F 01"]),
+    ("W01 W02", ["W01", "W02"]),
+    ("W 12 W 13, F01/F02;C01、C02，B01", ["W 12", "W 13", "F01", "F02", "C01", "C02", "B01"]),
+    ("W 12A", ["W", "12A"]),
+    ("", []),
+    (None, []),
+])
+def test_split_codes(value, codes):
+    assert checks.split_codes(value) == codes
+
+
+def test_finish_codes_joined_by_plus_or_written_with_a_space(model):
+    model.elements[g(1)]["props"][WALLC] = "W01+W02"
+    model.elements[g(2)]["props"][WALLC] = "W 04"
+    out = checks.check_finish_codes_impl(model, 1, ["粉刷/牆面"])
+    assert out["by_prefix"]["W"]["codes"] == ["W01", "W02", "W04"] and out["by_prefix"]["W"]["gaps"] == ["W03"]
+    assert [m["code"] for m in out["malformed"]] == ["牆漆"]
+
+
+@pytest.mark.parametrize("old, mapping, new", [
+    ("W01+W02", {"W02": "W09"}, "W01+W09"),
+    ("W01 + W02", {"W01": "W09"}, "W09 + W02"),
+    ("W05+W04", {"W04": "W03", "W05": "W04"}, "W04+W03"),
+    ("W01+W02", {"W01": "W02", "W02": "W01"}, "W02+W01"),
+    ("W 12+W12, W-12", {"W 12": "W11"}, "W11+W12, W-12"),
+    ("W 12+W 1", {"W 1": "W02"}, "W 12+W02"),
+    ("W01、W02;W03", {"W02": "W08"}, "W01、W08;W03"),
+    # Chain, swap, reverse order and a repeated code: every code is looked up once, in the original value.
+    ("F03, F02", {"F03": "F02", "F02": "F01"}, "F02, F01"),
+    ("F02, F03", {"F03": "F02", "F02": "F01"}, "F01, F02"),
+    ("F03, F02", {"F02": "F01", "F03": "F02"}, "F02, F01"),
+    ("W01/W02", {"W01": "W02", "W02": "W01"}, "W02/W01"),
+    ("F03+F03, F02", {"F03": "F02", "F02": "F01"}, "F02+F02, F01"),
+    # Every separator stays; codes outside the mapping and codes that only contain a mapped one are not touched.
+    ("F03+F02,F03;F02/F03、F02，F03 F02", {"F03": "F02", "F02": "F01"}, "F02+F01,F02;F01/F02、F01，F02 F01"),
+    ("F0, F03, F03A, F030, AF03", {"F03": "F02"}, "F0, F02, F03A, F030, AF03"),
+])
+def test_finish_remap_keeps_separators_and_renames_each_code_once(model, old, mapping, new):
+    model.elements[g(1)]["props"][WALLC] = old
+    model.elements[g(2)]["props"][WALLC] = ""
+    p = checks.preview_finish_code_remap_impl(model, 1, ["粉刷/牆面"], mapping)
+    assert [(r["old"], r["new"]) for r in p["plan"]] == [(old, new)]
+    out = checks.apply_finish_code_remap_impl(model, 1, p["plan_token"])
+    assert out["success"] and model.elements[g(1)]["props"][WALLC] == new

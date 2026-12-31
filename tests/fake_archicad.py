@@ -152,6 +152,8 @@ class FakeArchicad:
             row = {"type": e["type"], "floorIndex": float(e["floorIndex"])}
             if "id" in p["fields"]:
                 row["id"] = e["id"]
+            if "layerIndex" in p["fields"] and "layer" in e:
+                row["layerIndex"] = float(e["layer"])
             if "hotlinkId" in p["fields"] and e["hotlink"]:
                 row["hotlinkId"] = {"guid": e["hotlink"]}
             if "details" in p["fields"]:
@@ -165,6 +167,22 @@ class FakeArchicad:
                 row["details"] = d
             rows.append(row)
         return {"detailsOfElements": rows}
+
+    # Tapir 3.2.0: the GUIDs are the same in every language of Archicad, the names are not
+    FUNCTIONS = {"load_bearing": "C852BD7D-1198-2802-7E37-E4925B997B8B",
+                 "non_load_bearing": "539EA1F2-E319-7D11-7CAC-CCAA638FAD6E",
+                 "undefined": "CCCC2E1F-54E6-8534-EEA0-F571386498E1"}
+
+    def _t_GetCategoryValuesOfElements(self, p):
+        assert p["categories"] == ["StructuralFunction"]
+        rows = []
+        for item in p["elements"]:
+            value = self.elements[item["elementId"]["guid"]].get("function")
+            rows.append({"categoryValues": [{"type": "StructuralFunction", "categoryId": {"guid": g(9001)},
+                                             "categoryValueId": {"guid": self.FUNCTIONS[value]}, "name": "結構功能"}]}
+                        if value else {"error": {"code": -2130313216,
+                                                 "message": "The element has none of the requested categories."}})
+        return {"categoryValuesOfElements": rows}
 
     def _t_GetStories(self, p):
         skip = {} if self.skip_null_floor is None else {"skipNullFloor": self.skip_null_floor}
