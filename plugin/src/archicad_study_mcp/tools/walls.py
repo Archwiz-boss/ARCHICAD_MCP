@@ -9,12 +9,10 @@ from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.archicad import geometry as geo
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
-from archicad_study_mcp.tools.openings import keyword_hit
+from archicad_study_mcp.tools.openings import OUTDOOR_ZONE_KEYWORDS, keyword_hit
 from archicad_study_mcp.tools.stories import resolve_story
 
 RELATION_BATCH = 50
-# The owner's choice: the wall between a balcony or terrace zone and a room is an exterior wall.
-OUTDOOR_ZONE_KEYWORDS = ["陽台", "陽臺", "露台", "露臺"]
 # A stretch with rooms on one side only counts from this length, so that the gap a partition leaves between two rooms
 # does not make a wall partly exterior. This project's own value, not from upstream.
 MIN_EXTERIOR_PART_M = 0.5

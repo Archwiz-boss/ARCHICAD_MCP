@@ -16,7 +16,8 @@ RELATION_BATCH = 50
 MAX_LIST = 300
 OPENING_TYPES = {"Door", "Window", "Skylight"}
 GROUP_MODES = ("libpart", "id", "width")
-# Zones with one of these words in their number or name are outdoors for the exterior opening review.
+# Zones with one of these words in their number or name are outdoors. The owner's choice: the wall between a balcony or
+# terrace zone and a room is an exterior wall, and the doors and windows in it are exterior openings.
 OUTDOOR_ZONE_KEYWORDS = ["陽台", "陽臺", "露台", "露臺"]
 TERRACE_KEYWORDS = ["露台", "露臺", "terrace"]
 BALCONY_KEYWORDS = ["陽台", "陽臺", "balcony"]
