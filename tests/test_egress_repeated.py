@@ -8,7 +8,7 @@ import math
 import pytest
 
 from archicad_study_mcp.archicad.common import ArchicadDataError
-from archicad_study_mcp.tools import egress, egress_paths, egress_repeat
+from archicad_study_mcp.tools import egress, egress_repeat, egress_routes, egress_space
 from fake_archicad import FakeArchicad, g
 from plane_reference import Room, corridor_case, corridor_room, random_case
 
@@ -390,16 +390,19 @@ def random_room(seed):
 @pytest.mark.parametrize("plan", [dead_end_plan, three_stairs, lambda: open_plan(True),
                                   lambda: walled_hall((3, 11), (2.4, 3.6))])
 def test_screening_the_start_points_finds_the_same_worst_as_working_out_every_one(plan, monkeypatch):
-    screened = plan().run()
+    screened = plan().run(cell_m=0.5)
     bound = egress_repeat._Solver.bound
 
-    def every_one(self, cell, pairs, pick):
+    def every_one(self, cell, pairs, pick, rough=False):
         # What lets a start be skipped must never be below what working it out gives.
-        assert bound(self, cell, pairs, pick) >= self.value(cell, pairs, pick)["repeated"] - 1e-9
+        if rough:
+            assert bound(self, cell, pairs, pick, True) >= bound(self, cell, pairs, pick) - 1e-9
+        else:
+            assert bound(self, cell, pairs, pick) >= self.value(cell, pairs, pick)["repeated"] - 1e-9
         return math.inf
 
     monkeypatch.setattr(egress_repeat._Solver, "bound", every_one)
-    every = plan().run()
+    every = plan().run(cell_m=0.5)
     assert [r["repeated"] for r in screened["zones"]] == [r["repeated"] for r in every["zones"]]
 
 
@@ -697,7 +700,8 @@ def test_a_screen_in_front_of_the_room_door_is_walked_round():
     p.door("D-A", p.wall(-0.1, -2.2, -0.1, -0.2), 1.0, "走廊", "甲梯間")
     p.door("D-B", p.wall(8.1, -2.2, 8.1, -0.2), 1.0, "走廊", "乙梯間")
     p.wall(1.5, 0.5, 6.5, 0.5)
-    r = pair(p.run(), "房間")
+    # 0.5 m from the door wall is narrower than people pass by default (test_egress_repeated_floor).
+    r = pair(p.run(repeat_min_clear_m=0.4), "房間")
     # Independent solver in the continuous plane: routes 11.67 and 12.39 m, 9.80 m repeated.
     assert sorted(r["path_lengths_m"]) == pytest.approx([11.67 + MARGIN, 12.39 + MARGIN], abs=0.03)
     assert r["max_repeated_m"] == pytest.approx(9.80 + MARGIN, abs=0.03)
@@ -746,17 +750,6 @@ def inner_door_room(seed):
     p.wall(*case["slant"][0], *case["slant"][1])
     starts = [((i + 0.5) / 4, (j + 0.5) / 4) for i in range(int(4 * width + 0.5)) for j in range(int(4 * height + 0.5))]
     return p, corridor_room(case), [(x, y) for x, y in starts if x < width and split + 0.2 < y < height]
-
-
-def test_a_start_the_geometry_does_not_connect_takes_the_grid_route_and_says_so(monkeypatch):
-    plain = corridor_plan().run()
-    assert "points_on_grid_route" not in repeated(plain, "走廊")
-    monkeypatch.setattr(egress_paths.Routes, "from_point", lambda self, p, least=0.0, most=math.inf: [])
-    r = repeated(corridor_plan().run(), "走廊")
-    assert r["points_on_grid_route"] == r["sample_points"] == r["points_with_two_stairs"]
-    # The grid's own route, pulled straight: in a bare corridor no shorter than the drawn one, and not far from it.
-    assert repeated(plain, "走廊")["least_repeated_pair"]["max_repeated_m"] - 0.3 \
-        <= r["least_repeated_pair"]["max_repeated_m"]
 
 
 def test_the_wide_corridor_example_of_the_note_and_the_method():

@@ -26,7 +26,12 @@ FULL = 2 * math.pi
 
 
 class SpaceError(Exception):
-    """The drawing cannot be resolved into one consistent walkable space."""
+    """The drawing cannot be resolved into one consistent walkable space. wall is the number of the wall in question
+    and at the place, where there is one."""
+
+    def __init__(self, message: str, wall: int | None = None, at: tuple | None = None):
+        super().__init__(message)
+        self.wall, self.at = wall, at
 
 
 @dataclass(frozen=True)
@@ -426,6 +431,7 @@ class Space:
         self.floors = [o.rectangle(*d) for o, d in zip(openings, self.depths)]
         self._floors = _Shapes([(n, [ring]) for n, ring in enumerate(self.floors)])
         self._bridges = _Shapes(self._joined())
+        self._presumed = _Shapes(self._in_strips())
         self._divide()
         self.corners = self._corners()
         self.outline = Sight(self._relaxed())
@@ -439,27 +445,47 @@ class Space:
 
     def walls_at(self, x: float, y: float) -> list:
         """The walls whose body stands at a point, where no opening opens them."""
-        return [n for n in self._bodies.at(x, y)
-                if not any(abs(o.frame((x, y))[0]) <= o.width / 2 for o in self._open.get(n, ()))]
+        return self._shut(self._bodies.at(x, y), x, y)
 
     def free(self, x: float, y: float) -> bool:
-        return bool(self._zones.at(x, y) or self._floors.at(x, y) or self._bridges.at(x, y)) \
-            and not self.walls_at(x, y)
+        if self.walls_at(x, y):
+            return False
+        return bool(self._zones.at(x, y) or self._bridges.at(x, y)) or \
+            bool(self._floors.at(x, y)) and not self._shut(self._presumed.at(x, y), x, y)
+
+    def _shut(self, walls: list, x: float, y: float) -> list:
+        """Those of some walls that no opening opens at a point."""
+        return [n for n in walls if not any(abs(o.frame((x, y))[0]) <= o.width / 2 for o in self._open.get(n, ()))]
 
     # The parts
 
-    def _body(self, number: int) -> list:
+    def _body(self, number: int, presumed: bool = False) -> list:
         wall = self.walls[number]
         length = math.dist(wall.begin, wall.end)
         if length < 10 * TOL:
-            raise SpaceError(f"wall number {number} has no length")
+            raise SpaceError(f"wall number {number} has no length", number, wall.begin)
         ux, uy = (wall.end[0] - wall.begin[0]) / length, (wall.end[1] - wall.begin[1]) / length
         a = self._carried(number, wall.begin, (-ux, -uy))
         b = self._carried(number, wall.end, (ux, uy))
         middle = wall.centre or 0.0
-        half = max(LINE if wall.centre is None else wall.thickness, LINE) / 2
+        half = max(LINE if wall.centre is None and not presumed else wall.thickness, LINE) / 2
         return [(p[0] - uy * n, p[1] + ux * n) for p, n in ((a, middle - half), (b, middle - half), (b, middle + half),
                                                             (a, middle + half))]
+
+    def _in_strips(self) -> list:
+        """The walls whose body could not be read and that the strip of an opening elsewhere runs into, with the body
+        they have if the reference line is in the middle. Outside the zones only what opens such a wall leads through
+        it: the strip of another door does not make its body floor."""
+        out: dict = {}
+        for o, ring in zip(self.openings, self.floors):
+            for n, wall in enumerate(self.walls):
+                if wall.centre is not None or n in o.opens or n in out:
+                    continue
+                body = self._body(n, presumed=True)
+                if all(min(p[k] for p in body) <= max(p[k] for p in ring) and
+                       max(p[k] for p in body) >= min(p[k] for p in ring) for k in (0, 1)):
+                    out[n] = body
+        return [(n, [ring]) for n, ring in sorted(out.items())]
 
     def _carried(self, own: int, end: tuple, way: tuple) -> tuple:
         """The end of a wall that stops at, or just short of, another one, taken on to the line of that wall."""
@@ -529,7 +555,7 @@ class Space:
 
     def _divide(self) -> None:
         rings = [ring for zone in self.zones.values() for ring in zone] + self.floors + self.bodies
-        rings += [ring for _, shape in self._bridges.shapes for ring in shape]
+        rings += [ring for shapes in (self._bridges, self._presumed) for _, shape in shapes.shapes for ring in shape]
         segments = [e for ring in rings for e in _ring_edges(ring)]
         for n, opened in self._open.items():
             deep = 1.5 * self.walls[n].thickness + CARRY
@@ -550,9 +576,8 @@ class Space:
                 raise SpaceError("a part of the plan is not closed")
             answers = [self.free(*p) for _, p in samples]
             if any(answer != answers[0] for answer, (wide, _) in zip(answers, samples) if wide > 20 * TOL):
-                x, y = samples[0][1]
-                raise SpaceError(f"cannot tell whether the floor near x={x:.3f}, y={y:.3f} (from the grid corner) is "
-                                 "walkable: outlines nearly coincide there")
+                raise SpaceError("cannot tell whether the floor is walkable where outlines nearly coincide",
+                                 at=samples[0][1])
             self.is_free[face] = answers[0]
             self.face_zones[face] = self.zones_at(*samples[0][1])
         self.rings = self._rings()
@@ -651,7 +676,8 @@ class Space:
             if any(self.free(*p) and self.free(*q) and self.outline.sees(p, q) for p, q in tries):
                 continue
             if not any(self._stands_between(p, q, o.opens) for p, q in tries):
-                raise SpaceError(f"the two sides of {o.label or 'an opening'} are not connected, and no wall explains it")
+                raise SpaceError(f"the two sides of {o.label or 'an opening'} are not connected, and no wall explains it",
+                                 at=o.at)
         for n, wall in enumerate(self.walls):
             size = math.dist(wall.begin, wall.end)
             ux, uy = (wall.end[0] - wall.begin[0]) / size, (wall.end[1] - wall.begin[1]) / size
@@ -665,13 +691,13 @@ class Space:
                     continue
                 p, q = (x - uy * off, y + ux * off), (x + uy * off, y - ux * off)
                 if self.outline.sees(p, q) and (self.free(*p) or self.free(*q)):
-                    raise SpaceError(f"wall number {n} does not block where it should")
+                    raise SpaceError(f"wall number {n} does not block where it should", n, (x, y))
 
     def _stands_between(self, p: tuple, q: tuple, opens: frozenset) -> bool:
         size = math.dist(p, q)
         steps = max(2, math.ceil(size / (LINE / 2))) if size < 2 else 4000
-        return any(n not in opens for k in range(steps + 1)
-                   for n in self._bodies.at(p[0] + (q[0] - p[0]) * k / steps, p[1] + (q[1] - p[1]) * k / steps))
+        return any(n not in opens for k in range(steps + 1) for shapes in (self._bodies, self._presumed)
+                   for n in shapes.at(p[0] + (q[0] - p[0]) * k / steps, p[1] + (q[1] - p[1]) * k / steps))
 
     # Gaps too narrow to walk through
 
