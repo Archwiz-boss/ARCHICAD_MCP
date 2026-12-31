@@ -11,6 +11,7 @@ from mcp.types import ToolAnnotations
 from pydantic import model_validator
 
 from archicad_study_mcp.tools.registry import TOOL_POLICY, annotations_for
+from archicad_study_mcp.tools.write_previews import run_write_preview
 
 
 def _refuse_undeclared_arguments(server, name: str) -> None:
@@ -37,14 +38,19 @@ def _refuse_undeclared_arguments(server, name: str) -> None:
     tool.parameters["additionalProperties"] = False
 
 
+def _is_write_preview(name: str) -> bool:
+    return name.startswith("preview_") and TOOL_POLICY.get(name.replace("preview_", "apply_", 1)) == "write"
+
+
 def add_tools(server, tools: list[tuple[Callable, str]]) -> list[str]:
     names = []
     for fn, title in tools:
         name = fn.__name__
         ann = annotations_for(name)
+        run = functools.partial(run_write_preview, fn) if _is_write_preview(name) else fn
 
         @functools.wraps(fn)
-        def wrapper(*args, __fn=fn, **kwargs):
+        def wrapper(*args, __fn=run, **kwargs):
             try:
                 out = __fn(*args, **kwargs)
                 if isinstance(out, dict) and out.get("attempted") == 0 and out.get("success"):
