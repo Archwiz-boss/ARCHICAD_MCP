@@ -13,7 +13,7 @@ from typing import Callable
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.archicad import geometry as geo
 from archicad_study_mcp.connection import ArchicadGateway
-from archicad_study_mcp.tools import egress_repeat, egress_space, egress_unseen
+from archicad_study_mcp.tools import egress_repeat, egress_routes, egress_space, egress_unseen
 from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.design import _wall_centre_offset
 from archicad_study_mcp.tools.openings import keyword_hit
@@ -76,11 +76,17 @@ def _without_lifts(name: str) -> str:
     return name[:start] + LIFT_WORDS.sub(" ", name[start:])
 
 
-def _straight_walls(gw, port, idx: int) -> tuple[list[tuple[dict, dict, float]], list[dict]]:
-    """The straight walls of the story as (begin, end, thickness), and in the same order what names each one."""
-    walls, rows, _ = _on_story(gw, port, "Wall", idx, ["type", "id", "floorIndex", "details"])
+def _straight_walls(gw, port, idx: int, read: list | None = None) -> tuple[list[tuple[dict, dict, float]], list[dict]]:
+    """The straight walls of the story as (begin, end, thickness), and in the same order what names each one. read gets
+    the GUIDs and rows of all walls, for egress_unseen.read."""
+    guids = ac.elements_by_type(gw, port, "Wall")
+    every = ac.details_of(gw, port, guids, ["type", "id", "floorIndex", "details"])
+    if read is not None:
+        read += [guids, every]
+    rows = {w: row for w, row in zip(guids, every)
+            if "error" not in row and row.get("floorIndex") is not None and int(row["floorIndex"]) == idx}
     segs, names = [], []
-    for w in walls:
+    for w in rows:
         d = rows[w].get("details") or {}
         b, e = d.get("begCoordinate"), d.get("endCoordinate")
         if b and e and d.get("geometryType") in (None, "Straight", "Trapezoid") and \
@@ -498,7 +504,8 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
     def cell(x: float, y: float) -> tuple[int, int]:
         return int((x - xmin) / cell_m), int((y - ymin) / cell_m)
 
-    segs, wall_names = _straight_walls(gw, port, idx)
+    all_walls: list = []
+    segs, wall_names = _straight_walls(gw, port, idx, all_walls)
     centres = _body_centres(gw, port, wall_names) if doors or passages else [None] * len(segs)
     segs = [(*seg, centre) for seg, centre in zip(segs, centres)]
     number_of = {n["guid"].lower(): number for number, n in enumerate(wall_names)}
@@ -785,6 +792,7 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
     allowance = cell_m * math.sqrt(2)
     overlaps, overlap_warnings = zone_overlaps({z: zrows[z]["details"] for z in zinfo})
     rows = []
+    farthest: dict[str, tuple[int, int]] = {}  # the cell each max_walking_m is measured from
     for z, i in zinfo.items():
         if z in stairs or (exclude_zone_keywords and keyword_hit(i["label"], exclude_zone_keywords)):
             continue
@@ -798,6 +806,8 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         else:
             worst = max(reach) + allowance
         far = max(cells, key=lambda c: dist.get(c, math.inf))
+        if worst is not None:
+            farthest[z] = far
         row = {"zone": i["label"], "guid": z, "max_walking_m": None if worst is None else round(worst, 2),
                "farthest_point": {"x": round(xmin + (far[0] + 0.5) * cell_m, 2), "y": round(ymin + (far[1] + 0.5) * cell_m, 2)}}
         if worst is None:
@@ -863,11 +873,41 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
             "the door in plan. Distances may be too long, or a path missing. Pass a door that is a way out in "
             "exit_doors. For one that people walk through inside the building, fix the zones and run again, or give its "
             "x, y and width_m in passages.")
+    def local(p: dict) -> tuple:
+        return (p["x"] - xmin, p["y"] - ymin)
+
+    def grid_path(cell: tuple) -> list:
+        """The cells from one to the nearest exit on the grid."""
+        node, out = (cell, None), []
+        while node in parent:
+            node = parent[node]
+            out.append(node[0])
+        return out
+
+    # Curved, polygonal and curtain walls block nothing on the grid: say where a reported distance runs through one.
+    unseen = egress_unseen.Unseen(egress_unseen.read(gw, port, idx, all_walls), cell_m, (xmin, ymin))
+    for way in ways:
+        if id(way) in host_of:
+            unseen.add_door(host_of[id(way)], local({"x": way.at[0], "y": way.at[1]}), way.dir, way.width)
+    walking_warnings = []
+    for row in rows:  # longest first
+        if not unseen.placed or (far := farthest.get(row["guid"])) is None:
+            continue
+        route = egress_routes.Line([((x + 0.5) * cell_m, (y + 0.5) * cell_m) for x, y in [far, *grid_path(far)]])
+        if met := sorted((unseen.listed(n) for n in unseen.met_by(route)), key=lambda w: w["guid"]):
+            row["max_walking_through_walls"] = [w["guid"] for w in met]
+            names = "; ".join(f"id={w['id'] or '(no id)'} guid={w['guid']} ({w['kind']})" for w in met)
+            walking_warnings.append(
+                f"Zone {row['zone']}: the path of max_walking_m ({row['max_walking_m']} m) goes through {names}. "
+                "Curved, polygonal and curtain walls do not block, so the distance can be too short: measure it by hand.")
+    if unread := [w for w in unseen.walls if not w.placed]:
+        walking_warnings.append(
+            f"Walking distance: the position of {len(unread)} wall(s) could not be read, so no path was checked against "
+            "them and a distance may be too short: "
+            + "; ".join(f"id={w.name or '(no id)'} guid={w.guid}" for w in unread[:egress_unseen.LISTED])
+            + (" and more." if len(unread) > egress_unseen.LISTED else "."))
     repeated, unseen_warnings = None, []
     if repeated_distance:
-        def local(p: dict) -> tuple:
-            return (p["x"] - xmin, p["y"] - ymin)
-
         def make_space() -> egress_space.Space:
             """The walkable floor: walls and what each door or passage opens are judged as for the walking distance."""
             openings = [egress_space.Opening(
@@ -881,18 +921,6 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                 openings, 2 * cell_m,
                 egress_repeat.MIN_CLEAR_M if repeat_min_clear_m is None else repeat_min_clear_m)
 
-        def grid_path(cell: tuple) -> list:
-            """The cells from one to the nearest exit on the grid."""
-            node, out = (cell, None), []
-            while node in parent:
-                node = parent[node]
-                out.append(node[0])
-            return out
-
-        unseen = egress_unseen.Unseen(egress_unseen.read(gw, port, idx), cell_m, (xmin, ymin))
-        for way in ways:
-            if id(way) in host_of:
-                unseen.add_door(host_of[id(way)], local({"x": way.at[0], "y": way.at[1]}), way.dir, way.width)
         floor = egress_repeat.Floor(
             cell_m, (xmin, ymin), zone_cells, make_space, [{"guid": n["guid"], "id": n["id"]} for n in wall_names],
             grid_path, lambda c: zinfo[owner[c]]["label"] if c in owner else None, unseen)
@@ -912,7 +940,7 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
             row["zone"] for row in rows if row["repeated"].get("points_not_determined")]
     out = {"story": {"index": idx, "name": st.get("name")}, "status": STATUS, "cell_m": cell_m, "limit_m": limit_m,
             "grid_allowance_m": round(allowance, 3),
-            "warnings": ac.zone_layer_warnings(gw, port, idx) + overlap_warnings + door_warnings + unseen_warnings,
+            "warnings": ac.zone_layer_warnings(gw, port, idx) + overlap_warnings + door_warnings + walking_warnings + unseen_warnings,
             "overlapping_zones": overlaps,
             "zones": rows, "stair_zones": sorted(zinfo[s]["label"] for s in stairs),
             "exits": exits_report,
@@ -980,7 +1008,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         repeated distance does not (closed_gaps_in_the_way, only_on_walking_grid): tell the user that the two figures
         do not agree there. Points without a figure are counted, never given as 0. Curved, polygonal and
         curtain walls do not block: where a path meets one, no repeated length is given (unseen_walls_in_the_way), but
-        max_walking_m goes through it."""
+        max_walking_m goes through it. Whether or not repeated_distance is on, a zone whose max_walking_m path goes
+        through such a wall lists it in max_walking_through_walls and in warnings."""
         return check_walking_distance_impl(gateway_provider(), port, story, cell_m, limit_m, stair_zone_keywords,
                                            exit_door_keywords, exit_doors, exclude_zone_keywords, passages,
                                            repeated_distance, stair_groups, repeat_limit_m, repeat_separation_m,

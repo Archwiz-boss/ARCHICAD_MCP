@@ -7,7 +7,7 @@ import pytest
 
 from archicad_study_mcp.tools.egress_routes import Line
 from archicad_study_mcp.tools.egress_unseen import Unseen, UnseenWall
-from test_egress_repeated import Plan, corridor_plan, pair, repeated
+from test_egress_repeated import Plan, corridor_plan, pair, repeated, room_between, row
 
 KINDS = ["curved_wall", "polygonal_wall", "curtain_wall"]
 
@@ -408,3 +408,57 @@ def test_other_stories_and_the_plain_walking_distance_are_left_alone():
     p.m.add_story(1, "2F", 3.0)
     p.m.elements[guid]["floorIndex"] = 1
     assert of_story(p.run())["count"] == 0
+
+
+def through(out):
+    return [w for w in out["warnings"] if "max_walking_m (" in w]
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_the_plain_walking_distance_says_which_wall_its_path_goes_through(kind):
+    """A wall across the corridor in front of the west half of it: the room's path to the east stair does not meet it."""
+    def plan():
+        p = room_between(corridor_plan(), x=5.0)
+        p.m.elements[p.zones["西梯間"]]["details"]["name"] = "倉庫"
+        return p
+
+    p = plan()
+    guid = unseen(p, kind, (-3, 0), (-3, 2))
+    out, before = p.run(repeated_distance=False), plan().run(repeated_distance=False)
+    assert row(out, "走廊")["max_walking_through_walls"] == [guid]
+    assert "max_walking_through_walls" not in row(out, "房間") and row(out, "倉庫")["max_walking_through_walls"] == [guid]
+    assert [w.split(":")[0] for w in through(out)] == ["Zone 倉庫", "Zone 走廊"]  # longest first
+    assert all(guid in w and kind in w for w in through(out))
+    assert [r.get("max_walking_m") for r in out["zones"]] == [r.get("max_walking_m") for r in before["zones"]]
+    assert through(p.run()) == through(out)  # the same with the repeated distance
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_wall_no_path_goes_through_is_not_mentioned(kind):
+    p = corridor_plan()
+    unseen(p, kind, (-3, 4), (3, 4))
+    assert p.run(repeated_distance=False) == corridor_plan().run(repeated_distance=False)
+
+
+def test_a_path_through_the_door_of_a_curved_wall_is_not_mentioned():
+    assert through(halved("curved_wall").run(repeated_distance=False)) == []
+
+
+def test_walls_whose_position_cannot_be_read_make_one_warning():
+    p = corridor_plan()
+    guids = [unseen(p, "curtain_wall", (x, 0), (x, 2)) for x in (0, 3)]
+    for guid in guids:
+        p.m.elements[guid]["details"].pop("referenceLine")
+    p.m.boxes3d = {}
+    (warning,) = [w for w in p.run(repeated_distance=False)["warnings"] if "could not be read, so no path" in w]
+    assert "2 wall(s)" in warning and all(g in warning for g in guids)
+
+
+def test_without_such_walls_only_the_curtain_walls_are_asked_for():
+    """What the check costs on a floor that has none of the three kinds."""
+    p = corridor_plan()
+    calls, ask = [], p.m.tapir
+    p.m.tapir = lambda port, command, params=None: calls.append((command, (params or {}).get("elementType"))) or \
+        ask(port, command, params)
+    p.run(repeated_distance=False)
+    assert calls.count(("GetElementsByType", "Wall")) == 1 and calls.count(("GetElementsByType", "CurtainWall")) == 1

@@ -356,6 +356,7 @@ class Unseen:
     def close_to(self, space: Space) -> None:
         """Walls that stop a hair short of the edge of the floor are carried on to it."""
         self.edges = space.outline
+        self._met.clear()  # crossings found so far do not have the plugs added here
         for wall in self.placed:
             points = list(wall.ring or wall.line)
             for n in range(len(points)) if wall.ring else (0, len(points) - 1):
@@ -539,13 +540,18 @@ def _door_panels(gw, port: int, guid: str) -> list:
     return out
 
 
-def read(gw, port: int, story: int) -> list[UnseenWall]:
+def read(gw, port: int, story: int, walls: tuple | None = None) -> list[UnseenWall]:
     """The walls of a story that are neither straight nor trapezoid, and its curtain walls. One whose data cannot be
-    read has no position; its story is not known then either."""
+    read has no position; its story is not known then either. walls: (guids, rows) of the Wall elements, if already
+    read with these fields."""
     found, ask = [], []
     for etype in ("Wall", "CurtainWall"):
-        guids = ac.elements_by_type(gw, port, etype)
-        for guid, row in zip(guids, ac.details_of(gw, port, guids, ["type", "id", "floorIndex", "details"])):
+        if etype == "Wall" and walls:
+            guids, rows = walls
+        else:
+            guids = ac.elements_by_type(gw, port, etype)
+            rows = ac.details_of(gw, port, guids, ["type", "id", "floorIndex", "details"])
+        for guid, row in zip(guids, rows):
             name = row.get("id")
             if "error" in row or row.get("floorIndex") is None:
                 found.append(UnseenWall(guid, name, "unreadable_curtain_wall" if etype == "CurtainWall" else
