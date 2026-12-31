@@ -22,6 +22,7 @@
 | 梁頂對齊結構樓板 | `apply_beam_slab_alignment` | 改用新設定；上面多一片完成面樓板 |
 | 梁頂對齊結構樓板 | `apply_beam_slab_alignment_flush`、`apply_beam_slab_alignment_named_slab`、`preview_beam_slab_alignment`、`preview_beam_slab_alignment:no_choice` | 新增 |
 | PR 40 | `check_walking_distance`（原案例）、`get_model_summary` | 測試模型多一道牆與一扇門，預期值跟著改 |
+| 重複步行距離 | `check_walking_distance` 的 `repeated_two_stairs`、`repeated_not_grouped` | 新增；測試模型不用改 |
 | Zone 號碼屬性修正 | `apply_zone_numbering_property` | 新增：用自訂屬性 `MCP-LIVE/Finish` 編號，接在裝修代碼案例之後 |
 | 綠建材效期與換證 | `get_green_material_info`、`reject_green_past_as_of`、`reject_green_existing_expired`、`reject_green_unparsed`、`apply_green_material_replacement` | 查詢比對效期原文；換證讀回效期與 TVOC 為未定義。缺自訂屬性時記「沒測」。 |
 | 文字修改範圍修正 | `apply_text_edits`、`apply_text_edits_all_stories` | 預覽多比對視窗與範圍；新增不給樓層的案例，接在原案例之後 |
@@ -189,8 +190,10 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | `…:no_designated_exit` | 不指定 | — | — | 報錯，候選列出兩扇門與位置 |
 | `…:door_on_other_story` | `MCP-LIVE-SW` 上那扇門的 GUID | — | — | 報錯，指出門在 `MCP-LIVE-04` |
 | `…:door_not_found` | `MCP-LIVE-EXIT` 加不存在的 ID | — | — | 報錯，不略過找不到的那一個 |
+| `…:repeated_two_stairs` | 兩扇門以 `stair_groups` 當兩座樓梯，步行上限 10 m | 起點 (0.625, 1.375) | 西 0.825 + 0.354；東 9.442 到門框角 (10, 2.5)，再 0.2 穿過牆厚，+ 0.354；分開前 2 m + 0.354。0.354 是一格對角線，用量測工具核對時不含 | 重複 2.35 m，兩條長 1.18 m、10.00 m；640 點中 72 點只有一座在距離內，Zone 與整層都是 `incomplete` |
+| `…:repeated_not_grouped` | 兩扇門都指定、不分組 | — | — | 重複距離 `undetermined`，不給數字 |
 
-表中 `…` 是 `check_walking_distance`。用 `--tool check_walking_distance` 會一次選到這 7 個案例。
+表中 `…` 是 `check_walking_distance`。用 `--tool check_walking_distance` 會一次選到這 9 個案例。
 
 `two_exits` 的 6.14 m 也是「東門被誤當成出口」時第一個案例會得到的值。
 

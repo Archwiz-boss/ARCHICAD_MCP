@@ -170,7 +170,7 @@ Tapir 安裝程式、各 client 設定檔位置、macOS、DXF 選用套件與疑
 | `apply_curtain_panel_pattern` | **write** | 依確認過的預覽改帷幕牆樣式中的面板類別並讀回 | `curtain-wall` |
 | `preview_facade_panels` | read | 預覽牆面上的造型板件陣列（需要 Tapir 3.2.0 以上） | `facade-generation` |
 | `apply_facade_panels` | **write** | 依確認過的預覽建立造型板件 | `facade-generation` |
-| `check_walking_distance` | read | 網格最短路徑估算各 Zone 到指定出口的步行距離（待核驗） | `walking-egress-review` |
+| `check_walking_distance` | read | 網格最短路徑估算各 Zone 到指定出口的步行距離，可加算到兩座樓梯的重複步行距離（待核驗） | `walking-egress-review` |
 | `list_layers` | read | 圖層與隱藏、鎖定、線框狀態 | `view-category-visibility` |
 | `preview_layer_visibility` | read | 預覽以關鍵字隱藏或顯示圖層 | `view-category-visibility` |
 | `apply_layer_visibility` | **write** | 依確認過的預覽改圖層顯示並讀回 | `view-category-visibility` |
