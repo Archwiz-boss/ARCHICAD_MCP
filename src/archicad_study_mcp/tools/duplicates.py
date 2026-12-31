@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Callable, Iterable, Iterator
+from typing import Any, Callable, Iterable, Iterator
 
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.tools.edits import plan_token
@@ -160,20 +160,62 @@ def changed(before: dict, now: dict) -> None:
                                    "Nothing was written. Preview again and ask for confirmation.")
 
 
+def reply_rows(gw, port, command: str, parameters: dict, key: str, count: int | None = None) -> list[dict]:
+    """The list in an answer of Archicad. An answer that is cut short or has another form is an error: it must not look
+    like a model without elements."""
+    reply = gw.tapir(port, command, parameters)
+    rows = reply.get(key) if isinstance(reply, dict) else None
+    if not isinstance(rows, list) or reply.get("cancelled") or "error" in reply or (
+            count is not None and len(rows) != count) or not all(isinstance(r, dict) for r in rows):
+        raise ac.ArchicadDataError(f"{command} was cancelled or gave an incomplete answer, so the existing elements are not "
+                                   "known and duplicates cannot be ruled out. Nothing was written.")
+    return rows
+
+
+def rows_of(gw, port, command: str, guids: list[str], key: str, **parameters) -> list[dict]:
+    """One row of an answer per element, in the same order."""
+    return [row for part in ac.chunks(guids) for row in
+            reply_rows(gw, port, command, {"elements": [ac.eid(x) for x in part]} | parameters, key, len(part))]
+
+
+def guid_in(row: dict) -> str | None:
+    """The GUID of a listed element, None if the row has none or is an error."""
+    guid = row["elementId"].get("guid") if isinstance(row.get("elementId"), dict) and "error" not in row else None
+    return guid if isinstance(guid, str) and ac.GUID_RE.match(guid) else None
+
+
+def elements_of_type(gw, port, element_type: str, *filters: str) -> tuple[list[str], int]:
+    """GUIDs of one element type in the model, and the number of listed elements without a usable GUID."""
+    ac.require_model_window(gw, port)
+    rows = reply_rows(gw, port, "GetElementsByType", {"elementType": element_type} | (
+        {"filters": list(filters)} if filters else {}), "elements")
+    guids = [guid for row in rows if (guid := guid_in(row))]
+    first: dict[str, str] = {}  # one element listed again in other letter case is still one element
+    for guid in guids:
+        first.setdefault(guid.lower(), guid)
+    return list(first.values()), len(rows) - len(guids)
+
+
+def finite(*values: Any) -> bool:
+    """Whether all values are numbers. A text is none, even if it looks like one: coordinates never come as text."""
+    return all(type(v) in (int, float) and math.isfinite(v) for v in values)
+
+
 def _element_names(gw, port, element_type: str, guids: list[str]) -> dict[str, dict]:
     """The Element ID of each element, and on_hidden_layer for those the user cannot see now."""
     if not guids:
         return {}
-    listed = {x.lower() for x in ac.elements_by_type(gw, port, element_type)}
-    visible = {x.lower() for x in ac.elements_by_type(gw, port, element_type, ["IsVisibleByLayer"])}
+    listed = {x.lower() for x in elements_of_type(gw, port, element_type)[0]}
+    visible = {x.lower() for x in elements_of_type(gw, port, element_type, "IsVisibleByLayer")[0]}
     return {guid: {"id": row.get("id") or None} |
             ({"on_hidden_layer": True} if guid.lower() in listed - visible else {})
-            for guid, row in zip(guids, ac.details_of(gw, port, guids, ["id"]))}
+            for guid, row in zip(guids, rows_of(gw, port, "GetDetailsOfElements", guids, "detailsOfElements", fields=["id"]))}
 
 
-def listing(gw, port, found: dict, rows: list[dict], element_type: str, unreadable: int) -> tuple[dict, str]:
-    """What the preview says: counts, the first rows of each list, and the sentences for the note. rows describes each row
-    of the batch as the user knows it."""
+def listing(gw, port, found: dict, rows: list[dict], element_type: str, unreadable: int,
+            ) -> tuple[dict, str, str]:
+    """What the preview says: counts, the first rows of each list, what the note has to begin with, and the other
+    sentences for it. rows describes each row of the batch as the user knows it."""
     # still to be decided first, then by kind
     duplicates = sorted(found["duplicates"], key=lambda d: (d["create"], d["kind"], d["row"]))
     shown, partly = duplicates[:SHOWN_ROWS], found["overlaps"][:SHOWN_ROWS]
@@ -202,9 +244,8 @@ def listing(gw, port, found: dict, rows: list[dict], element_type: str, unreadab
                  "approved_duplicates; never decide this for the user.")
     if found["overlaps"]:
         note += f" {len(found['overlaps'])} partly overlap something (overlaps) and are created; tell the user."
-    if unreadable:
-        note += (f" {unreadable} existing elements could not be read, so more duplicates are possible; tell the user "
-                 "before asking for confirmation.")
+    first = (f"WARNING: {unreadable} existing elements could not be read, so more duplicates are possible. Tell the user "
+             "this first, before asking for confirmation. ") if unreadable else ""
     if not found["build"]:
         note += " Nothing is left to create, so there is no plan_token."
-    return out, note
+    return out, first, note

@@ -304,29 +304,33 @@ def _existing_panels(gw, port, wall: dict, axes: dict, planned: list[duplicates.
     world = [(wall["x"] + s * u["x"] + out * n["x"], wall["y"] + s * u["y"] + out * n["y"], z) for s, z, out in corners]
     region = [(min(c) - SAME_PANEL_M, max(c) + SAME_PANEL_M) for c in zip(*world)]
 
-    def far(box: dict | None) -> bool:
-        sides = [(ac.plain_number(box.get(f"{k}Min")), ac.plain_number(box.get(f"{k}Max"))) for k in "xyz"] if box else []
-        return bool(sides) and not any(None in side for side in sides) and any(
+    def far(row: dict) -> bool:
+        """Only a box that is whole and in order can say so; for any other the body is read."""
+        box = row.get("boundingBox3D")
+        if "error" in row or not isinstance(box, dict):
+            return False
+        sides = [(box.get(f"{k}Min"), box.get(f"{k}Max")) for k in "xyz"]
+        return all(duplicates.finite(*side) and side[0] <= side[1] for side in sides) and any(
             hi < lo_r or lo > hi_r for (lo, hi), (lo_r, hi_r) in zip(sides, region))
 
     # The boxes are short answers; the bodies of all the morphs of a project may not be.
-    near = []
-    for part in ac.chunks(ac.elements_by_type(gw, port, "Morph")):
-        boxes = gw.tapir(port, "Get3DBoundingBoxes", {"elements": [ac.eid(x) for x in part]}).get("boundingBoxes3D") or []
-        if len(boxes) != len(part):
-            raise ac.ArchicadDataError("Get3DBoundingBoxes results not aligned with the input.")
-        near += [x for x, row in zip(part, boxes) if not far(row.get("boundingBox3D"))]
-    found, unreadable = [], 0
-    for guid, row in zip(near, ac.details_of(gw, port, near, ["details"])):
-        d = row.get("details") or {}
+    morphs, unreadable = duplicates.elements_of_type(gw, port, "Morph")
+    boxes = duplicates.rows_of(gw, port, "Get3DBoundingBoxes", morphs, "boundingBoxes3D")
+    near = [x for x, row in zip(morphs, boxes) if not far(row)]
+    found = []
+    for guid, row in zip(near, duplicates.rows_of(gw, port, "GetDetailsOfElements", near, "detailsOfElements",
+                                                  fields=["details"])):
         try:
+            if "error" in row:
+                raise ValueError
+            d = row["details"]
             at, axis = d["origin"], [d[k] for k in ("xAxis", "yAxis", "zAxis")]
+            if not duplicates.finite(*(v[k] for v in (at, *axis, *d["body"]["vertices"]) for k in "xyz")):
+                raise ValueError
             world = [{k: at[k] + sum(v[c] * a[k] for c, a in zip("xyz", axis)) for k in "xyz"}
                      for v in d["body"]["vertices"]]
             points = [on_wall(p) for p in world]
             (s0, s1), (z0, z1), (o0, o1) = ((min(c), max(c)) for c in zip(*points))
-            if not all(map(math.isfinite, (s0, s1, z0, z1, o0, o1))):
-                raise ValueError
         except (KeyError, TypeError, ValueError):
             unreadable += 1
             continue
@@ -413,13 +417,13 @@ def preview_facade_panels_impl(gw, port, wall_guid, panel_width_m, panel_height_
     inputs = (wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m, bottom_m, top_m,
               favorite_name, layer_index, approved_duplicates)
     p = build_facade_plan(gw, port, *inputs)
-    checked, note = duplicates.listing(gw, port, p["_found"], p["_rows"], "Morph", p["_unreadable"])
+    checked, first, note = duplicates.listing(gw, port, p["_found"], p["_rows"], "Morph", p["_unreadable"])
     token = issue_preview(gw, port, project, "facade_panels", inputs, p) if p["plan"] else None
     listing, omitted_note = plan_listing(p["plan"], lambda r: (
         ("width_m", r["size"]["x"]), ("height_m", r["size"]["z"]), ("depth_m", r["size"]["y"])))
     return {k: v for k, v in p.items() if not k.startswith("_")} | listing | checked | {
                 "plan_token": token, "panel_count": len(p["plan"]), "preview_only": True,
-                "note": ("Nothing changed. Panels are box morphs centred along the wall, offset from the reference "
+                "note": first + ("Nothing changed. Panels are box morphs centred along the wall, offset from the reference "
                          "line by face_offset_m on the chosen side (default: the wall face on that side plus 0.02 m); depths repeat in order. Openings are not cut.") + omitted_note + note + (SINGLE_USE_NOTE if token else "")}
 
 

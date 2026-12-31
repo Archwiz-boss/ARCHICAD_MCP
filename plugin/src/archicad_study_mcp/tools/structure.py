@@ -590,17 +590,15 @@ def _existing_lines(gw, port, story_index: int) -> tuple[list[duplicates.Shape],
     """The grid lines of one story, how many could not be read, and the number of grid elements in the project.
     According to its source code, Tapir lists those on hidden layers too."""
     ac.require_model_window(gw, port)
-    rows = gw.tapir(port, "GetGridElements", {"includeParameters": False}).get("gridElements")
-    if not isinstance(rows, list):
-        raise ac.ArchicadDataError("Archicad did not return its grid elements, so duplicates cannot be ruled out.")
+    rows = duplicates.reply_rows(gw, port, "GetGridElements", {"includeParameters": False}, "gridElements")
     lines, unreadable = [], 0
     for r in rows:
-        story, pos = ac.plain_number(r.get("floorIndex")), r.get("pos") or {}
-        if story is not None and story != story_index:
+        guid, story, pos = duplicates.guid_in(r), r.get("floorIndex"), r.get("pos")
+        if guid and duplicates.finite(story) and story == int(story) and story != story_index:
             continue
-        x, y, angle, length = (ac.plain_number(v) for v in (pos.get("x"), pos.get("y"), r.get("angle"), r.get("length")))
-        guid = ac.guid_of(r)
-        if None in (story, x, y, angle, length, guid) or length <= 0:
+        x, y = (pos.get("x"), pos.get("y")) if isinstance(pos, dict) else (None, None)
+        angle, length = r.get("angle"), r.get("length")
+        if not guid or story != story_index or not duplicates.finite(story, x, y, angle, length) or length <= 0:
             unreadable += 1
             continue
         lines.append(duplicates.Shape(((x, y), (x + length * math.cos(angle), y + length * math.sin(angle))), (), guid))
@@ -629,14 +627,14 @@ def preview_create_grids_impl(gw, port, x_spacings_m, y_spacings_m, origin_x_m=0
     inputs = (x_spacings_m, y_spacings_m, origin_x_m, origin_y_m, extension_m, x_labels, y_labels, story,
               label_parameter, approved_duplicates)
     p = _grid_preview_plan(gw, port, *inputs)
-    checked, note = duplicates.listing(gw, port, p["_found"], p["_rows"], "Object", p["_unreadable"])
+    checked, first, note = duplicates.listing(gw, port, p["_found"], p["_rows"], "Object", p["_unreadable"])
     token = issue_preview(gw, port, project, "create_grids", inputs, p) if p["plan"] else None
     if story is None:
         note = (f" No story was given: the lines go to {p['story_name']}, the story Archicad shows now. Tell the user. "
                 "Apply is refused if another story is shown by then.") + note
     return {k: v for k, v in p.items() if not k.startswith("_")} | checked | {
         "plan_token": token, "existing_grid_elements": p["_total"], "preview_only": True,
-        "note": ("Nothing changed. Vertical lines run along Y (labelled by x_labels), horizontal ones along X. "
+        "note": first + ("Nothing changed. Vertical lines run along Y (labelled by x_labels), horizontal ones along X. "
                  "Labels are written only if label_parameter names the marker's GDL text parameter; otherwise "
                  "set them in Archicad.") + note + (SINGLE_USE_NOTE if token else "")}
 
@@ -668,13 +666,16 @@ def apply_create_grids_impl(gw, port, plan_token_: str) -> dict:
             run.answered(gid)
             wrote.append(outcome(x, gid))
             (created.append((r, gid)) if gid else failed.append({"label": r["label"], "error": ac.error_text(x)}))
-        now = {g["guid"]: g for g in get_grids_impl(gw, port)["grid_elements"]}
+        ac.require_model_window(gw, port)
+        # only the new lines matter here; another one that cannot be read must not stop the check
+        now = {guid.lower(): r.get("pos") for r in duplicates.reply_rows(
+            gw, port, "GetGridElements", {"includeParameters": False}, "gridElements") if (guid := duplicates.guid_in(r))}
         mismatched = []
         for r, gid in created:
-            got = now.get(gid)
-            if not got or abs(got["start"].get("x", 1e9) - r["start"]["x"]) > 1e-4 or \
-                    abs(got["start"].get("y", 1e9) - r["start"]["y"]) > 1e-4:
-                mismatched.append({"label": r["label"], "guid": gid, "read_back": got and got["start"]})
+            got = now.get(gid.lower())
+            if not isinstance(got, dict) or not duplicates.finite(got.get("x"), got.get("y")) or any(
+                    abs(got[k] - r["start"][k]) > 1e-4 for k in "xy"):
+                mismatched.append({"label": r["label"], "guid": gid, "read_back": got})
         return with_preview_result({
             "attempted": len(data), "created": [{"label": r["label"], "guid": gid} for r, gid in created],
             "write_failed": failed, "read_back_mismatch": mismatched,

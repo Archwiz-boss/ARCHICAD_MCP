@@ -136,11 +136,14 @@ def test_lines_of_one_batch_at_the_same_place(gw):
     assert labels(q) == ["1", "2", "3", "A", "B"]
 
 
-@pytest.mark.parametrize("broken", [{"length": 0.0}, {"pos": {}}, {"angle": None}, {"floorIndex": None}])
+@pytest.mark.parametrize("broken", [{"elementId": {}}, {"elementId": None}, {"pos": {"x": "6", "y": -1}}, {"pos": [6, -1]},
+                                    {"angle": math.nan}, {"length": math.inf}, {"error": {"code": -1}}, {"length": 0.0}, {"pos": {}}, {"angle": None}, {"floorIndex": None}])
 def test_unreadable_lines_are_counted(gw, broken):
     add_grid(gw, g(50), (6, -1), (6, 9), **broken)
     p = grids(gw)
-    assert p["unreadable_existing"] == 1 and "1 existing elements could not be read" in p["note"]
+    assert p["unreadable_existing"] == 1 and p["note"].startswith("WARNING: 1 existing elements could not be read")
+    assert p["plan_token"] and p["to_create"] == 4  # a reminder, no refusal, even if none could be read
+    assert apply_grids(gw, p)["success"]
 
 
 @pytest.mark.parametrize("fail", [
@@ -278,7 +281,8 @@ def test_unreadable_morphs_are_counted_and_far_ones_are_not_read(gw):
         gw.add_element(g(n), "Morph", 0, {})
     gw.boxes3d = {g(61): {"xMin": 90, "xMax": 91, "yMin": 0, "yMax": 1, "zMin": 0, "zMax": 1}}
     p = panels(gw)
-    assert p["unreadable_existing"] == 1 and "1 existing elements could not be read" in p["note"]
+    assert p["unreadable_existing"] == 1 and p["note"].startswith("WARNING: 1 existing elements could not be read")
+    assert p["plan_token"] and apply_panels(gw, p)["success"]
 
 
 def test_no_token_when_the_morphs_cannot_be_read(gw):
@@ -292,6 +296,97 @@ def test_no_token_when_the_morphs_cannot_be_read(gw):
     with pytest.raises(Exception):
         apply_panels(gw, p)
     assert not gw.writes
+
+
+# ---- answers that are not whole ----------------------------------------------------
+
+MALFORMED = "gave an incomplete answer.*Nothing was written"
+
+
+@pytest.mark.parametrize("answer", [
+    {}, [], {"gridElements": None}, {"gridElements": {}}, {"gridElements": [None]}, {"gridElements": [], "cancelled": True},
+    {"gridElements": [], "error": {"code": -1}}], ids=str)
+def test_a_malformed_grid_answer_is_an_error(gw, answer):
+    p = grids(gw)
+    gw._t_GetGridElements = lambda _: answer
+    with pytest.raises(ArchicadDataError, match=MALFORMED):
+        grids(gw)
+    with pytest.raises(ArchicadDataError, match=MALFORMED):
+        apply_grids(gw, p)
+    assert not gw.writes
+
+
+@pytest.mark.parametrize("command, answer", [
+    ("GetElementsByType", {}), ("GetElementsByType", {"elements": [None]}),
+    ("GetElementsByType", {"elements": [], "cancelled": True}),
+    ("Get3DBoundingBoxes", {"boundingBoxes3D": [None]}), ("Get3DBoundingBoxes", {"boundingBoxes3D": []}),
+    ("Get3DBoundingBoxes", {"boundingBoxes3D": [{}], "cancelled": True})], ids=str)
+def test_a_malformed_morph_answer_is_an_error(gw, command, answer):
+    slanted_wall(gw, 0)
+    p = panels(gw)
+    gw.add_element(g(60), "Morph", 0, {})
+    setattr(gw, "_t_" + command, lambda _: answer)
+    with pytest.raises(ArchicadDataError, match=MALFORMED):
+        panels(gw)
+    with pytest.raises(ArchicadDataError, match=MALFORMED):
+        apply_panels(gw, p)
+    assert not gw.writes
+
+
+@pytest.mark.parametrize("rows", [None, [], [None]], ids=str)
+def test_malformed_details_of_morphs_are_an_error(gw, rows):
+    slanted_wall(gw, 0)
+    gw.add_element(g(60), "Morph", 0, {})
+    details = gw._t_GetDetailsOfElements
+    gw._t_GetDetailsOfElements = lambda p: (
+        {"detailsOfElements": rows} if p["elements"][0]["elementId"]["guid"] == g(60) else details(p))
+    with pytest.raises(ArchicadDataError, match=MALFORMED):
+        panels(gw)
+
+
+@pytest.mark.parametrize("item", [{}, {"elementId": {}}, {"elementId": {"guid": ""}}, {"error": {"code": -1}}], ids=str)
+def test_morphs_without_a_guid_are_counted(gw, item):
+    slanted_wall(gw, 0)
+    listed = gw._t_GetElementsByType
+    gw._t_GetElementsByType = lambda p: {"elements": [item]} if p["elementType"] == "Morph" else listed(p)
+    p = panels(gw)
+    assert p["unreadable_existing"] == 1 and p["plan_token"] and p["note"].startswith("WARNING: 1 ")
+
+
+@pytest.fixture
+def one_panel(gw):
+    """A morph at the place of the first planned panel."""
+    slanted_wall(gw, 0)
+    p = panels(gw)
+    gw.add_element(g(60), "Morph", 0, gw.morph_details(
+        {"basePoint": p["plan"][0]["base"], "size": p["plan"][0]["size"]} | p["axes"]))
+    return gw, gw.elements[g(60)]["details"]
+
+
+@pytest.mark.parametrize("index", [0, 3, -1])
+@pytest.mark.parametrize("value", [math.nan, math.inf, "1", None, True], ids=str)
+def test_one_bad_vertex_makes_a_morph_unreadable(one_panel, index, value):
+    gw, d = one_panel
+    d["body"]["vertices"][index]["x"] = value
+    p = panels(gw)
+    assert (p["unreadable_existing"], p["not_created"]) == (1, 0)
+
+
+def test_an_error_beside_the_body_makes_a_morph_unreadable(one_panel):
+    gw, _ = one_panel
+    details = gw._t_GetDetailsOfElements
+    gw._t_GetDetailsOfElements = lambda p: {"detailsOfElements": [
+        r | {"error": {"code": -1}} if r["type"] == "Morph" else r for r in details(p)["detailsOfElements"]]}
+    assert panels(gw)["unreadable_existing"] == 1
+
+
+@pytest.mark.parametrize("box", [
+    {"xMin": 100, "xMax": -100}, {"xMin": "90", "xMax": "91"}, {"xMin": 90, "xMax": math.nan}, {"xMin": 90, "xMax": None}],
+    ids=str)
+def test_a_wrong_box_does_not_hide_a_morph(one_panel, box):
+    gw, _ = one_panel
+    gw.boxes3d = {g(60): {"yMin": 0, "yMax": 1, "zMin": 0, "zMax": 1} | box}
+    assert panels(gw)["not_created"] == 1
 
 
 # ---- the geometry that a preview and an approval stand for ------------------------
