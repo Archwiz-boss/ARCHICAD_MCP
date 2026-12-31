@@ -233,3 +233,35 @@ def test_deep_balcony_opening_outside_the_result_is_reported():
     assert [r["guid"] for r in out["deep_balcony"]["designations_not_used"]] == [g(22)]
     assert out["deep_balcony"]["openings"] == []
     assert numbered(out)["101"]["daylight_area_m2"] == pytest.approx(6.0)
+
+
+def corridor_plan(corridor_part=False):
+    """Room south of a wall; north of it a balcony (west half) and a corridor (east half). Archicad gives the
+    corridor door the room side only."""
+    p = Plan()
+    p.zone(ROOM, "臥室", "101", rect(0, 0, 10, 4))
+    p.zone(BALCONY, "陽台", "102", rect(0, 4.2, 5, 6))
+    p.zone(ROOM2, "走廊", "103", rect(5, 4.2, 10, 6))
+    p.wall(1, (0, 4.1), (10, 4.1), (ROOM, 0, 10), (BALCONY, 0, 5), *([(ROOM2, 5, 10)] if corridor_part else []))
+    p.opening(20, 1, "EAST", ROOM, etype="Door")
+    p.opening(21, 1, "WEST", ROOM, BALCONY, etype="Door")
+    return p
+
+
+def evidence(out, mark):
+    return {o["id"]: o for o in numbered(out)["101"]["openings"]}[mark]["evidence"]
+
+
+@pytest.mark.parametrize("corridor_part", [False, True])
+def test_corridor_door_lacking_a_side_is_not_upgraded_by_a_balcony_elsewhere(corridor_part):
+    p = corridor_plan(corridor_part)
+    assert evidence(p.run(outdoor_zone_keywords=[]), "EAST").startswith("uncertain")
+    out = p.run()
+    assert evidence(out, "EAST").startswith("uncertain")
+    assert evidence(out, "WEST").startswith("uncertain" if corridor_part else "exterior candidate")
+
+
+def test_room_to_room_door_stays_interior_when_the_other_wall_part_is_missing():
+    p = corridor_plan()
+    p.opening(22, 1, "THROUGH", ROOM, ROOM2, etype="Door")
+    assert "THROUGH" not in ids(numbered(p.run())["101"])

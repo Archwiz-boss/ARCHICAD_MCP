@@ -3,6 +3,7 @@ domain/parking-space-check-archicad.md. These tools gather evidence; they never 
 
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from typing import Callable
 
@@ -25,6 +26,19 @@ DEEP_BALCONY_FACTOR = 0.7
 
 
 # ---------------------------------------------------------------- exterior openings by zone
+
+def _indoor_across(wall: dict, room_sides: set[str | None], indoor: list[dict]) -> bool:
+    """Whether an indoor zone lies, or may lie, across the wall from the rooms on it. Zone outlines are compared too,
+    so a zone whose wall relation is missing counts. True when the sides cannot be told."""
+    if len(room_sides) != 1 or None in room_sides:
+        return True
+    b, e = wall.get("begCoordinate"), wall.get("endCoordinate")
+    if not b or not e:
+        return True
+    length = math.hypot(e["x"] - b["x"], e["y"] - b["y"])
+    steps = max(1, math.ceil(length / 0.5))
+    return any(_side(wall, d, length * i / steps, length * (i + 1) / steps) not in (None, *room_sides)
+               for d in indoor for i in range(steps))
 
 def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int,
                                        exclude_zone_keywords: list[str] | None = None,
@@ -109,6 +123,11 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
     # A wall base is given above the wall's own home story, a zone top above the zone's: bring both to the zone's story.
     wall_base = heights.wall_bases(dict(zip(owners, owner_details)), idx, levels)
 
+    outdoor_walls = {same(ac.guid_of(wp)) for z, rel in zrel.items() if z in outdoor
+                     for wp in (rel or {}).get("wallParts") or []}
+    indoor = [zone_rows[z].get("details") or {} for z in zone_ids if z not in outdoor]
+    across: dict[str, bool] = {}
+
     kw = list(exclude_zone_keywords or [])
     per_zone: dict[str, list[dict]] = defaultdict(list)
     interior, no_zone, same_zone = 0, 0, []
@@ -139,6 +158,12 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                 area = None if w is None or h is None else w * h
                 same_zone.append(same_zone_row(o | {"width_m": w, "height_m": h}, area, sides[0], d)
                                  | {"skipped_as_interior": not wall_one_side})
+        # A balcony changes the reading only of the openings related to it. For the others on its wall, the wall stays
+        # two-sided while an indoor zone may be across it.
+        if wall_one_side and beyond is None and owner in outdoor_walls:
+            if owner not in across:
+                across[owner] = _indoor_across(wall_d.get(owner, {}), sides_of[owner], indoor)
+            wall_one_side = not across[owner]
         if wall_one_side and one_side and beyond:
             evidence = ("exterior candidate: every room zone along the owner wall is on one side of it, and the other "
                         "side of the opening is the outdoor zone in adjoins_outdoor_zone")
