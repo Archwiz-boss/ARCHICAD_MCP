@@ -16,6 +16,7 @@ from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools import beam_lines
 from archicad_study_mcp.tools.base import add_tools
+from archicad_study_mcp.tools.char_widths import limits, text_limits
 from archicad_study_mcp.tools.write_previews import (
     SINGLE_USE_NOTE, PreviewInputError, apply_preview, issue_preview, project_identity, with_preview_result,
 )
@@ -321,9 +322,6 @@ def _beam_texts(doc, layer_x, layer_y, sc) -> list[dict]:
     return out
 
 
-# The drawing does not tell how wide a text is: that depends on the font of the program that shows it. No letter of the
-# fonts measured was wider than 2.7 times the height of a capital (Chinese signs: 1.5).
-MAX_CHAR_WIDTH = 3.0
 _BETWEEN_POINTS = (3, 5)  # halign of a TEXT drawn between two points
 
 
@@ -346,57 +344,68 @@ def _text_angle(e) -> float:
     return getattr(e.dxf, "rotation", 0.0) or 0.0
 
 
-def _format_factor(raw: str, code: str, start: float) -> float:
-    """The largest value an MTEXT format code (height, width, spacing) can reach within the text."""
-    largest = times = 1.0
-    absolute = start
+def _format_range(raw: str, code: str, start: float) -> tuple[float, float]:
+    """The smallest and the largest value an MTEXT format code (height, width, spacing) can give a part of the text."""
+    absolute, less, more = [start], 1.0, 1.0
     for value, relative in re.findall(rf"\\{code}(\d*\.?\d+)(x?)", raw):
         if relative:
-            times *= max(1.0, float(value))
+            less, more = less * min(1.0, float(value)), more * max(1.0, float(value))
         else:
-            absolute = max(absolute, float(value))
-    return max(largest, times) * absolute
+            absolute.append(float(value))
+    return less * min(absolute), more * max(absolute)
+
+
+def _breaks(line: str) -> list[str]:
+    """What is left of a line when it is broken wherever it can be: at spaces and between Chinese signs."""
+    return [part for word in line.split() for part in ([word] if word.isascii() else word)]
 
 
 def _text_centres(e, angle: float) -> list[tuple[float, float]]:
     """The corners of the area in which the centre of a text lies, whatever its font.
 
-    Along the text: from the given point (letters without width) to half the greatest length. Across it: within its height."""
+    The drawing does not tell how wide a text is: that depends on the font of the program that shows it. So the area goes
+    from half the least to half the greatest length its letters can have (char_widths), and across within its height."""
     lines = e.plain_text().split("\n")
-    chars = max(len(line.strip()) for line in lines)
-    before = max(len(line) - len(line.lstrip()) for line in lines)
-    after = max(len(line) - len(line.rstrip()) for line in lines)
+    shown = [line.strip() for line in lines]
+    before = max(text_limits(line[:len(line) - len(line.lstrip())])[1] for line in lines)
+    after = max(text_limits(line[len(line.rstrip()):])[1] for line in lines)
+    least, most = (max(text_limits(line)[k] for line in shown) for k in (0, 1))
+    lean = max((limits(line[0])[2] + limits(line[-1])[2]) / 2 if line else 0.0 for line in shown)
     style = _text_style(e)
     slant = abs(getattr(style, "oblique", 0.0) or 0.0)
     if e.dxftype() == "TEXT":
         height, h, v = e.dxf.height, getattr(e.dxf, "halign", 0), getattr(e.dxf, "valign", 0)
-        char = MAX_CHAR_WIDTH * height * abs(getattr(e.dxf, "width", 1.0))
+        narrow = wide = height * abs(getattr(e.dxf, "width", 1.0))
         side = {0: 1, 2: -1}.get(h, 0)
         up = 0 if h == 4 else {2: 0, 3: -1}.get(v, 1)
         tall, column, moved = height, 0.0, bool(getattr(e.dxf, "text_generation_flag", 0) & 6)
         slant = max(slant, abs(getattr(e.dxf, "oblique", 0.0) or 0.0))
         if h in _BETWEEN_POINTS:
-            char = 0.0
+            least = most = before = after = lean = 0.0
     else:
         raw = getattr(e, "text", None) or ""
-        height = _format_factor(raw, "H", e.dxf.char_height)
-        width = _format_factor(raw, "W", abs(getattr(style, "width", 1.0) or 1.0)) * _format_factor(raw, "T", 1.0)
-        char = MAX_CHAR_WIDTH * height * width
+        (low, height), across, apart = (_format_range(raw, *code) for code in (
+            ("H", e.dxf.char_height), ("W", abs(getattr(style, "width", 1.0) or 1.0)), ("T", 1.0)))
+        narrow, wide = low * across[0] * apart[0], height * across[1] * apart[1]
+        if "\\S" in raw:  # parts written above each other
+            narrow = 0.0
         slant = max([slant, *(abs(float(q)) for q in re.findall(r"\\Q(-?\d*\.?\d+)", raw))])
         at, column = getattr(e.dxf, "attachment_point", 1) - 1, getattr(e.dxf, "width", 0.0) or 0.0
         side, up = (1, 0, -1)[at % 3], (-1, 0, 1)[at // 3]
         rows = len(lines)
         if column > 0:  # longer lines are broken at spaces and between Chinese signs
-            rows = sum(max(1, sum(1 if w.isascii() else len(w) for w in line.split())) if len(line) * char > column else 1
-                       for line in lines)
+            broken = [text_limits(line)[1] * wide > column for line in lines]
+            rows = sum(max(1, len(_breaks(line))) if b else 1 for line, b in zip(lines, broken))
+            least = max(text_limits(part)[0] for line, b in zip(shown, broken) for part in (_breaks(line) if b else [line]) or [""])
         tall = height * (1 + 5 / 3 * max(1.0, getattr(e.dxf, "line_spacing_factor", 1.0) or 1.0) * (rows - 1))
         moved = "\\p" in raw  # paragraphs with their own alignment or indent
         indent = sum(abs(float(x)) for p in re.findall(r"\\p([^;]*);", raw) for x in re.findall(r"-?\d*\.?\d+", p))
-        column = max(column, 2 * chars * char) + indent * height if moved else 0.0
-    # Letters do not fill their boxes evenly, and slanting letters lean over.
-    loose = 0.1 * height + tall * math.tan(math.radians(min(slant, 85.0)))
-    long = (chars / 2 + max(before, after)) * char
-    u0, u1 = {1: (0.0, long), -1: (-long, 0.0), 0: (-abs(before - after) / 2 * char, abs(before - after) / 2 * char)}[side]
+        column = max(column, 2 * most * wide) + indent * height if moved else 0.0
+    # The signs at the ends do not fill their places evenly, and slanting letters lean over.
+    loose = lean * wide + tall * math.tan(math.radians(min(slant, 85.0)))
+    short, spaces = least / 2 * narrow, max(before, after) * wide
+    long = most / 2 * wide + spaces
+    u0, u1 = {1: (short, long), -1: (-long, -short), 0: (-spaces / 2, spaces / 2)}[side]
     middle = tall / 2 if len(lines) > 1 and not all(line.strip() for line in lines) else height / 4
     v0, v1 = {1: (0.0, tall), -1: (-tall, 0.0), 0: (-middle, middle)}[up]
     if moved:

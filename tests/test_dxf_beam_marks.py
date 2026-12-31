@@ -1,13 +1,16 @@
 """Beam marks on the drawing and the size table the user gives. Drawings are in millimetres."""
 
+import importlib.util
 import math
 import random
+import struct
+from pathlib import Path
 
 import pytest
 
 from archicad_study_mcp.archicad.common import ArchicadDataError
 from archicad_study_mcp.tools import beam_lines as bl
-from archicad_study_mcp.tools import dxf
+from archicad_study_mcp.tools import char_widths, dxf
 from dxf_drawing import Drawing
 
 TABLE = [{"mark": "B1", "width_m": 0.3, "height_m": 0.6}, {"mark": "b1", "width_m": 0.25, "height_m": 0.5},
@@ -282,22 +285,59 @@ def area_of(**text):
     return [round(f(c[k] for c in corners), 3) for k in (0, 1) for f in (min, max)]
 
 
-def test_the_area_a_text_centre_can_lie_in():
-    """x from, x to, y from, y to. A letter is at most three times as wide as the text is high."""
-    assert area_of(height=1) == [-0.1, 3.1, 0, 1]
-    assert area_of(height=1, width=2) == [-0.1, 6.1, 0, 1]
-    assert area_of(height=1, content="梁號一") == [-0.1, 4.6, 0, 1]
-    assert area_of(height=1, content="B1  ", halign=2, align_point=(0, 0)) == [-9.1, 0.1, 0, 1]
+def test_the_area_a_text_centre_can_lie_in(monkeypatch):
+    """x from, x to, y from, y to, for letters 1 to 3 text heights wide that lean 0.1 out of their places."""
+    monkeypatch.setattr(char_widths, "HEADROOM", 0.0)
+    monkeypatch.setattr(char_widths, "WIDTHS", dict.fromkeys(["chinese", *map(chr, range(32, 127))], (1.0, 3.0, 0.1)))
+    assert area_of(height=1) == [0.9, 3.1, 0, 1]
+    assert area_of(height=2) == [1.8, 6.2, 0, 2]
+    assert area_of(height=1, width=2) == [1.8, 6.2, 0, 1]
+    assert area_of(height=1, content="梁號一") == [1.4, 4.6, 0, 1]
+    assert area_of(height=1, content="B1  ", halign=2, align_point=(0, 0)) == [-9.1, -0.9, 0, 1]
     assert area_of(height=1, halign=4, align_point=(0, 0)) == [-0.1, 0.1, -0.25, 0.25]
-    assert area_of(height=1, content="B1" * 20, halign=5, align_point=(10, 0)) == [4.9, 5.1, 0, 1]
-    assert area_of(height=1, content="B1" * 20, halign=3, align_point=(0, 10)) == [-1, 0, 4.9, 5.1]
+    assert area_of(height=1, content="B1" * 20, halign=5, align_point=(10, 0)) == [5, 5, 0, 1]
+    assert area_of(height=1, content="B1" * 20, halign=3, align_point=(0, 10)) == [-1, 0, 5, 5]
     m = {"kind": "MTEXT", "char_height": 1}
-    assert area_of(**m, attachment_point=6) == [-3.1, 0.1, -0.25, 0.25]
-    assert area_of(**m, attachment_point=4, content=r"{\W2;B1}") == [-0.1, 6.1, -0.25, 0.25]
-    assert area_of(**m, attachment_point=1, content=r"{\H2x;B1}") == [-0.2, 6.2, -2, 0]
-    assert area_of(**m, attachment_point=1, content="B1 30x60", width=5)[2:] == [-2.667, 0]
+    assert area_of(**m, attachment_point=6) == [-3.1, -0.9, -0.25, 0.25]
+    assert area_of(**m, attachment_point=4, content=r"{\W2;B1}") == [0.8, 6.2, -0.25, 0.25]
+    assert area_of(**m, attachment_point=4, content=r"{\W0.5;B1}") == [0.4, 3.1, -0.25, 0.25]
+    assert area_of(**m, attachment_point=4, content=r"{\T2;B1}") == [0.8, 6.2, -0.25, 0.25]
+    assert area_of(**m, attachment_point=1, content=r"{\H2x;B1}") == [0.8, 6.2, -2, 0]
+    assert area_of(**m, attachment_point=1, content="B1 30x60", width=5) == [2.4, 12.1, -2.667, 0]
     assert area_of(**m, attachment_point=1, content=r"\pxqr;B1", width=40)[:2] == [-40.1, 40.1]
     assert area_of(height=1, text_generation_flag=2)[:2] == [-3.1, 3.1]
+
+
+def test_an_unmeasured_letter_can_have_any_width_up_to_three_heights():
+    assert char_widths.limits("ก") == (0.0, 3.0, 1.0)
+    assert char_widths.text_limits("ก" * 4) == (0.0, 12.0)
+    assert char_widths.text_limits("") == (0, 0)
+
+
+def test_the_table_of_widths_holds_what_a_beam_mark_can_hold():
+    w = char_widths.WIDTHS
+    assert {"chinese", "full", "×", *map(chr, range(32, 127))} <= w.keys()
+    assert all(0 < low <= high < 3 and 0 <= lean < 3 for low, high, lean in w.values())
+    low, high, lean = char_widths.limits("W")
+    assert (low, high, lean) == pytest.approx((w["W"][0] * 0.85, w["W"][1] * 1.15, w["W"][2] * 1.15))
+    assert char_widths.limits("梁") == char_widths.limits("號") and char_widths.limits("Ｂ")[1] == pytest.approx(w["full"][1] * 1.15)
+    assert char_widths.limits("梁")[0] == pytest.approx(w["?"][0] * 0.85)  # a font without it shows a question mark
+
+
+def test_the_measuring_script_reads_a_stroke_font():
+    """Two letters of 10 units height: A is drawn with a line and a quarter circle, B calls A and goes on without ink."""
+    spec = importlib.util.spec_from_file_location("measure", Path(__file__).parents[1] / "scripts" / "measure_char_widths.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+
+    def record(code, body):
+        return struct.pack("<HH", code, len(body)) + body
+    # A: 6 to the right, clockwise arc of radius 2 from 90 to 0 degrees. B: A at half size, pen up, 3 and then (skipped) 9.
+    data = b"AutoCAD-86 unifont 1.0\r\n\x1a" + struct.pack("<H", 3) + record(0, b"font\0\x0a\x02\0\0\0\0")
+    data += record(65, b"\0\x60\x0a\x02\xa2\0") + record(66, b"\0\x03\x02\x07\0\x41\x04\x02\x02\x30\x0e\x90\0")
+    font = script.Shx(data)
+    assert font.above == 10 and font.advance(65) == pytest.approx(8) and max(font.inked) == pytest.approx(8)
+    assert font.advance(66) == pytest.approx(7) and max(font.inked) == pytest.approx(4)
 
 
 def test_every_beam_that_a_point_of_the_area_means_is_found():
