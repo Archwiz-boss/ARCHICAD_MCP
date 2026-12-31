@@ -4,6 +4,8 @@ The basic room: Zone 101 from (0, 0) to (4, 3). Structural walls 0.2 m thick sta
 thick inside it, so the clear size is 4 x 3 to the structure and 3.96 x 2.96 to the finish."""
 
 import math
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -139,13 +141,40 @@ def test_missing_finish_wall_is_reported_and_still_dimensioned(gw):
     assert p["summary"]["ends_without_finish_wall"] == 1
 
 
-@pytest.mark.parametrize("face, text", [("finish", "without its finish walls is not noticed"),
-                                        ("structure", "may be a finish face")])
-def test_without_layers_the_first_face_is_taken_and_said_to_be_unidentified(gw, face, text):
+def test_without_layers_the_first_face_is_taken_and_said_to_be_unidentified(gw):
     finishes(gw)
-    p = preview(gw, face)
-    assert sizes(p) == {"X": 3.96, "Y": 2.96} and text in p["note"]
+    p = preview(gw, "finish")
+    assert sizes(p) == {"X": 3.96, "Y": 2.96} and "without its finish walls is not noticed" in p["warnings"][0]
     assert p["summary"]["ends_without_finish_wall"] is None and p["plan"][0]["from"]["finish"] is None
+    told = preview(gw, "finish", [])  # the user said that there are none
+    assert not any("finish" in w for w in told["warnings"]) and told["exceptions"][0]["remarks"] == [
+        "the Zone measures 4.000 m here"]
+
+
+def test_structure_needs_an_answer_about_the_finish_layers(gw):
+    with pytest.raises(PreviewInputError, match=r"needs finish_layers. Ask the user.*empty list \[\]"):
+        preview(gw, "structure")
+    assert sizes(preview(gw, "structure", [])) == {"X": 4.0, "Y": 3.0}
+
+
+@pytest.mark.parametrize("layers, text", [
+    (["Base"], "check that Wall FW is the structure: it is only 20 mm thick and no finish wall at this end in front of it"),
+    ([], "check that Wall FW is the structure: it is only 20 mm thick")])
+def test_doubtful_structure_is_named_and_not_blocked(gw, layers, text):
+    """The thin walls are on another layer than the one given."""
+    finishes(gw)
+    p = preview(gw, "structure", layers)
+    assert sizes(p) == {"X": 3.96, "Y": 2.96} and text in p["exceptions"][0]["remarks"]
+
+
+def test_structure_without_a_finish_wall_on_one_side_is_named(gw):
+    finishes(gw)
+    del gw.elements[g(22)]
+    p = preview(gw, "structure", ["Example finish"])
+    assert sizes(p) == {"X": 4.0, "Y": 3.0}
+    assert [e["remarks"] for e in p["exceptions"]] == [
+        ["check that Wall E is the structure: no finish wall at this end in front of it"]]
+    assert p["summary"]["ends_without_finish_wall"] == 1
 
 
 @pytest.mark.parametrize("ref, side, flipped, face", [
@@ -297,6 +326,48 @@ def test_open_side_does_not_run_on_to_the_next_room(gw):
     assert sizes(p) == {"Y": 3.0} and reasons(p)[0][0] == "X" and "open side" in reasons(p)[0][1]
 
 
+def borders(gw, *walls):
+    gw.relations = {ZONE: {"zoneRelations": {"wallParts": [{"elementId": {"guid": g(n)}} for n in walls]}}}
+
+
+@pytest.mark.parametrize("gap, listed, clear", [
+    (0.07, None, None), (0.07, (11, 13, 14), None),  # another room's wall across an open side
+    (0.07, (11, 12, 13, 14), 4.07),                  # Archicad says that it borders this Zone
+    (0.0, (11, 13, 14), None),                       # it touches the Zone, but Archicad does not list it
+    (0.009, None, 4.009), (0.011, None, None)])      # without a list only contact counts, up to 10 mm
+def test_a_wall_outside_the_zone_has_to_belong_to_the_room(gw, gap, listed, clear):
+    add_wall(gw, 12, "E", (4 + gap, 0), (4 + gap, 3), 0.2, -1)
+    if listed:
+        borders(gw, *listed)
+    p = preview(gw)
+    assert sizes(p) == ({"X": clear} if clear else {}) | {"Y": 3.0}
+    if not clear:
+        assert reasons(p)[0][1].startswith(f"Wall E, {gap * 1000:.0f} mm outside the Zone: not shown to be a boundary")
+    assert p["summary"]["zones_without_boundary_data"] == (0 if listed else 1)
+
+
+@pytest.mark.parametrize("listed", [None, (21, 22, 23, 24)])
+def test_gap_between_finish_wall_and_the_wall_behind(gw, listed):
+    finishes(gw)
+    if listed:  # Archicad lists the walls at the Zone only; the wall behind is known by touching them
+        borders(gw, *listed)
+    assert sizes(preview(gw, "structure", ["Example finish"])) == {"X": 4.0, "Y": 3.0}
+    add_wall(gw, 12, "E", (4.07, 0), (4.07, 3), 0.2, -1)
+    p = preview(gw, "structure", ["Example finish"])
+    assert sizes(p) == {"Y": 3.0}
+    assert reasons(p)[0][1].startswith("Wall E, 70 mm behind Wall FE: there is a gap behind the finish wall")
+    del gw.elements[g(12)]
+    assert "no wall or column behind this finish wall" in reasons(preview(gw, "structure", ["Example finish"]))[0][1]
+    assert sizes(preview(gw, "finish", ["Example finish"])) == {"X": 3.96, "Y": 2.96}  # the finish face is not in doubt
+
+
+def test_failed_relations_leave_contact_with_the_zone_edge(gw):
+    gw.failing.add("GetRelationsOfElements")
+    p = preview(gw)
+    assert sizes(p) == {"X": 4.0, "Y": 3.0} and p["summary"]["zones_without_boundary_data"] == 1
+    assert any("no bordering walls for 1 Zone" in w for w in p["warnings"])
+
+
 def test_zone_drawn_to_the_middle_of_the_walls(gw):
     gw.elements[ZONE]["details"]["polygonOutline"] = [
         pt(*c) for c in [(-0.1, -0.1), (4.1, -0.1), (4.1, 3.1), (-0.1, 3.1)]]
@@ -335,6 +406,85 @@ def test_second_preview_skips_what_is_dimensioned(gw):
         apply(gw, p)
 
 
+def change_reading(gw, monkeypatch, change):
+    """The first existing dimension is read back changed."""
+    first, read = next(i for i, e in gw.elements.items() if e["type"] == "Dimension"), gw._t_GetDimensionData
+
+    def reading(params):
+        rows = read(params)["dimensionsData"]
+        return {"dimensionsData": [change(row) if row["elementId"]["guid"] == first else row for row in rows]}
+
+    monkeypatch.setattr(gw, "_t_GetDimensionData", reading)
+
+
+def without(*path):
+    def change(row):
+        *way, last = path
+        part = row
+        for key in way:
+            part = part[key]
+        part.pop(last)
+        return row
+    return change
+
+
+@pytest.mark.parametrize("change", [
+    lambda row: {"error": {"code": -1, "message": "unreadable"}}, without("witnessPoints"), without("direction"),
+    without("witnessPoints", 1, "dimensionValue"), without("witnessPoints", 0, "inIndex"),
+    without("witnessPoints", 0, "line")])
+def test_existing_dimension_that_cannot_be_read_is_not_made_again(gw, monkeypatch, change):
+    apply(gw, preview(gw))
+    change_reading(gw, monkeypatch, change)
+    p = preview(gw)
+    assert not p["plan"] and p["not_considered"]["unreadable_dimensions"] == 1
+    assert ["cannot be excluded" in r for _, r in reasons(p)] == [True, False]
+
+
+def test_partly_read_dimension_of_other_faces_stops_nothing(gw, monkeypatch):
+    many(gw, 2)
+    apply(gw, preview(gw, zone_guids=[ZONE]))
+    change_reading(gw, monkeypatch, without("witnessPoints", 1, "dimensionValue"))
+    p = preview(gw)
+    assert {r["zone"] for r in p["plan"]} == {"102 Room"} and len(p["plan"]) == 2
+    change_reading(gw, monkeypatch, lambda row: {"error": {"code": -1, "message": "unreadable"}})
+    p = preview(gw)  # nothing tells where that one is, so it could be any of them
+    assert not p["plan"] and p["not_considered"]["unreadable_dimensions"] == 1
+
+
+def test_two_previews_applied_at_once_make_the_dimensions_once(gw, monkeypatch):
+    plans, change = [preview(gw), preview(gw)], gw._t_ChangeWindow
+
+    def slowly(params):
+        time.sleep(0.3)  # the other apply has read its token by then and would have built its plan
+        return change(params)
+
+    monkeypatch.setattr(gw, "_t_ChangeWindow", slowly)
+
+    def attempt(p):
+        try:
+            return apply(gw, p)["success"]
+        except ArchicadDataError as e:
+            return "preview again" in str(e).lower()
+
+    with ThreadPoolExecutor(2) as pool:
+        assert list(pool.map(attempt, plans)) == [True, True]
+    assert sum(COMMAND in w for w in gw.writes) == 1
+    assert sum(e["type"] == "Dimension" for e in gw.elements.values()) == 2
+
+
+def test_change_while_the_floor_plan_is_shown_is_refused(gw, monkeypatch):
+    p, change = preview(gw), gw._t_ChangeWindow
+
+    def hide(params):
+        gw.hidden.add(g(12))
+        return change(params)
+
+    monkeypatch.setattr(gw, "_t_ChangeWindow", hide)
+    with pytest.raises(ArchicadDataError, match="(?s)0 of 2.*Not sent: 2.*Preview again"):
+        apply(gw, p)
+    assert not any(COMMAND in w for w in gw.writes)
+
+
 def test_dimension_added_after_the_preview_is_refused(gw):
     first, second = preview(gw), preview(gw)
     apply(gw, first)
@@ -361,7 +511,7 @@ def many(gw, n):
 def test_long_plan_is_cut_and_counted_but_written_in_full(gw):
     many(gw, 31)
     p = preview(gw)
-    assert (len(p["plan"]), p["plan_total"], p["plan_omitted"]) == (60, 62, 2) and "all 62 dimensions" in p["note"]
+    assert (len(p["plan"]), p["plan_total"], p["plan_omitted"]) == (60, 62, 2) and any("all 62 dimensions" in w for w in p["warnings"])
     assert p["summary"]["zones_complete"] == 31
     out = apply(gw, p)
     assert out["success"] and len(out["created"]) == 62 and "2 times" in out["note"]  # batches of 50
@@ -396,6 +546,34 @@ def test_right_value_on_the_wrong_faces_is_a_mismatch(gw):
         gw.elements[g(n)]["faces"][10] = (x + dx, y)
     out = apply(gw, p)
     assert out["value_mismatch"][0]["reason"] == "a witness point is on another face than planned"
+
+
+def test_other_face_number_in_the_read_back_is_a_mismatch(gw, monkeypatch):
+    p = preview(gw)
+
+    def other_face(row):
+        row["witnessPoints"][0]["inIndex"] = 21
+        return row
+
+    read = gw._t_GetDimensionData
+    monkeypatch.setattr(gw, "_t_GetDimensionData", lambda params: {
+        "dimensionsData": [other_face(row) for row in read(params)["dimensionsData"]]})
+    out = apply(gw, p)
+    assert out["verification"] == "mismatch" and "another face number" in out["value_mismatch"][0]["reason"]
+
+
+def test_first_batch_that_cannot_be_read_stops_the_rest(gw):
+    many(gw, 31)
+    p = preview(gw)
+    gw.failing.add("GetDimensionData")
+    out = apply(gw, p)
+    assert out["verification"] == "unverified" and out["not_sent"] == 12 and len(out["created"]) == 50
+    assert "12 dimension(s) were not sent" in out["note"] and sum(COMMAND in w for w in gw.writes) == 1
+
+
+def test_preview_note_is_one_sentence_before_the_token(gw):
+    p = preview(gw)
+    assert len(p["note"]) < 220 and p["not_confirmed_live"]
 
 
 def test_failed_read_back_is_not_checked(gw):
