@@ -193,9 +193,13 @@ def test_many_unreadable_fields_are_shortened_with_the_total(model):
 
 
 def test_second_preview_is_refused_after_the_first_changed_the_values(model):
-    first, second = preview(model)["plan_token"], preview(model)["plan_token"]
+    first, same = preview(model)["plan_token"], preview(model)["plan_token"]
+    second = preview(model, certified=True)["plan_token"]  # another plan that writes the same field
     assert apply(model, first)["success"]
     model.writes.clear()
+    with pytest.raises(ArchicadDataError, match="identical preview has already been applied"):
+        apply(model, same)
+    assert not model.writes
     assert 'GreenMaterial_Certified: was "False" at preview, is now "True"' in refused(model, second)
 
 
