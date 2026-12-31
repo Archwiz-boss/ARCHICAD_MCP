@@ -110,3 +110,25 @@ def test_a_text_that_becomes_unreadable_after_the_preview_is_refused(model, monk
     with pytest.raises(ArchicadDataError):
         edits.apply_text_edits_impl(model, 1, token)
     assert model.elements[g(2)]["details"]["text"] == "old note"
+
+
+def test_replacing_says_what_happens_to_the_formatting(model):
+    model.elements[g(1)]["details"]["paragraphCount"] = 3
+    model.elements[g(2)]["details"]["paragraphCount"] = 1
+    note = preview(model)["note"]
+    assert "indents and tab stops are cleared" in note and "not yet checked on a live Archicad" in note
+    assert "1 of the 2 texts to change have several paragraphs." in note
+    del model.elements[g(2)]["details"]["paragraphCount"]
+    assert "several paragraphs; the number of paragraphs of 1 could not be read." in preview(model)["note"]
+
+
+def test_a_move_alone_says_nothing_about_formatting(model):
+    out = edits.preview_text_edits_impl(model, 1, "old", move_dx_m=1.0)
+    assert len(out["plan"]) == 2 and "indents" not in out["note"]
+
+
+def test_the_paragraph_count_is_not_part_of_the_checked_plan(model):
+    out = preview(model)
+    assert "paragraph" not in str({k: v for k, v in out.items() if k != "note"})
+    model.elements[g(1)]["details"]["paragraphCount"] = 5
+    assert edits.apply_text_edits_impl(model, 1, out["plan_token"])["success"]

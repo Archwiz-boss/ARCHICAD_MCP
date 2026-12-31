@@ -18,7 +18,7 @@ license: MIT
 
 * [zone-numbering](zone-numbering/SKILL.md) - Renumber zones with dry-run preview, confirmation and read-back
 * [batch-room-height](batch-room-height/SKILL.md) - Zone heights by keyword rules with preview and read-back
-* [text-note-batch](text-note-batch/SKILL.md) - Replace or move Text elements with preview and read-back
+* [text-note-batch](text-note-batch/SKILL.md) - Replace or move Text elements in the model or on named layouts and worksheets, with preview and read-back
 
 # Checks and visualisation
 

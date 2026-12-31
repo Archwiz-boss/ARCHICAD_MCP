@@ -52,10 +52,25 @@ WALK_MODEL = (
 )
 
 WINDOW_MODEL = (
-    "整個模型只有四扇窗，都在 MCP-LIVE-01 的牆 MCP-LIVE-W2 上、同一個內建窗圖庫元件、高 1.0："
+    "MCP-LIVE-01 的牆 MCP-LIVE-W2 上有四扇窗、同一個內建窗圖庫元件、高 1.0："
     "Element ID MCP-LIVE-D1（寬 1.0）、mcp-live-d 1（小寫、d 與 1 之間一個空白，寬 1.2）、"
-    "兩扇 MCP-LIVE-D2（寬都是 0.8）。"
+    "兩扇 MCP-LIVE-D2（寬都是 0.8）。整個模型另外只有 MCP-LIVE-03 的兩扇窗 MCP-LIVE-SF1、MCP-LIVE-SF2。"
 )
+
+SMOKE_MODEL = WALK_MODEL + (
+    "Zone 301 固定高度 3、底部偏移 0、樓板（裝修層）厚度 0，兩道牆底部偏移 0，兩扇門窗台高度 0、高 2.1。"
+    "WW 上另有窗 MCP-LIVE-SF1（自訂圖庫元件 MCP-LIVE-橫拉窗，中心距牆起點 3.0），WE 上另有窗 MCP-LIVE-SF2"
+    "（自訂圖庫元件 MCP-LIVE-橫拉固定組合窗，中心距牆起點 1.0），兩扇都寬 1、高 1.2、窗台高度 1.0。"
+)
+SMOKE_INPUTS = {"story": STORY_3, "band_below_top_m": 1.5}
+SMOKE_ROWS = {"zones": ("number", ("301",)),
+              "zones.0.openings": ("id", (EXIT_DOOR, EXT_DOOR, "MCP-LIVE-SF1", "MCP-LIVE-SF2"))}
+
+
+def smoke_opening(mark: str, band: float, factor: float | None = None, effective: float | None = None,
+                  kind: str | None = None, basis: str | None = None) -> dict:
+    return {"id": mark, "band_area_m2": band, "operation_type": kind, "factor": factor, "factor_basis": basis,
+            "effective_area_m2": effective}
 
 
 def door_at(door: str) -> dict:
@@ -120,14 +135,14 @@ SCENARIOS = (
              {"element_types": ["Window"], "judgement": "types"},
              "正規化後 MCP-LIVE-D1 與 mcp-live-d 1 相同、開口寬不同，是兩種類型；兩扇 MCP-LIVE-D2 尺寸相同，不算重複。",
              {"judgement": "types",
-              "by_type": {"Window": {"elements": 4, "duplicates": [
+              "by_type": {"Window": {"elements": 6, "duplicates": [
                   {"mark": "MCP-LIVE-D1", "original_marks": ["MCP-LIVE-D1", "mcp-live-d 1"], "count": 2,
                    "type_count": 2}], "type_undetermined": [], "empty_mark": [], "unreadable": []}}}),
     Scenario("check_duplicate_marks", WINDOW_MODEL,
              {"element_types": ["Window"], "judgement": "elements"},
              "每個元件一號的讀法：正規化後的兩組各有 2 扇。",
              {"judgement": "elements",
-              "by_type": {"Window": {"elements": 4, "duplicates": [
+              "by_type": {"Window": {"elements": 6, "duplicates": [
                   {"mark": "MCP-LIVE-D1", "original_marks": ["MCP-LIVE-D1", "mcp-live-d 1"], "count": 2},
                   {"mark": "MCP-LIVE-D2", "original_marks": ["MCP-LIVE-D2"], "count": 2}],
                   "empty_mark": [], "unreadable": []}}}, name="elements"),
@@ -136,6 +151,37 @@ SCENARIOS = (
              "手算短邊是寬度，2.4 m 小於 2.5 m。",
              {"total": 1, "groups": {"standard": 1}, "spaces": [{"width_m": 2.4, "length_m": 5.5}],
               "below_minimum": [{"width_m": 2.4, "length_m": 5.5}], "size_unknown": [], "unreadable": 0}, 0.001),
+    Scenario("get_exterior_openings_by_zone", SMOKE_MODEL, SMOKE_INPUTS,
+             "Zone 頂部 3.0，帶為 1.5–3.0。門 0–2.1 在帶內 0.6 m、寬 1；窗 1.0–2.2 在帶內 0.7 m、寬 1。"
+             "帶內面積合計 0.6 + 0.6 + 0.7 + 0.7 = 2.6，除以 40 m²。沒開係數選項，沒有有效面積欄位。",
+             {"zones": [{"number": "301", "zone_top_m": 3.0, "polygon_area_m2": 40.0, "band_area_m2": 2.6,
+                         "band_ratio": 0.065, "openings": [
+                             {"id": mark, "band_area_m2": band} for mark, band in
+                             ((EXIT_DOOR, 0.6), (EXT_DOOR, 0.6), ("MCP-LIVE-SF1", 0.7), ("MCP-LIVE-SF2", 0.7))]}]},
+             0.001, rows=SMOKE_ROWS),
+    Scenario("get_exterior_openings_by_zone", SMOKE_MODEL,
+             SMOKE_INPUTS | {"apply_operation_factors": True, "required_effective_ratio": 0.02},
+             "兩扇門沒有指定、SF2 是組合窗，三樘未知。SF1 名稱「橫拉」係數 0.5，有效 0.35，只是已知部分；"
+             "整區有效面積、比率與是否低於要求值都是 null。",
+             {"zones": [{"number": "301", "band_area_m2": 2.6, "effective_area_m2": None,
+                         "effective_area_is_complete": False, "effective_area_known_part_m2": 0.35,
+                         "effective_ratio": None, "effective_below_required": None, "unknown_openings_count": 3,
+                         "openings": [smoke_opening(EXIT_DOOR, 0.6), smoke_opening(EXT_DOOR, 0.6),
+                                      smoke_opening("MCP-LIVE-SF1", 0.7, 0.5, 0.35, "sliding", "libpart_name"),
+                                      smoke_opening("MCP-LIVE-SF2", 0.7, basis="libpart_name")]}]},
+             0.001, rows=SMOKE_ROWS, name="factors"),
+    Scenario("get_exterior_openings_by_zone", SMOKE_MODEL,
+             SMOKE_INPUTS | {"apply_operation_factors": True, "required_effective_ratio": 0.02,
+                             "opening_types": {EXIT_DOOR: "casement", EXT_DOOR: "sliding", "MCP-LIVE-SF2": "fixed"}},
+             "用 Element ID 指定三樘：0.6 × 1 + 0.6 × 0.5 + 0.7 × 0.5 + 0.7 × 0 = 1.25，除以 40 m² = 0.03125，"
+             "不低於 0.02。",
+             {"zones": [{"number": "301", "effective_area_m2": 1.25, "effective_area_is_complete": True,
+                         "effective_ratio": 0.03125, "effective_below_required": False, "unknown_openings_count": 0,
+                         "openings": [smoke_opening(EXIT_DOOR, 0.6, 1.0, 0.6, "casement", "designated"),
+                                      smoke_opening(EXT_DOOR, 0.6, 0.5, 0.3, "sliding", "designated"),
+                                      smoke_opening("MCP-LIVE-SF1", 0.7, 0.5, 0.35, "sliding", "libpart_name"),
+                                      smoke_opening("MCP-LIVE-SF2", 0.7, 0.0, 0.0, "fixed", "designated")]}]},
+             0.00001, rows=SMOKE_ROWS, name="designated"),
     Scenario("find_tall_walls", "MCP-LIVE-01 有兩道直牆，MCP-LIVE-W1 高 7 m、參考線長 6 m；MCP-LIVE-W2 高 3 m。",
              {"story": STORY, "min_height_m": 6.0, "wall_keywords": ["MCP-LIVE-W"]},
              "依牆高門檻篩選，只有第一道牆達 6 m，參考線端點差 6 m。",

@@ -131,6 +131,60 @@ def prepare_text_edits_all(read: Reader) -> Plan:
         lambda p: same_ids(guids(p, "plan"), [guid]))
 
 
+# -- texts on layouts and worksheets ---------------------------------------
+
+SHEET_A, SHEET_B, NOTES = "LIVE-11 MCP-LIVE-TEXT-A", "LIVE-12 MCP-LIVE-TEXT-B", "LIVE-N1 MCP-LIVE-NOTES"
+LAYOUT_A, LAYOUT_B, WORKSHEET = f"layout {SHEET_A}", f"layout {SHEET_B}", f"worksheet {NOTES}"
+PAGE_ITEMS = {LAYOUT_A: ("LayoutBook", "LayoutItem", "MCP-LIVE-TEXT-A"),
+              LAYOUT_B: ("LayoutBook", "LayoutItem", "MCP-LIVE-TEXT-B"),
+              WORKSHEET: ("ProjectMap", "WorksheetDrawingItem", "MCP-LIVE-NOTES")}
+UNDO_PAGES = ("復原次數不確定（沒有實測過）。每次按復原前先看「編輯」選單的步驟名稱，退回後核對圖紙與工作圖上的文字；"
+              "最穩的做法是不存檔關閉。")
+
+
+def page_text_case(inputs: dict, targets: dict[str, dict]) -> Callable[[Reader], Plan]:
+    """targets: text -> what the request sends for it, in the order of the preview. The state shows those texts by content,
+    position and wrap width, and whether every other text of the three pages and of the model reads as before."""
+    def prepare(read: Reader) -> Plan:
+        databases = [read.database_of(read.nav_item(*item)) for item in PAGE_ITEMS.values()]
+
+        def everything():
+            return ({guid: row for database in databases for guid, row in read.page_texts(database).items()},
+                    dict(read.elements("Text")))
+
+        pages, model = everything()
+        found = {}
+        for text in targets:
+            hits = [guid for guid, row in pages.items() if row["details"].get("text") == text and not row.get("hotlinkId")]
+            require(len(hits) == 1, f"需要測試圖紙與工作圖上唯一、內容完全等於 {text} 的文字。")
+            found[text] = hits[0]
+
+        def state():
+            now, model_now = everything()
+            others = [{g: r for g, r in rows.items() if g not in found.values()} for rows in (pages, now)]
+            return {"texts": [{"text": d["text"], "x": d["position"]["x"], "y": d["position"]["y"], "wrap_mm": d["width"]}
+                              for d in (now[guid]["details"] for guid in found.values())],
+                    "other_page_texts_unchanged": others[0] == others[1], "model_texts_unchanged": model == model_now}
+
+        return Plan(inputs, state,
+                    [Approval("SetDetailsOfElements", {"elementsWithDetails": [
+                        element(found[text]) | {"details": {"typeSpecificDetails": sent}} for text, sent in targets.items()]})],
+                    lambda p: same_ids(guids(p, "plan"), list(found.values())) and all(
+                        ("new_text" in row, "new_position" in row) == ("text" in sent, "position" in sent)
+                        for row, sent in zip(p["plan"], targets.values())))
+    return prepare
+
+
+def page_state(*texts) -> dict:
+    return {"texts": [{"text": t, "x": x, "y": y, "wrap_mm": wrap} for t, x, y, wrap in texts],
+            "other_page_texts_unchanged": True, "model_texts_unchanged": True}
+
+
+def page_summary(matched, to_change, **reasons) -> dict:
+    return {"matched": matched, "to_change": to_change, "not_changed": matched - to_change, "already_as_wanted": 0,
+            "not_changed_by_reason": reasons, "unreadable_match_unknown": 0}
+
+
 # -- zone numbers and finish codes -----------------------------------------
 
 STORY_2_ZONES = ("MCP-LIVE-ZA", "MCP-LIVE-ZB", "MCP-LIVE-ZC")
@@ -635,6 +689,72 @@ WRITE_CASES = (
                      "plan": [{"old_text": "MCP-LIVE-TEXT-NEW", "new_text": "MCP-LIVE-TEXT-ALL"}], "skipped": []},
          "before": {"text": "MCP-LIVE-TEXT-NEW"}, "after": {"text": "MCP-LIVE-TEXT-ALL"}},
         prepare_text_edits_all, stale=True, case_id="apply_text_edits_all_stories"),
+    WriteCase(
+        "apply_text_edits", "圖紙一頁：MCP-LIVE-PAGE-OLD → NEW",
+        "圖紙 LIVE-11 MCP-LIVE-TEXT-A 在 (0.10, 0.10) 有文字 MCP-LIVE-PAGE-OLD，單一段落、沒有自動換行、單一格式。平面圖在最前面。",
+        {"layouts": [SHEET_A], "search": "MCP-LIVE-PAGE-OLD", "replace": "MCP-LIVE-PAGE-NEW", "case_sensitive": True},
+        "只有一個文字符合。讀回用 GetDetailsOfElements（readFromOtherDatabases），並比對其他圖紙、工作圖與模型的文字都沒變。",
+        UNDO_PAGES,
+        {"preview": {"summary": page_summary(1, 1), "pages": [{"label": LAYOUT_A, "matched": 1}], "skipped": [],
+                     "plan": [{"page": LAYOUT_A, "old_text": "MCP-LIVE-PAGE-OLD", "new_text": "MCP-LIVE-PAGE-NEW"}]},
+         "before": page_state(("MCP-LIVE-PAGE-OLD", 0.1, 0.1, 0.0)),
+         "after": page_state(("MCP-LIVE-PAGE-NEW", 0.1, 0.1, 0.0))},
+        page_text_case({"layouts": [SHEET_A], "search": "MCP-LIVE-PAGE-OLD", "replace": "MCP-LIVE-PAGE-NEW",
+                        "case_sensitive": True}, {"MCP-LIVE-PAGE-OLD": {"text": "MCP-LIVE-PAGE-NEW"}}),
+        stale=True, min_tapir=(3, 2, 0), case_id="apply_text_edits_layout"),
+    WriteCase(
+        "apply_text_edits", "圖紙兩頁：MCP-LIVE-BOTH → PAIR",
+        "圖紙 LIVE-11 在 (0.10, 0.12) 有文字 MCP-LIVE-BOTH-1，圖紙 LIVE-12 MCP-LIVE-TEXT-B 在 (0.10, 0.10) 有 MCP-LIVE-BOTH-2；"
+        "工作圖 LIVE-N1 上的 MCP-LIVE-BOTH-3 不在範圍內。",
+        {"layouts": [SHEET_A, SHEET_B], "search": "MCP-LIVE-BOTH", "replace": "MCP-LIVE-PAIR", "case_sensitive": True},
+        "兩頁各一個文字符合；沒有指定的工作圖上內容相近的文字不能變。讀回同上一個案例。", UNDO_PAGES,
+        {"preview": {"summary": page_summary(2, 2), "skipped": [],
+                     "pages": [{"label": LAYOUT_A, "matched": 1}, {"label": LAYOUT_B, "matched": 1}],
+                     "plan": [{"page": LAYOUT_A, "old_text": "MCP-LIVE-BOTH-1", "new_text": "MCP-LIVE-PAIR-1"},
+                              {"page": LAYOUT_B, "old_text": "MCP-LIVE-BOTH-2", "new_text": "MCP-LIVE-PAIR-2"}]},
+         "before": page_state(("MCP-LIVE-BOTH-1", 0.1, 0.12, 0.0), ("MCP-LIVE-BOTH-2", 0.1, 0.1, 0.0)),
+         "after": page_state(("MCP-LIVE-PAIR-1", 0.1, 0.12, 0.0), ("MCP-LIVE-PAIR-2", 0.1, 0.1, 0.0))},
+        page_text_case({"layouts": [SHEET_A, SHEET_B], "search": "MCP-LIVE-BOTH", "replace": "MCP-LIVE-PAIR",
+                        "case_sensitive": True}, {"MCP-LIVE-BOTH-1": {"text": "MCP-LIVE-PAIR-1"},
+                                                  "MCP-LIVE-BOTH-2": {"text": "MCP-LIVE-PAIR-2"}}),
+        stale=True, min_tapir=(3, 2, 0), case_id="apply_text_edits_two_layouts"),
+    WriteCase(
+        "apply_text_edits", "工作圖：MCP-LIVE-NOTE-OLD → NEW",
+        "工作圖 LIVE-N1 MCP-LIVE-NOTES 在 (1.0, 1.0) 有文字 MCP-LIVE-NOTE-OLD，單一段落、沒有自動換行、單一格式。",
+        {"worksheets": [NOTES], "search": "MCP-LIVE-NOTE-OLD", "replace": "MCP-LIVE-NOTE-NEW", "case_sensitive": True},
+        "只有一個文字符合。讀回同圖紙案例。", UNDO_PAGES,
+        {"preview": {"summary": page_summary(1, 1), "pages": [{"label": WORKSHEET, "matched": 1}], "skipped": [],
+                     "plan": [{"page": WORKSHEET, "old_text": "MCP-LIVE-NOTE-OLD", "new_text": "MCP-LIVE-NOTE-NEW"}]},
+         "before": page_state(("MCP-LIVE-NOTE-OLD", 1.0, 1.0, 0.0)),
+         "after": page_state(("MCP-LIVE-NOTE-NEW", 1.0, 1.0, 0.0))},
+        page_text_case({"worksheets": [NOTES], "search": "MCP-LIVE-NOTE-OLD", "replace": "MCP-LIVE-NOTE-NEW",
+                        "case_sensitive": True}, {"MCP-LIVE-NOTE-OLD": {"text": "MCP-LIVE-NOTE-NEW"}}),
+        stale=True, min_tapir=(3, 2, 0), case_id="apply_text_edits_worksheet"),
+    WriteCase(
+        "apply_text_edits", "有自動換行的文字不取代：MCP-LIVE-WRAP → FLAT",
+        "圖紙 LIVE-11 在 (0.10, 0.14) 有文字 MCP-LIVE-WRAP-1，開啟自動換行、寬 60 mm；在 (0.10, 0.16) 有 MCP-LIVE-WRAP-2，沒有自動換行。",
+        {"layouts": [SHEET_A], "search": "MCP-LIVE-WRAP", "replace": "MCP-LIVE-FLAT", "case_sensitive": True},
+        "兩個文字符合，有自動換行的一個列在 skipped，另一個改內容；有自動換行的那個算在「其他文字沒變」裡核對。", UNDO_PAGES,
+        {"preview": {"summary": page_summary(2, 1, word_wrap=1), "pages": [{"label": LAYOUT_A, "matched": 2}],
+                     "skipped": [{"page": LAYOUT_A, "old_text": "MCP-LIVE-WRAP-1", "reasons": ["word_wrap"]}],
+                     "plan": [{"page": LAYOUT_A, "old_text": "MCP-LIVE-WRAP-2", "new_text": "MCP-LIVE-FLAT-2"}]},
+         "before": page_state(("MCP-LIVE-WRAP-2", 0.1, 0.16, 0.0)),
+         "after": page_state(("MCP-LIVE-FLAT-2", 0.1, 0.16, 0.0))},
+        page_text_case({"layouts": [SHEET_A], "search": "MCP-LIVE-WRAP", "replace": "MCP-LIVE-FLAT",
+                        "case_sensitive": True}, {"MCP-LIVE-WRAP-2": {"text": "MCP-LIVE-FLAT-2"}}),
+        stale=True, min_tapir=(3, 2, 0), case_id="apply_text_edits_layout_wrapped"),
+    WriteCase(
+        "apply_text_edits", "只平移：圖紙上的 MCP-LIVE-WRAP-1 往右 10 mm",
+        "圖紙 LIVE-11 在 (0.10, 0.14) 有文字 MCP-LIVE-WRAP-1，開啟自動換行、寬 60 mm。",
+        {"layouts": [SHEET_A], "search": "MCP-LIVE-WRAP-1", "move_dx_m": 0.01, "case_sensitive": True},
+        "圖紙座標是紙面公尺：0.10 + 0.01 = 0.11。內容與自動換行的寬度 60 mm 都不變；格式由工具逐欄讀回比對。", UNDO_PAGES,
+        {"preview": {"summary": page_summary(1, 1), "pages": [{"label": LAYOUT_A, "matched": 1}], "skipped": [],
+                     "plan": [{"page": LAYOUT_A, "old_text": "MCP-LIVE-WRAP-1", "new_position": {"x": 0.11, "y": 0.14}}]},
+         "before": page_state(("MCP-LIVE-WRAP-1", 0.1, 0.14, 60.0)),
+         "after": page_state(("MCP-LIVE-WRAP-1", 0.11, 0.14, 60.0))},
+        page_text_case({"layouts": [SHEET_A], "search": "MCP-LIVE-WRAP-1", "move_dx_m": 0.01, "case_sensitive": True},
+                       {"MCP-LIVE-WRAP-1": {"position": xy(0.11, 0.14)}}),
+        stale=True, min_tapir=(3, 2, 0), case_id="apply_text_edits_layout_move"),
     WriteCase(
         "apply_zone_numbering", "MCP-LIVE-02 的 ZA、ZB、ZC 改號為 201–203",
         "MCP-LIVE-02 只有三個可編輯 Zone：ZA (0,6)–(4,9) 號碼 901、ZB (5,6)–(9,9) 號碼 902、"

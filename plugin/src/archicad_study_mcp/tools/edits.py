@@ -133,7 +133,9 @@ def apply_zone_heights_impl(gw, port, plan_token_: str) -> dict:
 
 def build_text_plan(gw: ArchicadGateway, port: int, search: str, replace: str | None = None,
                     move_dx_m: float = 0.0, move_dy_m: float = 0.0, story: str | int | None = None,
-                    case_sensitive: bool = False) -> dict:
+                    case_sensitive: bool = False, paragraphs: list | None = None,
+                    unreadable_memos: list | None = None) -> dict:
+    """Collect paragraph counts and unreadable memo GUIDs for reporting outside the write plan."""
     if not search:
         raise ac.ArchicadDataError("Give the text to search for.")
     if replace is None and not move_dx_m and not move_dy_m:
@@ -162,6 +164,11 @@ def build_text_plan(gw: ArchicadGateway, port: int, search: str, replace: str | 
         if text is None:
             skipped.append({"guid": gid, "reason": "text unreadable"})
             continue
+        # Report Tapir's explicit memo-failure shape. Model reads may also omit paragraph metadata.
+        count = d.get("paragraphCount")
+        if (unreadable_memos is not None and text == "" and type(count) in (int, float) and count == 0
+                and "rawText" not in d and "runs" not in d):
+            unreadable_memos.append(gid)
         if needle not in (text if case_sensitive else text.lower()):
             continue
         item = {"guid": gid, "old_text": text, "old_position": d.get("position")}
@@ -185,6 +192,8 @@ def build_text_plan(gw: ArchicadGateway, port: int, search: str, replace: str | 
             skipped.append(item | {"reason": "not editable (locked layer, Teamwork reservation, ...)"})
         else:
             plan.append(item)
+            if paragraphs is not None and replace is not None:
+                paragraphs.append(d.get("paragraphCount"))
     ac.explain_not_editable(gw, port, "Text", skipped)
     token = plan_token(port, search, replace, move_dx_m, move_dy_m, idx, case_sensitive,
                        [(p["guid"], p["old_text"], p.get("old_position")) for p in plan])
@@ -193,22 +202,72 @@ def build_text_plan(gw: ArchicadGateway, port: int, search: str, replace: str | 
             "plan_token": token}
 
 
+def _format_loss_note(paragraphs: list) -> str:
+    """What ModifyTexts does to the formatting when it is given a new content. Source: Tapir 3.2.0,
+    ElementCreationCommands.cpp, ModifyTextsCommand::Execute, ApplyTextContent and BuildTextParagraphs. With a position
+    alone it passes no content, so it changes the position only."""
+    several = sum(type(n) in (int, float) and n > 1 for n in paragraphs)
+    unknown = sum(type(n) not in (int, float) for n in paragraphs)
+    return (" Replacing the content also changes formatting: paragraph indents and tab stops are cleared, every paragraph "
+            "gets the alignment and line spacing of the whole text, and formatting of single words (pen, font, bold, "
+            "size and so on) becomes that of the whole text. Tapir does not report indents and tab stops, so it is not "
+            f"known which texts have them. {several} of the {len(paragraphs)} texts to change have several paragraphs" +
+            (f"; the number of paragraphs of {unknown} could not be read" if unknown else "") + ". A text that is only "
+            "moved keeps its formatting. This is judged from the source code of Tapir 3.2.0 and not yet checked on a "
+            "live Archicad. Tell the user before they confirm.")
+
+
+def _report_unreadable_model_memos(result: dict, guids: list[str]) -> dict:
+    if not guids:
+        return result
+    return result | {
+        "unreadable_match_unknown": len(guids),
+        "skipped": result["skipped"] + [{"guid": guid, "reason": "text unreadable", "match_unknown": True} for guid in guids],
+        "note": result["note"] + (f" The content of {len(guids)} model texts could not be read, so it is not known whether "
+                                  "they contain the search text. The user has to look at them in Archicad."),
+    }
+
+
+def _preview_page_texts(gw, port, search, replace, move_dx_m, move_dy_m, story, case_sensitive, layouts,
+                        worksheets) -> dict:
+    from archicad_study_mcp.tools import page_texts  # it needs sheets, which imports this module
+
+    if story is not None:
+        raise ac.ArchicadDataError("Give either story, for texts in the model, or layouts and worksheets, not both: they are "
+                                   "different texts.")
+    project = project_identity(gw, port)
+    inputs = (search, replace, move_dx_m, move_dy_m, case_sensitive, layouts, worksheets)
+    p, _ = page_texts.build_plan(gw, port, *inputs)
+    token = issue_preview(gw, port, project, "text_edits", inputs, p)
+    out = page_texts.preview_answer(p, replace is not None, bool(move_dx_m or move_dy_m))
+    return out | {"plan_token": token, "note": out["note"] + SINGLE_USE_NOTE}
+
+
 def preview_text_edits_impl(gw, port, search, replace=None, move_dx_m=0.0, move_dy_m=0.0, story=None,
-                            case_sensitive=False) -> dict:
+                            case_sensitive=False, layouts=None, worksheets=None) -> dict:
+    if layouts is not None or worksheets is not None:
+        return _preview_page_texts(gw, port, search, replace, move_dx_m, move_dy_m, story, case_sensitive, layouts,
+                                   worksheets)
     project = project_identity(gw, port)
     inputs = (search, replace, move_dx_m, move_dy_m, story, case_sensitive)
-    p = build_text_plan(gw, port, *inputs)
+    paragraphs, unreadable_memos = [], []
+    p = build_text_plan(gw, port, *inputs, paragraphs=paragraphs, unreadable_memos=unreadable_memos)
     token = issue_preview(gw, port, project, "text_edits", inputs, p)
-    return p | {"plan_token": token, "preview_only": True,
+    return _report_unreadable_model_memos(p | {"plan_token": token, "preview_only": True,
                 "note": ("Computed from a read of the model (ModifyTexts has no dryRun); nothing changed. Covers "
                          f"{p['scope']}, read with the {p['window']} window in front; not layouts, worksheets, other "
                          "windows or labels. Tell the user this scope and confirm with them before applying.")
-                + SINGLE_USE_NOTE}
+                + (_format_loss_note(paragraphs) if replace is not None else "") + SINGLE_USE_NOTE}, unreadable_memos)
 
 
 def apply_text_edits_impl(gw, port, plan_token_: str) -> dict:
+    from archicad_study_mcp.tools import page_texts  # it needs sheets, which imports this module
+
     with apply_preview(gw, port, plan_token_, "text_edits") as run:
-        p = build_text_plan(gw, port, *run.inputs)
+        if "pages" in run.previewed():
+            return page_texts.apply(run, gw, port)
+        unreadable_memos = []
+        p = build_text_plan(gw, port, *run.inputs, unreadable_memos=unreadable_memos)
         run.consume(p, writes=len(p["plan"]))
         failed, wrote = [], []
         for part in ac.chunks(p["plan"], WRITE_BATCH):
@@ -241,10 +300,10 @@ def apply_text_edits_impl(gw, port, plan_token_: str) -> dict:
             if bad:
                 mismatched.append({"guid": r["guid"], "fields": bad, "read_back": {"text": d.get("text"),
                                                                                   "position": d.get("position")}})
-        return with_preview_result({
+        return with_preview_result(_report_unreadable_model_memos({
             "attempted": len(ids), "write_failed": failed, "read_back_ok": len(ids) - len(mismatched),
             "read_back_mismatch": mismatched, "skipped": p["skipped"], "success": not failed and not mismatched,
-            "note": undo_note(wrote, WRITE_BATCH, "texts")})
+            "note": undo_note(wrote, WRITE_BATCH, "texts")}, unreadable_memos))
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
@@ -261,18 +320,29 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         return apply_zone_heights_impl(gateway_provider(), port, plan_token)
 
     def preview_text_edits(port: int, search: str, replace: str | None = None, move_dx_m: float = 0.0,
-                           move_dy_m: float = 0.0, story: str | None = None, case_sensitive: bool = False) -> dict:
+                           move_dy_m: float = 0.0, story: str | None = None, case_sensitive: bool = False,
+                           layouts: list[str] | None = None, worksheets: list[str] | None = None) -> dict:
         """Preview replacing text and/or moving Text elements whose content contains search, on one story or, without
         story, on every story of the project. Texts on layouts, worksheets and other windows are not covered; the
         floor plan or the 3D window has to be in front. Nothing changes. Texts with autotext are not rewritten; texts
-        that cannot be read are listed in skipped. Returns the scope and a plan_token."""
+        that cannot be read are listed in skipped. Replacing content clears paragraph indents and tab stops and gives
+        every paragraph and word the formatting of the whole text; note says so and has to be passed on to the user. A
+        move alone keeps the formatting. Returns the scope and a plan_token.
+
+        To edit texts on layouts or worksheets instead, name every page in layouts and/or worksheets, by number, name,
+        'number name' or GUID. Only when the user asked for those pages; never guess or add pages. Then no model text is
+        covered, story cannot be given, any window can be in front and none is switched, and Tapir 3.2.0 or later is
+        needed. Moves on layouts are in paper metres (0.001 = 1 mm on the sheet). Master layouts are refused. A text whose
+        formatting would be lost by replacing (several paragraphs, word wrap, mixed formatting, changed character width
+        or spacing) is left out. Pass every line of read_first on to the user before asking them to confirm."""
         return preview_text_edits_impl(gateway_provider(), port, search, replace, move_dx_m, move_dy_m, story,
-                                       case_sensitive)
+                                       case_sensitive, layouts, worksheets)
 
     def apply_text_edits(port: int, plan_token: str) -> dict:
         """Apply the preview from preview_text_edits using its single-use plan_token and the same port.
         Call only after the user confirmed that preview. Refuses if the model changed; checks every per-element
-        result and reads text and position back."""
+        result and reads text and position back. On layouts and worksheets it also refuses if the formatting or the
+        page changed, and reads the formatting back. Never apply again to finish texts that failed."""
         return apply_text_edits_impl(gateway_provider(), port, plan_token)
 
     return add_tools(server, [

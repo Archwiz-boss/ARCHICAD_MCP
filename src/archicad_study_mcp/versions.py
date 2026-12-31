@@ -23,6 +23,9 @@ MIN_TAPIR_VERSION = "3.0.0"
 # Facade panels alone need a newer Tapir, because CreateMorphs changed the direction in which it turns a Morph.
 FACADE_MIN_TAPIR_VERSION = "3.2.0"
 
+# Text edits on layouts and worksheets alone need the Tapir whose source code they were written from.
+TEXT_PAGES_MIN_TAPIR_VERSION = "3.2.0"
+
 # Each Archicad version is verified on real hardware separately. "offline"
 # means only unit tests have run; it is NOT a claim that the version works.
 # "partial-windows" means some tools passed on a live Archicad and others did not or changed since: see LIVE_TOOLS.
@@ -41,7 +44,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "read_dxf_beams", "check_wall_orientation",
                      "count_openings_by_zone", "get_stories", "list_properties", "get_element_table",
                      "highlight_elements_by_value", "clear_highlight", "get_zone_takeoff",
-                     "get_exterior_openings_by_zone", "preview_place_views",
+                     "preview_place_views",
                      "preview_wall_thickness_dimensions",
                      "get_curtain_wall_panels"), "passed"),
     # live_tests read-only run of 2026-12-30 (commit 8ccb8b0, Tapir 3.2.0) matched the known answers.
@@ -59,6 +62,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "find_ifc_structural_candidates", "get_library_part_usage", "get_zone_contents"), "ran"),
     # Only designated exits count since its last live round; the one live case has a single door.
     "check_walking_distance": "retest",
+    # It can now apply the smoke exhaust factors by operation type; offline-tested only since its live run.
+    "get_exterior_openings_by_zone": "retest",
     # Accessible spaces now have their own minimum length; offline-tested only.
     "check_parking_spaces": "retest",
     # The table texts were one row low live; the batch case stopped before apply.
@@ -74,7 +79,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("preview_zone_numbering", "apply_zone_numbering"), "retest"),
     # Licences written without ValidUntil are judged by the date on the element, and as_of may not be in the past.
     **dict.fromkeys(("get_green_material_info", "preview_green_material_write", "apply_green_material_write"), "retest"),
-    # Without a story they now cover the model texts of every story instead of the window in front.
+    # Without a story they now cover the model texts of every story instead of the window in front. Named layouts and
+    # worksheets are written with another command; offline-tested only.
     **dict.fromkeys(("preview_text_edits", "apply_text_edits"), "retest"),
     # Only closed rectangles are columns now; the live runs before had no open or slanted outlines.
     "read_dxf_columns": "retest",
@@ -184,6 +190,24 @@ def require_facade_tapir(tapir_version: str | None) -> None:
         f"some directions the panels would end up in the wrong place. {FACADE_MIN_TAPIR_VERSION} was checked on a live "
         "Archicad 28; earlier versions were judged from the source code and not tested live. Ask the user to update Tapir. "
         "The other tools are not affected.")
+
+
+def require_text_pages_tapir(tapir_version: str | None) -> None:
+    """Raise unless the Tapir version is known and new enough for text edits on layouts and worksheets. As for facade
+    panels, only plain numbers count as a version, so a pre-release is refused."""
+    known = isinstance(tapir_version, str) and re.fullmatch(r"[0-9]{1,9}(\.[0-9]{1,9}){1,3}", tapir_version)
+    if known:
+        have, need = (tuple(map(int, v.split("."))) for v in (tapir_version, TEXT_PAGES_MIN_TAPIR_VERSION))
+        if have + (0,) * (len(need) - len(have)) >= need:
+            return
+    found = (f"The connected Tapir is {tapir_version}." if known else
+             "The version of the connected Tapir could not be read" +
+             (f" as plain numbers: it says {tapir_version!r}." if tapir_version else "."))
+    raise TapirVersionError(
+        f"Text edits on layouts and worksheets need Tapir {TEXT_PAGES_MIN_TAPIR_VERSION} or later. {found} Nothing was "
+        f"changed. Reason: how texts of a page that is not in front are read and written was checked in the source code of "
+        f"{TEXT_PAGES_MIN_TAPIR_VERSION} only. Ask the user to update Tapir. Text edits in the model, without layouts or "
+        "worksheets, work with the usual minimum version.")
 
 
 def tapir_meets_minimum(tapir_version: str | None) -> bool | None:

@@ -12,6 +12,26 @@ def g(n: int) -> str:
     return str(uuid.UUID(int=n)).upper()  # as Archicad writes a GUID
 
 
+# Tapir 3.2.0: key of a run -> key of the style of the whole text
+RUN_KEYS = {k: k for k in ("penIndex", "fontIndex", "bold", "italic", "underline", "effectStrikeout", "effectSuperscript",
+                           "effectSubscript", "effectProtected")} | {"heightOverride": "height"}
+TEXT_STYLE = {"penIndex": 1, "fontIndex": 5, "fontName": "Arial", "bold": False, "italic": False, "underline": False,
+         "justification": "Left", "height": 2.5, "spacing": -1.0, "angle": 0.0, "effectStrikeout": False,
+         "effectSuperscript": False, "effectSubscript": False, "effectProtected": False, "widthFactor": 1.0,
+         "charSpaceFactor": 1.0, "nonBreaking": True, "lineCount": 1, "boxWidth": 20.0, "boxHeight": 3.0}
+
+
+def text_run(text, **changes):
+    return {k: TEXT_STYLE[whole] for k, whole in RUN_KEYS.items()} | {"text": text, "fontName": "Arial"} | changes
+
+
+def text_details(text, x=0.1, y=0.2, **changes):
+    """A text as Tapir 3.2.0 reports it: one paragraph, one style, no word wrap."""
+    return {"text": text, "rawText": text, "position": {"x": x, "y": y}, "angle": 0.0, "height": 2.5, "pen": 1,
+            "justification": "Left", "zCoordinate": 0.0, "width": 0.0, "style": dict(TEXT_STYLE), "paragraphCount": 1,
+            "runs": [text_run(text)], "lines": [text], "lineStarts": [0]} | changes
+
+
 class Ids(dict):
     """Entries keyed by GUID, found in either letter case as Archicad does. The exact spelling wins, so a test can
     still hold both spellings."""
@@ -74,6 +94,8 @@ class FakeArchicad:
         self.tapir_version = "3.2.0"
         self.composites: dict[str, list[tuple[str, float]]] = {}  # composite guid -> (skin type, thickness), outside in
         self.dimension_values: dict[str, float] = {}  # wall guid -> value its dimensions show instead of the real one
+        self.unopened: set[str] = set()  # databases Archicad cannot switch to, e.g. a worksheet that was never opened
+        self.header_only_elsewhere = False  # as before Archicad 29: other databases give full details only when asked
         self._n = 10_000
 
     # -- builders --
@@ -133,14 +155,26 @@ class FakeArchicad:
         if not dbs and self.window not in ("FloorPlan", "3DModel"):
             return {"elements": []}  # as in a section: only what that window holds, and no error
         for gid, e in self.elements.items():
-            if e["type"] != p["elementType"] or (dbs and e.get("database") not in dbs):
+            if e["type"] != p["elementType"] or (e.get("database") not in set(dbs) - self.unopened if dbs else e.get("database")):
                 continue
             if "IsVisibleByLayer" in (p.get("filters") or []) and gid in self.hidden:
                 continue
             if "IsEditable" in (p.get("filters") or []) and not e["editable"]:
                 continue
             out.append({"elementId": {"guid": gid}})
+        if dbs:
+            return {"elements": out, "executionResultForDatabases": [
+                {"success": False, "error": {"code": -2130313215, "message": "Failed to switch to database"}}
+                if db in self.unopened else {"success": True} for db in dbs]}
         return {"elements": out}
+
+    def _t_GetContainingDatabases(self, p):
+        rows = []
+        for item in p["elements"]:
+            e = self.elements.get(item["elementId"]["guid"])
+            rows.append({"error": {"code": -1, "message": "Failed to get the containing database of the element."}}
+                        if e is None else {"databaseId": {"guid": e.get("database") or g(1_000_000)}})
+        return {"databases": rows}
 
     def _t_GetDetailsOfElements(self, p):
         rows = []
@@ -150,6 +184,10 @@ class FakeArchicad:
                 rows.append({"error": {"code": -2130313115, "message": "Failed to get the details of element"}})
                 continue
             row = {"type": e["type"], "floorIndex": float(e["floorIndex"])}
+            if (self.header_only_elsewhere and e.get("database")
+                    and (not p.get("readFromOtherDatabases") or e["database"] in self.unopened)):
+                rows.append(row | {"fromOtherDatabase": True})
+                continue
             if "id" in p["fields"]:
                 row["id"] = e["id"]
             if "layerIndex" in p["fields"] and "layer" in e:
@@ -158,6 +196,10 @@ class FakeArchicad:
                 row["hotlinkId"] = {"guid": e["hotlink"]}
             if "details" in p["fields"]:
                 d = copy.deepcopy(e["details"])
+                if e["type"] == "Text" and e.get("text_memo_unreadable"):
+                    d.update(text="", paragraphCount=0)
+                    d.pop("rawText", None)
+                    d.pop("runs", None)
                 if e["type"] == "Wall":  # Tapir gives these for every wall
                     d = {"structureType": "Basic", "profileType": "Normal"} | d
                 if e["type"] == "Zone" and "num" in e["props"]:
@@ -401,7 +443,7 @@ class FakeArchicad:
         return {"executionResults": out}
 
     def _t_GetDatabases(self, p):
-        return {"databases": getattr(self, "dbs", [])}
+        return {"databases": [d for d in getattr(self, "dbs", []) if d["type"] in p.get("types", [d["type"]])]}
 
     def _t_CreateWorksheets(self, p):
         self.dbs = getattr(self, "dbs", [])
@@ -522,6 +564,32 @@ class FakeArchicad:
 
     def _t_ModifyTexts(self, p):
         return self._modify(p["textsWithDetails"], ["text", "position"])
+
+    def _t_SetDetailsOfElements(self, p):
+        """Texts as Tapir 3.2.0 writes them: a new content becomes one style without word wrap."""
+        results = []
+        for item in p["elementsWithDetails"]:
+            e = self.elements.get(item["elementId"]["guid"])
+            if e is None:
+                results.append({"success": False, "error": {"code": -1, "message": "Failed to find the element"}})
+                continue
+            if e.get("database") in self.unopened:
+                results.append({"success": False, "error": {"code": -2130313215, "message": "Nothing of the element was "
+                                "changed, because it is in another database"}})
+                continue
+            new, d = item["details"]["typeSpecificDetails"], e["details"]
+            if not self.silently_drop_writes:
+                if "position" in new:
+                    d["position"] = dict(new["position"])
+                if "text" in new:
+                    style = d["style"]
+                    style |= {"nonBreaking": True, "widthFactor": 1.0, "charSpaceFactor": 1.0}
+                    run = {k: style[k] for k in d["runs"][0] if k in style}
+                    d |= {"text": new["text"], "rawText": new["text"], "width": 0.0,
+                          "paragraphCount": new["text"].count("\n") + 1,
+                          "runs": [run | {"text": new["text"], "heightOverride": style["height"]}]}
+            results.append({"success": True})
+        return {"executionResults": results}
 
     # -- navigator / creation --
     def add_nav(self, map_id, item_type, name, ui_id="", parent=None, guid=None):
@@ -695,6 +763,21 @@ class FakeArchicad:
 
     def _o_GetAllClassificationsInSystem(self, p):
         return {"classificationItems": self.classification_items[p["classificationSystemId"]["guid"]]}
+
+    def _o_GetClassificationsOfElements(self, p):
+        """element["classification"]: the item GUID, None when unclassified, "error" when it cannot be read."""
+        rows = []
+        (system,) = p["classificationSystemIds"]
+        for i in p["elements"]:
+            item = self.elements[i["elementId"]["guid"]].get("classification")
+            if item == "error":
+                rows.append({"error": {"code": -1, "message": "no classification"}})
+                continue
+            cell = {"classificationSystemId": system["classificationSystemId"]}
+            if item:
+                cell["classificationItemId"] = {"guid": item}
+            rows.append({"classificationIds": [{"classificationId": cell}]})
+        return {"elementClassifications": rows}
 
     def _o_GetElementsRelatedToZones(self, p):
         want = p.get("elementTypes")

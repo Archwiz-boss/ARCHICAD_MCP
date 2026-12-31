@@ -72,7 +72,7 @@
 | `sheet-management`、`viewport-arrangement` | B | Tapir 3.0 新增 `CreateLayout`、`CreateDrawings`、`ChangeDrawingLink` | Layout Book 語意與 Revit 不同，需另寫 domain |
 | `auto-dimension` | B | `CreateAssociativeDimensions`、`CreateWallThicknessDimensions` | 標註見證點要重新設計；0.7.0 牆厚標註（2e） |
 | `wall-section-batch` | B | `CreateSections` | 同上；0.7.0 `preview/apply_wall_sections`（2e） |
-| `text-note-batch` | B | `ModifyTexts`、`MeasureTexts` | 價值中等；0.6.0 `preview/apply_text_edits`（2d） |
+| `text-note-batch` | B | `ModifyTexts`、`SetDetailsOfElements`（圖冊頁與工作圖）、`MeasureTexts` | 價值中等；0.6.0 `preview/apply_text_edits`（2d） |
 | `GM_query`、`GM_inject` | B *新分級* | 綠建材共享參數 → Property；材料 → Building Material / Surface | 台灣在地價值高，但 GM 資料流要先拆出不綁 Revit 的部分 |
 
 ## 全部 70 支
