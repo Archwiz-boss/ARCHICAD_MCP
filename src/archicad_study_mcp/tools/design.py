@@ -10,6 +10,7 @@ from typing import Callable
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
+from archicad_study_mcp.tools import duplicates
 from archicad_study_mcp.tools.dxf import plan_listing
 from archicad_study_mcp.tools.write_previews import (
     SINGLE_USE_NOTE, PreviewInputError, apply_preview, issue_preview, project_identity, with_preview_result,
@@ -21,6 +22,7 @@ from archicad_study_mcp.versions import TapirVersionError, require_facade_tapir
 MAX_PANELS = 2000
 PANEL_BATCH = 100
 FACE_GAP_M = 0.02
+SAME_PANEL_M = FACE_GAP_M / 2  # nearer than this is the same place; panels one default gap apart are not
 
 
 # ---------------------------------------------------------------- curtain wall panels
@@ -271,10 +273,70 @@ def _wall_centre_offset(gw, port, wall_guid: str, d: dict) -> tuple[float | None
     return (off, None) if abs(off) <= t else (None, "The 3D box of the wall does not match its reference line")
 
 
+def _panel_samples(panel: duplicates.Shape):
+    """Points on the wall face of a panel, corners included, no more than one cell apart."""
+    (s, z, _), (w, h, _) = panel.points[0], panel.size
+    across, up = (math.ceil(v / duplicates.CELL_M) or 1 for v in (w, h))
+    return ((s - w / 2 + w * i / across, z + h * j / up) for i in range(across + 1) for j in range(up + 1))
+
+
+def _panels_overlap(a: duplicates.Shape, b: duplicates.Shape, tolerance: float) -> bool:
+    """Whether two boxes share some volume. Panels that touch do not."""
+    def ranges(panel):
+        (s, z, out), (w, h, depth) = panel.points[0], panel.size
+        return (s - w / 2, s + w / 2), (z, z + h), (out, out + depth)
+
+    return all(min(p[1], q[1]) - max(p[0], q[0]) > duplicates.SAME_SIZE_M for p, q in zip(ranges(a), ranges(b)))
+
+
+def _existing_panels(gw, port, wall: dict, axes: dict, planned: list[duplicates.Shape],
+                     ) -> tuple[list[duplicates.Shape], int]:
+    """The morphs near the planned panels as boxes along the wall, and how many could not be read. Heights are absolute,
+    so the story does not matter; Archicad gives a high panel the story it stands on, not that of the wall."""
+    u, n = axes["xAxis"], axes["yAxis"]
+
+    def on_wall(p: dict) -> tuple[float, float, float]:
+        dx, dy = p["x"] - wall["x"], p["y"] - wall["y"]
+        return dx * u["x"] + dy * u["y"], p["z"], dx * n["x"] + dy * n["y"]
+
+    corners = [(s + side * w / 2, z + up, out + deep) for (s, z, out), (w, h, d) in
+               ((p.points[0], p.size) for p in planned) for side in (-1, 1) for up in (0, h) for deep in (0, d)]
+    world = [(wall["x"] + s * u["x"] + out * n["x"], wall["y"] + s * u["y"] + out * n["y"], z) for s, z, out in corners]
+    region = [(min(c) - SAME_PANEL_M, max(c) + SAME_PANEL_M) for c in zip(*world)]
+
+    def far(box: dict | None) -> bool:
+        sides = [(ac.plain_number(box.get(f"{k}Min")), ac.plain_number(box.get(f"{k}Max"))) for k in "xyz"] if box else []
+        return bool(sides) and not any(None in side for side in sides) and any(
+            hi < lo_r or lo > hi_r for (lo, hi), (lo_r, hi_r) in zip(sides, region))
+
+    # The boxes are short answers; the bodies of all the morphs of a project may not be.
+    near = []
+    for part in ac.chunks(ac.elements_by_type(gw, port, "Morph")):
+        boxes = gw.tapir(port, "Get3DBoundingBoxes", {"elements": [ac.eid(x) for x in part]}).get("boundingBoxes3D") or []
+        if len(boxes) != len(part):
+            raise ac.ArchicadDataError("Get3DBoundingBoxes results not aligned with the input.")
+        near += [x for x, row in zip(part, boxes) if not far(row.get("boundingBox3D"))]
+    found, unreadable = [], 0
+    for guid, row in zip(near, ac.details_of(gw, port, near, ["details"])):
+        d = row.get("details") or {}
+        try:
+            at, axis = d["origin"], [d[k] for k in ("xAxis", "yAxis", "zAxis")]
+            points = [on_wall({k: at[k] + sum(v[c] * a[k] for c, a in zip("xyz", axis)) for k in "xyz"})
+                      for v in d["body"]["vertices"]]
+            (s0, s1), (z0, z1), (o0, o1) = ((min(c), max(c)) for c in zip(*points))
+            if not all(map(math.isfinite, (s0, s1, z0, z1, o0, o1))):
+                raise ValueError
+        except (KeyError, TypeError, ValueError):
+            unreadable += 1
+            continue
+        found.append(duplicates.Shape((((s0 + s1) / 2, z0, o0),), (s1 - s0, z1 - z0, o1 - o0), guid))
+    return found, unreadable
+
+
 def build_facade_plan(gw, port, wall_guid: str, panel_width_m: float, panel_height_m: float, gap_m: float = 0.0,
                       depths_m: list[float] | None = None, side: str = "right", face_offset_m: float | None = None,
                       bottom_m: float = 0.0, top_m: float | None = None, favorite_name: str | None = None,
-                      layer_index: int | None = None) -> dict:
+                      layer_index: int | None = None, approved_duplicates: list[str] | None = None) -> dict:
     if panel_width_m <= 0 or panel_height_m <= 0 or gap_m < 0:
         raise PreviewInputError("Panel sizes must be > 0 and gap >= 0.")
     if side not in ("left", "right"):
@@ -311,7 +373,7 @@ def build_facade_plan(gw, port, wall_guid: str, panel_width_m: float, panel_heig
     if ncol * nrow > MAX_PANELS:
         raise ac.ArchicadDataError(f"{ncol * nrow} panels exceed {MAX_PANELS}.")
     margin = (ln - (ncol * panel_width_m + (ncol - 1) * gap_m)) / 2
-    plan = []
+    plan, shapes = [], []
     for r in range(nrow):
         for c in range(ncol):
             dep = depths[(r * ncol + c) % len(depths)]
@@ -323,34 +385,47 @@ def build_facade_plan(gw, port, wall_guid: str, panel_width_m: float, panel_heig
                          "base": {"x": round(bx, 6), "y": round(by_, 6),
                                   "z": round(z0 + bottom_m + r * (panel_height_m + gap_m), 6)},
                          "size": {"x": panel_width_m, "y": dep, "z": panel_height_m}})
+            # the place of a panel is the middle of its lower edge on the wall side, whatever its size
+            shapes.append(duplicates.Shape(((s + panel_width_m / 2, plan[-1]["base"]["z"], off),),
+                                           (panel_width_m, panel_height_m, dep)))
     axes = {"xAxis": {"x": ux, "y": uy, "z": 0.0}, "yAxis": {"x": nx, "y": ny, "z": 0.0}, "zAxis": {"x": 0, "y": 0, "z": 1}}
+    existing, unreadable = _existing_panels(gw, port, b, axes, shapes)
+    found = duplicates.compare(shapes, existing, SAME_PANEL_M, approved_duplicates, ("facade_panels",), _panel_samples,
+                               _panels_overlap)
+    rows, plan = plan, [plan[i] for i in found["build"]]
     token = plan_token("facade", wall_guid, row.get("floorIndex"), axes, [(p["base"], p["size"]) for p in plan],
                        favorite_name, layer_index)
     return {"wall": row.get("id") or wall_guid, "grid": {"rows": nrow, "cols": ncol}, "side": side,
             "face_offset_m": off, "warning": warning, "story_index": int(row.get("floorIndex", 0)),
-            "favorite_name": favorite_name, "layer_index": layer_index, "axes": axes, "plan": plan, "plan_token": token}
+            "favorite_name": favorite_name, "layer_index": layer_index, "axes": axes, "plan": plan, "plan_token": token,
+            "_rows": rows, "_found": found, "_unreadable": unreadable}
 
 
 def preview_facade_panels_impl(gw, port, wall_guid, panel_width_m, panel_height_m, gap_m=0.0, depths_m=None,
                                side="right", face_offset_m=None, bottom_m=0.0, top_m=None,
-                               favorite_name: str | None = None, layer_index: int | None = None) -> dict:
+                               favorite_name: str | None = None, layer_index: int | None = None,
+                               approved_duplicates: list[str] | None = None) -> dict:
     _require_tapir(gw, port)
     project = project_identity(gw, port)
     inputs = (wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m, bottom_m, top_m,
-              favorite_name, layer_index)
+              favorite_name, layer_index, approved_duplicates)
     p = build_facade_plan(gw, port, *inputs)
-    token = issue_preview(gw, port, project, "facade_panels", inputs, p)
+    checked, note = duplicates.listing(gw, port, p["_found"], p["_rows"], "Morph", p["_unreadable"])
+    token = issue_preview(gw, port, project, "facade_panels", inputs, p) if p["plan"] else None
     listing, omitted_note = plan_listing(p["plan"], lambda r: (
         ("width_m", r["size"]["x"]), ("height_m", r["size"]["z"]), ("depth_m", r["size"]["y"])))
-    return p | listing | {"plan_token": token, "panel_count": len(p["plan"]), "preview_only": True,
+    return {k: v for k, v in p.items() if not k.startswith("_")} | listing | checked | {
+                "plan_token": token, "panel_count": len(p["plan"]), "preview_only": True,
                 "note": ("Nothing changed. Panels are box morphs centred along the wall, offset from the reference "
-                         "line by face_offset_m on the chosen side (default: the wall face on that side plus 0.02 m); depths repeat in order. Openings are not cut.") + omitted_note + SINGLE_USE_NOTE}
+                         "line by face_offset_m on the chosen side (default: the wall face on that side plus 0.02 m); depths repeat in order. Openings are not cut.") + omitted_note + note + (SINGLE_USE_NOTE if token else "")}
 
 
 def apply_facade_panels_impl(gw, port, plan_token_: str) -> dict:
     _require_tapir(gw, port)
     with apply_preview(gw, port, plan_token_, "facade_panels") as run:
-        p = build_facade_plan(gw, port, *run.inputs)
+        p, before = build_facade_plan(gw, port, *run.inputs), run.previewed()
+        if p["_rows"] == before["_rows"]:  # else the wall changed, which consume refuses
+            duplicates.changed([before[k] for k in ("_found", "_unreadable")], [p[k] for k in ("_found", "_unreadable")])
         favorite_name, layer_index = p["favorite_name"], p["layer_index"]
         run.consume(p, writes=len(p["plan"]))
         ac.show_story(gw, port, p["story_index"])
@@ -402,19 +477,21 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                               gap_m: float = 0.0, depths_m: list[float] | None = None, side: str = "right",
                               face_offset_m: float | None = None, bottom_m: float = 0.0,
                               top_m: float | None = None, favorite_name: str | None = None,
-                              layer_index: int | None = None) -> dict:
+                              layer_index: int | None = None, approved_duplicates: list[str] | None = None) -> dict:
         """Preview a grid of box panels (morphs) on one side of a straight wall: panel size, gap, a repeating list of
         depths for relief, offset from the reference line, optionally from a Morph favorite or on a layer (index from
         list_layers; needed when the Morph tool default points to a layer the project does not have). Needs Tapir 3.2.0
-        or later and refuses otherwise. Nothing changes; returns a plan_token."""
+        or later and refuses otherwise. Nothing changes; returns a plan_token. Panels where a morph already stands are
+        listed in duplicates and not created. approved_duplicates: approval_id of each duplicate the user, after seeing
+        that list, asked to create anyway; never fill it in for the user."""
         return preview_facade_panels_impl(gateway_provider(), port, wall_guid, panel_width_m, panel_height_m, gap_m,
                                           depths_m, side, face_offset_m, bottom_m, top_m, favorite_name,
-                                          layer_index)
+                                          layer_index, approved_duplicates)
 
     def apply_facade_panels(port: int, plan_token: str) -> dict:
         """Apply the preview from preview_facade_panels using its single-use plan_token and the same port.
         Call only after the user confirmed that preview. Switches Archicad to the wall's story. Checks the new
-        morphs exist. Needs Tapir 3.2.0 or later and refuses otherwise."""
+        morphs exist. Refuses if other morphs are at the planned places by then. Needs Tapir 3.2.0 or later and refuses otherwise."""
         return apply_facade_panels_impl(gateway_provider(), port, plan_token)
 
     return add_tools(server, [

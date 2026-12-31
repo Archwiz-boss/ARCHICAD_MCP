@@ -7,10 +7,10 @@ import time
 import pytest
 
 from archicad_study_mcp.archicad.common import ArchicadDataError
-from archicad_study_mcp.tools import duplicates, dxf, structure
+from archicad_study_mcp.tools import design, duplicates, dxf, structure
 from archicad_study_mcp.tools.duplicates import Shape, compare, distance, line_overlap
 from fake_archicad import g
-from test_undo_notes import model
+from test_undo_notes import model, wall
 
 GRIDS = {"x_spacings_m": [6], "y_spacings_m": [8], "extension_m": 1.0, "story": "1F"}  # 1, 2, A, B
 
@@ -199,6 +199,99 @@ def test_unknown_shown_story_is_refused(gw):
     gw.shown_story = 7
     with pytest.raises(ArchicadDataError, match="Give the story"):
         grids(gw, story=None)
+
+
+# ---- facade panels -----------------------------------------------------------
+
+ANGLES = pytest.mark.parametrize("angle", [0, 30, 90, 215])
+
+
+def slanted_wall(gw, angle):
+    wall(gw, g(1), length=6, name="W1")
+    a = math.radians(angle)
+    gw.elements[g(1)]["details"]["endCoordinate"] = {"x": 6 * math.cos(a), "y": 6 * math.sin(a)}
+
+
+def panels(gw, **args):
+    return design.preview_facade_panels_impl(gw, 1, g(1), **{"panel_width_m": 1, "panel_height_m": 1, "gap_m": 0.2} | args)
+
+
+def apply_panels(gw, p):
+    return design.apply_facade_panels_impl(gw, 1, p["plan_token"])
+
+
+@ANGLES
+def test_the_same_panels_are_not_created_twice(gw, angle):
+    slanted_wall(gw, angle)
+    first = panels(gw)
+    assert first["duplicates"] == first["overlaps"] == [] and first["to_create"] == first["panel_count"] == 10
+    made = apply_panels(gw, first)["morph_guids"]
+    p = panels(gw)
+    assert p["plan"] == [] and p["plan_token"] is None and p["not_created"] == 10
+    assert {d["kind"] for d in p["duplicates"]} == {"same place and size"}
+    assert {d["existing"][0]["guid"] for d in p["duplicates"]} == set(made)
+    # the other side of the wall and another height are other places
+    assert panels(gw, side="left")["not_created"] == 0
+    assert panels(gw, bottom_m=1.2, top_m=2.2)["not_created"] == 5  # exactly the second row
+
+
+@ANGLES
+@pytest.mark.parametrize("size", [{"depths_m": [0.15]}, {"panel_width_m": 0.9, "gap_m": 0.3}])
+def test_another_size_at_the_same_place_is_listed_apart(gw, angle, size):
+    slanted_wall(gw, angle)
+    apply_panels(gw, panels(gw, top_m=1.0))
+    p = panels(gw, top_m=1.0, **size)
+    assert p["to_create"] == 0 and {d["kind"] for d in p["duplicates"]} == {"same place, other size"}
+
+
+def test_approved_panels_are_created_and_the_rest_is_not(gw):
+    slanted_wall(gw, 0)
+    apply_panels(gw, panels(gw))
+    d = panels(gw)["duplicates"][3]
+    p = panels(gw, approved_duplicates=[d["approval_id"]])
+    assert [(r["row"], r["col"]) for r in p["plan"]] == [(d["row"], d["col"])] and p["plan_total"] == 1
+    assert apply_panels(gw, p)["created"] == 1
+
+
+def test_panels_that_cover_others_in_part_are_a_reminder(gw):
+    slanted_wall(gw, 0)
+    apply_panels(gw, panels(gw, top_m=1.0))
+    p = panels(gw, top_m=1.0, panel_width_m=2.5)
+    assert p["duplicates"] == [] and p["to_create"] == 2 and p["overlaps"]
+    # panels that only touch are no overlap
+    assert panels(gw, bottom_m=1.0, top_m=2.0)["overlaps"] == []
+
+
+def test_a_panel_added_after_the_preview_stops_the_apply(gw):
+    slanted_wall(gw, 0)
+    p, q = panels(gw), panels(gw)
+    assert apply_panels(gw, p)["success"]
+    writes = len(gw.writes)
+    with pytest.raises(ArchicadDataError, match="changed since the preview.*Nothing was written"):
+        apply_panels(gw, q)
+    assert len(gw.writes) == writes
+
+
+def test_unreadable_morphs_are_counted_and_far_ones_are_not_read(gw):
+    slanted_wall(gw, 0)
+    for n in (60, 61):
+        gw.add_element(g(n), "Morph", 0, {})
+    gw.boxes3d = {g(61): {"xMin": 90, "xMax": 91, "yMin": 0, "yMax": 1, "zMin": 0, "zMax": 1}}
+    p = panels(gw)
+    assert p["unreadable_existing"] == 1 and "1 existing elements could not be read" in p["note"]
+
+
+def test_no_token_when_the_morphs_cannot_be_read(gw):
+    slanted_wall(gw, 0)
+    p = panels(gw)
+    gw.add_element(g(60), "Morph", 0, {})
+    for command in ("GetElementsByType", "Get3DBoundingBoxes", "GetDetailsOfElements"):
+        gw.failing = {command}
+        with pytest.raises(Exception):
+            panels(gw)
+    with pytest.raises(Exception):
+        apply_panels(gw, p)
+    assert not gw.writes
 
 
 # ---- the comparison itself, also for columns and beams --------------------------
