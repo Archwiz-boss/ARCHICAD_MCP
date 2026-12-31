@@ -27,6 +27,7 @@ BASIC = ["Name", "CertNo", "Category", "SubCategory", "Applicant", "ValidUntil"]
 FULL = BASIC + ["TVOC", "Formaldehyde", "CNSSpec", "TestItems", "QualifiedItems"]
 NUMERIC = {"TVOC", "Formaldehyde"}
 SHOWN_CHANGES = 10
+SHOWN_CLEARS = 60
 NUMBER_TYPES, OTHER_TYPES = {"Integer", "Real"}, {"String", "Boolean", "Guid"}  # propertyValueType of Tapir
 SLOTS = {f"Mat{i}": (BASIC if i == 3 else FULL) for i in range(1, 7)}
 SUMMARY_FIELDS = ["Name", "CertNo", "Category", "ValidUntil"]
@@ -366,14 +367,14 @@ def build_gm_plan(gw, port, element_guids, certified=None, recycled_ratio=None, 
     items = [i for i in items if i[0] in editable]
     guids = list(dict.fromkeys(g for g in element_guids if g in editable))
     licences = _licence_slots(slots)
-    clear_items, cleared, replacement_read = _replacement_clears(gw, port, guids, licences, definitions)
+    clear_items, cleared, replacement_read, replacements = _replacement_clears(gw, port, guids, licences, definitions)
     items.extend(clear_items)
     validity = _judge_validity(gw, port, guids, licences, today, cleared)
     validity["validity_read"].update(replacement_read)
     token = plan_token("gm", sorted(element_guids), fields, today.isoformat(), sorted(items))
     return {"elements": len(element_guids) - len(skipped), "skipped_not_editable": skipped, "fields": fields,
             **validity, "items": items, "plan_token": token,
-            "definitions": definitions, "cleared": cleared,
+            "definitions": definitions, "cleared": cleared, "replacements": replacements,
             "as_of": today.isoformat()}
 
 
@@ -427,9 +428,10 @@ def _read_old_values(gw, port, guids, definitions, numeric_ids=()) -> dict:
 def _replacement_clears(gw, port, guids, licences, definitions):
     """Find omitted fields only for elements replacing a nonblank certificate."""
     writes, cleared, read = [], {}, {}
+    replacements: dict[str, set[str]] = defaultdict(set)
     replacing = {s: data for s, data in licences.items() if not _blank(data.get("CertNo"))}
     if not guids or not replacing:
-        return writes, cleared, read
+        return writes, cleared, read, replacements
     have = _custom_props(gw, port)
     numbers = {f"{PREFIX}{s}_CertNo": definitions[f"{PREFIX}{s}_CertNo"] for s in replacing}
     read.update(_read_old_values(gw, port, guids, numbers))
@@ -437,6 +439,8 @@ def _replacement_clears(gw, port, guids, licences, definitions):
         number = f"{PREFIX}{slot}_CertNo"
         changed = [g for g in guids if not _blank(read[g, number].get("value"))
                    and not _same_number(read[g, number]["value"], data["CertNo"])]
+        for g in changed:
+            replacements[str(read[g, number]["value"]).strip()].add(g)
         omitted = {f"{PREFIX}{slot}_{f}": have[f"{PREFIX}{slot}_{f}"] for f in SLOTS[slot]
                    if f not in data and f"{PREFIX}{slot}_{f}" in have}
         for (g, name), cell in _read_old_values(gw, port, changed, omitted).items():
@@ -448,7 +452,7 @@ def _replacement_clears(gw, port, guids, licences, definitions):
                 definitions[name] = omitted[name]
                 writes.append((g, omitted[name]["propertyId"]["guid"], None))
                 cleared[g, name] = cell
-    return writes, cleared, read
+    return writes, cleared, read, replacements
 
 
 def _unreadable(old: dict) -> list[dict]:
@@ -566,10 +570,19 @@ def preview_green_material_write_impl(gw, port, element_guids, certified=None, r
     token = None if unread or replacement_failed else issue_preview(gw, port, project, "green_material_write", inputs, (p, old))
     items = p.pop("items")
     cleared = p.pop("cleared")
+    replacements = p.pop("replacements")
     del p["definitions"], p["validity_read"]
+    by_field: dict[tuple[str, str], int] = defaultdict(int)
+    for _, name in cleared:
+        slot, field = name.removeprefix(PREFIX).split("_", 1)
+        by_field[slot, field] += 1
     p.update(cleared_fields=[{"guid": g, "property": n, "old_value": _shown_value(cell)}
-                             for (g, n), cell in list(cleared.items())[:SHOWN_CHANGES]],
-             cleared_total=len(cleared), cleared_omitted=max(0, len(cleared) - SHOWN_CHANGES))
+                             for (g, n), cell in list(cleared.items())[:SHOWN_CLEARS]],
+             cleared_total=len(cleared), cleared_omitted=max(0, len(cleared) - SHOWN_CLEARS),
+             cleared_by_field=[{"slot": slot, "field": field, "elements": count}
+                               for (slot, field), count in sorted(by_field.items())],
+             replacements_by_old_cert_no=[{"old_cert_no": cert, "elements": len(guids)}
+                                          for cert, guids in sorted(replacements.items())])
     if unread:
         absent = sum(u["reason"] == "not_available" for u in unread)
         return p | {"plan_token": None, "writes": len(items), "dry_run_failures": fails[:50], "preview_only": True,
@@ -586,6 +599,8 @@ def preview_green_material_write_impl(gw, port, element_guids, certified=None, r
     return p | {"plan_token": token, "writes": len(items), "dry_run_failures": fails[:50], "preview_only": True,
                 "note": (("Tapir dryRun; nothing changed. Expired licences block apply unless the user explicitly "
                          "approves them (allow_expired=true).") if p["expired_licences"] else "Tapir dryRun; nothing changed.")
+                + (" Show the user the old values in cleared_fields, the cleared_omitted count, and both clearance "
+                   "and replacement summaries before asking them to confirm." if cleared else "")
                 + (" The validity of some licences is unknown after this write (unknown_validity): there is no date, "
                    "this write empties it, or the date on the element was entered for another certificate number. Tell "
                    "the user before asking them to confirm." if p["unknown_validity"] else "")
@@ -660,7 +675,9 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         """Preview writing green material data to elements. slots: {"Mat1": {"Name": ..., "CertNo": ..., "Category":
         ..., "ValidUntil": ...}, ...}; fields per GM schema v5. Tapir dryRun; flags expired licences. A slot written
         without ValidUntil is judged by the date the element holds, unless replacement clears it. Replacing an
-        existing certificate clears that slot's omitted fields (cleared_fields shows their old values).
+        existing certificate clears that slot's omitted fields. cleared_fields shows the first 60 old values,
+        with total and omitted counts. cleared_by_field counts elements per slot and field;
+        replacements_by_old_cert_no counts distinct elements per old certificate. Show the user before confirmation.
         Report unknown_validity and obtain explicit approval for each unparsed_validity group (same slot, certificate,
         original date text and source). Each approval_id binds all affected elements and the judging date.
         as_of may not be before today. plan_token is null when the current value of a field to write

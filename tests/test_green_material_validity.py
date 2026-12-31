@@ -349,7 +349,7 @@ def test_emptying_a_slot_is_not_writing_a_licence(model):
 
 def test_the_result_is_the_same_plan_data_the_caller_may_see(model):
     out = preview(model, NEW)
-    assert not {"items", "definitions", "validity_read", "cleared"} & set(out)
+    assert not {"items", "definitions", "validity_read", "cleared", "replacements"} & set(out)
 
 
 @pytest.fixture
@@ -378,6 +378,30 @@ def test_replacement_clears_only_the_changed_elements_omitted_fields(replacement
     assert replacement.elements[g(2)]["props"][g(30)] == "0.5"
     clear = next(row for row in replacement.writes if row["propertyId"]["guid"] == g(30))
     assert clear["valueStatus"] == "UserUndefined" and "propertyValue" not in clear
+
+
+def test_preview_shows_sixty_clearances_and_summarizes_all_affected_elements(model):
+    ids = list(range(10, 75))
+    for n in ids:
+        model.add_element(g(n), "Wall", 0, {}, {
+            CERT: "GBM-OTHER" if n == 74 else "GBM-OLD", NAME: "Board", UNTIL: PAST,
+            CERT2: " GBM-OLD " if n == 10 else "GBM-NEW", UNTIL2: None,
+        })
+    out = preview(model, {"Mat1": {"CertNo": "GBM-NEW"}, "Mat2": {"CertNo": "GBM-NEW"}}, ids)
+    assert len(out["cleared_fields"]) == 60
+    assert out["cleared_fields"][0] == {
+        "guid": g(10), "property": "GreenMaterial_Mat1_Name", "old_value": '"Board"'}
+    assert (out["cleared_total"], out["cleared_omitted"]) == (130, 70)
+    assert out["cleared_by_field"] == [
+        {"slot": "Mat1", "field": "Name", "elements": 65},
+        {"slot": "Mat1", "field": "ValidUntil", "elements": 65},
+    ]
+    assert out["replacements_by_old_cert_no"] == [
+        {"old_cert_no": "GBM-OLD", "elements": 64},
+        {"old_cert_no": "GBM-OTHER", "elements": 1},
+    ]
+    assert "before asking them to confirm" in out["note"]
+    assert out["plan_token"] and not model.writes
 
 
 def test_replacement_refuses_an_unreadable_or_changed_clear(replacement):
