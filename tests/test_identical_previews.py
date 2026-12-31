@@ -15,6 +15,8 @@ from test_write_tool_contract import CASES, CONSENT, EVERY_WRITE_TOOL, WRITES, C
 
 SAME = "(?s)identical preview has already been applied.*wrote nothing.*preview again.*confirmation"
 GENERIC = "plan_token is used, unknown"
+# Runs one apply at a time by itself: the second call cannot rebuild its plan before the first one is done.
+ONE_AT_A_TIME = {"apply_room_clear_dimensions"}
 DATA_WRITES = WRITES - {"ChangeWindow"}
 
 
@@ -64,7 +66,8 @@ def test_at_once_writes_once(tool, monkeypatch):
     both_ready, consume = Barrier(2, timeout=10), write_previews.PreviewApplication.consume
 
     def wait_for_the_other(self, *args, **kwargs):
-        both_ready.wait()
+        if tool not in ONE_AT_A_TIME:
+            both_ready.wait()
         return consume(self, *args, **kwargs)
 
     monkeypatch.setattr(write_previews.PreviewApplication, "consume", wait_for_the_other)
