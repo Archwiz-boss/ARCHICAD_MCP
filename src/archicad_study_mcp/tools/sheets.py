@@ -498,8 +498,11 @@ def build_wall_section_plan(gw, port, story, mode: str = "parallel", name_prefix
             ops = [o for o in ops if isinstance(o.get("center_offset_m"), (int, float))]
             if not ops:
                 continue
-        sign = -1 if sort_order == "x_then_y" and _runs_backwards(u, column_tolerance_m) else 1
-        ops = sorted(ops, key=lambda o: (sign * (o.get("center_offset_m") or 0.0), o.get("id") or "", o["guid"].lower()))
+        if sort_order == "element_id":  # the numbering from before: equal offsets keep the order Archicad gives
+            ops = sorted(ops, key=lambda o: o.get("center_offset_m") or 0.0)
+        else:
+            sign = -1 if _runs_backwards(u, column_tolerance_m) else 1
+            ops = sorted(ops, key=lambda o: (sign * (o.get("center_offset_m") or 0.0), o.get("id") or "", o["guid"].lower()))
         # to the millimetre, so that rounding inside Archicad does not decide between walls at one position
         mid = tuple(round((float(b[k]) + float(e[k])) / 2, 3) for k in "xy")
         usable.append({"guid": w, "id": rows[w].get("id") or "", "label": label, "details": d, "u": u, "t": t,

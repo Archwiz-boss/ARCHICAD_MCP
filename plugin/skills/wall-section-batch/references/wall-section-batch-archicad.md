@@ -40,7 +40,7 @@ metadata:
 | 值 | 排法 |
 |---|---|
 | `x_then_y`（預設） | 照平面位置：先由左到右，再由上到下 |
-| `element_id` | 依牆的 Element ID；垂直模式同一道牆內依開口離牆起點的距離 |
+| `element_id` | 依牆的 Element ID；垂直模式同一道牆內依開口離牆起點的距離，距離相同時保留 Archicad 回傳的順序（和改版前相同） |
 
 `x_then_y` 的規則：
 

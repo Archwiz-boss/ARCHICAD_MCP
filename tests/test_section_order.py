@@ -119,3 +119,11 @@ def test_a_wall_moved_after_the_preview_is_refused():
 def test_bad_order_settings_are_refused(bad):
     with pytest.raises(ArchicadDataError, match=next(iter(bad))):
         preview(model(GRID), **bad)
+
+
+def test_the_element_id_order_keeps_the_order_archicad_gives_for_equal_offsets():
+    """As before position numbering: the opening with the larger GUID is listed first and stays first."""
+    m = model({1: ("W", (0, 0), (10, 0))}, {1: [2.0, 2.0]})
+    m.elements = dict(reversed(m.elements.items()))
+    p = preview(m, mode="perpendicular", sort_order="element_id")
+    assert [s["openings"] for s in p["plan"]] == [[g(101)], [g(100)]]
