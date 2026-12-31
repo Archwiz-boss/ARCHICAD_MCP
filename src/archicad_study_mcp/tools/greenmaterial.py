@@ -70,8 +70,7 @@ def _parse_date(text: str) -> dt.date | None:
         return None
 
 
-def parse_valid_until(text: str | None) -> dt.date | None:
-    """Read an unambiguous date or the end of a valid date range."""
+def _parse_validity_text(text: str | None) -> dt.date | None:
     if not text:
         return None
     normalized = str(text).translate(DATE_NORMALIZATION).strip()
@@ -85,6 +84,15 @@ def parse_valid_until(text: str | None) -> dt.date | None:
         start, end = (_parse_date(part.strip()) for part in parts)
         if start and end and start <= end:
             return end
+    return None
+
+
+def parse_valid_until(text: str | None, as_of: dt.date | None = None) -> dt.date | None:
+    """Read the end date, rejecting dates more than 20 calendar years after the judging date."""
+    end = _parse_validity_text(text)
+    as_of = as_of or dt.date.today()
+    if end and (end.year, end.month, end.day) <= (as_of.year + 20, as_of.month, as_of.day):
+        return end
     return None
 
 
@@ -131,7 +139,7 @@ NO_NUMBER = r"\((?:no|unreadable) number\) .*"
 MERGED = {"name": "Name", "category": "Category", "valid_until": "ValidUntil"}
 
 
-def _merge_certificate(uses: list[dict]) -> dict:
+def _merge_certificate(uses: list[dict], as_of: dt.date) -> dict:
     """One certificate from all the slots that carry it. Every field takes the value that could be read; an empty field
     is no contradiction. Different values are listed in conflicts and none is chosen. Dates are compared as dates."""
     out, conflicts, unread = {}, {}, []
@@ -139,7 +147,7 @@ def _merge_certificate(uses: list[dict]) -> dict:
         found: dict = {}
         for u in uses:
             if u[f]:
-                found.setdefault((parse_valid_until(u[f]) if f == "ValidUntil" else None) or u[f], u[f])
+                found.setdefault((parse_valid_until(u[f], as_of) if f == "ValidUntil" else None) or u[f], u[f])
         out[key] = next(iter(found.values())) if len(found) == 1 else None
         if len(found) > 1:
             conflicts[key] = list(found.values())
@@ -174,7 +182,7 @@ def get_green_material_info_impl(gw: ArchicadGateway, port: int, element_guids: 
             v = {f: cell[f"{PREFIX}{s}_{f}"].get("value") for f in SUMMARY_FIELDS}
             if not v["CertNo"] and not v["Name"]:
                 continue
-            end = parse_valid_until(v["ValidUntil"])
+            end = parse_valid_until(v["ValidUntil"], today)
             state = "unreadable" if f"{PREFIX}{s}_ValidUntil" in bad else "unparsed" if end is None else \
                 ("expired" if end < today else "valid")
             slots.append({"slot": s, **v, "licence": state})
@@ -190,7 +198,7 @@ def get_green_material_info_impl(gw: ArchicadGateway, port: int, element_guids: 
         rows.append({"guid": gid, "certified": _flag(cell[PREFIX + "Certified"].get("value")), "slots": slots}
                     | ({"unreadable_fields": bad} if bad else {})
                     | ({"not_available_fields": absent} if absent else {}))
-    certs = {k: _merge_certificate(u) for k, u in uses.items()}
+    certs = {k: _merge_certificate(u, today) for k, u in uses.items()}
     differ = [f"{k} ({', '.join(c['conflicts'])})" for k, c in sorted(certs.items()) if "conflicts" in c]
     return {"as_of": today.isoformat(), "elements_checked": len(guids), "with_data": len(rows) - without - unknown,
             "without_data": without, "data_unknown": unknown, "partly_unreadable": partly,
@@ -207,7 +215,8 @@ def get_green_material_info_impl(gw: ArchicadGateway, port: int, element_guids: 
             "unreadable_validity": sorted(k for k, v in certs.items() if v["licence"] == "unreadable"),
             "conflicting_validity": sorted(k for k, v in certs.items() if v["licence"] == "conflicting"),
             "elements": rows[:300],
-            "note": "Validity is judged on ValidUntil (a period 'a ~ b' uses its end; ROC years accepted). An unparsed "
+            "note": "Validity is judged on ValidUntil (a period 'a ~ b' uses its end; ROC years accepted). Dates more "
+                    "than 20 years after as_of are unparsed to catch typos. An unparsed "
                     "date is reported, not treated as expired. A certificate takes each field from the elements it could "
                     "be read on, and its elements counts each element once. not_available_fields are properties that do not exist for that element."
                     + ac.LABEL_NOTE.replace("(empty)", "(no number)")}
@@ -271,7 +280,7 @@ def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today
         if _blank(data.get("ValidUntil")):
             asking.append(slot)
             continue
-        end = parse_valid_until(data["ValidUntil"])
+        end = parse_valid_until(data["ValidUntil"], today)
         entry = {"slot": slot, "cert_no": data.get("CertNo"), "valid_until": data["ValidUntil"]}
         if end is None:
             input_unparsed[slot] = str(data["ValidUntil"])
@@ -307,7 +316,7 @@ def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today
             if "error" in cell:
                 continue  # reported as unreadable; no token is issued
             text, old_number = cell.get("value"), held.get("value")
-            end = parse_valid_until(text)
+            end = parse_valid_until(text, today)
             number = (data["CertNo"] or None) if "CertNo" in data else old_number
             why = {"valid_until": text, "source": "element"}
             replaces_number = not _blank(old_number) and not _blank(number) and not _same_number(number, old_number)

@@ -10,7 +10,7 @@ from fake_archicad import FakeArchicad, g
 
 CERT, NAME, UNTIL, FLAG, CERT2, UNTIL2 = (g(20 + n) for n in range(6))
 TODAY = dt.date.today()
-PAST, FUTURE = "2020-01-01", "2999-01-01"
+PAST, FUTURE = "2020-01-01", (TODAY + dt.timedelta(days=366)).isoformat()
 
 
 @pytest.fixture
@@ -279,7 +279,7 @@ def test_a_date_changed_after_the_preview_is_refused(model, later):
     model.elements[g(1)]["props"][UNTIL] = FUTURE
     out = preview(model, NEW)
     model.elements[g(1)]["props"][UNTIL] = later
-    with pytest.raises(ArchicadDataError, match="GreenMaterial_Mat1_ValidUntil: was \"2999-01-01\" at preview"):
+    with pytest.raises(ArchicadDataError, match=f'GreenMaterial_Mat1_ValidUntil: was "{FUTURE}" at preview'):
         apply(model, out, allow_expired=True)
     assert not model.writes
 
@@ -303,9 +303,27 @@ def test_a_past_as_of_does_not_let_an_expired_licence_through(model):
 
 
 def test_as_of_may_be_later_than_today(model):
-    slots = {"Mat1": {"CertNo": "GBM-NEW", "ValidUntil": "2998-01-01"}}
+    end = (TODAY + dt.timedelta(days=180)).isoformat()
+    slots = {"Mat1": {"CertNo": "GBM-NEW", "ValidUntil": end}}
     assert preview(model, slots)["expired_licences"] == []
-    assert preview(model, slots, as_of=FUTURE)["expired_licences"][0]["valid_until"] == "2998-01-01"
+    assert preview(model, slots, as_of=FUTURE)["expired_licences"][0]["valid_until"] == end
+
+
+def test_distant_expiry_requires_confirmation_and_is_unparsed_in_query(model):
+    as_of = f"{TODAY.year}-12-31"
+    boundary = dt.date(TODAY.year + 20, 12, 31)
+    assert gm.parse_valid_until(boundary.isoformat(), dt.date.fromisoformat(as_of)) == boundary
+    date = (boundary + dt.timedelta(days=1)).isoformat()
+    for name in [n for n in gm.schema_names() if n not in {p["propertyName"] for p in model.properties}]:
+        model.add_property(g(5000 + len(model.properties)), "Green Material", name)
+    for date in (date, "202/01/01"):
+        model.elements[g(1)]["props"][UNTIL] = date
+        out = preview(model, {"Mat1": {"Name": "Board"}}, as_of=as_of)
+        assert [row["valid_until"] for row in out["unparsed_validity"]] == [date]
+        assert gm.get_green_material_info_impl(model, 1, [g(1)], as_of=as_of)["unparsed_validity"] == ["GBM-OLD"]
+        with pytest.raises(ArchicadDataError, match="Unparsed validity"):
+            apply(model, out)
+    assert not model.writes
 
 
 def test_the_read_only_query_still_takes_a_past_as_of(model):
