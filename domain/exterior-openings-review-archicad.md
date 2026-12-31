@@ -216,11 +216,11 @@ Zone 頂部不一定等於實際天花，報告要寫明這個假設（主人的
 
 條文只寫「有效通風面積」與排煙口「開口面積」，**沒有給係數**（本次查施工編、設備編與消防安全設備設置標準沒有找到；函釋與地方審查基準沒有完整查）。係數用上游文件的值：出處是 [BIM_MCP_study `smoke-exhaust-review.md`](https://github.com/shuotao/REVIT_MCP_study/blob/031580c0385384758ea2ee803b3df2fac58dfe5f/domain/smoke-exhaust-review.md)（提交 `031580c`）的「窗戶開啟方式判定表」。上游註明這些係數是該案經使用者確認的檢討政策，不是法規常數。
 
-| 上游列的關鍵字 | 上游的類型 | 係數 |
+| 工具比對的關鍵字 | 上游的類型 | 係數 |
 |---|---|---:|
-| casement, 平開, 側開, pivot, 樞軸, tilt, 內倒內開 | 推開／平開窗 | 1.0 |
+| casement, 平開, 側開, pivot, 樞軸, tilt, 內倒內開；推開（依主人的決定補上） | 推開／平開窗 | 1.0 |
 | sliding, 橫拉, 推拉, hung, 上下拉 | 橫拉窗 | 0.5（整樘面積基準） |
-| awning, 上懸, 外推, hopper, 下懸, projected | 推射／外推／上懸窗 | 1.0 |
+| awning, 上懸, 外推, hopper, 下懸, projected；推射（依主人的決定補上） | 推射／外推／上懸窗 | 1.0 |
 | louver, 百葉 | 百葉 | 0.5 |
 | fixed, 固定, picture, 景觀 | 固定窗 | 0 |
 
@@ -247,7 +247,7 @@ Zone 頂部不一定等於實際天花，報告要寫明這個假設（主人的
 - 「固定」「景觀」後面接的不是窗、扇、玻璃等，看不出是指窗扇，例如「固定式紗窗」「固定框」「景觀陽台」
 - 關鍵字講的是紗窗、百葉簾、附屬配件或別的東西，例如「橫拉紗窗」「附百葉」「陽台外推」「水平開啟」、Window with awning、Sliding screen
 - Top-hung、Side hung、Bottom hung：鉸鏈位置，上表沒有列，不當成上下拉
-- 名稱沒有線索，包括「推開窗」「推射窗」：這兩個詞是類型名稱，不在上游關鍵字表
+- 名稱沒有線索，或「推開」「推射」出現在否定或配件描述中，例如「不可推開」「非推射」「推開把手」
 
 **回傳**：每樘有類型、係數、依據（`factor_basis`：`designated`、`property`、`classification`、`libpart_name`）、命中的字、帶內面積、有效面積（帶內面積 × 係數）。未知的係數與有效面積是 null。每個 Zone 另有 `unknown_openings_count` 與 `unknown_openings`。只要有未知，或有開口的帶內面積讀不到，`effective_area_m2` 與 `effective_ratio` 就是 null，`effective_area_missing_because` 寫原因；`effective_area_known_part_m2` 只是已知部分，不是這個 Zone 的有效面積。`required_effective_ratio`（例如 0.02）只回 `effective_below_required` 旗標，有未知時是 null。結果仍是待核驗，不判定合格。
 
@@ -269,7 +269,6 @@ Zone 頂部不一定等於實際天花，報告要寫明這個假設（主人的
 ## 待建築師判斷
 
 - A 的係數表沒有列到的開啟方式（門、折疊窗、組合窗、名稱看不出的元件等）各算多少有效面積。工具目前只能把它們指定成表中五類之一。
-- 「推開」「推射」要不要加進關鍵字。
 
 ## 上游方法對照
 

@@ -1,7 +1,7 @@
 """Operation type of a door or window, and the natural smoke exhaust factor that goes with it.
 
 Method: domain/exterior-openings-review-archicad.md, section 主人的決定 A. The factors are a project decision, not law.
-The keywords are the upstream table listed there. Nothing is guessed: whenever a type cannot be told apart with
+The keywords are the upstream table and the owner's additions listed there. Whenever a type cannot be told apart with
 certainty the factor is None, for the user to decide.
 """
 
@@ -18,9 +18,9 @@ from archicad_study_mcp.connection import ArchicadGateway
 
 # type: (name in the method, the owner's factor, English words, Chinese words). The words are whole English words.
 TYPES: dict[str, tuple[str, float, tuple[str, ...], tuple[str, ...]]] = {
-    "casement": ("推開／平開窗", 1.0, ("casements?", "pivots?", "tilt"), ("平開", "側開", "樞軸", "內倒內開")),
+    "casement": ("推開／平開窗", 1.0, ("casements?", "pivots?", "tilt"), ("推開", "平開", "側開", "樞軸", "內倒內開")),
     "sliding": ("橫拉窗", 0.5, ("sliding", "hung"), ("橫拉", "推拉", "上下拉")),
-    "awning": ("推射／上懸／外推窗", 1.0, ("awnings?", "hoppers?", "projected"), ("上懸", "外推", "下懸")),
+    "awning": ("推射／上懸／外推窗", 1.0, ("awnings?", "hoppers?", "projected"), ("推射", "上懸", "外推", "下懸")),
     "louver": ("百葉", 0.5, ("louvers?", "louvres?", "louvered", "louvred"), ("百葉",)),
     "fixed": ("固定窗", 0.0, ("fixed", "picture"), ("固定", "景觀")),
 }
@@ -34,6 +34,8 @@ _EN_BEFORE = ("with ", "non ", "not ")
 _EN_AFTER = re.compile(r" (screens?|shutters?|blinds?|grilles?|grill|bars?|sill)(?![a-z])")
 _ZH_BEFORE = ("附", "附有", "附加", "非", "不", "無")
 _ZH_RULES = {  # word: (not after these, not before these)
+    "推開": (("不可", "不能", "無法"), ()),
+    "推射": (("不可", "不能", "無法"), ()),
     "平開": (("水",), ()),
     "側開": ((), ("口",)),
     "百葉": (("內置", "內藏", "中置", "中空"), ("簾", "捲", "卷")),
@@ -42,9 +44,12 @@ _ZH_RULES = {  # word: (not after these, not before these)
     "上懸": ((), ("吊", "掛")),
     "下懸": ((), ("吊", "掛")),
 }
-# 固定 and 景觀 also describe many other things, so they count only where they clearly name the window itself.
+# These words count only where they clearly name the window or its operation.
 _WINDOW = r"窗(?![台臺簾花框紗])"
+_PUSH_WINDOW = re.compile(rf"$|[0-9]|(?:式)?(?:{_WINDOW}|扇)(?!把手|五金|配件|鉸鏈|鎖)|式$")
 _ZH_MUST_PRECEDE = {
+    "推開": _PUSH_WINDOW,
+    "推射": _PUSH_WINDOW,
     "固定": re.compile(rf"$|[0-9]|{_WINDOW}|扇|玻璃|式(?:$|{_WINDOW}|扇|玻璃)"),
     "景觀": re.compile(rf"$|[0-9]|{_WINDOW}"),
 }

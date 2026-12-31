@@ -134,6 +134,7 @@ DEFAULTS = {k: v[1] for k, v in operation.TYPES.items()}
     ("Hopper window", "awning"), ("Projected Window", "awning"), ("Louvered window", "louver"),
     ("Window Louvres", "louver"), ("Picture Window", "fixed"), ("Fixed Window", "fixed"),
     ("平開窗", "casement"), ("雙側開窗", "casement"), ("樞軸窗", "casement"), ("內倒內開窗", "casement"),
+    ("推開窗", "casement"), ("推射窗", "awning"), ("推開", "casement"), ("推射", "awning"),
     ("不鏽鋼平開窗", "casement"), ("橫拉窗", "sliding"), ("推拉窗", "sliding"), ("上下拉窗", "sliding"),
     ("鋁門窗-橫拉窗", "sliding"), ("上懸窗", "awning"), ("下懸窗", "awning"), ("外推窗", "awning"),
     ("百葉窗", "louver"), ("固定窗", "fixed"), ("固定式窗", "fixed"), ("固定扇", "fixed"), ("固定玻璃窗", "fixed"),
@@ -146,7 +147,8 @@ def test_names_that_tell_the_type(name, kind):
 
 
 @pytest.mark.parametrize("name", [
-    None, "", "Window", "窗 27", "推開窗", "推射窗", "單開窗",  # 推開 and 推射 are not words of the table
+    None, "", "Window", "窗 27", "單開窗",
+    "推開門", "不可推開", "非推射", "推開把手", "推射窗把手",
     # combined, folding, door-like
     "橫拉固定組合窗", "組合窗", "折疊窗", "摺疊窗", "折合窗", "橫拉門", "落地門", "Sliding Door", "French doors",
     "Folding window", "Bi-fold window", "Bifold casement", "Accordion window", "Combination window",
