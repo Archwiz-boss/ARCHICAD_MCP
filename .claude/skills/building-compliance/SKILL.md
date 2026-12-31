@@ -1,7 +1,7 @@
 ---
 type: Skill
 status: draft
-generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T13:30:00+08:00" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T16:00:00+08:00" }
 sources:
   - id: domain-exterior-openings-review-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/exterior-openings-review-archicad.md
@@ -22,7 +22,7 @@ Methods: `domain/exterior-openings-review-archicad.md`; zone area limits in `dom
 1. `archicad-connect` → `port`; agree stories, habitable-room exclusions (e.g. 浴廁, 儲藏, 管道間, 陽台) and the ratio the user wants to review against. Read `domain/exterior-openings-review-archicad.md` section 現行條文 first: Article 41 lists ratios only for certain uses (other uses have none there), area below 75 cm does not count, and openings must be within the effective daylight range. The tool applies none of these three.
 2. `get_exterior_openings_by_zone(port, story, exclude_zone_keywords, required_ratio)`.
 3. Table per zone: area, exterior openings, opening area, ratio, `below_required`. Mark `uncertain` openings.
-4. Say clearly: nominal opening area, not glazing; status pending; a professional must verify.
+4. Say clearly: nominal opening area, not glazing; status pending; a professional must verify. The owner's decision (not law) is to use the zone area as the daylight denominator: state how the zones were drawn (to wall centre lines or wall faces); zones drawn only to wall faces make the denominator small and the ratio high, which is optimistic. For smoke exhaust (opening operation coefficients and the ceiling assumption) use the `smoke-exhaust` skill.
 5. If `same_zone_both_sides.count` is not 0, read `domain/exterior-openings-review-archicad.md` section 兩側是同一個 Zone 的開口 before reporting them, then list those openings and ask the user to check them. Do not guess the reason or what it means for the code.
 6. Relay the tool's top-level `warnings` and each zone's `warnings`. If `other_story_openings` has a `count` other than 0 (null included), a `not_checked`, or a non-zero `height_unknown` or `wall_story_unknown`, read `domain/exterior-openings-review-archicad.md` section 別層開口 before reporting; ask the user which listed openings belong here.
 
