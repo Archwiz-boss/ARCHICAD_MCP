@@ -68,11 +68,11 @@
 
 第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 測過第十輪的 2 支、第十一輪的 14 支（其中牆厚標註 2 支在第十二輪重測），第十三、十四輪的抽測，以及第十五輪的案例。抽測與第十五輪只確認下面列出的情境，不等於每支工具都在 3.2.0 完整重測。
 
-### 通過（37 支）
+### 通過（36 支）
 
 讀取結果與已知答案一致，或寫入後讀回正確：
 
-`list_archicad_instances`、`find_elements`、`list_layers`、`check_collisions`、`check_green_material_schema`、`read_dxf_layers`、`check_wall_orientation`、`get_green_material_info`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`highlight_elements_by_value`、`clear_highlight`、`preview_place_views`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`、`check_zone_area_definitions`、`check_detectors_by_zone`、`list_building_materials`、`get_attribute_folders`、`get_classification_tree`、`get_grids`、`preview_zone_heights`、`apply_zone_heights`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_wall_sections`、`apply_wall_sections`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`apply_place_views`、`get_layout_book`、`list_views`
+`list_archicad_instances`、`find_elements`、`list_layers`、`check_collisions`、`check_green_material_schema`、`read_dxf_layers`、`get_green_material_info`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`highlight_elements_by_value`、`clear_highlight`、`preview_place_views`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`、`check_zone_area_definitions`、`check_detectors_by_zone`、`list_building_materials`、`get_attribute_folders`、`get_classification_tree`、`get_grids`、`preview_zone_heights`、`apply_zone_heights`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_wall_sections`、`apply_wall_sections`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`apply_place_views`、`get_layout_book`、`list_views`
 
 有些情境沒有測到：
 
@@ -87,7 +87,6 @@
 - `preview_facade_panels`（建柱與建梁的預覽當時也一樣，現列待重測）：超過 60 筆清單的總數與尺寸數量只看預覽，套用只用小型案例。
 - 依類型列出元件的工具，需要平面圖或 3D 視窗在前景；前景是其他視窗時會停止並提示。
 - `get_curtain_wall_panels`：只測單段直線的帷幕牆，沒有測多段或弧形帷幕牆。
-- `check_wall_orientation`：真實樓層的結果沒有逐一核對。
 - 逐區算量：用關鍵字排除重疊 Zone 中的一個，只用模擬名稱測過。真實模型裡每一對的兩個 Zone 名稱相同，關鍵字無法只排除其中一個，要先在 Archicad 改名或刪除。真實樓層的結果沒有逐一核對。
 
 下列工具仍標為通過，但有些行為是在實機測試之後才改的，或實機沒有遇到，**這些部分只有離線測試**：
@@ -121,7 +120,11 @@
 - `get_library_part_usage`：只核對已放置的物件；未使用的圖庫元件沒有核對。
 - `get_zone_contents`：只有一個 Zone 的一道牆，預期值也由同一個官方 API 讀出；家具、燈具等沒有核對。
 
-### 待重測（30 支）
+### 待重測（32 支）
+
+**出圖前缺漏檢查（1 支）。** `check_issue_readiness`：2026-12-31 新增，列出沒有名稱或編號的 Zone，以及沒放上圖紙的視圖。只有離線測試。圖面來源的欄位依 Tapir 3.0.0 與 3.2.0 的原始碼判斷，沒有在實機讀過；從沒開過的圖紙讀不讀得到也沒有實測。
+
+**內外牆候選（1 支）。** `check_wall_orientation`：通過之後，名稱含陽台、露台的 Zone 改當室外，長牆只有一段對外的另列「部分是外牆」並附長度與比例。只有離線測試。實機回傳的邊界段起訖距離能不能用來量長度，沒有核對過；先前各輪這支的結果是舊做法，真實樓層的結果也沒有逐一核對。
 
 **高牆索引（1 支）。** `find_tall_walls`：改了排除房間的處理。命中排除關鍵字的 Zone 只從該牆的相鄰清單拿掉並列出，牆仍保留；相鄰 Zone 全部命中的牆另列一類。原本是可執行、數值未核對。只有離線測試。實機測試腳本的案例已更新，還沒跑過。
 
@@ -133,7 +136,7 @@
 
 **建立軸線（2 支）。** `preview_create_grids`、`apply_create_grids`：通過之後改了橫向軸線的預設字母：略過 I、O，超過 Z 接 AA。只有離線測試。本頁先前各輪這 2 支的結果是舊編法。
 
-**門窗編號重複（1 支）。** `check_duplicate_marks`：通過之後改了比對方式：比對前做 NFKC、移除空白、轉大寫，回傳另列原始編號；判定方式改為一定要指定（同號不同類型，或同號多個元件）。只有離線測試。本頁先前各輪這支的結果是舊做法。
+**門窗編號重複（1 支）。** `check_duplicate_marks`：通過之後改了比對方式：比對前做 NFKC、移除空白、轉大寫，回傳另列原始編號；判定方式可指定（同號不同類型，或同號多個元件），預設為同號不同類型。只有離線測試。本頁先前各輪這支的結果是舊做法。
 
 **Zone 重新編號（2 支）。** `preview_zone_numbering`、`apply_zone_numbering`：第十五輪（commit e5ff509、Tapir 3.2.0）只測過內建號碼屬性，結果相符。指定自訂號碼屬性時，舊號碼、「不用改」與衝突檢查誤讀內建號碼，會漏掉衝突或漏寫，仍回報成功。已改為一律讀要寫入的屬性；讀取失敗時不發憑證；同號的略過 Zone 全部列出。修正後只有離線測試。實機測試腳本已加上用自訂屬性編號的案例，還沒在實機跑過。
 

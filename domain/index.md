@@ -53,7 +53,7 @@ license: MIT
 * [偵煙探測器設置檢討資料（Archicad）](smoke-detector-check-archicad.md) - 逐區數量、探測面積、距邊界與出風口，一律待核驗
 * [高牆索引（Archicad）](tall-partition-index-archicad.md) - 高度門檻、關鍵字篩選、排除管道與樓梯
 * [粉刷材料代碼治理（Archicad）](finish-code-governance-archicad.md) - 代碼跳號、格式、批次改代碼
-* [模型品質總檢（Archicad）](model-qa-archicad.md) - 概況加逐項路由的 QA 流程
+* [模型品質總檢（Archicad）](model-qa-archicad.md) - 出圖前快速檢查與三種詳細程度的 QA 流程
 
 # 屬性與圖庫
 
