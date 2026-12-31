@@ -16,7 +16,7 @@ sources:
 name: zone-height-batch-archicad
 description: "依 Zone 名稱或號碼關鍵字分組，批次設定一層樓 Zone 的高度：先由讀取模型算出預覽，確認後才寫，寫完逐筆讀回核對。使用者要批次改房高、統一 Zone 高度時讀這份。"
 metadata:
-  version: "1.3"
+  version: "1.4"
   created: "2026-12-21"
   updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
@@ -58,7 +58,8 @@ Tapir 的 `ModifyZones` 寫入高度時，會把 Zone 的頂部連結改成「�
 
 ## 輸出
 
-- 每個要改的 Zone：號碼名稱、舊高度、新高度、套用的規則、頂部連結警告。
+- 預設：樓層、要改的數量（依舊高度 → 新高度與規則分組）、頂部連結會被解除的 Zone 逐區列號碼名稱。
+- 「看明細」才列：每個要改的 Zone 的號碼名稱、舊高度、新高度、套用的規則。
 - unchanged：高度已經等於目標值的數量。
 - skipped 與原因。
 - 寫入後：attempted、write_failed、read_back_mismatch、success。
