@@ -412,3 +412,22 @@ def test_wall_check_names_what_it_could_not_read(model):
     model.relations[g(60)]["zoneRelations"]["wallParts"].append({"begDistance": 0, "endDistance": 1})
     out = walls.check_wall_orientation_impl(model, 1, "1F")
     assert g(61) in out["zones_name_unreadable"] and out["wall_parts_without_element"] == 1
+
+
+@pytest.mark.parametrize("judgement", [""])
+def test_an_empty_judgement_is_refused_like_any_other_value(model, judgement):
+    with pytest.raises(ArchicadDataError, match='"types"'):
+        consistency.check_duplicate_marks_impl(model, 1, ["Door"], judgement=judgement)
+
+
+def test_a_mark_value_that_is_not_there_is_unreadable_not_empty(model):
+    _openings(model, [(20, "D1", "F1", 0.9, 2.1)])
+    real = model._t_GetPropertyValuesOfElements
+    def no_value(p):
+        out = real(p)
+        for row in out["propertyValuesForElements"]:
+            row["propertyValues"] = [{"propertyValue": {}} for _ in row["propertyValues"]]
+        return out
+    model._t_GetPropertyValuesOfElements = no_value
+    door = consistency.check_duplicate_marks_impl(model, 1, ["Door"])["by_type"]["Door"]
+    assert door["unreadable"] == [g(20)] and door["empty_mark"] == []

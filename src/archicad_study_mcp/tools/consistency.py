@@ -41,7 +41,7 @@ def _type_fields(found: tuple[str, float, float] | None) -> dict:
 def check_duplicate_marks_impl(gw: ArchicadGateway, port: int, element_types: list[str] | None = None,
                                mark_property: str = DEFAULT_MARK_PROPERTY, judgement: str | None = None) -> dict:
     defaulted = judgement is None
-    judgement = judgement or "types"
+    judgement = "types" if defaulted else judgement
     if judgement not in JUDGEMENTS:
         raise ac.ArchicadDataError(
             'judgement is "types" (one mark on different types; a door or window schedule, where many elements share '
@@ -63,7 +63,7 @@ def check_duplicate_marks_impl(gw: ArchicadGateway, port: int, element_types: li
         empty, errors = [], []
         for g, cells in zip(guids, values):
             c = cells[0]
-            if "error" in c:
+            if "error" in c or (c.get("value") is None and not c.get("undefined")):
                 errors.append(g)
                 continue
             original = c.get("value") or ""
