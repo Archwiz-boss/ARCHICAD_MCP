@@ -13,7 +13,7 @@ sources:
 name: zone-contents-archicad
 description: "依 Archicad 官方的區域關聯，列出一個樓層每個 Zone 相關的元件並依類型計數。使用者要知道每個房間有哪些家具、燈具、門窗或牆時讀這份；Archicad 25 也能用。"
 metadata:
-  version: "1.1"
+  version: "1.2"
   created: "2026-12-22"
   updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
@@ -37,6 +37,7 @@ metadata:
 
 ## 規則
 
+- 每區的內容數量只供清點，不當計價依據（本專案主人的決定，可推翻）。
 - 圍住房間的牆會同時算在兩側的 Zone，所以各 Zone 的數量不能相加。總數一律用不重複的數字。
 - 查詢失敗或讀不到的 Zone 要列出來，不能當成沒有元件。
 

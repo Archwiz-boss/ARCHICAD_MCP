@@ -39,11 +39,11 @@ VERIFICATION: dict[int, VerificationLevel] = {v: "offline" for v in SUPPORTED_AR
 #   retest - it failed, or it passed and its behaviour changed afterwards; treat it as offline-tested
 LiveResult = Literal["passed", "ran", "retest"]
 LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
-    **dict.fromkeys(("list_archicad_instances", "find_elements", "list_layers", "get_wall_takeoff",
+    **dict.fromkeys(("list_archicad_instances", "find_elements", "list_layers",
                      "check_collisions", "check_green_material_schema", "read_dxf_layers",
                      "read_dxf_beams", "check_wall_orientation", "get_green_material_info",
                      "count_openings_by_zone", "get_stories", "list_properties", "get_element_table",
-                     "highlight_elements_by_value", "clear_highlight", "get_zone_takeoff",
+                     "highlight_elements_by_value", "clear_highlight",
                      "preview_place_views",
                      "preview_wall_thickness_dimensions",
                      "get_curtain_wall_panels"), "passed"),
@@ -57,7 +57,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "apply_facade_panels", "apply_place_views"), "passed"),
     # Rerun after their path fix (commit a1e8397, Tapir 3.2.0).
     **dict.fromkeys(("get_layout_book", "list_views"), "passed"),
-    **dict.fromkeys(("get_version_support", "get_model_summary", "find_tall_walls",
+    **dict.fromkeys(("get_version_support", "get_model_summary",
                      "get_unused_attributes", "get_mep_preference_tables", "get_profile_preview",
                      "find_ifc_structural_candidates", "get_library_part_usage", "get_zone_contents"), "ran"),
     # Only designated exits count since its last live round; the one live case has a single door.
@@ -86,6 +86,12 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     "read_dxf_columns": "retest",
     # Rewritten after their live run: alignment, slab filter, samples along the beam. Offline tests only since then.
     **dict.fromkeys(("preview_beam_slab_alignment", "apply_beam_slab_alignment"), "retest"),
+    # Behaviour changed after its live run; offline-tested only.
+    "get_zone_takeoff": "retest",
+    # Behaviour changed after its live run; offline-tested only.
+    "get_wall_takeoff": "retest",
+    # Behaviour changed after its live run; offline-tested only.
+    "find_tall_walls": "retest",
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that
