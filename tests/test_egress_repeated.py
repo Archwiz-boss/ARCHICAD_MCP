@@ -543,6 +543,15 @@ def test_stair_zones_that_open_into_each_other_are_undetermined():
     assert split["repeated_distance"]["status"] == repeated(split, "走廊")["status"] == "one_stair"
 
 
+@pytest.mark.parametrize("option", [False, True])
+def test_a_stair_keyword_may_read_stair_groups(option):
+    out = corridor_plan("stair_groups", "Stair B").run(stair_zone_keywords=["stair_groups", "stair"],
+                                                       repeated_distance=option)
+    found = {e["zone"]: e for e in out["exits"] if e["kind"] == "stair_zone"}
+    assert {k: found["stair_groups"][k] for k in ("basis", "matched_keyword", "auto_detected")} == {
+        "basis": "stair_zone_keywords", "matched_keyword": "stair_groups", "auto_detected": False}
+
+
 def test_the_story_is_not_computed_when_no_zone_has_two_stairs():
     out = room_between(corridor_plan(), x=-6.0).run(limit_m=0.5)  # no sample point is that near a stair
     assert out["repeated_distance"]["status"] == "no_stair" and "not a pass" in out["repeated_distance"]["reason"]

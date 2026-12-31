@@ -504,11 +504,13 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         elif default_stairs and keyword_hit(i["label"], stair_kw):
             lifts.append(z)
     # The user may still say that one of them is a stair, in stair_groups.
+    by_group: set[str] = set()
     named = [ref for group in stair_groups or [] if isinstance(group, dict) for ref in group.get("zones") or []]
     for z in [z for z in lifts if any(same_zone(ref) == z or zinfo[z]["label"] == ref for ref in named)]:
-        stair_hits[z] = "stair_groups"
+        by_group.add(z)
         lifts.remove(z)
     stairs = set(stair_hits)
+    stairs |= by_group
     pts = [p for i in zinfo.values() for p in i["outline"]]
     if not pts:
         raise ac.ArchicadDataError("No zone polygons on this story.")
@@ -589,10 +591,10 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
             "kind": "stair_zone",
             "guid": z,
             "zone": zinfo[z]["label"],
-            "basis": "stair_groups" if stair_hits[z] == "stair_groups" else
+            "basis": "stair_groups" if z in by_group else
                      "default_stair_zone_keywords" if default_stairs else "stair_zone_keywords",
-            "matched_keyword": None if stair_hits[z] == "stair_groups" else stair_hits[z],
-            "auto_detected": default_stairs and stair_hits[z] != "stair_groups",
+            "matched_keyword": stair_hits.get(z),
+            "auto_detected": default_stairs and z not in by_group,
         }
         for z in sorted(stairs, key=lambda s: zinfo[s]["label"])
     ]
