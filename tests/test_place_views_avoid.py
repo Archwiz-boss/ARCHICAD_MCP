@@ -398,3 +398,34 @@ def test_a_change_that_may_matter_is_still_refused(m, change):
     with pytest.raises(ArchicadDataError, match="drawings on the layout changed"):
         apply(m, p)
     assert not m.writes
+
+
+def test_a_drawing_that_shows_another_view_is_not_counted_as_placed(m):
+    p, real = preview(m), m._t_CreateDrawings
+
+    def create(params):
+        out = real(params)
+        first = out["elements"][0]["elementId"]["guid"]
+        m.elements[first]["details"]["sourceNavigatorItemId"] = {"guid": m.views[3]}
+        return out
+
+    m._t_CreateDrawings = create
+    out = apply(m, p)
+    assert out["summary"].startswith("Placed 1 of 2 views; 1 shows another view") and not out["success"]
+    assert len(out["created"]) == 2
+
+
+def test_nothing_is_called_placed_when_the_layout_cannot_be_read_again(m):
+    p, real = preview(m, ("1",)), m._t_CreateDrawings
+
+    def create(params):
+        out = real(params)
+        m.elements[out["elements"][0]["elementId"]["guid"]]["database"] = OTHER
+        m._t_GetElementsByType = lambda q: {"elements": [], "executionResultForDatabases": [{"success": False}]}
+        return out
+
+    m._t_CreateDrawings = create
+    out = apply(m, p)
+    assert out["summary"].startswith(
+        "Archicad reported 1 of 1 views as created, but the layout could not be read again to check them")
+    assert "Placed" not in out["summary"] and len(out["created"]) == 1 and not out["success"]

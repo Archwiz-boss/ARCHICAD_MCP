@@ -360,7 +360,7 @@ def apply_place_views_impl(gw, port, plan_token_: str) -> dict:
         added = [gid for gid in others if gid.lower() not in known]
         read = _drawing_rows(gw, port, [gid for _, gid in created] + others)
         boxes = [_bounds_of(row) for row in read]
-        mismatched, no_source, lost = [], [], 0
+        mismatched, no_source, lost, other_view = [], [], 0, 0
         for (r, gid), row in zip(created, read):
             source = (row.get("details") or {}).get("sourceNavigatorItemId")
             source = source.get("guid") if isinstance(source, dict) else None
@@ -374,6 +374,7 @@ def apply_place_views_impl(gw, port, plan_token_: str) -> dict:
                 no_source.append(r["view"])
             elif wrong is None and source.lower() != r["navigator_guid"].lower():
                 wrong = "shows another view"
+                other_view += 1
             if wrong:
                 mismatched.append({"view": r["view"], "guid": gid, "read_back": wrong})
         now = ac.restore_window(gw, port, window, story)  # placing drawings leaves the layout in front
@@ -397,12 +398,15 @@ def apply_place_views_impl(gw, port, plan_token_: str) -> dict:
         review = [{"view": created[n][0]["view"] if n < len(created) else None, "drawing_guid": ids[n], "reasons": why}
                   for n, why in sorted(reasons.items()) if why]
         asked = len(p["plan"]) + len(p["unplaced"])
-        summary = "; ".join([f"Placed {len(created) - lost} of {asked} views"] + [text for count, text in (
+        start = (f"Archicad reported {len(created)} of {asked} views as created, but the layout could not be read again to "
+                 "check them, so drawings added meanwhile are unknown too" if not_reread else
+                 f"Placed {len(created) - lost - other_view} of {asked} views")
+        summary = "; ".join([start] + [text for count, text in (
             (len(p["unplaced"]), f"{len(p['unplaced'])} not placed: no free cell, as the preview showed"),
             (len(failed), f"{len(failed)} not placed: refused by Archicad"),
             (lost, f"{lost} answered as placed but not found on the layout"),
-            (len(review), f"{len(review)} drawings need a look, see needs_review"),
-            (not_reread, "the layout could not be read again, so drawings added meanwhile are unknown")) if count]) + "."
+            (other_view, f"{other_view} shows another view"),
+            (len(review), f"{len(review)} drawings need a look, see needs_review")) if count]) + "."
         return with_preview_result({"summary": summary, "layout": p["layout"]["label"], "attempted": len(p["plan"]),
                 "created": [{"view": r["view"], "drawing_guid": gid} for r, gid in created],
                 "write_failed": failed, "read_back_mismatch": mismatched, "unplaced": p["unplaced"],
@@ -931,7 +935,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         Call only after the user confirmed that preview. Refuses if the navigator changed or if drawings on the
         layout now block other cells; reads the whole layout back.
         success is true only when every drawing of the plan was placed, shows its view, and neither overlaps another
-        drawing nor is too close to one. Views without a free cell do not make it false: start the answer with summary,
+        drawing nor is too close to one. When Archicad does not report which view a drawing shows, the view is listed in
+        source_not_reported and this does not count as a failure. Views without a free cell do not make it false: start the answer with summary,
         which says how many were placed and not placed. created lists what was written, needs_review what a person has to
         look at. Nothing is taken back by itself."""
         return apply_place_views_impl(gateway_provider(), port, plan_token)
