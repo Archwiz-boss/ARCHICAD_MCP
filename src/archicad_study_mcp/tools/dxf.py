@@ -407,13 +407,15 @@ def _story_level(gw, port, story) -> tuple[int, float, str | None]:
 
 def _number(value, name: str, positive: bool = False):
     """The value if it is a finite number (above 0 for a size); anything else gets no plan_token."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or (positive and value <= 0):
-        raise PreviewInputError(f"{name} must be a number{' > 0' if positive else ''}, not {value!r}.")
+    if not beam_lines.is_finite(value) or (positive and value <= 0):
+        shown = "a whole number out of range" if isinstance(value, int) and not beam_lines.is_finite(value + 0) else repr(value)
+        raise PreviewInputError(f"{name} must be a number{' > 0' if positive else ''}, not {shown}.")
     return value
 
 
-def _shift(p, dx, dy):
-    return {"x": round(p["x"] + dx, 6), "y": round(p["y"] + dy, 6)}
+def _shift(p, dx, dy, name: str):
+    """The point with the offset; two finite numbers can still add up to none."""
+    return {axis: round(_number(p[axis] + d, f"{name}: {axis} with the offset"), 6) for axis, d in (("x", dx), ("y", dy))}
 
 
 def _material(gw, port, ref: str | None) -> dict | None:
@@ -443,10 +445,10 @@ def _build_columns_plan(gw, port, story, columns: list[dict], height_m: float, d
     idx, lvl, name = _story_level(gw, port, story)
     plan = []
     for n, c in enumerate(columns, start=1):
+        who = f"Column {n} ({c.get('label') or c.get('id') or 'no mark'})"
         for key in ("x", "y", "width", "depth", "angle"):
-            _number(c.get(key, 0.0 if key == "angle" else None),
-                    f"Column {n} ({c.get('label') or c.get('id') or 'no mark'}): {key}", positive=key in ("width", "depth"))
-        p = _shift(c, dx_m, dy_m)
+            _number(c.get(key, 0.0 if key == "angle" else None), f"{who}: {key}", positive=key in ("width", "depth"))
+        p = _shift(c, dx_m, dy_m, who)
         plan.append({"x": p["x"], "y": p["y"], "width": c["width"], "depth": c["depth"], "angle": c.get("angle", 0.0),
                      "round": bool(c.get("round")), "id": c.get("label") or c.get("id")})
     token = plan_token("cols", idx, lvl, height_m, favorite_name, mat, plan)
@@ -583,7 +585,8 @@ def _build_beams_plan(gw, port, story, beams: list[dict], level_m: float, width_
     batch = {"width": width_m, "height": height_m}
     mat = _material(gw, port, building_material)
     idx, lvl, name = _story_level(gw, port, story)
-    plan = [{"start": _shift(b["start"], dx_m, dy_m), "end": _shift(b["end"], dx_m, dy_m),
+    _number(lvl + level_m, "The reference line (story level + level_m)")
+    plan = [{**{end: _shift(b[end], dx_m, dy_m, f"{_beam_name(n, b)}: {end}") for end in ("start", "end")},
              **_beam_section(n, b, batch), "id": b.get("id")} for n, b in enumerate(beams, start=1)]
     token = plan_token("beams", idx, lvl, level_m, favorite_name, mat, plan)
     return {"story": {"index": idx, "name": name, "level_m": lvl}, "count": len(plan), "plan": plan,

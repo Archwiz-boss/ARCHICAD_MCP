@@ -194,6 +194,7 @@ def test_a_mark_the_table_names_counts_whatever_it_looks_like(read):
     ([{"mark": "B1", "width_m": 0.3, "height_m": 0.6}, {"mark": "B1", "width_m": 0.3, "height_m": 0.7}], "row 2 .B1.: another row"),
     ([{"mark": "B1", "width_m": 0.3}], "row 1 .B1.: width_m and height_m"),
     ([{"mark": "B1", "width_m": 0, "height_m": 0.6}], "above 0"),
+    ([{"mark": "B1", "width_m": 0.3, "height_m": 10 ** 400}], "above 0"),
     ([{"mark": " ", "width_m": 0.3, "height_m": 0.6}], "row 1: no mark"),
 ])
 def test_a_table_with_errors_is_refused(read, rows, message):

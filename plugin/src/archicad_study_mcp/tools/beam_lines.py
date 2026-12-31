@@ -34,6 +34,14 @@ SHORT = "too short"
 NOT_PARALLEL = "the two sides are not parallel"
 
 
+def is_finite(value) -> bool:
+    """Whether this is a number a float can hold: no NaN, no infinity, no whole number beyond its range."""
+    try:
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    except OverflowError:
+        return False
+
+
 def _angle_gap(a: float, b: float) -> float:
     """Degrees between two undirected directions."""
     d = abs(a - b) % 180.0
@@ -476,7 +484,7 @@ def read_size_table(rows) -> dict:
         if not mark:
             errors.append(f"row {n}: no mark")
             continue
-        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0 for v in size):
+        if not all(is_finite(v) and v > 0 for v in size):
             errors.append(f"row {n} ({mark}): width_m and height_m must be numbers above 0, in metres")
             continue
         rule = _REST.match(mark)
