@@ -40,11 +40,15 @@ def _type_fields(found: tuple[str, float, float] | None) -> dict:
 
 def check_duplicate_marks_impl(gw: ArchicadGateway, port: int, element_types: list[str] | None = None,
                                mark_property: str = DEFAULT_MARK_PROPERTY, judgement: str | None = None) -> dict:
+    defaulted = judgement is None
+    judgement = judgement or "types"
     if judgement not in JUDGEMENTS:
         raise ac.ArchicadDataError(
-            'Ask the user which reading of a duplicate mark applies, then pass judgement: "types" (one mark on '
-            'different types; a door or window schedule, where many elements share a mark) or "elements" (one mark '
-            'on more than one element; every element has its own number).')
+            'judgement is "types" (one mark on different types; a door or window schedule, where many elements share '
+            'a mark; the default) or "elements" (one mark on more than one element; every element has its own '
+            'number). Use the reading this case already settled. A read-only screening without one may use "types": '
+            'say so and offer the element-by-element check. Ask the user before changing or signing off anything '
+            'on it.')
     types = element_types or ["Door", "Window"]
     if judgement == "types" and set(types) - TYPED_ELEMENTS:
         raise ac.ArchicadDataError(f'judgement "types" covers {sorted(TYPED_ELEMENTS)} only; use "elements" for '
@@ -90,14 +94,17 @@ def check_duplicate_marks_impl(gw: ArchicadGateway, port: int, element_types: li
         report[t] = {"elements": len(guids), "duplicates": dups, "empty_mark": empty, "unreadable": errors,
                      "not_available": [g for g, c in zip(guids, values) if c[0].get("not_available")]} \
             | ({"type_undetermined": undetermined} if judgement == "types" else {})
-    return {"mark_property": prop["ref"], "judgement": judgement, "by_type": report,
+    return {"mark_property": prop["ref"], "judgement": judgement, "judgement_defaulted": defaulted,
+            "by_type": report,
             "note": "Each element type is checked on its own; a Door and a Window sharing a mark are not reported. "
                     "mark is the compared value (NFKC, no spaces, upper case); original_marks are what the model "
                     "holds. Show the user both. Empty marks are listed separately. not_available names the unreadable "
                     "ones the property does not exist for."
-                    + (' A type here is the library part with its opening width and height. type_undetermined lists '
-                       'marks that could not be judged because a type could not be read.'
-                       if judgement == "types" else "")}
+                    + (' A type here is the library part with its opening width and height, so one name in two sizes is '
+                       'two types. type_undetermined lists marks that could not be judged because a type could not be '
+                       'read.' if judgement == "types" else "")
+                    + (' judgement was not given, so "types" was used: say so and offer the element-by-element check.'
+                       if defaulted else "")}
 
 
 def check_zone_area_definitions_impl(gw: ArchicadGateway, port: int, area_property_a: str = DEFAULT_AREA_A,
@@ -131,13 +138,15 @@ def check_zone_area_definitions_impl(gw: ArchicadGateway, port: int, area_proper
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
-    def check_duplicate_marks(port: int, judgement: str,
+    def check_duplicate_marks(port: int, judgement: str | None = None,
                               element_types: list[str] | None = None,
                               mark_property: str = DEFAULT_MARK_PROPERTY) -> dict:
         """Find duplicate marks (Element ID by default) within each element type (Door and Window by default).
-        Ask the user which reading applies and pass it as judgement ("types" or "elements"); do not choose for them. "types" (suggested for a
-        door or window schedule): one mark on different types, a type being library part + opening width and height;
-        many elements may share a mark. "elements": one mark on more than one element, when each has its own number.
+        judgement is the reading of "duplicate". "types" (default): one mark on different types, a type being library
+        part + opening width and height; many elements may share a mark. "elements": one mark on more than one element,
+        when each has its own number. Use the reading this case already settled. A read-only screening without one may
+        use the default: say so and offer the element-by-element check. Ask before changing or signing off anything on
+        it.
         Marks are compared after NFKC, removing all spaces and upper-casing; the original marks are returned too.
         Empty and unreadable marks are listed separately. Read-only."""
         return check_duplicate_marks_impl(gateway_provider(), port, element_types, mark_property, judgement)

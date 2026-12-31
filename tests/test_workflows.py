@@ -160,6 +160,15 @@ def test_duplicate_marks(model):
     assert out["by_type"]["Window"]["duplicates"] == []
 
 
+def test_duplicate_marks_default_to_different_types(model):
+    _openings(model, [(20, "D1", "F1", 0.9, 2.1), (21, "D1", "F1", 0.9, 2.1),
+                      (22, "D2", "F1", 0.9, 2.1), (23, "D2", "F1", 1.0, 2.1)])
+    out = consistency.check_duplicate_marks_impl(model, 1, ["Door"])
+    assert (out["judgement"], out["judgement_defaulted"]) == ("types", True)
+    assert [d["mark"] for d in out["by_type"]["Door"]["duplicates"]] == ["D2"]
+    assert consistency.check_duplicate_marks_impl(model, 1, ["Door"], judgement="types")["judgement_defaulted"] is False
+
+
 def _openings(model, rows, etype="Door"):
     """rows: (GUID number, mark, library part, width, height)."""
     for n, mark, libpart, width, height in rows:
@@ -206,7 +215,7 @@ def test_a_type_that_cannot_be_read_is_not_taken_for_another_type_or_the_same(mo
                                                                "type_unreadable": True}
 
 
-@pytest.mark.parametrize("judgement, types", [(None, None), ("type", None), ("types", ["Wall"])])
+@pytest.mark.parametrize("judgement, types", [("type", None), ("types", ["Wall"]), (None, ["Wall"])])
 def test_duplicate_marks_needs_a_reading_that_fits(model, judgement, types):
     with pytest.raises(ArchicadDataError, match="types"):
         consistency.check_duplicate_marks_impl(model, 1, types, judgement=judgement)
