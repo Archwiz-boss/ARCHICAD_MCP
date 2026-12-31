@@ -23,10 +23,23 @@ CELL_M = 2.0  # samples of a shape are at most this far apart; only shapes in ne
 
 @dataclass(frozen=True)
 class Shape:
-    """points: one point, or the two ends of a line, in metres. size: what tells two elements at one place apart."""
+    """points: one point, or the two ends of a line, in metres. size: what tells two elements at one place apart.
+    place: where it is in the project, when points do not say so."""
     points: tuple[tuple[float, ...], ...]
     size: tuple[float, ...] = ()
     guid: str | None = None
+    place: tuple | str = ()
+
+    def geometry(self) -> list:
+        """What changes whenever the element is moved or resized."""
+        return [_rounded(self.points), _rounded(self.size), _rounded(self.place)]
+
+
+def _rounded(value):
+    """Micrometres, so that a value that is only calculated in another way stays the same."""
+    if isinstance(value, (tuple, list)):
+        return [_rounded(v) for v in value]
+    return round(value, 6) + 0.0 if isinstance(value, float) else value
 
 
 def distance(a: Shape, b: Shape) -> float:
@@ -70,8 +83,9 @@ def compare(rows: list[Shape], existing: list[Shape], tolerance: float, approved
             samples: Callable[[Shape], Iterable[tuple[float, float]]] = line_samples,
             overlap: Callable[[Shape, Shape, float], bool] = line_overlap) -> dict:
     """Which rows are built. build: their indexes. duplicates: the rows at an occupied place, built only if approved.
-    overlaps: rows that are built and partly cover something. existing must hold only elements of the same kind and
-    story; scope (the tool, the story) becomes part of the approval_id. The result belongs in the plan, so that an
+    overlaps: rows that are built and partly cover something. nearby: the geometry of every existing element that shares
+    the place of a row or partly covers it, built or not. existing must hold only elements of the same kind and
+    story; scope (the tool, the story) and all geometry become part of the approval_id. The result belongs in the plan, so that an
     apply is refused when something else is there by then."""
     # Two shapes that touch have samples half a step along and the tolerance across from each other, so cells of this size
     # miss nothing, whatever the tolerance.
@@ -90,6 +104,7 @@ def compare(rows: list[Shape], existing: list[Shape], tolerance: float, approved
     build: list[int] = []
     built: set[int] = set()
     duplicates, overlaps = [], []
+    nearby: set[int] = set()
     for n, row in enumerate(rows):
         own = cells_of(row)
         around = {(x + dx, y + dy) for x, y in own for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
@@ -101,15 +116,16 @@ def compare(rows: list[Shape], existing: list[Shape], tolerance: float, approved
             elif overlap(row, other, tolerance):
                 partly.append((other.guid or "", i))
         same.sort()
+        nearby.update(i for *_, i in same + partly if i < first)
         found = [{"guid": guid, "distance_m": d, "same_size": _same_size(row, shapes[i])}
                  for d, guid, i in same if i < first]
         twins = [{"row": i - first, "distance_m": d, "same_size": _same_size(row, shapes[i])}
                  for d, _, i in same if i >= first]
         wanted = True
         if found or any(t["row"] in built for t in twins):
-            approval = plan_token("duplicate", scope, row.points, row.size,
-                                  sorted((f["guid"], f["same_size"]) for f in found),
-                                  [(t["row"], rows[t["row"]].points, rows[t["row"]].size) for t in twins])
+            approval = plan_token("duplicate", scope, row.geometry(),
+                                  sorted((guid, shapes[i].geometry()) for _, guid, i in same if i < first),
+                                  sorted((t["row"], rows[t["row"]].geometry()) for t in twins))
             known.add(approval)
             wanted = approval in approved
             duplicates.append({
@@ -128,8 +144,9 @@ def compare(rows: list[Shape], existing: list[Shape], tolerance: float, approved
     if unknown := approved - known:
         raise ac.ArchicadDataError(
             f"approved_duplicates has ids that no duplicate has now: {', '.join(sorted(unknown))}. The settings or the model "
-            "changed since the user saw them. Preview again without them and ask the user again.")
-    return {"build": build, "duplicates": duplicates, "overlaps": overlaps}
+            "changed since the user saw them. Nothing was written. Preview again without them and ask the user again.")
+    return {"build": build, "duplicates": duplicates, "overlaps": overlaps,
+            "nearby": sorted([existing[i].guid, existing[i].geometry()] for i in nearby)}
 
 
 def _same_size(a: Shape, b: Shape) -> bool:
@@ -137,7 +154,7 @@ def _same_size(a: Shape, b: Shape) -> bool:
 
 
 def changed(before: dict, now: dict) -> None:
-    """Refuse an apply when the elements at the planned places are not those of the preview."""
+    """Refuse an apply when the elements at the planned places are not those of the preview, or not where they were."""
     if before != now:
         raise ac.ArchicadDataError("The existing elements at or near the planned places changed since the preview. "
                                    "Nothing was written. Preview again and ask for confirmation.")

@@ -294,6 +294,91 @@ def test_no_token_when_the_morphs_cannot_be_read(gw):
     assert not gw.writes
 
 
+# ---- the geometry that a preview and an approval stand for ------------------------
+
+REFUSED = "changed since the .*Nothing was written"
+
+
+@pytest.mark.parametrize("approve", [False, True])
+def test_a_line_moved_by_the_same_distance_stops_the_apply(gw, approve):
+    add_grid(gw, g(50), (5.998, -1), (5.998, 9))
+    p = grids(gw, approved_duplicates=[grids(gw)["duplicates"][0]["approval_id"]] if approve else None)
+    gw.grids[0]["pos"]["x"] = 6.002
+    with pytest.raises(ArchicadDataError, match=REFUSED):
+        apply_grids(gw, p)
+    assert not gw.writes
+
+
+@pytest.mark.parametrize("change", [
+    lambda gw: gw.grids[0]["pos"].update(y=0.5), lambda gw: gw.grids[0].update(length=5.5), lambda gw: gw.grids.clear()],
+    ids=["moved along", "longer", "gone"])
+def test_a_changed_overlap_stops_the_apply(gw, change):
+    add_grid(gw, g(50), (6, 0), (6, 5))
+    p = grids(gw)
+    assert p["overlaps"]
+    change(gw)
+    with pytest.raises(ArchicadDataError, match=REFUSED):
+        apply_grids(gw, p)
+    assert not gw.writes
+
+
+def test_a_far_line_may_move(gw):
+    add_grid(gw, g(50), (60, 0), (60, 5))
+    p = grids(gw)
+    gw.grids[0]["pos"]["y"] = 1.0
+    assert apply_grids(gw, p)["success"]
+
+
+def test_an_approval_ends_when_the_existing_line_moves(gw):
+    add_grid(gw, g(50), (6, -1), (6, 9))
+    seen = grids(gw)["duplicates"][0]["approval_id"]
+    gw.grids[0]["pos"]["x"] = 6.001
+    with pytest.raises(ArchicadDataError, match="ids that no duplicate has now"):
+        grids(gw, approved_duplicates=[seen])
+
+
+@ANGLES
+@pytest.mark.parametrize("before, after", [(-0.002, 0.004), (0.2, 0.1)], ids=["same distance", "overlap"])
+def test_a_moved_panel_stops_the_apply(gw, angle, before, after):
+    slanted_wall(gw, angle)
+    first = panels(gw)["plan"][0]
+    gw.add_element(g(60), "Morph", 0, gw.morph_details({"basePoint": first["base"], "size": first["size"]}
+                                                       | panels(gw)["axes"]))
+    at = gw.elements[g(60)]["details"]["origin"]
+    at["z"] += before
+    p = panels(gw)
+    assert len(p["duplicates"]) + len(p["overlaps"]) == 1
+    at["z"] += after
+    with pytest.raises(ArchicadDataError, match=REFUSED):
+        apply_panels(gw, p)
+    assert not gw.writes
+
+
+def test_an_approval_ends_when_wall_and_panels_move_together(gw):
+    slanted_wall(gw, 0)
+    apply_panels(gw, panels(gw))
+    seen = panels(gw)["duplicates"][0]["approval_id"]
+    for end in ("begCoordinate", "endCoordinate"):
+        gw.elements[g(1)]["details"][end]["x"] += 20
+    for e in gw.elements.values():
+        if e["type"] == "Morph":
+            e["details"]["origin"]["x"] += 20
+    assert panels(gw)["not_created"] == 10
+    with pytest.raises(ArchicadDataError, match="ids that no duplicate has now"):
+        panels(gw, approved_duplicates=[seen])
+
+
+def test_an_approval_ends_when_the_wall_changes_story(gw):
+    slanted_wall(gw, 0)
+    apply_panels(gw, panels(gw))
+    seen = panels(gw)["duplicates"][0]["approval_id"]
+    gw.elements[g(1)]["floorIndex"] = 1
+    gw.elements[g(1)]["details"]["bottomOffset"] = -3.0  # at the same height as before
+    assert panels(gw)["not_created"] == 10
+    with pytest.raises(ArchicadDataError, match="ids that no duplicate has now"):
+        panels(gw, approved_duplicates=[seen])
+
+
 # ---- the comparison itself, also for columns and beams --------------------------
 
 def test_points_compare_by_distance_and_size():

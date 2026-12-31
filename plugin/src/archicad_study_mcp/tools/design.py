@@ -321,15 +321,17 @@ def _existing_panels(gw, port, wall: dict, axes: dict, planned: list[duplicates.
         d = row.get("details") or {}
         try:
             at, axis = d["origin"], [d[k] for k in ("xAxis", "yAxis", "zAxis")]
-            points = [on_wall({k: at[k] + sum(v[c] * a[k] for c, a in zip("xyz", axis)) for k in "xyz"})
-                      for v in d["body"]["vertices"]]
+            world = [{k: at[k] + sum(v[c] * a[k] for c, a in zip("xyz", axis)) for k in "xyz"}
+                     for v in d["body"]["vertices"]]
+            points = [on_wall(p) for p in world]
             (s0, s1), (z0, z1), (o0, o1) = ((min(c), max(c)) for c in zip(*points))
             if not all(map(math.isfinite, (s0, s1, z0, z1, o0, o1))):
                 raise ValueError
         except (KeyError, TypeError, ValueError):
             unreadable += 1
             continue
-        found.append(duplicates.Shape((((s0 + s1) / 2, z0, o0),), (s1 - s0, z1 - z0, o1 - o0), guid))
+        found.append(duplicates.Shape((((s0 + s1) / 2, z0, o0),), (s1 - s0, z1 - z0, o1 - o0), guid,
+                                       plan_token("body", sorted([round(p[k], 6) + 0.0 for k in "xyz"] for p in world))))
     return found, unreadable
 
 
@@ -387,11 +389,12 @@ def build_facade_plan(gw, port, wall_guid: str, panel_width_m: float, panel_heig
                          "size": {"x": panel_width_m, "y": dep, "z": panel_height_m}})
             # the place of a panel is the middle of its lower edge on the wall side, whatever its size
             shapes.append(duplicates.Shape(((s + panel_width_m / 2, plan[-1]["base"]["z"], off),),
-                                           (panel_width_m, panel_height_m, dep)))
+                                           (panel_width_m, panel_height_m, dep),
+                                           place=(*plan[-1]["base"].values(), ux, uy, nx, ny)))
     axes = {"xAxis": {"x": ux, "y": uy, "z": 0.0}, "yAxis": {"x": nx, "y": ny, "z": 0.0}, "zAxis": {"x": 0, "y": 0, "z": 1}}
     existing, unreadable = _existing_panels(gw, port, b, axes, shapes)
-    found = duplicates.compare(shapes, existing, SAME_PANEL_M, approved_duplicates, ("facade_panels",), _panel_samples,
-                               _panels_overlap)
+    found = duplicates.compare(shapes, existing, SAME_PANEL_M, approved_duplicates,
+                               ("facade_panels", wall_guid, row.get("floorIndex")), _panel_samples, _panels_overlap)
     rows, plan = plan, [plan[i] for i in found["build"]]
     token = plan_token("facade", wall_guid, row.get("floorIndex"), axes, [(p["base"], p["size"]) for p in plan],
                        favorite_name, layer_index)
