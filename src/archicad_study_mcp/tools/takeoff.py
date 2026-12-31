@@ -596,11 +596,24 @@ def get_wall_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
     if (inc or exc) and not filter_property:
         raise ac.ArchicadDataError("include/exclude keywords need filter_property (e.g. a composite or type property).")
 
-    openings, opening_bad = _openings_on_story(gw, port, idx)
+    others: dict[str, dict] = {}
+    openings, opening_bad = _openings_on_story(gw, port, idx, others)
+    same = ac.guid_spelling(walls)
     hosted: dict[str, list[dict]] = defaultdict(list)
     for o in openings.values():
         if o["owner"]:
-            hosted[o["owner"]].append(o)
+            hosted[same(o["owner"])].append(o)
+    no_story = 0
+    for gid, row in others.items():  # hosted here with another home story: the whole wall counts, so they do too
+        floor, d = row.get("floorIndex"), row.get("details") or {}
+        if floor is None:
+            no_story += 1
+            continue
+        owner = (d.get("ownerElementId") or {}).get("guid")
+        if owner:
+            hosted[same(owner)].append({"guid": gid, "type": row.get("type"), "id": row.get("id"),
+                                        "libpart": (d.get("libPart") or {}).get("name"), "width_m": d.get("width"),
+                                        "height_m": d.get("height"), "home_floor_index": int(floor)})
 
     kept, skipped = [], []
     for w in walls:
@@ -622,7 +635,7 @@ def get_wall_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
                 continue
         kept.append(w)
 
-    out_rows, groups = [], {}
+    out_rows, groups, elsewhere, story_names = [], {}, 0, None
     for w in kept:
         d = rows[w].get("details") or {}
         warnings = []
@@ -644,6 +657,12 @@ def get_wall_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
                 op_area += a
             op_rows.append({"guid": o["guid"], "id": o["id"], "type": o["type"], "libpart": o["libpart"],
                             "width_m": o["width_m"], "height_m": o["height_m"], "area_m2": a, "area_formula": how})
+            if "home_floor_index" in o:
+                elsewhere += 1
+                if story_names is None:
+                    story_names = {s.get("index"): s.get("name") for s in ac.stories(gw, port)}
+                op_rows[-1] |= {"home_floor_index": o["home_floor_index"],
+                                "home_story": story_names.get(o["home_floor_index"])}
         net = gross - op_area if gross is not None else None
         group = ac.group_label(vals[group_property].get(w)) if group_property else "(all)"
         row = {"guid": w, "id": rows[w].get("id"), "group": group, "length_m": length, "height_m": height,
@@ -667,9 +686,18 @@ def get_wall_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
     above, above_warnings = _walls_above_zone_tops(gw, port, idx, kept, rows)
     effect = ("Walls without a readable filter property are in 'skipped' with an include filter, and kept with a warning "
               "otherwise; without a readable group property they are in the group '(unreadable)', apart from '(empty)'.")
+    opening_warnings = []
+    if elsewhere:
+        opening_warnings.append(f"{elsewhere} doors and windows with another home story are in walls of this story and are "
+                                "deducted from them (home_story in the wall's openings).")
+    if opening_bad or no_story:
+        opening_warnings.append(f"{opening_bad + no_story} doors and windows could not be read or have no readable home "
+                                "story (unreadable.openings). Any of them in these walls is not deducted, so net areas may "
+                                "be too large.")
     return {
         "story": {"index": idx, "name": st.get("name")},
-        "warnings": [w for r, v in read.items() for w in ac.unreadable_warning(v, "walls", r, effect)] + above_warnings,
+        "warnings": [w for r, v in read.items() for w in ac.unreadable_warning(v, "walls", r, effect)] + above_warnings
+        + opening_warnings,
         "units": "SI: m, m²; full precision, round only for display",
         "rules": {"filter_property": filter_property, "include_keywords": inc, "exclude_keywords": exc,
                   "group_property": group_property},
@@ -677,7 +705,7 @@ def get_wall_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
         "groups": groups,
         "walls_above_zone_top": above,
         "skipped": skipped,
-        "unreadable": {"walls": wall_bad, "openings": opening_bad,
+        "unreadable": {"walls": wall_bad, "openings": opening_bad + no_story,
                        "property_values": {r: sum(map(ac.is_unreadable, v)) for r, v in read.items()},
                        "property_not_available": {r: ac.not_available_count(v) for r, v in read.items()}},
         "note": ("Length is the wall reference line, not either face; net area = length × height − areas of doors "
@@ -702,7 +730,7 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                          include_keywords: list[str] | None = None, exclude_keywords: list[str] | None = None,
                          group_property: str | None = None) -> dict:
         """Per-wall takeoff for one story: reference-line length, height, gross area, hosted door/window areas
-        and net area, filtered and grouped by property values (e.g. partition wall composites). Areas are always the
+        and net area (openings of other home stories in the same wall are deducted too), filtered and grouped by property values (e.g. partition wall composites). Areas are always the
         whole wall; walls_above_zone_top lists walls higher than an adjacent zone top, and those that cannot be judged.
         Read-only."""
         return get_wall_takeoff_impl(gateway_provider(), port, story, filter_property, include_keywords,

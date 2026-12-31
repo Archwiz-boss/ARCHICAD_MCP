@@ -25,6 +25,6 @@ Method: `domain/partition-takeoff-archicad.md`.
 
 ## Rules
 
-- Openings are deducted only from their owner wall; never by proximity.
+- Openings are deducted only from their owner wall, whatever their home story (`home_story` marks another one); never by proximity. If `unreadable.openings` is not 0, say net areas may be too large.
 - Do not invent the identification rule; if the user is unsure, show the distinct values first.
 - Every number comes from this turn's tool output.

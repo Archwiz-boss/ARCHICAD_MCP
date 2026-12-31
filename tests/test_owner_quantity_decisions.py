@@ -196,3 +196,53 @@ def test_clear_height_is_not_compared_with_an_unreadable_zone_height(model):
     model.elements[g(30)]["details"]["height"] = None
     out, rows = take(model, clear_heights_m={"101": 2600})
     assert not above(out) and rows["101"]["finish_height_m"] == 2600
+
+
+def two_stories(m):
+    """A 7 m wall W1 on 1F with a round window of 2F, and 2F's own wall with a window."""
+    m.add_story(1, "2F", 3.0)
+    m.elements[g(1)]["details"]["height"] = 7.0
+    opening = lambda owner, lib="N", **size: {"libPart": {"name": lib}, "ownerElementId": {"guid": owner}} | size
+    m.add_element(g(40), "Window", 1, opening(g(1).lower(), "圓窗", width=1.0, height=1.0), eid="UP")
+    m.add_element(g(2), "Wall", 1, wall(), eid="W2F")
+    m.add_element(g(41), "Window", 1, opening(g(2), width=1.0, height=1.0), eid="OWN2F")
+
+
+def test_wall_takeoff_deducts_hosted_openings_of_other_stories_once(model):
+    two_stories(model)
+    out = walls_of(model)
+    [w1] = out["walls"]
+    assert [o["id"] for o in w1["openings"]] == ["D1", "N1", "UP"]
+    assert w1["net_area_m2"] == pytest.approx(28 - 2.1 - 1.2 - math.pi / 4)
+    up = w1["openings"][2]
+    assert (up["home_floor_index"], up["home_story"]) == (1, "2F") and "home_story" not in w1["openings"][0]
+    [warning] = [w for w in out["warnings"] if "another home story" in w]
+    assert warning.startswith("1 ")
+
+
+def test_other_story_opening_without_size_or_in_a_skipped_wall(model):
+    two_stories(model)
+    del model.elements[g(40)]["details"]["width"]
+    [w1] = walls_of(model)["walls"]
+    assert w1["openings"][2]["area_m2"] is None and any("has no size" in w for w in w1["warnings"])
+    model.elements[g(1)]["hotlink"] = g(999)
+    out = walls_of(model)
+    assert out["walls"] == [] and not any("another home story" in w for w in out["warnings"])
+
+
+def test_opening_without_a_readable_story_is_counted_not_deducted(model):
+    two_stories(model)
+    answer = model._t_GetDetailsOfElements
+
+    def without_story(params):
+        model.elements[g(40)]["floorIndex"] = 1
+        out = answer(params)
+        for item, row in zip(params["elements"], out["detailsOfElements"]):
+            if item["elementId"]["guid"] == g(40):
+                del row["floorIndex"]
+        return out
+
+    model._t_GetDetailsOfElements = without_story
+    out = walls_of(model)
+    assert [o["id"] for o in out["walls"][0]["openings"]] == ["D1", "N1"]
+    assert out["unreadable"]["openings"] == 1 and any("may be too large" in w for w in out["warnings"])
