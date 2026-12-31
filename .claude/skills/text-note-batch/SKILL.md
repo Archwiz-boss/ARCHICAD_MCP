@@ -21,9 +21,10 @@ Method: `domain/text-batch-edit-archicad.md`. Read it first.
 3. `preview_text_edits(port, search, replace, move_dx_m, move_dy_m, story, case_sensitive)`.
 4. Show the user each planned text (old → new text, old → new position), and `skipped` with reasons (autotext, hotlinked, not editable, unreadable).
 5. State `scope` and `window` from the preview, and the limit: model Text elements only, not texts on layouts, worksheets or other windows, and no Labels.
-6. Ask for explicit confirmation; the write is not atomic (undo in Archicad).
-7. After confirmation only: `apply_text_edits(port, plan_token)`. Apply takes only `port` and `plan_token`; to change a setting, preview again and get a new confirmation. If apply is refused, interrupted, or its result cannot be verified, read `domain/write-preview-archicad.md` section 單次預覽與套用規則 and section 寫入中斷與結果不明.
-8. Report `success`; if false, list `write_failed` and `read_back_mismatch`. When `note` gives a number of times to press Undo, relay it (every 100 texts are one undo step, so one Undo takes back only the last batch). Relay any warning in `note` too (`domain/write-preview-archicad.md` section 分批寫入與復原).
+6. When content is replaced, pass on what `note` says about formatting before asking: paragraph indents and tab stops are cleared, every paragraph gets the alignment and line spacing of the whole text, formatting of single words is lost, and Tapir cannot tell which texts have indents or tab stops. Give the number of texts with several paragraphs. A move alone keeps the formatting.
+7. Ask for explicit confirmation; the write is not atomic (undo in Archicad).
+8. After confirmation only: `apply_text_edits(port, plan_token)`. Apply takes only `port` and `plan_token`; to change a setting, preview again and get a new confirmation. If apply is refused, interrupted, or its result cannot be verified, read `domain/write-preview-archicad.md` section 單次預覽與套用規則 and section 寫入中斷與結果不明.
+9. Report `success`; if false, list `write_failed` and `read_back_mismatch`. When `note` gives a number of times to press Undo, relay it (every 100 texts are one undo step, so one Undo takes back only the last batch). Relay any warning in `note` too (`domain/write-preview-archicad.md` section 分批寫入與復原).
 
 ## Never
 

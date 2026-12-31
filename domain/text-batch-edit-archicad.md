@@ -54,7 +54,8 @@ Archicad 依**最前面的視窗**列出元件。圖冊或工作圖在最前面�
 1. **自動文字不改內容**：rawText 與 text 不同，代表元件含自動文字（例如 `<PROJECTNAME>`）。直接改顯示文字會把自動文字變成死文字，所以只平移、不取代，並列在 skipped。
 2. **可編輯過濾**：熱連結內與不可編輯的元件列為 skipped。讀不到詳細資料、文字內容，或指定樓層時讀不到所在樓層的元件，也列為 skipped 並寫原因：不知道它符不符合搜尋條件，不能當成沒有這個文字。
 3. **預覽**：`ModifyTexts` 沒有 dryRun，預覽由讀取算出，附單次 `plan_token`；套用只交連接埠與 `plan_token`，寫入前用預覽時的設定重算，和預覽不同就拒絕。專案前提、憑證規則與中斷處理見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#單次預覽與套用規則)。
-4. **寫入後讀回**：逐筆比對文字與位置，不符的列在 read_back_mismatch。
+4. **取代內容會改掉格式**：`ModifyTexts` 收到新內容時，整段文字重寫。每個段落的縮排與定位點會清掉，對齊與行距改成整個文字的設定，個別字詞的筆、字型、粗體、字高等也改成整個文字的設定。自動換行的寬度會保留。只平移時不送內容，不影響格式。縮排與定位點 Tapir 讀不到，無法判斷哪幾筆有設定；預覽的 `note` 會寫這件事，並列出要改內容的文字裡有幾筆是多段落，確認前要轉達。出處：Tapir 3.2.0 原始碼 `ElementCreationCommands.cpp` 的 `ModifyTextsCommand::Execute`、`ApplyTextContent`、`BuildTextParagraphs`；待實機確認。
+5. **寫入後讀回**：逐筆比對文字與位置，不符的列在 read_back_mismatch。
 
 ## 輸出
 
