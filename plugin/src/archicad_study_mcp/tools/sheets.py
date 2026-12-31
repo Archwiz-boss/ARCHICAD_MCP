@@ -152,20 +152,32 @@ def _drawing_rows(gw, port, guids: list[str]) -> list[dict]:
     return out
 
 
+def _drawings_on(gw, port, database: str) -> list[str]:
+    """The GUIDs of all drawings on a layout. Raises when the list is not known to be complete."""
+    res = gw.tapir(port, "GetElementsByType", {"elementType": "Drawing", "databases": [{"databaseId": {"guid": database}}]})
+    status, listed = res.get("executionResultForDatabases") or [], res.get("elements")
+    if res.get("cancelled") or len(status) != 1 or not status[0].get("success"):
+        raise ac.ArchicadDataError((ac.error_text(status[0]) if status else None) or "it did not confirm the layout")
+    if not isinstance(listed, list):
+        raise ac.ArchicadDataError("it gave no list of drawings")
+    guids = [ac.guid_of(e) if isinstance(e, dict) else None for e in listed]
+    without = sum(not isinstance(g, str) or not g for g in guids)
+    if without:
+        raise ac.ArchicadDataError(f"{without} of {len(guids)} listed drawings has no GUID")
+    first: dict[str, str] = {}
+    for guid in guids:
+        first.setdefault(guid.lower(), guid)
+    return list(first.values())
+
+
 def _existing_drawings(gw, port, label: str, database: str) -> list[dict]:
     """The drawings on a layout with their extents. An unread drawing is never taken for free space: refuse instead."""
     advice = "Nothing was changed. Open the layout once in Archicad, go back to the floor plan and preview again."
-    res = gw.tapir(port, "GetElementsByType", {"elementType": "Drawing", "databases": [{"databaseId": {"guid": database}}]})
-    status = res.get("executionResultForDatabases") or []
-    if res.get("cancelled") or len(status) != 1 or not status[0].get("success"):
-        why = (ac.error_text(status[0]) if status else None) or "it did not confirm the layout"
+    try:
+        guids = _drawings_on(gw, port, database)
+    except ac.ArchicadDataError as why:
         raise ac.ArchicadDataError(f"Archicad could not list the drawings on layout '{label}' ({why}), so free cells are "
-                                   f"unknown. {advice}")
-    first: dict[str, str] = {}
-    for guid in map(ac.guid_of, res.get("elements") or []):
-        if guid:
-            first.setdefault(guid.lower(), guid)
-    guids = list(first.values())
+                                   f"unknown. {advice}") from why
     out, unread = [], []
     for guid, row in zip(guids, _drawing_rows(gw, port, guids)):
         details, box = row.get("details") or {}, _bounds_of(row)

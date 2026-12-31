@@ -210,3 +210,19 @@ def test_exact_gaps_and_touching_new_drawings_are_no_finding(m):
     draw(m, 600, 0.51, 0.0, 0.6, 0.1)  # exactly 10 mm beside the second new drawing
     out = apply(m, preview(m, rows=1, cell_width_m=0.25))
     assert out["overlaps"] == out["too_close"] == []
+
+
+# ---- the list of drawings
+
+@pytest.mark.parametrize("entry", [{"elementId": {}}, {}, {"elementId": {"guid": ""}}, None])
+def test_a_listed_drawing_without_a_guid_gives_no_token(m, entry):
+    real = m._t_GetElementsByType
+    m._t_GetElementsByType = lambda p: (lambda r: r | {"elements": r["elements"] + [entry]})(real(p))
+    with pytest.raises(ArchicadDataError, match="1 of 1 listed drawings has no GUID.*free cells are unknown"):
+        preview(m)
+
+
+def test_a_confirmed_layout_without_a_list_gives_no_token(m):
+    m._t_GetElementsByType = lambda p: {"executionResultForDatabases": [{"success": True}]}
+    with pytest.raises(ArchicadDataError, match="no list of drawings.*free cells are unknown"):
+        preview(m)
