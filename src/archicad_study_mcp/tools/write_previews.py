@@ -10,10 +10,15 @@ from uuid import uuid4
 from archicad_study_mcp.archicad.common import ArchicadDataError
 
 MAX_PENDING_PREVIEWS = 256
+MAX_CANCELLED_PREVIEWS = 256
 STALE_PREVIEW = (
     "The plan_token is used, unknown (including after a server restart), or no longer matches the tool, project, port, or model. "
     f"An older preview may have been evicted at the limit of {MAX_PENDING_PREVIEWS} pending previews. "
     "Check the model for previous changes, then preview again and ask for confirmation."
+)
+ALREADY_APPLIED = (
+    "An identical preview has already been applied, or its write was attempted, so this plan_token was cancelled and this "
+    "call wrote nothing. To do the same thing once more, check the model, preview again and ask the user for confirmation."
 )
 CHECK_MODEL = (
     "The preview has been used. Check the model for changes before running a new preview and asking "
@@ -44,11 +49,20 @@ class StoredPreview:
     plan: object
 
 
+def _identical(a: StoredPreview, b: StoredPreview) -> bool:
+    """Whether two previews would write the same thing. A batch bound to the current story keeps that story outside the
+    comparison of its plan, so it is compared here."""
+    return ((a.tool, a.port, a.project) == (b.tool, b.port, b.project) and a.plan == b.plan
+            and getattr(a.plan, "story", None) == getattr(b.plan, "story", None))
+
+
 class PreviewTokens:
-    """Keep a bounded set of pending previews and atomically claim one for dispatch."""
+    """Keep a bounded set of pending previews and atomically claim one for dispatch. Claiming one cancels the pending
+    previews identical to it; which tokens were cancelled is remembered, also bounded, to give the reason later."""
 
     def __init__(self):
         self._pending: dict[str, StoredPreview] = {}
+        self._cancelled: dict[str, None] = {}
         self._lock = Lock()
 
     def issue(self, preview: StoredPreview) -> str:
@@ -64,8 +78,15 @@ class PreviewTokens:
         with self._lock:
             preview = self._pending.get(token)
             if preview is None:
-                raise ArchicadDataError(STALE_PREVIEW)
+                raise self._refusal(token)
             return preview
+
+    def cancelled(self, token: str) -> bool:
+        with self._lock:
+            return token in self._cancelled
+
+    def _refusal(self, token: str) -> ArchicadDataError:
+        return ArchicadDataError(ALREADY_APPLIED if token in self._cancelled else STALE_PREVIEW)
 
     def discard(self, token: str) -> None:
         with self._lock:
@@ -74,10 +95,15 @@ class PreviewTokens:
     def consume(self, token: str, preview: StoredPreview, *, confirmation_error: str | None = None) -> None:
         with self._lock:
             if self._pending.get(token) is not preview:
-                raise ArchicadDataError(STALE_PREVIEW)
+                raise self._refusal(token)
             if confirmation_error is not None:
                 raise PreviewInputError(confirmation_error)
             del self._pending[token]
+            for other in [key for key, pending in self._pending.items() if _identical(pending, preview)]:
+                del self._pending[other]
+                self._cancelled[other] = None
+            while len(self._cancelled) > MAX_CANCELLED_PREVIEWS:
+                del self._cancelled[next(iter(self._cancelled))]
 
 
 def project_identity(gw, port) -> tuple:
@@ -193,6 +219,9 @@ def apply_preview(gw, port, token, tool, *, store=None):
         if run is not None and run.used:
             raise ArchicadDataError(f"The write or read-back did not complete. {run.report()} {CHECK_MODEL} "
                                     f"{type(error).__name__}: {error}") from error
+        if isinstance(error, ArchicadDataError) and store.cancelled(token):
+            # An identical preview was applied while this one was being checked, which may be what the check ran into.
+            raise ArchicadDataError(ALREADY_APPLIED) from error
         if isinstance(error, ArchicadDataError) and not isinstance(error, PreviewInputError):
             store.discard(token)
             if "preview again" not in str(error).lower():

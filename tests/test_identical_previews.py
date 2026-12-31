@@ -1,0 +1,267 @@
+"""Applying one preview cancels the pending previews with the same tool, port, project and plan."""
+
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from threading import Barrier
+
+import pytest
+from fake_archicad import FakeArchicad, g
+from mcp.server.mcpserver.exceptions import ToolError
+
+import test_batch_write
+from archicad_study_mcp.archicad.common import ArchicadDataError
+from archicad_study_mcp.tools import batch, write_previews
+from test_write_tool_contract import CASES, CONSENT, EVERY_WRITE_TOOL, WRITES, Case, Run, _module_of, call
+
+SAME = "(?s)identical preview has already been applied.*wrote nothing.*preview again.*confirmation"
+GENERIC = "plan_token is used, unknown"
+DATA_WRITES = WRITES - {"ChangeWindow"}
+
+
+def store_of(tool):
+    return batch._previews if tool == "apply_command_batch" else write_previews._dedicated_previews
+
+
+def approval(tool):
+    return dict.fromkeys(CONSENT.get(tool, ()), True)
+
+
+def preview_again(run, **changed):
+    return call(run.gw, run.tool.replace("apply_", "preview_", 1), {"port": 1} | run.case.args | changed)["plan_token"]
+
+
+def apply(run, token):
+    return call(run.gw, run.tool, {"port": 1, "plan_token": token} | approval(run.tool))
+
+
+def refused(run, token, match=SAME):
+    sent = list(run.sent)
+    with pytest.raises(ToolError, match=match):
+        apply(run, token)
+    assert run.sent == sent
+
+
+# ---- every write tool -----------------------------------------------------
+
+@EVERY_WRITE_TOOL
+def test_one_after_the_other_writes_once_and_says_why(tool, monkeypatch):
+    run = Run(tool, monkeypatch)
+    others = [preview_again(run), preview_again(run)]
+    assert len({run.token, *others}) == 3
+    assert apply(run, others[0])["success"] is True
+    for _ in range(2):  # the reason does not change when the token is tried again
+        refused(run, run.token)
+        refused(run, others[1])
+    refused(run, others[0], GENERIC)
+    assert run.case.written(run.sent, run.gw) == run.case.planned(run.preview)
+
+
+@EVERY_WRITE_TOOL
+def test_at_once_writes_once(tool, monkeypatch):
+    """Both calls have rebuilt and compared their plan before either claims its preview."""
+    run = Run(tool, monkeypatch)
+    tokens = [run.token, preview_again(run)]
+    both_ready, consume = Barrier(2, timeout=10), write_previews.PreviewApplication.consume
+
+    def wait_for_the_other(self, *args, **kwargs):
+        both_ready.wait()
+        return consume(self, *args, **kwargs)
+
+    monkeypatch.setattr(write_previews.PreviewApplication, "consume", wait_for_the_other)
+    impl = getattr(_module_of(tool), f"{tool}_impl")
+
+    def one(token):
+        try:
+            return impl(run.gw, 1, token, **approval(tool))
+        except ArchicadDataError as error:
+            return error
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(one, tokens))
+    errors = [r for r in results if isinstance(r, Exception)]
+    assert len(errors) == 1 and "identical preview has already been applied" in str(errors[0])
+    assert next(r for r in results if r is not errors[0])["success"] is True
+    assert run.case.written(run.sent, run.gw) == run.case.planned(run.preview)
+
+
+@EVERY_WRITE_TOOL
+def test_another_plan_project_port_or_tool_is_not_cancelled(tool, monkeypatch):
+    run, store = Run(tool, monkeypatch), store_of(tool)
+    stored = store.require(run.token)
+    same = store.issue(stored)
+    different = [store.issue(replace(stored, **change)) for change in (
+        {"plan": ["another plan"]}, {"project": (False, "Other/Test.pln", None, "Other")}, {"port": 2},
+        {"tool": "another_tool"})]
+    assert apply(run, run.token)["success"] is True
+    for token in different:
+        store.require(token)
+        store.discard(token)
+    with pytest.raises(ArchicadDataError, match=SAME):
+        store.require(same)
+
+
+@EVERY_WRITE_TOOL
+def test_refusal_for_a_changed_model_cancels_nothing(tool, monkeypatch):
+    run = Run(tool, monkeypatch)
+    other = preview_again(run)
+    run.case.change(run.gw)
+    refused(run, run.token, "(?i)preview again")
+    store_of(tool).require(other)
+    assert not run.sent
+
+
+@EVERY_WRITE_TOOL
+def test_a_lost_reply_cancels_too(tool, monkeypatch):
+    """The write may have reached Archicad, so an identical preview must not repeat it."""
+    run = Run(tool, monkeypatch)
+    other, tapir = preview_again(run), run.gw.tapir
+
+    def lose_the_reply(port, name, params=None):
+        reply = tapir(port, name, params)
+        if name in DATA_WRITES and not (params or {}).get("dryRun"):
+            raise TimeoutError("No reply")
+        return reply
+
+    monkeypatch.setattr(run.gw, "tapir", lose_the_reply)
+    try:
+        assert apply(run, run.token)["success"] is False  # the batch tool reports it instead of raising
+    except ToolError as error:
+        assert "did not complete" in str(error)
+    assert run.sent
+    monkeypatch.setattr(run.gw, "tapir", tapir)
+    refused(run, other)
+
+
+# ---- approval that is missing ----------------------------------------------
+
+def test_missing_deletion_approval_cancels_nothing(monkeypatch):
+    monkeypatch.setitem(CASES, "apply_command_batch", lambda: Case(
+        test_batch_write.model(), {"commands": [test_batch_write.DELETE]}, None, None, None))
+    run = Run("apply_command_batch", monkeypatch)
+    other = preview_again(run)
+    run.refused(match="approve the deletion")
+    assert apply(run, other)["success"] is True
+    refused(run, run.token)
+
+
+def test_missing_approval_of_expired_licences_cancels_nothing(monkeypatch):
+    run = Run("apply_green_material_write", monkeypatch)
+    for n, name in ((9101, "Mat1_ValidUntil"), (9102, "Mat1_CertNo")):
+        run.gw.add_property(g(n), "Green Material", f"GreenMaterial_{name}")
+        for guid in run.case.args["element_guids"]:
+            run.gw.elements[guid]["props"][g(n)] = ""
+    expired = {"slots": {"Mat1": {"CertNo": "GBM0001", "ValidUntil": "2020-01-01"}}}
+    first, second = preview_again(run, **expired), preview_again(run, **expired)
+    with pytest.raises(ToolError, match="allow_expired=true"):
+        call(run.gw, run.tool, {"port": 1, "plan_token": first})
+    assert not run.sent
+    assert apply(run, second)["success"] is True
+    refused(run, first)
+
+
+# ---- writes that add up when repeated ----------------------------------------
+
+def moving_batch():
+    gw = test_batch_write.model()
+    gw.add_element(g(70), "Column", 0, {"origin": {"x": 0.0, "y": 0.0}})
+
+    def move(params):
+        for row in params["elementsWithMoveVectors"]:
+            origin = gw.elements[row["elementId"]["guid"]]["details"]["origin"]
+            gw.elements[row["elementId"]["guid"]]["details"]["origin"] = origin | {
+                "x": origin["x"] + row["moveVector"]["x"]}
+        return {"executionResults": [{"success": True} for _ in params["elementsWithMoveVectors"]]}
+
+    gw._t_MoveElements = move
+    return Case(gw, {"commands": [{"command": "MoveElements", "parameters": {"elementsWithMoveVectors": [
+        {"elementId": {"guid": g(70)}, "moveVector": {"x": 1, "y": 0, "z": 0}}]}}]}, None, None, None)
+
+
+def creating_batch():
+    return Case(test_batch_write.model(), {"commands": [{"command": "CreateColumns", "parameters": {"columnsData": [{
+        "coordinates": {"x": 0, "y": 0, "z": 0}, "floorIndex": 0, "height": 3, "width": 0.4, "depth": 0.4,
+        "axisRotationAngle": 0, "circleBased": False}]}}]}, None, None, None)
+
+
+def data_writes(run):
+    return [name for name, _ in run.sent if name in DATA_WRITES]
+
+
+ADDING = {name: (name, CASES[name]) for name in (
+    "apply_create_columns", "apply_create_beams", "apply_create_grids", "apply_facade_panels",
+    "apply_wall_thickness_dimensions")}
+ADDING |= {"batch relative move": ("apply_command_batch", moving_batch),
+           "batch create": ("apply_command_batch", creating_batch)}
+
+
+@pytest.mark.parametrize("name", ADDING)
+def test_a_new_preview_after_the_write_can_do_it_once_more(name, monkeypatch):
+    tool, build = ADDING[name]
+    monkeypatch.setitem(CASES, tool, build)
+    run = Run(tool, monkeypatch)
+    old = preview_again(run)
+    assert apply(run, run.token)["success"] is True
+    once = data_writes(run)
+    refused(run, old)
+    if name == "batch relative move":
+        assert run.gw.elements[g(70)]["details"]["origin"]["x"] == 1
+    assert apply(run, preview_again(run))["success"] is True
+    assert once and data_writes(run) == once * 2
+    if name == "batch relative move":
+        assert run.gw.elements[g(70)]["details"]["origin"]["x"] == 2
+
+
+def test_previews_of_different_columns_are_both_applied(monkeypatch):
+    run = Run("apply_create_columns", monkeypatch)
+    other = preview_again(run, height_m=4.0)
+    for token in (run.token, other):
+        assert apply(run, token)["success"] is True
+    assert [row["height"] for name, params in run.sent if name == "CreateColumns" for row in params["columnsData"]] == (
+        [3.0] * 3 + [4.0] * 3)
+
+
+def test_the_same_copy_previewed_on_another_story_is_not_cancelled():
+    """A copy goes to the current story. The batch plan leaves that story out of its comparison, although the two
+    previews write to different stories."""
+    gw = FakeArchicad()
+    gw.add_story(0, "1F")
+    gw.add_story(1, "2F", 3.0)
+    gw.add_element(g(70), "Column", 0, {"origin": {"x": 0.0, "y": 0.0}})
+    gw._t_MoveElements = lambda params: {"executionResults": [{"success": True}]}
+    commands = [{"command": "MoveElements", "parameters": {"elementsWithMoveVectors": [
+        {"elementId": {"guid": g(70)}, "moveVector": {"x": 1.0, "y": 0.0}, "copy": True}]}}]
+    tokens = {}
+    for story in (0, 1):
+        gw.shown_story = story
+        tokens[story] = batch.preview_command_batch_impl(gw, 1, commands)["plan_token"]
+    for story in (0, 1):
+        gw.shown_story = story
+        assert batch.apply_command_batch_impl(gw, 1, tokens[story])["written"] is True
+
+
+# ---- the record of cancelled previews ------------------------------------------
+
+def test_the_record_is_bounded_and_the_oldest_get_the_general_message(monkeypatch):
+    monkeypatch.setattr(write_previews, "MAX_CANCELLED_PREVIEWS", 3)
+    store = write_previews.PreviewTokens()
+    preview = write_previews.StoredPreview("tool", 1, ("project",), (), {"plan": [1]})
+    for _ in range(3):
+        first, *others = [store.issue(preview) for _ in range(6)]
+        store.consume(first, store.require(first))
+        assert len(store._cancelled) == 3 and not store._pending
+        for token in others[:2]:
+            with pytest.raises(ArchicadDataError, match=GENERIC):
+                store.require(token)
+        for token in others[2:]:
+            with pytest.raises(ArchicadDataError, match=SAME):
+                store.require(token)
+
+
+def test_the_reason_is_given_when_the_other_apply_changed_the_model_first(monkeypatch):
+    """The second apply had its preview already when the first one wrote, and then finds a changed model."""
+    run = Run("apply_zone_heights", monkeypatch)
+    other = preview_again(run)
+    with pytest.raises(ArchicadDataError, match=SAME):
+        with write_previews.apply_preview(run.gw, 1, other, "zone_heights"):
+            assert apply(run, run.token)["success"] is True
+            raise ArchicadDataError(write_previews.STALE_PREVIEW)

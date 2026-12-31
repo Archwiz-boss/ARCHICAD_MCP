@@ -209,11 +209,16 @@
           "tools.write_previews.with_preview_result": "b2cf82a9c155618c"
         },
         "no_behaviour_change": {
-          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result. Claiming a preview also cancels the pending previews with the same tool, port, project and plan, so an apply can be refused in one more case. The commands sent, their order and values, and the read-back are unchanged; so is what a preview reads and returns.",
           "changed": {
+            "tools.write_previews.PreviewTokens": "25f5fb305079bb5a",
+            "tools.write_previews.apply_preview": "567fa32ec11fefe0",
             "tools.write_previews.project_identity": "5358caad46f559bd"
           },
           "added": {
+            "tools.write_previews.ALREADY_APPLIED": "7af8c0d12c9dfb75",
+            "tools.write_previews.MAX_CANCELLED_PREVIEWS": "658bb5d3abefcbfc",
+            "tools.write_previews._identical": "312a39cb972d2634",
             "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
           }
         }
@@ -279,11 +284,16 @@
           "tools.write_previews.with_preview_result": "b2cf82a9c155618c"
         },
         "no_behaviour_change": {
-          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result. Claiming a preview also cancels the pending previews with the same tool, port, project and plan, so an apply can be refused in one more case. The commands sent, their order and values, and the read-back are unchanged; so is what a preview reads and returns.",
           "changed": {
+            "tools.write_previews.PreviewTokens": "25f5fb305079bb5a",
+            "tools.write_previews.apply_preview": "567fa32ec11fefe0",
             "tools.write_previews.project_identity": "5358caad46f559bd"
           },
           "added": {
+            "tools.write_previews.ALREADY_APPLIED": "7af8c0d12c9dfb75",
+            "tools.write_previews.MAX_CANCELLED_PREVIEWS": "658bb5d3abefcbfc",
+            "tools.write_previews._identical": "312a39cb972d2634",
             "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
           }
         }
@@ -387,11 +397,16 @@
           "tools.write_previews.with_preview_result": "b2cf82a9c155618c"
         },
         "no_behaviour_change": {
-          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result. Claiming a preview also cancels the pending previews with the same tool, port, project and plan, so an apply can be refused in one more case. The commands sent, their order and values, and the read-back are unchanged; so is what a preview reads and returns.",
           "changed": {
+            "tools.write_previews.PreviewTokens": "25f5fb305079bb5a",
+            "tools.write_previews.apply_preview": "567fa32ec11fefe0",
             "tools.write_previews.project_identity": "5358caad46f559bd"
           },
           "added": {
+            "tools.write_previews.ALREADY_APPLIED": "7af8c0d12c9dfb75",
+            "tools.write_previews.MAX_CANCELLED_PREVIEWS": "658bb5d3abefcbfc",
+            "tools.write_previews._identical": "312a39cb972d2634",
             "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
           }
         }
@@ -445,11 +460,16 @@
           "versions.require_facade_tapir": "3b1e78a8d87ff518"
         },
         "no_behaviour_change": {
-          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result. Claiming a preview also cancels the pending previews with the same tool, port, project and plan, so an apply can be refused in one more case. The commands sent, their order and values, and the read-back are unchanged; so is what a preview reads and returns.",
           "changed": {
+            "tools.write_previews.PreviewTokens": "25f5fb305079bb5a",
+            "tools.write_previews.apply_preview": "567fa32ec11fefe0",
             "tools.write_previews.project_identity": "5358caad46f559bd"
           },
           "added": {
+            "tools.write_previews.ALREADY_APPLIED": "7af8c0d12c9dfb75",
+            "tools.write_previews.MAX_CANCELLED_PREVIEWS": "658bb5d3abefcbfc",
+            "tools.write_previews._identical": "312a39cb972d2634",
             "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
           }
         }
@@ -625,11 +645,16 @@
           "tools.write_previews.with_preview_result": "b2cf82a9c155618c"
         },
         "no_behaviour_change": {
-          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result. Claiming a preview also cancels the pending previews with the same tool, port, project and plan, so an apply can be refused in one more case. The commands sent, their order and values, and the read-back are unchanged; so is what a preview reads and returns.",
           "changed": {
+            "tools.write_previews.PreviewTokens": "25f5fb305079bb5a",
+            "tools.write_previews.apply_preview": "567fa32ec11fefe0",
             "tools.write_previews.project_identity": "5358caad46f559bd"
           },
           "added": {
+            "tools.write_previews.ALREADY_APPLIED": "7af8c0d12c9dfb75",
+            "tools.write_previews.MAX_CANCELLED_PREVIEWS": "658bb5d3abefcbfc",
+            "tools.write_previews._identical": "312a39cb972d2634",
             "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
           }
         }
@@ -945,11 +970,16 @@
           "tools.write_previews.with_preview_result": "b2cf82a9c155618c"
         },
         "no_behaviour_change": {
-          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result. Claiming a preview also cancels the pending previews with the same tool, port, project and plan, so an apply can be refused in one more case. The commands sent, their order and values, and the read-back are unchanged; so is what a preview reads and returns.",
           "changed": {
+            "tools.write_previews.PreviewTokens": "25f5fb305079bb5a",
+            "tools.write_previews.apply_preview": "567fa32ec11fefe0",
             "tools.write_previews.project_identity": "5358caad46f559bd"
           },
           "added": {
+            "tools.write_previews.ALREADY_APPLIED": "7af8c0d12c9dfb75",
+            "tools.write_previews.MAX_CANCELLED_PREVIEWS": "658bb5d3abefcbfc",
+            "tools.write_previews._identical": "312a39cb972d2634",
             "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
           }
         }
@@ -1018,11 +1048,16 @@
           "tools.write_previews.with_preview_result": "b2cf82a9c155618c"
         },
         "no_behaviour_change": {
-          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result. Claiming a preview also cancels the pending previews with the same tool, port, project and plan, so an apply can be refused in one more case. The commands sent, their order and values, and the read-back are unchanged; so is what a preview reads and returns.",
           "changed": {
+            "tools.write_previews.PreviewTokens": "25f5fb305079bb5a",
+            "tools.write_previews.apply_preview": "567fa32ec11fefe0",
             "tools.write_previews.project_identity": "5358caad46f559bd"
           },
           "added": {
+            "tools.write_previews.ALREADY_APPLIED": "7af8c0d12c9dfb75",
+            "tools.write_previews.MAX_CANCELLED_PREVIEWS": "658bb5d3abefcbfc",
+            "tools.write_previews._identical": "312a39cb972d2634",
             "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
           }
         }
@@ -2206,11 +2241,15 @@
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
         },
         "no_behaviour_change": {
-          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result. Claiming a preview also cancels the pending previews with the same tool, port, project and plan, so an apply can be refused in one more case. The commands sent, their order and values, and the read-back are unchanged; so is what a preview reads and returns.",
           "changed": {
+            "tools.write_previews.PreviewTokens": "25f5fb305079bb5a",
             "tools.write_previews.project_identity": "5358caad46f559bd"
           },
           "added": {
+            "tools.write_previews.ALREADY_APPLIED": "7af8c0d12c9dfb75",
+            "tools.write_previews.MAX_CANCELLED_PREVIEWS": "658bb5d3abefcbfc",
+            "tools.write_previews._identical": "312a39cb972d2634",
             "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
           }
         }
@@ -2255,11 +2294,15 @@
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
         },
         "no_behaviour_change": {
-          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result. Claiming a preview also cancels the pending previews with the same tool, port, project and plan, so an apply can be refused in one more case. The commands sent, their order and values, and the read-back are unchanged; so is what a preview reads and returns.",
           "changed": {
+            "tools.write_previews.PreviewTokens": "25f5fb305079bb5a",
             "tools.write_previews.project_identity": "5358caad46f559bd"
           },
           "added": {
+            "tools.write_previews.ALREADY_APPLIED": "7af8c0d12c9dfb75",
+            "tools.write_previews.MAX_CANCELLED_PREVIEWS": "658bb5d3abefcbfc",
+            "tools.write_previews._identical": "312a39cb972d2634",
             "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
           }
         }
@@ -2333,11 +2376,15 @@
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
         },
         "no_behaviour_change": {
-          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result. Claiming a preview also cancels the pending previews with the same tool, port, project and plan, so an apply can be refused in one more case. The commands sent, their order and values, and the read-back are unchanged; so is what a preview reads and returns.",
           "changed": {
+            "tools.write_previews.PreviewTokens": "25f5fb305079bb5a",
             "tools.write_previews.project_identity": "5358caad46f559bd"
           },
           "added": {
+            "tools.write_previews.ALREADY_APPLIED": "7af8c0d12c9dfb75",
+            "tools.write_previews.MAX_CANCELLED_PREVIEWS": "658bb5d3abefcbfc",
+            "tools.write_previews._identical": "312a39cb972d2634",
             "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
           }
         }
@@ -2377,11 +2424,15 @@
           "versions.require_facade_tapir": "3b1e78a8d87ff518"
         },
         "no_behaviour_change": {
-          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result. Claiming a preview also cancels the pending previews with the same tool, port, project and plan, so an apply can be refused in one more case. The commands sent, their order and values, and the read-back are unchanged; so is what a preview reads and returns.",
           "changed": {
+            "tools.write_previews.PreviewTokens": "25f5fb305079bb5a",
             "tools.write_previews.project_identity": "5358caad46f559bd"
           },
           "added": {
+            "tools.write_previews.ALREADY_APPLIED": "7af8c0d12c9dfb75",
+            "tools.write_previews.MAX_CANCELLED_PREVIEWS": "658bb5d3abefcbfc",
+            "tools.write_previews._identical": "312a39cb972d2634",
             "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
           }
         }
@@ -2522,11 +2573,15 @@
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
         },
         "no_behaviour_change": {
-          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result. Claiming a preview also cancels the pending previews with the same tool, port, project and plan, so an apply can be refused in one more case. The commands sent, their order and values, and the read-back are unchanged; so is what a preview reads and returns.",
           "changed": {
+            "tools.write_previews.PreviewTokens": "25f5fb305079bb5a",
             "tools.write_previews.project_identity": "5358caad46f559bd"
           },
           "added": {
+            "tools.write_previews.ALREADY_APPLIED": "7af8c0d12c9dfb75",
+            "tools.write_previews.MAX_CANCELLED_PREVIEWS": "658bb5d3abefcbfc",
+            "tools.write_previews._identical": "312a39cb972d2634",
             "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
           }
         }
@@ -2741,11 +2796,15 @@
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
         },
         "no_behaviour_change": {
-          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result. Claiming a preview also cancels the pending previews with the same tool, port, project and plan, so an apply can be refused in one more case. The commands sent, their order and values, and the read-back are unchanged; so is what a preview reads and returns.",
           "changed": {
+            "tools.write_previews.PreviewTokens": "25f5fb305079bb5a",
             "tools.write_previews.project_identity": "5358caad46f559bd"
           },
           "added": {
+            "tools.write_previews.ALREADY_APPLIED": "7af8c0d12c9dfb75",
+            "tools.write_previews.MAX_CANCELLED_PREVIEWS": "658bb5d3abefcbfc",
+            "tools.write_previews._identical": "312a39cb972d2634",
             "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
           }
         }
@@ -2799,11 +2858,15 @@
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
         },
         "no_behaviour_change": {
-          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result. Claiming a preview also cancels the pending previews with the same tool, port, project and plan, so an apply can be refused in one more case. The commands sent, their order and values, and the read-back are unchanged; so is what a preview reads and returns.",
           "changed": {
+            "tools.write_previews.PreviewTokens": "25f5fb305079bb5a",
             "tools.write_previews.project_identity": "5358caad46f559bd"
           },
           "added": {
+            "tools.write_previews.ALREADY_APPLIED": "7af8c0d12c9dfb75",
+            "tools.write_previews.MAX_CANCELLED_PREVIEWS": "658bb5d3abefcbfc",
+            "tools.write_previews._identical": "312a39cb972d2634",
             "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
           }
         }
