@@ -186,3 +186,27 @@ def test_a_blocking_drawing_without_a_name_gets_the_one_of_its_view(m):
 def test_bad_grid_settings_are_refused(m, bad):
     with pytest.raises(ArchicadDataError, match="rows|gap"):
         preview(m, **bad)
+
+
+# ---- one judgement for the cells and for the check after the write
+
+def test_any_real_overlap_blocks_a_cell_or_is_reported(m):
+    """0.05 mm of overlap with no gap set, first against the cell, then against a drawing wider than its cell."""
+    one = {"columns": 1, "rows": 1, "column_gap_m": 0, "row_gap_m": 0}
+    draw(m, 600, 0.24995, 0.0, 0.4, 0.1)
+    assert preview(m, ("1",), cell_width_m=0.25, **one)["plan"] == []
+    p = preview(m, ("1",), cell_width_m=0.2, **one)  # the new drawing is 0.25 wide
+    assert apply(m, p)["overlaps"] == [["1 1F", f"already on the layout: {g(600)}"]]
+
+
+def test_a_gap_a_little_too_small_blocks_a_cell_or_is_reported(m):
+    draw(m, 600, 0.25995, 0.0, 0.4, 0.1)  # 9.95 mm beside a drawing or cell that ends at 0.25
+    assert preview(m, ("1",), columns=1, rows=1, cell_width_m=0.25)["plan"] == []
+    out = apply(m, preview(m, ("1",), columns=1, rows=1, cell_width_m=0.2))
+    assert out["overlaps"] == [] and out["too_close"] == [["1 1F", f"already on the layout: {g(600)}"]]
+
+
+def test_exact_gaps_and_touching_new_drawings_are_no_finding(m):
+    draw(m, 600, 0.51, 0.0, 0.6, 0.1)  # exactly 10 mm beside the second new drawing
+    out = apply(m, preview(m, rows=1, cell_width_m=0.25))
+    assert out["overlaps"] == out["too_close"] == []

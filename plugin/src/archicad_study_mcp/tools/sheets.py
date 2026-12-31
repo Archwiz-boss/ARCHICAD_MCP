@@ -34,7 +34,7 @@ VIEW_TYPES = {"StoryItem", "SectionItem", "ElevationItem", "InteriorElevationIte
 MAX_ITEMS = 200
 WRITE_BATCH = 50
 MAX_CELLS = 1000
-OVERLAP_TOL = 1e-4  # paper metres; touching edges are not an overlap
+ROUNDING_M = 1e-6  # paper metres (0.001 mm): rounding of coordinates only, so that touching edges are no overlap
 # Spacing between drawings recorded upstream (auto-sheet-layout.md, to be verified by the user): rows 15 mm, columns 10 mm
 ROW_GAP_M, COLUMN_GAP_M = 0.015, 0.01
 DIMENSION_TOL = 1e-5  # metres (0.01 mm); GetDimensionData gives metres, not rounded to the displayed decimals
@@ -181,10 +181,11 @@ def _existing_drawings(gw, port, label: str, database: str) -> list[dict]:
     return out
 
 
-def _blocks(cell: dict, box: dict, row_gap_m: float, column_gap_m: float) -> bool:
-    """Whether a drawing overlaps a cell or is closer to it than both gaps, as upstream spaces its drawings."""
-    return (min(cell["xMax"], box["xMax"]) - max(cell["xMin"], box["xMin"]) > OVERLAP_TOL - column_gap_m
-            and min(cell["yMax"], box["yMax"]) - max(cell["yMin"], box["yMin"]) > OVERLAP_TOL - row_gap_m)
+def _conflict(a: dict, b: dict, row_gap_m: float = 0.0, column_gap_m: float = 0.0) -> bool:
+    """Whether two extents overlap or are closer than both gaps, as upstream spaces its drawings. Without gaps: whether
+    they overlap. The preview uses it for the cells and the apply for the drawings read back."""
+    return (min(a["xMax"], b["xMax"]) - max(a["xMin"], b["xMin"]) > ROUNDING_M - column_gap_m
+            and min(a["yMax"], b["yMax"]) - max(a["yMin"], b["yMin"]) > ROUNDING_M - row_gap_m)
 
 
 def build_place_views_plan(gw, port, layout: str, views: list[str], columns: int = 2, cell_width_m: float = 0.3,
@@ -230,7 +231,7 @@ def build_place_views_plan(gw, port, layout: str, views: list[str], columns: int
             break
         x, y = origin_x_m + c * cell_width_m, origin_y_m + (rows - 1 - r) * cell_height_m
         cell = {"xMin": x, "yMin": y, "xMax": x + cell_width_m, "yMax": y + cell_height_m}
-        blocking = [e for e in existing if _blocks(cell, e["bounds"], row_gap_m, column_gap_m)]
+        blocking = [e for e in existing if _conflict(cell, e["bounds"], row_gap_m, column_gap_m)]
         if blocking:
             skipped.append({"cell": [r, c], "position_m": {"x": x, "y": y}, "blocked_by": [shown(e) for e in blocking]})
             continue
@@ -251,16 +252,21 @@ def build_place_views_plan(gw, port, layout: str, views: list[str], columns: int
             "plan_token": token}, existing
 
 
-def _overlaps(named: list[tuple[str, dict | None]], new: int) -> list[list[str]]:
-    """Overlapping pairs in which at least one drawing is among the first `new` ones."""
-    hits = []
+def _pair_conflicts(named: list[tuple[str, dict | None]], new: int, row_gap_m: float,
+                    column_gap_m: float) -> tuple[list[list[str]], list[list[str]]]:
+    """Overlapping pairs and pairs that are only too close, each with at least one of the first `new` drawings. The gaps
+    count between a new drawing and an older one; the cells alone space the new ones from each other."""
+    overlaps, close = [], []
     for i in range(min(new, len(named))):
         for j in range(i + 1, len(named)):
             a, b = named[i][1], named[j][1]
-            if a and b and min(a["xMax"], b["xMax"]) - max(a["xMin"], b["xMin"]) > OVERLAP_TOL \
-                    and min(a["yMax"], b["yMax"]) - max(a["yMin"], b["yMin"]) > OVERLAP_TOL:
-                hits.append([named[i][0], named[j][0]])
-    return hits
+            if not a or not b:
+                continue
+            if _conflict(a, b):
+                overlaps.append([named[i][0], named[j][0]])
+            elif j >= new and _conflict(a, b, row_gap_m, column_gap_m):
+                close.append([named[i][0], named[j][0]])
+    return overlaps, close
 
 
 def preview_place_views_impl(gw, port, layout, views, columns=2, cell_width_m=0.3, cell_height_m=0.2,
@@ -332,10 +338,12 @@ def apply_place_views_impl(gw, port, plan_token_: str) -> dict:
         now = ac.restore_window(gw, port, window, story)  # placing drawings leaves the layout in front
         names = [r["view"] for r, _ in created] + [f"already on the layout: {g}" for g in before]
         unread = [n for n, b in zip(names, boxes) if b is None]
+        gaps = p["grid"]["gaps_m"]
+        overlaps, close = _pair_conflicts(list(zip(names, boxes)), len(created), gaps["row"], gaps["column"])
         return with_preview_result({"layout": p["layout"]["label"], "attempted": len(p["plan"]),
                 "created": [{"view": r["view"], "drawing_guid": gid} for r, gid in created],
                 "write_failed": failed, "read_back_mismatch": mismatched, "unplaced": p["unplaced"],
-                "overlaps": _overlaps(list(zip(names, boxes)), len(created)),
+                "overlaps": overlaps, "too_close": close,
                 "window_in_front": now, "drawings_already_on_layout": len(before), "size_unreadable": unread,
                 "success": not failed and not mismatched,
                 "note": undo_note(wrote, WRITE_BATCH, "drawings") +
