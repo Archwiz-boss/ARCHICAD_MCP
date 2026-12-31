@@ -197,9 +197,9 @@ def test_a_date_that_cannot_be_understood_is_in_the_note(model, data, held):
     assert apply(model, out, approved_unparsed_validity=[out["unparsed_validity"][0]["approval_id"]])["success"]
 
 
-def test_each_element_requires_its_own_unparsed_approval(model):
-    for n in (1, 2):
-        model.elements[g(n)]["props"][UNTIL] = "next year"
+def test_each_distinct_unparsed_group_requires_approval(model):
+    model.elements[g(1)]["props"][UNTIL] = "next year"
+    model.elements[g(2)]["props"][UNTIL] = "someday"
     out = preview(model, {"Mat1": {"Name": "Board"}}, (1, 2))
     approvals = [row["approval_id"] for row in out["unparsed_validity"]]
     assert len(set(approvals)) == 2
@@ -208,6 +208,34 @@ def test_each_element_requires_its_own_unparsed_approval(model):
             apply(model, out, approved_unparsed_validity=wrong)
     assert not model.writes
     assert apply(model, out, approved_unparsed_validity=approvals)["success"]
+
+
+@pytest.mark.parametrize("source", ["input", "element"])
+def test_unparsed_group_binds_hidden_elements_and_the_judging_date(model, source):
+    ids = list(range(10, 310))
+    for n in ids:
+        model.add_element(g(n), "Wall", 0, {}, {CERT: "GBM-OLD", NAME: "Board", UNTIL: "next year"})
+    data = {"ValidUntil": "next year"} if source == "input" else {"Name": "New name"}
+    slots = {"Mat1": data}
+    original = preview(model, slots, ids, as_of=FUTURE)
+    row, = original["unparsed_validity"]
+    assert row == {"slot": "Mat1", "cert_no": "GBM-OLD", "valid_until": "next year", "source": source,
+                   "approval_id": row["approval_id"], "elements": 300, "guids": list(map(g, ids[:50])),
+                   "guids_omitted": 250}
+    for elements, date in ((ids[:-1], FUTURE), (ids, "2998-01-01")):
+        updated = preview(model, slots, elements, as_of=date)
+        assert updated["unparsed_validity"][0]["guids"] == row["guids"]
+        with pytest.raises(ArchicadDataError, match="Unparsed validity"):
+            apply(model, updated, approved_unparsed_validity=[row["approval_id"]])
+    assert not model.writes
+    assert apply(model, original, approved_unparsed_validity=[row["approval_id"]])["success"]
+
+
+def test_unparsed_input_date_groups_by_certificate_already_on_the_elements(model):
+    model.elements[g(2)]["props"][CERT] = "GBM-OTHER"
+    out = preview(model, {"Mat1": {"ValidUntil": "next year"}}, (1, 2))
+    assert [(row["cert_no"], row["guids"]) for row in out["unparsed_validity"]] == [
+        ("GBM-OLD", [g(1)]), ("GBM-OTHER", [g(2)])]
 
 
 def test_unparsed_approval_does_not_approve_expired_dates(model):

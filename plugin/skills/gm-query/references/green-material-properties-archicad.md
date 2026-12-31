@@ -79,7 +79,7 @@ Archicad 自訂屬性必須指定適用的分類，這要依專案的分類系�
 | 兩邊都沒有 | 無法判定 | 列 `unknown_validity`，原因 `empty`（沒填）或 `not_available`（沒有這個屬性） |
 
 - `unknown_validity` 是**效期不明**的標章：寫入後沒有效期，或留著的效期屬於別張標章。`element_valid_until`、`element_cert_no` 是元件上原有的效期與證號。
-- `unknown_validity` 只提示。對 `unparsed_validity`，優先請使用者依證書更正後重預覽。保留原文時，逐筆請使用者核准，將對應的 ID 傳給 `approved_unparsed_validity`。此參數與過期標章核准 `allow_expired` 各自確認。
+- `unknown_validity` 只提示。對 `unparsed_validity`，先請使用者依證書更正後重預覽。槽位、證號、效期原文與來源相同的列為一筆，附元件總數、前 50 個 GUID 與未列數量。保留原文時，逐筆取得核准並將 ID 傳給 `approved_unparsed_validity`。核准 ID 綁定該筆全部元件與判定日，與過期核准 `allow_expired` 各自確認。
 - 證號比對只去掉前後空白，其他寫法不同就當成不同證號。
 - 元件上既有的效期或證號**讀取失敗**時不發 `plan_token`：可能有過期標章沒被看到。
 - 判定用到的既有值也綁在憑證裡；預覽後有變動，套用就拒絕。

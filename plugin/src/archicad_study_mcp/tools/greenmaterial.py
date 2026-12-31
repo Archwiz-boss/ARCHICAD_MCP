@@ -258,12 +258,14 @@ def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today
     no date after the write (none on either side, or the write empties it) and those whose date was entered for another
     certificate number. validity_read holds every value that was used."""
     expired, unknown, read = [], [], {}
-    unparsed = []
+    unparsed_groups: dict[tuple, list[str]] = defaultdict(list)
 
-    def add_unparsed(guid, entry):
-        approval = plan_token("gm-unparsed", guid, entry, today.isoformat())
-        unparsed.append(entry | {"approval_id": approval, "elements": 1, "guids": [guid]})
+    def add_unparsed(guid, slot, number, text, source):
+        cert = str(number).strip() if not _blank(number) else None
+        unparsed_groups[slot, cert, text, source].append(guid)
+
     asking = []
+    input_unparsed = {}
     for slot, data in licences.items():
         if _blank(data.get("ValidUntil")):
             asking.append(slot)
@@ -271,11 +273,11 @@ def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today
         end = parse_valid_until(data["ValidUntil"])
         entry = {"slot": slot, "cert_no": data.get("CertNo"), "valid_until": data["ValidUntil"]}
         if end is None:
-            for guid in guids:
-                add_unparsed(guid, entry | {"source": "input"})
+            input_unparsed[slot] = str(data["ValidUntil"])
         elif end < today:
             expired.append(entry)
     names = [f"{PREFIX}{slot}_{f}" for slot in asking for f in ("ValidUntil", "CertNo")]
+    names.extend(f"{PREFIX}{slot}_CertNo" for slot in input_unparsed if "CertNo" not in licences[slot])
     if names and guids:
         have = _custom_props(gw, port)
         there = [n for n in names if n in have]
@@ -290,6 +292,12 @@ def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today
                 elif "error" not in cell and cell.get("value") is None and not cell.get("undefined"):
                     cell = {"error": "Archicad gave neither a value nor an error"}
                 read[guid, n] = cell
+    for slot, text in input_unparsed.items():
+        data = licences[slot]
+        for guid in guids:
+            held = read.get((guid, f"{PREFIX}{slot}_CertNo"), {})
+            number = data.get("CertNo", held.get("value"))
+            add_unparsed(guid, slot, number, text, "input")
     groups: dict[tuple, tuple[list, dict, list[str]]] = {}  # one entry for the elements that have the same data
     for slot in asking:
         data = licences[slot]
@@ -312,7 +320,7 @@ def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today
             elif "ValidUntil" in data:  # blank, and written over the date
                 found, why = unknown, {"reason": "erased", "element_valid_until": text}
             elif end is None:
-                add_unparsed(guid, {"slot": slot, "cert_no": number} | why)
+                add_unparsed(guid, slot, number, text, "element")
                 continue
             elif "CertNo" in data and "error" not in held and not _same_number(number, old_number):
                 found, why = unknown, {"reason": "other_certificate", "element_valid_until": text,
@@ -323,6 +331,13 @@ def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today
             groups.setdefault((id(found), *entry.items()), (found, entry, []))[2].append(guid)
     for found, entry, on in groups.values():
         found.append(entry | {"elements": len(on), "guids": on[:SHOWN_ELEMENTS]})
+    unparsed = []
+    for key, guids in unparsed_groups.items():
+        slot, cert, text, source = key
+        approval = plan_token("gm-unparsed", key, sorted(guids), today.isoformat())
+        unparsed.append({"slot": slot, "cert_no": cert, "valid_until": text, "source": source,
+                         "approval_id": approval, "elements": len(guids), "guids": guids[:SHOWN_ELEMENTS],
+                         "guids_omitted": max(0, len(guids) - SHOWN_ELEMENTS)})
     return {"expired_licences": expired, "unparsed_validity": unparsed, "unknown_validity": unknown,
             "validity_read": read}
 
@@ -574,7 +589,8 @@ def preview_green_material_write_impl(gw, port, element_guids, certified=None, r
                 + (" The validity of some licences is unknown after this write (unknown_validity): there is no date, "
                    "this write empties it, or the date on the element was entered for another certificate number. Tell "
                    "the user before asking them to confirm." if p["unknown_validity"] else "")
-                + (" Ask the user to explicitly approve each row in unparsed_validity before applying. Never approve "
+                + (" Show the user each unparsed_validity group and its element count. Ask them to explicitly approve "
+                   "each group before applying. Never approve "
                    "on their behalf. Pass each approved approval_id in approved_unparsed_validity." if p["unparsed_validity"] else "")
                 + SINGLE_USE_NOTE}
 
@@ -645,7 +661,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         ..., "ValidUntil": ...}, ...}; fields per GM schema v5. Tapir dryRun; flags expired licences. A slot written
         without ValidUntil is judged by the date the element holds, unless replacement clears it. Replacing an
         existing certificate clears that slot's omitted fields (cleared_fields shows their old values).
-        Report unknown_validity and obtain explicit approval for each unparsed_validity row.
+        Report unknown_validity and obtain explicit approval for each unparsed_validity group (same slot, certificate,
+        original date text and source). Each approval_id binds all affected elements and the judging date.
         as_of may not be before today. plan_token is null when the current value of a field to write
         or to judge validity by cannot be read (unreadable_fields)."""
         return preview_green_material_write_impl(gateway_provider(), port, element_guids, certified, recycled_ratio,
