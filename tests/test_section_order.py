@@ -1,5 +1,7 @@
 """Section numbers follow the walls in plan: left to right, then top to bottom."""
 
+from pathlib import Path
+
 import pytest
 
 from archicad_study_mcp.archicad.common import ArchicadDataError
@@ -143,3 +145,13 @@ def test_no_tolerance_compares_the_raw_x_of_the_openings_too():
     plumb = preview(model({1: ("W", (0, 0), (0, 10))}, {1: [2.0, 7.0]}), mode="perpendicular", column_tolerance_m=0)
     assert [s["openings"] for s in lean["plan"]] == [[g(100)], [g(101)]]
     assert [s["openings"] for s in plumb["plan"]] == [[g(101)], [g(100)]]
+
+
+def test_a_trapezoid_wall_is_skipped_and_the_method_says_so():
+    m = model({1: ("T", (0, 0), (4, 0)), 2: ("W", (5, 0), (9, 0))})
+    m.elements[g(1)]["details"]["geometryType"] = "Trapez"
+    p = preview(m)
+    assert p["skipped"] == [{"wall": "T", "reason": "not a straight wall"}]
+    assert [(s["name"], s["wall"]) for s in p["plan"]] == [("WS-01", "W")]
+    method = (Path(__file__).parents[1] / "domain" / "wall-section-batch-archicad.md").read_text(encoding="utf-8")
+    assert "梯形以外" not in method and "弧牆、梯形牆、多邊形牆" in method

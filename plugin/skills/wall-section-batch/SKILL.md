@@ -27,4 +27,4 @@ Method: `references/wall-section-batch-archicad.md`.
 ## Never
 
 - Apply with name conflicts or without a preview the user saw.
-- Promise sections for curved or hotlinked walls.
+- Promise sections for curved, trapezoid, polygonal or hotlinked walls.

@@ -27,7 +27,7 @@ metadata:
 ## 範圍
 
 - 一次一層樓；只處理**有宿主開口**的牆，可用開口元件名稱關鍵字（例如「套管」）或指定牆 GUID 縮小範圍。
-- 只處理直牆。弧牆、梯形以外的多邊形牆、熱連結內的牆列為 skipped。
+- 只處理一般直牆（`Straight`）。弧牆、梯形牆、多邊形牆、熱連結內的牆有開口時列為 skipped，不編號。
 
 ## 命名
 
@@ -103,7 +103,7 @@ metadata:
 | 左右裁切：整道牆段（分割時以間隙中點切分）；不自動裁切時兩端各加 `500` mm | `approximate` 牆兩端各加 `margin_m`（預設 0.3 m） | 原因不明 | |
 | 上下裁切：當層減 `150` mm 到上一層加 `150` mm，沒有上一層時取當層加 `4` m（上游記錄的檢討值（須核驗））；不自動裁切時為牆高上下加 `200` mm | `approximate` 牆底與牆頂上下各 `height_margin_m`（預設 0.5 m） | 原因不明 | |
 | 比例 `1:50`（`scale`） | `unsupported` 沒有比例參數 | 還沒做 | 剖面沿用 Archicad 的預設。 |
-| 只要有位置線的牆都處理，弧牆沒有另外排除 | `approximate` 只處理 `Straight` 的牆，其他列為 skipped | 刻意改 | 出處：本檔「範圍」段。梯形牆實際上也被略過，和該段「梯形以外的多邊形牆」的寫法不符。 |
+| 只要有位置線的牆都處理，弧牆沒有另外排除 | `approximate` 只處理 `Straight` 的牆，其他列為 skipped | 刻意改 | 出處：本檔「範圍」段。 |
 | 呼叫後直接建立 | `direct` 先預覽座標與名稱，確認後用單次 `plan_token` 建立 | 刻意改 | 本專案寫入工具的共同規則，見 `write-preview-archicad.md`。 |
 | 單一 Transaction 建立全部剖面 | `approximate` 每 50 個一批，每批是一個復原步驟；其他附加元件可能另加復原步驟 | 軟體不同 | Revit 的 Transaction 沒有對應，見本檔「關卡」段。 |
 | Step 5：回報檢查幾面牆、幾面有開孔、建立幾個、命名範圍 | `approximate` 回報 `plan`、`skipped`、`created`、`write_failed`、`read_back_missing` | 原因不明 | 沒有開孔的牆直接不列，看不出檢查了幾面牆。 |
