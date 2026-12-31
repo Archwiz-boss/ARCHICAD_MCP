@@ -31,6 +31,7 @@ SEVERAL_PARTNERS = "could pair with more than one line"
 UNPAIRED = "no partner"
 END_CAP = "end cap"
 SHORT = "too short"
+NOT_PARALLEL = "the two sides are not parallel"
 
 
 def _angle_gap(a: float, b: float) -> float:
@@ -411,7 +412,12 @@ def find_double_lines(segments, min_width=MIN_WIDTH_M, max_width=MAX_WIDTH_M, mi
             side_ids.append(sorted(x for k in members for x in lines[k]["ids"]))
         ends_at = [f.xy(u, (f.across(p["low"], u) + f.across(p["high"], u)) / 2)
                    for u, p in ((lo, pieces[0]), (hi, pieces[-1]))]
-        ends_at.sort(key=lambda pt: (round(pt[0], 6), round(pt[1], 6)))
+        turn = pieces[0]["gap"] / abs(f.across(pieces[0]["high"], (pieces[0]["lo"] + pieces[0]["hi"]) / 2)
+                                      - f.across(pieces[0]["low"], (pieces[0]["lo"] + pieces[0]["hi"]) / 2))
+        widths = [turn * abs(f.across(p["high"], u) - f.across(p["low"], u)) for u, p in ((lo, pieces[0]), (hi, pieces[-1]))]
+        if [round(v, 6) for v in ends_at[0]] > [round(v, 6) for v in ends_at[1]]:
+            ends_at.reverse()
+            widths.reverse()
         row = {"start": _xy(ends_at[0]), "end": _xy(ends_at[1]), "width": round(pieces[0]["gap"], 6),
                "direction": direction_of(angle_of(*ends_at)), "lines": side_ids}
         if any(p["near_others"] for p in pieces):
@@ -423,6 +429,11 @@ def find_double_lines(segments, min_width=MIN_WIDTH_M, max_width=MAX_WIDTH_M, mi
             not_built[SMALL_RECTANGLE].append(row)
         elif n in walls:
             not_built[WALL_CORNER].append(row)
+        elif math.dist(*ends_at) < min_length - EPS:
+            not_built[SHORT].append(row)
+        elif max(widths) - min(widths) > WIDTH_TOL_M + EPS:
+            del row["width"]  # it has none; the user has to give one
+            not_built[NOT_PARALLEL].append(row | {"drawn_widths": [round(w, 6) for w in widths]})
         else:
             built.append(row)
     for n in sorted(reported):

@@ -79,10 +79,21 @@ def test_the_overlap_must_be_more_than_the_limit(read, overlap, found):
 
 @pytest.mark.parametrize("off, found", [(0.4, 1), (0.6, 0)])
 def test_parallel_within_half_a_degree(read, off, found):
-    y = 300 + 6000 * math.tan(math.radians(off))
-    drawing = Drawing().line((0, 0), (6000, 0)).line((0, 300), (6000, y))
+    y = 300 + 400 * math.tan(math.radians(off))
+    drawing = Drawing().line((0, 0), (400, 0)).line((0, 300), (400, y))
     assert read(drawing)["count"] == found
     assert read(drawing, parallel_tolerance_deg=1.0)["count"] == 1
+
+
+@pytest.mark.parametrize("wider, found", [(5, 1), (6, 0), (140, 0)])
+def test_a_beam_that_is_wider_at_one_end_is_listed(read, wider, found):
+    """The same 5 mm as between the drawn width and the table. No single width: the row gives both."""
+    out = read(Drawing().line((0, 0), (20000, 0)).line((0, 300), (20000, 300 + wider)))
+    assert out["count"] == found
+    if not found:
+        assert left(out) == {bl.NOT_PARALLEL: 1}
+        row, = out["not_built"][0]["rows"]
+        assert row["drawn_widths"] == pytest.approx([0.3, 0.3 + wider / 1000], abs=1e-4) and "width" not in row
 
 
 def test_the_limits_can_be_changed(read):
@@ -270,3 +281,8 @@ def test_single_lines_warn_when_they_look_double(read):
 def test_the_warning_counts_lines_with_several_partners(read):
     out = read(Drawing().beam(0, 0, 6000, 300).line((0, 600), (6000, 600)), double_line=False)
     assert "0 pairs" in out["warning"] and "3 more lines" in out["warning"]
+
+
+def test_the_shortest_length_also_holds_for_pairs(read):
+    out = read(Drawing().beam(0, 0, 2000, 300).beam(0, 5000, 3000, 5300), min_length_m=3)
+    assert rows(out) == [(0, 5.15, 3, 5.15, 0.3)] and left(out) == {bl.SHORT: 1}

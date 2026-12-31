@@ -195,12 +195,13 @@ def _listed(not_built: dict[str, list[dict]]) -> list[dict]:
 
 def _double_line_warning(entities, sc: float) -> str | None:
     found = beam_lines.find_double_lines(_straight_segments(entities, sc)[0])
-    pairs = found["beams"] + [r for reason in (beam_lines.WALL_CORNER, beam_lines.SMALL_RECTANGLE)
+    pairs = found["beams"] + [r for reason in (beam_lines.WALL_CORNER, beam_lines.SMALL_RECTANGLE,
+                                                         beam_lines.NOT_PARALLEL)
                               for r in found["not_built"].get(reason, [])]
     unclear = len(found["not_built"].get(beam_lines.SEVERAL_PARTNERS, []))
     if not pairs and not unclear:
         return None
-    widths = sorted(r["width"] for r in pairs)
+    widths = sorted(w for r in pairs for w in r.get("drawn_widths") or [r["width"]])
     apart = f" {widths[0]:g} to {widths[-1]:g} m apart" if widths else ""
     return (f"This layer looks like beams drawn as two lines: {len(pairs)} pairs of parallel lines{apart}, and {unclear} "
             "more lines with several possible partners. Read as single lines, one such beam becomes two. Ask the user, "
