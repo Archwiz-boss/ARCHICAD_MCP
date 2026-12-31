@@ -173,6 +173,8 @@ def test_each_preview_issues_a_fresh_token(tracked_workflow):
     assert apply(plan_token_=first)["success"]
     for guid in (g(1), g(2)):
         gw.elements[guid]["props"][g(20)] = "false"
+    for guid in [k for k, e in gw.elements.items() if e["type"] == "Drawing"]:
+        del gw.elements[guid]  # the first drawings would block the cells of the second preview
     assert apply(plan_token_=second)["success"]
     assert calls == [command, command]
 
@@ -382,9 +384,9 @@ BOUND = {
         "story": "2F", "wall_guids": [g(1)], "position_ratio": 0.4, "favorite_name": "B"}),
     "place_views": (sheets, "CreateDrawings", {
         "layout": "A-101", "views": ["1", "2", "3"], "columns": 2, "cell_width_m": 0.3, "cell_height_m": 0.2,
-        "origin_x_m": 0.02, "origin_y_m": 0.02, "scale": 0.5}, {
+        "origin_x_m": 0.02, "origin_y_m": 0.02, "scale": 0.5, "rows": 2, "row_gap_m": 0.015, "column_gap_m": 0.01}, {
         "layout": "A-102", "views": ["2", "1", "3"], "columns": 3, "cell_width_m": 0.4, "cell_height_m": 0.3,
-        "origin_x_m": 0.03, "origin_y_m": 0.03, "scale": 2.0}),
+        "origin_x_m": 0.03, "origin_y_m": 0.03, "scale": 2.0, "rows": 3, "row_gap_m": 0.02, "column_gap_m": 0.03}),
     "green_material_write": (greenmaterial, "SetPropertyValuesOfElements", {
         "element_guids": [g(1)], "certified": True, "recycled_ratio": 0.3, "acoustic_nrc": 0.5,
         "slots": {"Mat1": {"Name": "A"}}, "as_of": "2099-12-21"}, {
