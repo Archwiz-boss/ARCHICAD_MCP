@@ -31,7 +31,7 @@ EXCEPTIONS = {
 }
 
 # Result fields that start like a tool name. Add a field here when a skill quotes a new one.
-RESULT_FIELDS = {"read_back_m", "read_back_mismatch", "read_back_missing", "read_failed"}
+RESULT_FIELDS = {"read_back_m", "read_back_mismatch", "read_back_missing", "read_failed", "read_first"}
 
 RULES = {
     "name", "desc-length", "desc-verb", "desc-archicad", "desc-access", "desc-trigger",

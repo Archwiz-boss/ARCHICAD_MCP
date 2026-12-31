@@ -212,8 +212,26 @@ def _format_loss_note(paragraphs: list) -> str:
             "live Archicad. Tell the user before they confirm.")
 
 
+def _preview_page_texts(gw, port, search, replace, move_dx_m, move_dy_m, story, case_sensitive, layouts,
+                        worksheets) -> dict:
+    from archicad_study_mcp.tools import page_texts  # it needs sheets, which imports this module
+
+    if story is not None:
+        raise ac.ArchicadDataError("Give either story, for texts in the model, or layouts and worksheets, not both: they are "
+                                   "different texts.")
+    project = project_identity(gw, port)
+    inputs = (search, replace, move_dx_m, move_dy_m, case_sensitive, layouts, worksheets)
+    p, _ = page_texts.build_plan(gw, port, *inputs)
+    token = issue_preview(gw, port, project, "text_edits", inputs, p)
+    out = page_texts.preview_answer(p, replace is not None, bool(move_dx_m or move_dy_m))
+    return out | {"plan_token": token, "note": out["note"] + SINGLE_USE_NOTE}
+
+
 def preview_text_edits_impl(gw, port, search, replace=None, move_dx_m=0.0, move_dy_m=0.0, story=None,
-                            case_sensitive=False) -> dict:
+                            case_sensitive=False, layouts=None, worksheets=None) -> dict:
+    if layouts is not None or worksheets is not None:
+        return _preview_page_texts(gw, port, search, replace, move_dx_m, move_dy_m, story, case_sensitive, layouts,
+                                   worksheets)
     project = project_identity(gw, port)
     inputs = (search, replace, move_dx_m, move_dy_m, story, case_sensitive)
     paragraphs = []
@@ -227,7 +245,11 @@ def preview_text_edits_impl(gw, port, search, replace=None, move_dx_m=0.0, move_
 
 
 def apply_text_edits_impl(gw, port, plan_token_: str) -> dict:
+    from archicad_study_mcp.tools import page_texts  # it needs sheets, which imports this module
+
     with apply_preview(gw, port, plan_token_, "text_edits") as run:
+        if "pages" in run.previewed():
+            return page_texts.apply(run, gw, port)
         p = build_text_plan(gw, port, *run.inputs)
         run.consume(p, writes=len(p["plan"]))
         failed, wrote = [], []
@@ -281,20 +303,29 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         return apply_zone_heights_impl(gateway_provider(), port, plan_token)
 
     def preview_text_edits(port: int, search: str, replace: str | None = None, move_dx_m: float = 0.0,
-                           move_dy_m: float = 0.0, story: str | None = None, case_sensitive: bool = False) -> dict:
+                           move_dy_m: float = 0.0, story: str | None = None, case_sensitive: bool = False,
+                           layouts: list[str] | None = None, worksheets: list[str] | None = None) -> dict:
         """Preview replacing text and/or moving Text elements whose content contains search, on one story or, without
         story, on every story of the project. Texts on layouts, worksheets and other windows are not covered; the
         floor plan or the 3D window has to be in front. Nothing changes. Texts with autotext are not rewritten; texts
         that cannot be read are listed in skipped. Replacing content clears paragraph indents and tab stops and gives
         every paragraph and word the formatting of the whole text; note says so and has to be passed on to the user. A
-        move alone keeps the formatting. Returns the scope and a plan_token."""
+        move alone keeps the formatting. Returns the scope and a plan_token.
+
+        To edit texts on layouts or worksheets instead, name every page in layouts and/or worksheets, by number, name,
+        'number name' or GUID. Only when the user asked for those pages; never guess or add pages. Then no model text is
+        covered, story cannot be given, any window can be in front and none is switched, and Tapir 3.2.0 or later is
+        needed. Moves on layouts are in paper metres (0.001 = 1 mm on the sheet). Master layouts are refused. A text whose
+        formatting would be lost by replacing (several paragraphs, word wrap, mixed formatting, changed character width
+        or spacing) is left out. Pass every line of read_first on to the user before asking them to confirm."""
         return preview_text_edits_impl(gateway_provider(), port, search, replace, move_dx_m, move_dy_m, story,
-                                       case_sensitive)
+                                       case_sensitive, layouts, worksheets)
 
     def apply_text_edits(port: int, plan_token: str) -> dict:
         """Apply the preview from preview_text_edits using its single-use plan_token and the same port.
         Call only after the user confirmed that preview. Refuses if the model changed; checks every per-element
-        result and reads text and position back."""
+        result and reads text and position back. On layouts and worksheets it also refuses if the formatting or the
+        page changed, and reads the formatting back. Never apply again to finish texts that failed."""
         return apply_text_edits_impl(gateway_provider(), port, plan_token)
 
     return add_tools(server, [
