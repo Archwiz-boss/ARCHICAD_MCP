@@ -45,13 +45,14 @@ Offline-tested only: say so before the first apply. No 3D view is needed.
    - Which face: the finish face or the structural face. The user chooses every time; there is no default.
    - On which layers the thin plaster or tile walls are. It differs per project, so never guess or propose a layer name. Check the answer with `list_layers`.
    Already answered for the same project: reuse it and say so in one sentence.
-2. If the user names no layer, go on without `finish_layers` and say that thin finish walls may not be recognised.
-3. Trial first: `preview_room_clear_dimensions(port, story, face, finish_layers, zone_guids=[one GUID], favorite_name)`. Show the clear size in each direction, the two walls or columns, the `exceptions` and the `skipped` directions with reasons, then ask for confirmation. After confirmation: `apply_room_clear_dimensions(port, plan_token)`; ask the user to look at it in Archicad.
+2. `structure` needs `finish_layers`: pass `[]` only when the user says that there are no thin finish walls. For `finish` without a layer, go on without it and say that thin finish walls may not be recognised.
+3. Trial first: `preview_room_clear_dimensions(port, story, face, finish_layers, zone_guids=[one GUID], favorite_name)`. Show the clear size in each direction, the two walls or columns, the `warnings`, the `exceptions` (walls to check as structure are named there) and the `skipped` directions with reasons, then ask for confirmation. After confirmation: `apply_room_clear_dimensions(port, plan_token)`; ask the user to look at it in Archicad.
 4. Preview the whole story (without `zone_guids`; rooms already dimensioned are skipped). Brief preview: number of Zones and dimensions, all `exceptions`, and which Zones or directions are not dimensioned and why. Lists stop at 60 rows: give `_total` and `_omitted`, and say that apply writes all of them.
 5. L-shaped rooms are skipped. Ask for points inside the room if the user wants them, and pass `measure_points={zone_guid: [{"x": ..., "y": ...}]}`.
 6. After confirmation only: `apply_room_clear_dimensions(port, plan_token)`, with only those two arguments. If refused or interrupted, read `references/write-preview-archicad.md`.
 7. Report `status`, then:
    - `mismatch`: list `value_mismatch` and `not_sent`. The dimensions made so far are in the model. Do not apply again before the user decided.
+   - Stopped after the first batch because nothing could be read back: ask the user to look in Archicad before anything else.
    - `unverified`: say "created, not checked" for `value_not_checked` and ask for a check by hand; `write_failed` lists what Archicad refused.
    Relay the Undo presses in `note`.
 

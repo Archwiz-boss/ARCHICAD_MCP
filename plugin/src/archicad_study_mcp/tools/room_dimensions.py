@@ -11,7 +11,8 @@ column, and whether the dimensions follow a moved wall."""
 from __future__ import annotations
 
 import math
-from collections import Counter
+from collections import Counter, defaultdict
+from threading import Lock
 from typing import Callable
 
 from archicad_study_mcp.archicad import common as ac
@@ -23,7 +24,7 @@ from archicad_study_mcp.tools.egress import _body_centres
 from archicad_study_mcp.tools.layers import _layers, _with_official_names
 from archicad_study_mcp.tools.sheets import DIMENSION_TOL, WRITE_BATCH, _guid_text, _pt, _shown, _unit
 from archicad_study_mcp.tools.stories import resolve_story
-from archicad_study_mcp.tools.takeoff import _on_story
+from archicad_study_mcp.tools.takeoff import _on_story, _relations
 from archicad_study_mcp.tools.undo import outcome, undo_note, undo_steps
 from archicad_study_mcp.tools.write_previews import (
     SINGLE_USE_NOTE, PreviewInputError, apply_preview, issue_preview, project_identity, with_preview_result,
@@ -31,10 +32,14 @@ from archicad_study_mcp.tools.write_previews import (
 from archicad_study_mcp.tools.zones import polygon_centroid
 
 FACES = ("finish", "structure")
+# One apply at a time per port, so that the second one sees what the first one wrote.
+_apply_locks: dict[int, Lock] = defaultdict(Lock)
 # API_Base inIndex of the two faces of a wall. Tapir's own checks use 10 and 20, without saying which side is which.
 FACE_INDEX = {"outside": 10, "inside": 20}
 LINE_OFFSET_M = 0.5  # upstream: the dimension line lies 500 mm beside the ray
 EDGE_TOLERANCE_M = 0.1  # set here, not an upstream value: a face farther than this beyond the Zone is another room's
+CONTACT_M = 0.01  # own value: up to this gap two outlines touch (Zone edge and wall, finish wall and wall behind it)
+THIN_WALL_M = 0.05  # own value: a wall up to this thickness is named when it is taken for the structure
 COLUMN_NOTCH_M = 0.01  # a corner of the Zone this close to a column comes from the column, not from the room's shape
 SAME_M = 0.001  # differences up to 1 mm between a Zone, a 3D box and the elements are not mentioned
 PARALLEL = 1e-6  # sine of the angle between two faces that still count as parallel
@@ -247,10 +252,14 @@ def _direction_name(u: tuple[float, float]) -> str:
     return "X" if min(deg, 180 - deg) < 0.01 else "Y" if abs(deg - 90) < 0.01 else f"{deg:.2f} degrees from X"
 
 
-def _first_face(o, u, bodies, zone_edges, structure: bool) -> tuple[dict | None, tuple | None, str | None, float]:
-    """The first body on a ray: (body, edge, why it cannot be used, distance of the Zone edge)."""
-    out = _crossings(o, u, zone_edges)
-    limit = edge_at = out[0][0]
+def _first_face(o, u, bodies, zone_edges, structure: bool, related: set | None
+                ) -> tuple[dict | None, tuple | None, str | None, float, str | None]:
+    """The first body on a ray: (body, edge, why it cannot be used, distance of the Zone edge, finish wall in front).
+
+    A body counts only when it is shown to belong to this room: it stands inside the Zone, or Archicad lists the wall
+    among those that border the Zone (related), or, for a column and for a Zone without such a list, it touches the
+    Zone edge. Behind a finish wall it has to touch that wall."""
+    edge_at = _crossings(o, u, zone_edges)[0][0]
     hits = []
     for body in bodies:
         crossed = [c for edges in body["regions"] for c in _crossings(o, u, edges)]
@@ -259,29 +268,42 @@ def _first_face(o, u, bodies, zone_edges, structure: bool) -> tuple[dict | None,
         near = min(crossed, key=lambda c: c[0])
         hits.append((round(near[0], 6), body["why"] is not None, body["guid"], body, near[1],
                      max(c[0] for c in crossed)))
+    front, back = None, 0.0  # the last finish wall passed, and how far it reaches
     for t, _, _, body, edge, far in sorted(hits, key=lambda h: h[:3]):
-        if t > limit + EDGE_TOLERANCE_M:
+        if t > max(edge_at, back) + EDGE_TOLERANCE_M:
             break
-        if structure and body["finish"]:
-            limit = max(limit, far)
-            continue
         name = f"{body['type']} {body['id']}"
+        if front:
+            if t > back + CONTACT_M:
+                return body, None, (f"{name}, {(t - back) * 1000:.0f} mm behind Wall {front['id']}: there is a gap behind "
+                                    "the finish wall, so what is behind it is not known"), edge_at, front["id"]
+        elif t >= edge_at - SAME_M and not (
+                body["guid"].lower() in related if related is not None and body["type"] == "Wall"
+                else t <= edge_at + CONTACT_M):
+            return body, None, (f"{name}, {(t - edge_at) * 1000:.0f} mm outside the Zone: not shown to be a boundary of "
+                                "this room (open side, or a wall of another room)"), edge_at, None
+        if structure and body["finish"]:
+            front, back = body, max(back, far)
+            continue
+        found = front["id"] if front else None
         if body["why"]:
-            return body, None, f"{name}: {body['why']}", edge_at
+            return body, None, f"{name}: {body['why']}", edge_at, found
         if edge[4] == "end":
-            return body, None, f"{name}: the end of the wall, not a face", edge_at
+            return body, None, f"{name}: the end of the wall, not a face", edge_at, found
         side = _side_vector(edge)
         if abs(side[0] * u[0] + side[1] * u[1]) > SQUARE:
-            return body, None, f"{name}: the face is oblique to this direction", edge_at
-        return body, edge, None, edge_at
+            return body, None, f"{name}: the face is oblique to this direction", edge_at, found
+        return body, edge, None, edge_at, found
+    if front:
+        return None, None, f"Wall {front['id']}: no wall or column behind this finish wall", edge_at, front["id"]
     return None, None, ("no wall or column at the edge of the Zone (open side, or a curtain wall or another kind of "
-                        "element)"), edge_at
+                        "element)"), edge_at, None
 
 
-def _measure(o, u, bodies, zone_edges, structure: bool) -> tuple[dict | None, str | None]:
+def _measure(o, u, bodies, zone_edges, structure: bool, related: set | None) -> tuple[dict | None, str | None]:
     """One dimension through o along u, or why there is none."""
-    (a, ea, why_a, za), (b, eb, why_b, zb) = (_first_face(o, v, bodies, zone_edges, structure)
-                                             for v in ((-u[0], -u[1]), u))
+    (a, ea, why_a, za, fa), (b, eb, why_b, zb, fb) = (_first_face(o, v, bodies, zone_edges, structure, related)
+                                                     for v in ((-u[0], -u[1]), u))
     if why_a or why_b:
         return None, "; ".join(dict.fromkeys(w for w in (why_a, why_b) if w))
     sa, sb = _side_vector(ea), _side_vector(eb)
@@ -306,15 +328,26 @@ def _measure(o, u, bodies, zone_edges, structure: bool) -> tuple[dict | None, st
         ends.append({k: body[k] for k in ("type", "id", "guid", "layer", "thickness_m", "finish")})
     return {"clear_m": round(at[1] - at[0], 6), "zone_m": round(za + zb, 6), "from": ends[0], "to": ends[1],
             "reference_point": _pt(*ref), "direction": {"x": n[0], "y": n[1]}, "witness_points": points,
-            "faces_at": at, "_ends": (a, b)}, None
+            "faces_at": at, "_ends": ((a, fa), (b, fb))}, None
 
 
-def _remarks(row: dict, zone: dict, face: str) -> list[str]:
+NO_FINISH = "no finish wall at this end"
+NOT_CONFIRMED = ("which face of a wall the dimension takes", "dimensions to columns",
+                 "whether the dimensions follow a moved wall", "openings in the walls at the ends")
+
+
+def _remarks(row: dict, zone: dict, face: str, layers_given: bool) -> list[str]:
     out = []
-    for end, body in zip((row["from"], row["to"]), row["_ends"]):
+    for end, (body, front) in zip((row["from"], row["to"]), row["_ends"]):
         name = f"{end['type']} {end['id']}"
-        if face == "finish" and end["finish"] is False:
-            out.append(f"no finish wall at this end: the dimension goes to {name}")
+        if face == "finish" and layers_given and end["finish"] is False:
+            out.append(f"{NO_FINISH}: the dimension goes to {name}")
+        if face == "structure" and end["type"] == "Wall":
+            thin = (end["thickness_m"] or 0.0) <= THIN_WALL_M
+            doubt = [f"it is only {(end['thickness_m'] or 0.0) * 1000:.0f} mm thick"] * thin + [
+                f"{NO_FINISH} in front of it"] * (layers_given and not front)
+            if doubt:
+                out.append(f"check that {name} is the structure: {' and '.join(doubt)}")
         middle = (zone["bottom"] + zone["top"]) / 2
         if body["top"] <= middle or body["bottom"] >= middle:
             out.append(f"{name} covers less than half of the height of the Zone")
@@ -335,26 +368,59 @@ def _match_key(points: list[dict]) -> tuple | None:
     return tuple(sorted(out, key=str))
 
 
-def _existing(gw, port, idx: int) -> tuple[list[tuple], int]:
-    """(attached to, value, direction) of every dimension segment of the story, and how many could not be read."""
-    dims, _, unread = _on_story(gw, port, "Dimension", idx, ["floorIndex"])
-    out = []
+def _existing(gw, port, idx: int) -> tuple[list[dict], int, int]:
+    """The dimension segments of the story, how many dimensions could not be read completely, and how many of those tell
+    nothing about what they are attached to. What a segment does not say is None."""
+    dims, _, blind = _on_story(gw, port, "Dimension", idx, ["floorIndex"])
+    out, partly = [], 0
     for row in _aligned(gw, port, "GetDimensionData", "dimensionsData", dims) if dims else []:
         points = row.get("witnessPoints")
-        if "error" in row or not isinstance(points, list):
-            unread += 1
+        if "error" in row or not isinstance(points, list) or not all(isinstance(p, dict) for p in points):
+            blind += 1
             continue
+        n = row.get("direction") or {}
+        n = (ac.plain_number(n.get("x")), ac.plain_number(n.get("y")))
+        unclear = False
         for a, b in zip(points, points[1:]):
-            key, value = _match_key([a, b]), ac.plain_number(b.get("dimensionValue"))
-            if key and value is not None:
-                out.append((key, value, (row["direction"]["x"], row["direction"]["y"])))
-    return out, unread
+            ends = []
+            for p in (a, b):
+                if guid := _guid_text(p.get("baseElementId") or p.get("elementId")):  # absent: attached to nothing
+                    ends.append((guid, "?" if not isinstance(p.get("line"), bool) or p["line"] and p.get("inIndex") is None
+                                 else p["inIndex"] if p["line"] else None))
+            if len(ends) < 2:
+                continue
+            seg = {"ends": sorted(ends, key=str), "value": ac.plain_number(b.get("dimensionValue")),
+                   "direction": None if None in n else n}
+            unclear |= None in (seg["value"], seg["direction"]) or "?" in (ends[0][1], ends[1][1])
+            out.append(seg)
+        partly += unclear
+    return out, blind + partly, blind
+
+
+def _duplicate(row: dict, existing: list[dict], blind: int) -> str | None:
+    """Why a planned dimension is left out because of an existing one: it is there, or that cannot be excluded."""
+    key, n = _match_key(row["witness_points"]), row["direction"]
+    maybe = blind > 0
+    for seg in existing:
+        if [g for g, _ in seg["ends"]] != [g for g, _ in key] or any(
+                "?" != have != want for (_, have), (_, want) in zip(seg["ends"], key)):
+            continue
+        value, v = seg["value"], seg["direction"]
+        if value is not None and abs(value - row["clear_m"]) > DIMENSION_TOL or \
+                v is not None and abs(v[0] * n["y"] - v[1] * n["x"]) >= 1e-3:
+            continue
+        if value is None or v is None or any(have == "?" for _, have in seg["ends"]):
+            maybe = True
+        else:
+            return "already dimensioned between the same two faces"
+    return ("an existing dimension of this story could not be read completely, so it cannot be excluded that this one is "
+            "already there") if maybe else None
 
 
 def _finish_layers(gw, port, names: list[str] | None) -> tuple[dict, set | None]:
     """Layer names by index, and the indexes of the finish layers: None when the user named none."""
     layers = {r.get("index"): r.get("name") for r in _with_official_names(gw, port, _layers(gw, port))}
-    if not names:
+    if names is None:
         return layers, None
     wanted = {n.strip().casefold(): n for n in names}
     found = {i for i, name in layers.items() if (name or "").strip().casefold() in wanted}
@@ -373,6 +439,10 @@ def build_room_dimension_plan(gw, port, story, face: str | None = None, finish_l
             "face is required and has no default. Ask the user which face to dimension: \"finish\" (the first face from "
             "inside the room, such as a plaster or tile wall drawn on its own) or \"structure\" (the wall behind it). "
             "Ask in the same question on which layers those thin finish walls are (finish_layers).")
+    if face == "structure" and finish_layers is None:
+        raise PreviewInputError(
+            "face \"structure\" needs finish_layers. Ask the user on which layers the thin finish walls (plaster, tiles) "
+            "are drawn, and give the whole names; if the project has no such walls, give an empty list [].")
     st = resolve_story(gw, port, story)
     idx = int(st["index"])
     levels = {int(s["index"]): float(s.get("level") or 0.0) for s in ac.stories(gw, port)}
@@ -392,7 +462,12 @@ def build_room_dimension_plan(gw, port, story, face: str | None = None, finish_l
         if outside := sorted(set(points_of) - asked):
             raise PreviewInputError(f"measure_points names a Zone that is not in zone_guids: {', '.join(outside[:10])}.")
     bodies, left_out = _bodies(gw, port, idx, levels, layers, finish)
-    existing, unread_dims = _existing(gw, port, idx)
+    existing, unread_dims, blind_dims = _existing(gw, port, idx)
+    try:
+        relations = _relations(gw, port, zones, "zoneRelations")
+    except Exception:  # not available in this version, or refused: the distance to the Zone edge decides
+        relations = {}
+    distance_only = 0
     plan, skipped = [], []
     for z in sorted(zones, key=lambda z: (str((rows[z].get("details") or {}).get("numberStr") or ""), z)):
         d = rows[z].get("details") or {}
@@ -422,6 +497,9 @@ def build_room_dimension_plan(gw, port, story, face: str | None = None, finish_l
             continue
         else:
             origins = [polygon_centroid([_pt(*p) for p in outline])]
+        # what Archicad says borders the Zone; None when it says nothing, and then only contact with the edge counts
+        related = {str(ac.guid_of(w)).lower() for w in (relations.get(z) or {}).get("wallParts") or [] if ac.guid_of(w)} or None
+        distance_only += related is None
         zone_edges = geo._flat_edges([_pt(*p) for p in outline], arcs)
         for o in origins:
             at = who | ({"measure_point": _pt(*o)} if given else {})
@@ -434,31 +512,30 @@ def build_room_dimension_plan(gw, port, story, face: str | None = None, finish_l
                 continue
             for u in _directions(outline, arcs):
                 name = _direction_name(u)
-                row, why = _measure(o, u, near, zone_edges, face == "structure")
+                row, why = _measure(o, u, near, zone_edges, face == "structure", related)
                 if row and (twin := next((r for r in plan if _match_key(r["witness_points"]) ==
                                           _match_key(row["witness_points"])
                                           and abs(r["clear_m"] - row["clear_m"]) <= DIMENSION_TOL), None)):
                     row, why = None, f"the same two faces are already dimensioned in this preview for {twin['zone']}"
-                if row and any(key == _match_key(row["witness_points"]) and abs(value - row["clear_m"]) <= DIMENSION_TOL
-                               and abs(v[0] * row["direction"]["y"] - v[1] * row["direction"]["x"]) < 1e-3
-                               for key, value, v in existing):
-                    row, why = None, "already dimensioned between the same two faces"
+                if row and (why_not := _duplicate(row, existing, blind_dims)):
+                    row, why = None, why_not
                 if row is None:
                     skipped.append(at | {"direction": name, "reason": why})
                     continue
-                remarks = _remarks(row, zone, face)
+                remarks = _remarks(row, zone, face, bool(finish_layers))
                 del row["_ends"]
                 plan.append(at | {"direction_name": name} | row | {"remarks": remarks})
     done = Counter(r["zone_guid"] for r in plan)
     missing = {s["zone_guid"] for s in skipped}
-    no_finish = sum(any("no finish wall" in t for t in r["remarks"]) for r in plan)
-    return {"story": {"index": idx, "name": st.get("name")}, "face": face, "finish_layers": finish_layers or [],
+    no_finish = sum(any(NO_FINISH in t for t in r["remarks"]) for r in plan)
+    return {"story": {"index": idx, "name": st.get("name")}, "face": face, "finish_layers": finish_layers,
             "favorite_name": favorite_name, "plan": plan, "skipped": skipped,
             "summary": {"zones": len(zones), "dimensions": len(plan),
                         "zones_complete": sum(z not in missing for z in done),
                         "zones_partly": sum(z in missing for z in done), "zones_without": len(zones) - len(done),
-                        "ends_without_finish_wall": None if finish is None else no_finish,
-                        "zone_size_differs": sum(abs(r["clear_m"] - r["zone_m"]) > SAME_M for r in plan)},
+                        "ends_without_finish_wall": no_finish if finish_layers else None,
+                        "zone_size_differs": sum(abs(r["clear_m"] - r["zone_m"]) > SAME_M for r in plan),
+                        "zones_without_boundary_data": distance_only},
             "not_considered": {"hidden_walls_and_columns": left_out.get("hidden", 0),
                                "unreadable_walls_and_columns": left_out.get("unreadable", 0),
                                "unreadable_zones": unread_zones, "unreadable_dimensions": unread_dims}}
@@ -477,26 +554,21 @@ def preview_room_clear_dimensions_impl(gw, port, story, face=None, finish_layers
     remarks = [{"zone": r["zone"], "direction": r["direction_name"], "clear_m": r["clear_m"], "remarks": r["remarks"]}
                for r in p["plan"] if r["remarks"]]
     shown = [{k: v for k, v in r.items() if k != "faces_at"} for r in p["plan"]]
-    warn = ""
-    if not p["finish_layers"]:
-        warn += (" No finish layer was given, so thin finish walls are not told from structural walls: the dimensions go "
-                 "to the first face from inside the room" +
-                 (", which may be a finish face although the structure was asked for." if p["face"] == "structure" else
-                  ", and a room without its finish walls is not noticed.") + " Tell the user.")
+    warnings = []
+    if p["finish_layers"] is None:
+        warnings.append("No finish layer was given: thin finish walls are not told from structural walls, so a room without "
+                        "its finish walls is not noticed.")
+    if p["summary"]["zones_without_boundary_data"]:
+        warnings.append(f"Archicad lists no bordering walls for {p['summary']['zones_without_boundary_data']} Zone(s): there a "
+                        f"wall counts when it touches the Zone edge ({CONTACT_M * 1000:.0f} mm).")
     if len(p["plan"]) > SHOWN_ROWS:
-        warn += (f" Apply writes all {len(p['plan'])} dimensions, but plan lists only the first {SHOWN_ROWS}: tell the "
-                 "user the total and how many are not listed.")
+        warnings.append(f"Apply writes all {len(p['plan'])} dimensions; plan lists the first {SHOWN_ROWS}.")
     if n := sum(p["not_considered"].values()):
-        warn += f" {n} element(s) were hidden or could not be read and were left out, see not_considered."
+        warnings.append(f"{n} element(s) were hidden or could not be read, see not_considered.")
     return p | _listed("plan", shown) | _listed("skipped", p["skipped"]) | _listed("exceptions", remarks) | {
         "skipped_by_reason": dict(Counter(s["reason"].split(": ", 1)[-1] for s in p["skipped"]).most_common(20)),
-        "plan_token": token, "preview_only": True,
-        "note": ("Computed from a read of the model; nothing changed. Up to two associative dimensions per Zone, in its two "
-                 "directions; which one is the width and which the depth is for the user to say. Tell the user the "
-                 "exceptions and the skipped Zones before asking for confirmation. Not confirmed in Archicad yet: which "
-                 "face of a wall the dimension takes, dimensions to columns, and whether they follow a moved wall. Try "
-                 "one Zone first. Dimensions that are not attached to walls or columns are not recognised as existing "
-                 "ones.") + warn + SINGLE_USE_NOTE}
+        "warnings": warnings, "not_confirmed_live": list(NOT_CONFIRMED), "plan_token": token, "preview_only": True,
+        "note": "Nothing changed: tell the user the warnings, exceptions and skipped directions first." + SINGLE_USE_NOTE}
 
 
 # ---------------------------------------------------------------- apply
@@ -518,6 +590,10 @@ def _read_value(row, gid: str, planned: dict) -> tuple[float | None, str | None,
     if sorted(str(_guid_text(p.get("baseElementId"))) for p in points) != sorted(
             _guid_text(p["elementId"]) for p in planned["witness_points"]):
         return value, "a witness point is not attached to the planned wall or column", True
+    faces = {_guid_text(p["elementId"]): p["inIndex"] for p in planned["witness_points"] if p["line"]}
+    if any(p.get("inIndex") is not None and p["inIndex"] != faces.get(_guid_text(p.get("baseElementId")), p["inIndex"])
+           for p in points):
+        return value, "a witness point is attached to another face number than planned", True
     if abs(value - planned["clear_m"]) > DIMENSION_TOL:
         return value, "another value than previewed", True
     n = planned["direction"]
@@ -545,12 +621,16 @@ def _read_values(gw, port, made: list[tuple[dict, str]]) -> list[tuple[float | N
 
 
 def apply_room_clear_dimensions_impl(gw, port, plan_token_: str) -> dict:
-    with apply_preview(gw, port, plan_token_, "room_clear_dimensions") as run:
+    # The token is looked up before the lock: a token in use is refused at once, another one waits and reads again.
+    with apply_preview(gw, port, plan_token_, "room_clear_dimensions") as run, _apply_locks[port]:
         p = build_room_dimension_plan(gw, port, *run.inputs)
         if not p["plan"]:
             raise ac.ArchicadDataError("The plan is empty: no Zone could be dimensioned. Nothing was created.")
         run.consume(p, writes=len(p["plan"]))
         ac.show_story(gw, port, p["story"]["index"])
+        if build_room_dimension_plan(gw, port, *run.inputs) != p:
+            raise ac.ArchicadDataError("The model or what is visible changed when the floor plan was shown. Nothing was "
+                                       "created. Preview again and ask for confirmation.")
         created, failed, differ, unchecked, wrote = [], [], [], [], []
         for part in ac.chunks(p["plan"], WRITE_BATCH):
             data = [{"referencePoint": r["reference_point"], "direction": r["direction"],
@@ -577,6 +657,8 @@ def apply_room_clear_dimensions_impl(gw, port, plan_token_: str) -> dict:
                     (differ if wrong else unchecked).append(row | {"reason": reason})
             if differ:  # a wrong face would be wrong in every room, so the rest is not written
                 break
+            if created and len(unchecked) == len(created):  # nothing could be checked so far: the user looks first
+                break
         total, not_sent = len(p["plan"]), len(p["plan"]) - len(wrote)
         matched = len(created) - len(differ) - len(unchecked)
         status = f"{len(created)} of {total} dimensions created; {matched} checked and right"
@@ -590,7 +672,8 @@ def apply_room_clear_dimensions_impl(gw, port, plan_token_: str) -> dict:
                      + " Show them to the user and do not apply again before the user decided.")
         if unchecked:
             note += (f" {len(unchecked)} dimension(s) are in the model but could not be checked, see value_not_checked: ask "
-                     "the user to check them by hand in Archicad.")
+                     "the user to check them by hand in Archicad."
+                     + (f" Writing stopped there, {not_sent} dimension(s) were not sent." if not_sent and not differ else ""))
         verification = "mismatch" if differ else "checked" if matched == total else "unverified"
         if created and verification != "checked":
             note += f" Undo steps so far: {undo_steps(wrote, WRITE_BATCH)}."
@@ -610,8 +693,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         """Preview associative clear dimensions of the rooms (Zones) of one story, or only zone_guids: from the middle of
         each Zone to the first wall or column face on both sides, in its two directions. face is required, ask the user:
         "finish" dimensions the first face, "structure" skips the thin finish walls (plaster, tiles) on finish_layers.
-        finish_layers are whole layer names given by the user, never guessed; without them finish walls cannot be told
-        apart. measure_points gives {zone_guid: [{x, y}]} for L-shaped rooms, which are skipped otherwise. Curved,
+        finish_layers are whole layer names given by the user, never guessed: required for "structure", [] when the project
+        has no such walls. A wall counts only when it is shown to belong to the room. measure_points gives {zone_guid: [{x, y}]} for L-shaped rooms, which are skipped otherwise. Curved,
         slanted, composite and non-parallel ends and open sides are skipped with the reason. Tell the user the values,
         exceptions and skipped Zones before asking for confirmation. Offline-tested only. Nothing changes."""
         return preview_room_clear_dimensions_impl(gateway_provider(), port, story, face, finish_layers, zone_guids,

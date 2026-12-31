@@ -693,8 +693,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         """Preview associative clear dimensions of the rooms (Zones) of one story, or only zone_guids: from the middle of
         each Zone to the first wall or column face on both sides, in its two directions. face is required, ask the user:
         "finish" dimensions the first face, "structure" skips the thin finish walls (plaster, tiles) on finish_layers.
-        finish_layers are whole layer names given by the user, never guessed; without them finish walls cannot be told
-        apart. measure_points gives {zone_guid: [{x, y}]} for L-shaped rooms, which are skipped otherwise. Curved,
+        finish_layers are whole layer names given by the user, never guessed: required for "structure", [] when the project
+        has no such walls. A wall counts only when it is shown to belong to the room. measure_points gives {zone_guid: [{x, y}]} for L-shaped rooms, which are skipped otherwise. Curved,
         slanted, composite and non-parallel ends and open sides are skipped with the reason. Tell the user the values,
         exceptions and skipped Zones before asking for confirmation. Offline-tested only. Nothing changes."""
         return preview_room_clear_dimensions_impl(gateway_provider(), port, story, face, finish_layers, zone_guids,
