@@ -226,6 +226,19 @@ def add_write_fixtures(ac):
                        eid=eid, props={g(124): eid})
         ac.relations[g(n)] = {"openingRelations": {"toRoom": {"guid": g(30)}}}
 
+    for n, name, number, outline in [(130, "MCP-LIVE-ROOM", "401", box(40, 0, 46, 4)),
+                                     (131, "MCP-LIVE-陽台", "402", box(40, 4.2, 46, 5.7))]:
+        ac.add_element(g(n), "Zone", 3, {"name": name, "numberStr": number, "height": 3.0, "bottomOffset": 0.0,
+                                         "polygonOutline": outline}, props={g(110): "1.0", g(111): "1.0", g(127): "3.0"})
+    ac.add_element(g(132), "Wall", 3, straight((40, 4), (46, 4)), eid="MCP-LIVE-BALWALL")
+    ac.add_element(g(133), "Window", 3, {"libPart": {"name": "Window"}, "ownerElementId": {"guid": g(132)},
+                                         "width": 2.0, "height": 2.1, "sillHeight": 0.0}, eid="MCP-LIVE-BALWIN",
+                   props={g(124): "MCP-LIVE-BALWIN"})
+    for n in (130, 131):
+        ac.relations[g(n)] = {"zoneRelations": {"wallParts": [
+            {"elementId": {"guid": g(132)}, "begDistance": 0.0, "endDistance": 6.0}]}}
+    ac.relations[g(133)] = {"openingRelations": {"fromRoom": {"guid": g(130)}, "toRoom": {"guid": g(131)}}}
+
     for n, name, y, arc in [(40, "BEAM", 12, 0.0), (42, "BEAM-FLUSH", 22, 0.0), (43, "BEAM-STEP", 32, 0.0),
                             (44, "BEAM-ARC", 40, 1.0)]:
         ac.add_element(g(n), "Beam", 1, {"begCoordinate": pt(21, y), "endCoordinate": pt(27, y), "level": 2.5,

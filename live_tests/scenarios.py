@@ -54,7 +54,7 @@ WALK_MODEL = (
 WINDOW_MODEL = (
     "MCP-LIVE-01 的牆 MCP-LIVE-W2 上有四扇窗、同一個內建窗圖庫元件、高 1.0："
     "Element ID MCP-LIVE-D1（寬 1.0）、mcp-live-d 1（小寫、d 與 1 之間一個空白，寬 1.2）、"
-    "兩扇 MCP-LIVE-D2（寬都是 0.8）。整個模型另外只有 MCP-LIVE-03 的兩扇窗 MCP-LIVE-SF1、MCP-LIVE-SF2。"
+    "兩扇 MCP-LIVE-D2（寬都是 0.8）。整個模型另外只有 MCP-LIVE-03 的兩扇窗 MCP-LIVE-SF1、MCP-LIVE-SF2 和 MCP-LIVE-04 的窗 MCP-LIVE-BALWIN。"
 )
 
 SMOKE_MODEL = WALK_MODEL + (
@@ -65,6 +65,14 @@ SMOKE_MODEL = WALK_MODEL + (
 SMOKE_INPUTS = {"story": STORY_3, "band_below_top_m": 1.5}
 SMOKE_ROWS = {"zones": ("number", ("301",)),
               "zones.0.openings": ("id", (EXIT_DOOR, EXT_DOOR, "MCP-LIVE-SF1", "MCP-LIVE-SF2"))}
+
+
+# MCP-LIVE-04: one room with a French window onto a balcony zone.
+BALCONY_MODEL = (
+    "MCP-LIVE-04 另有 Zone 401 MCP-LIVE-ROOM (40,0)–(46,4) 與 Zone 402 MCP-LIVE-陽台 (40,4.2)–(46,5.7)，"
+    "頂部都是本層起 3.0。兩者之間的牆 MCP-LIVE-BALWALL 參考線 (40,4)→(46,4)、厚 0.2、牆體在北側；牆上的窗 "
+    "MCP-LIVE-BALWIN（落地窗）寬 2、高 2.1、窗台高度 0。"
+)
 
 
 def smoke_opening(mark: str, band: float, factor: float | None = None, effective: float | None = None,
@@ -134,37 +142,37 @@ SCENARIOS = (
               "verification": {"25": "offline", "26": "offline", "27": "offline", "28": "partial-windows",
                                "29": "offline"}},
              adapter="no_gateway"),
-    Scenario("get_model_summary", "完整測試模型：7 道牆、5 個 Zone（其他類型的元件不核對）。", {},
-             "牆：W1、W2、WW、WE、SW、DIM、FW 共 7；Zone：101、ZA、ZB、ZC、301 共 5。帷幕牆是另一種類型。",
-             {"by_type": [{"elementType": "Wall", "count": 7}, {"elementType": "Zone", "count": 5}]},
+    Scenario("get_model_summary", "完整測試模型：8 道牆、7 個 Zone（其他類型的元件不核對）。", {},
+             "牆：W1、W2、WW、WE、SW、DIM、FW、BALWALL 共 8；Zone：101、ZA、ZB、ZC、301、401、402 共 7。帷幕牆是另一種類型。",
+             {"by_type": [{"elementType": "Wall", "count": 8}, {"elementType": "Zone", "count": 7}]},
              rows={"by_type": ("elementType", ("Wall", "Zone"))}),
     Scenario("check_wall_orientation", WALK_MODEL,
              {"story": STORY_3},
              "Zone 301 的西牆與東牆都只有一側有 Zone：沒有部分是外牆、沒有室外 Zone。部分是外牆與陽台要另外建模型，本案例沒有涵蓋。",
              {"partly_exterior_candidates": [], "exterior_part_not_determined": [], "outdoor_zones": [],
               "only_outdoor_zones": [], "no_zone_boundary": []}),
-    Scenario("check_issue_readiness", "完整測試模型：5 個 Zone 都有名稱與編號；視圖與圖面的結果不核對。", {},
-             "事先建立的 5 個 Zone 名稱與編號都有填。視圖有沒有上圖紙另需人工核對。",
-             {"zones": {"count": 5, "missing_name": [], "missing_number": [], "unreadable": []}}),
+    Scenario("check_issue_readiness", "完整測試模型：7 個 Zone 都有名稱與編號；視圖與圖面的結果不核對。", {},
+             "事先建立的 7 個 Zone 名稱與編號都有填。視圖有沒有上圖紙另需人工核對。",
+             {"zones": {"count": 7, "missing_name": [], "missing_number": [], "unreadable": []}}),
     Scenario("check_zone_area_definitions",
              "建立兩個面積型自訂屬性 MCP-LIVE/Area A、Area B 供 Zone 使用，預設值都是 1.0 m²；"
-             "只有 Zone 101 改填 24.0 與 23.5 m²。模型共 5 個 Zone。",
+             "只有 Zone 101 改填 24.0 與 23.5 m²。模型共 7 個 Zone。",
              {"area_property_a": "MCP-LIVE/Area A", "area_property_b": "MCP-LIVE/Area B", "tolerance_m2": 0.01},
-             "其他 4 個 Zone 兩值相同；Zone 101 手算差 0.5 m²，超過 0.01 m²。",
-             {"zones": 5, "consistent": 4, "inconsistent": [{"a_m2": 24.0, "b_m2": 23.5, "diff_m2": 0.5}],
+             "其他 6 個 Zone 兩值相同；Zone 101 手算差 0.5 m²，超過 0.01 m²。",
+             {"zones": 7, "consistent": 6, "inconsistent": [{"a_m2": 24.0, "b_m2": 23.5, "diff_m2": 0.5}],
               "unreadable": []}, 0.0001),
     Scenario("check_duplicate_marks", WINDOW_MODEL,
              {"element_types": ["Window"], "judgement": "types"},
              "正規化後 MCP-LIVE-D1 與 mcp-live-d 1 相同、開口寬不同，是兩種類型；兩扇 MCP-LIVE-D2 尺寸相同，不算重複。",
              {"judgement": "types",
-              "by_type": {"Window": {"elements": 6, "duplicates": [
+              "by_type": {"Window": {"elements": 7, "duplicates": [
                   {"mark": "MCP-LIVE-D1", "original_marks": ["MCP-LIVE-D1", "mcp-live-d 1"], "count": 2,
                    "type_count": 2}], "type_undetermined": [], "empty_mark": [], "unreadable": []}}}),
     Scenario("check_duplicate_marks", WINDOW_MODEL,
              {"element_types": ["Window"], "judgement": "elements"},
              "每個元件一號的讀法：正規化後的兩組各有 2 扇。",
              {"judgement": "elements",
-              "by_type": {"Window": {"elements": 6, "duplicates": [
+              "by_type": {"Window": {"elements": 7, "duplicates": [
                   {"mark": "MCP-LIVE-D1", "original_marks": ["MCP-LIVE-D1", "mcp-live-d 1"], "count": 2},
                   {"mark": "MCP-LIVE-D2", "original_marks": ["MCP-LIVE-D2"], "count": 2}],
                   "empty_mark": [], "unreadable": []}}}, name="elements"),
@@ -204,6 +212,15 @@ SCENARIOS = (
                                       smoke_opening("MCP-LIVE-SF1", 0.7, 0.5, 0.35, "sliding", "libpart_name"),
                                       smoke_opening("MCP-LIVE-SF2", 0.7, 0.0, 0.0, "fixed", "designated")]}]},
              0.00001, rows=SMOKE_ROWS, name="designated"),
+    Scenario("get_exterior_openings_by_zone", BALCONY_MODEL,
+             {"story": STORY_4, "required_ratio": 0.125, "deep_balcony_openings": ["MCP-LIVE-BALWIN"]},
+             "落地窗通陽台，算 Zone 401 的外部開口：2 × 2.1 = 4.2，除以 24 m² = 0.175；指定為深陽台，"
+             "4.2 × 0.7 = 2.94，除以 24 = 0.1225，低於 0.125。陽台 Zone 402 不列為房間。",
+             {"zones": [{"number": "401", "opening_area_m2": 4.2, "ratio": 0.175, "daylight_area_m2": 2.94,
+                         "daylight_ratio": 0.1225, "below_required": True,
+                         "openings": [{"id": "MCP-LIVE-BALWIN", "adjoins_outdoor_zone": {"number": "402"}}]}],
+              "outdoor_zones": [{"number": "402"}], "interior_openings_skipped": 0},
+             0.001, rows={"zones": ("number", ("401",))}, name="balcony"),
     Scenario("get_zone_takeoff", SMOKE_MODEL + "Zone 301 的邊界牆是 WW、WE。",
              {"story": STORY_3, "clear_heights_m": {"301": 2.0}},
              "周長 28、淨高 2.0。兩扇門高 2.1 各扣 1 × 2.0，兩扇窗窗台 1.0、高 1.2 各扣 1 × 1.0：粉刷 28 × 2 − 6 = 50。",
