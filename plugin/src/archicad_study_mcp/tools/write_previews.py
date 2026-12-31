@@ -1,6 +1,7 @@
 """Project-bound, process-local previews for writes that require confirmation."""
 
 from contextlib import contextmanager
+from contextvars import ContextVar
 from copy import deepcopy
 from dataclasses import dataclass
 from threading import Lock
@@ -20,6 +21,14 @@ CHECK_MODEL = (
 )
 SINGLE_USE_NOTE = " After the user confirms, apply with the same port and this single-use plan_token."
 SHOWN_IDENTIFIERS = 50
+TEAMWORK_WARNING = (
+    "This is a Teamwork project. The write tools have not been tested live in a Teamwork project. Elements reserved by "
+    "someone else, or not reserved at all, may fail to be written. Before confirming, make sure the elements to change "
+    "are reserved; after the write, check the result before sending the changes (Send). Always tell the user this "
+    "warning before asking for confirmation; do not leave it out."
+)
+# Whether the project read by the preview that is running is a Teamwork project. Set by project_identity.
+_in_teamwork: ContextVar[bool] = ContextVar("in_teamwork", default=False)
 
 
 class PreviewInputError(ArchicadDataError):
@@ -80,7 +89,16 @@ def project_identity(gw, port) -> tuple:
     if info["isUntitled"] or not (location or (path and not info["isTeamwork"])):
         raise ArchicadDataError("Archicad did not provide a stable project identity. Open a saved project "
                                 "whose location Archicad can read, then preview again.")
+    _in_teamwork.set(info["isTeamwork"])
     return info["isTeamwork"], location, path, name
+
+
+def run_write_preview(preview, *args, **kwargs) -> dict:
+    """Run the preview of a write tool. In a Teamwork project every result carries the warning, with or without a
+    plan_token; in a solo project the result is returned as it is."""
+    _in_teamwork.set(False)
+    result = preview(*args, **kwargs)
+    return {"teamwork_warning": TEAMWORK_WARNING} | result if _in_teamwork.get() else result
 
 
 # Keep the dedicated tools' pending previews separate from the batch tool's limit.
