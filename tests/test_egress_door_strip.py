@@ -299,3 +299,17 @@ def test_a_door_elsewhere_in_the_wall_in_front_leaves_it_a_wall_with_no_opening(
                   doors=((0, 4.0, ("房間",), 0.9), (1, 1.0, ("房間",), 0.9)))
     row, _ = room(model, exit_doors=["D0"])
     assert "with no opening" in row["warning"] and "not designated" not in row["warning"]
+
+
+@pytest.mark.parametrize("cell_m", [0.1, 0.25, 0.5])
+@pytest.mark.parametrize("walls", [((0, 0.025, 8, 0.025, 0.05), (0, 0.075, 8, 0.075, 0.05)),
+                                   ((0, 0.05, 8, 0.05, 0.1), (0, 0.25, 8, 0.25, 0.1))])
+def test_all_walls_in_front_of_a_door_are_named_at_once(cell_m, walls):
+    face = max(y + t / 2 for _, y, _, _, t in walls)
+    model = build(walls=walls, zones={"房間": (0, face, 8, 6), "安全梯": (0, -2.2, 8, -0.2)})
+    row, _ = room(model, cell_m=cell_m)
+    assert row["max_walking_m"] is None
+    assert g(4) in row["warning"] and g(5) in row["warning"] and g(3) not in row["warning"]
+    passages = [{"x": 4.0, "y": y, "width_m": 0.9} for _, y, _, _, _ in walls]
+    row, _ = room(model, cell_m=cell_m, passages=passages)
+    assert row["max_walking_m"] is not None

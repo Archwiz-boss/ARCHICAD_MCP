@@ -179,6 +179,7 @@ class _Way:
         self.exit = False
         self.facing: list = []
         self.blocked: dict = {}  # moves within the strip that would cross another wall
+        self.blockers: dict = {}  # the same moves, each with every wall it would cross
         self.near: set = set()  # numbers of the walls near the strip that the opening does not open
 
     def faces(self, other: "_Way") -> bool:
@@ -217,9 +218,9 @@ def _same_wall(way: _Way, segs: list, number: int) -> bool | None:
 
 
 def _wall_crossings(segs: list, cell_m: float, xmin: float, ymin: float, walk: set,
-                    passable: Callable | None = None) -> dict:
+                    passable: Callable | None = None, every: dict | None = None) -> dict:
     """Moves between neighbouring cells that cross the reference line of a wall, each with the number of the wall that
-    blocks it. passable(wall number, point) says where a wall does not count, for the moves inside the strip of a door
+    blocks it. every, if given, gets all of them for each move. passable(wall number, point) says where a wall does not count, for the moves inside the strip of a door
     or passage."""
     def into_neighbour(p: dict, own: int) -> float:
         """A wall that stops at the face of another one is continued through that wall's thickness, so that a path
@@ -259,6 +260,9 @@ def _wall_crossings(segs: list, cell_m: float, xmin: float, ymin: float, walk: s
                             continue
                         blocked.setdefault((c, n), number)
                         blocked.setdefault((n, c), number)
+                        if every is not None:
+                            every.setdefault((c, n), set()).add(number)
+                            every.setdefault((n, c), set()).add(number)
     return blocked
 
 
@@ -285,7 +289,7 @@ def _strip_crossings(way: _Way, segs: list, cell_m: float, xmin: float, ymin: fl
                    and abs((point[0] - other.at[0]) * other.dir[0] + (point[1] - other.at[1]) * other.dir[1])
                    <= other.width / 2 + cell_m / 2 for other in way.facing)
 
-    return _wall_crossings(segs, cell_m, xmin, ymin, way.cells, passable)
+    return _wall_crossings(segs, cell_m, xmin, ymin, way.cells, passable, way.blockers)
 
 
 def _closing_walls(way: _Way, cell: tuple, segs: list, cell_m: float, xmin: float, ymin: float) -> list[int]:
@@ -774,8 +778,9 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         while node in parent:
             previous = parent[node]
             (a, way), (c, way_before) = node, previous
-            if way is not None and way is way_before and (c, a) in way.blocked:
-                found.setdefault(way.blocked[(c, a)], way)
+            if way is not None and way is way_before:
+                for number in way.blockers.get((c, a), ()):
+                    found.setdefault(number, way)
             node = previous
         for number in closed.get(node, ()):
             found.setdefault(number, node[1])
