@@ -44,7 +44,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "read_dxf_beams", "check_wall_orientation", "get_green_material_info",
                      "count_openings_by_zone", "get_stories", "list_properties", "get_element_table",
                      "highlight_elements_by_value", "clear_highlight", "get_zone_takeoff",
-                     "get_exterior_openings_by_zone", "preview_place_views",
+                     "preview_place_views",
                      "preview_wall_thickness_dimensions",
                      "get_curtain_wall_panels"), "passed"),
     # live_tests read-only run of 2026-12-30 (commit 8ccb8b0, Tapir 3.2.0) matched the known answers.
@@ -62,6 +62,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "find_ifc_structural_candidates", "get_library_part_usage", "get_zone_contents"), "ran"),
     # Only designated exits count since its last live round; the one live case has a single door.
     "check_walking_distance": "retest",
+    # It can now apply the smoke exhaust factors by operation type; offline-tested only since its live run.
+    "get_exterior_openings_by_zone": "retest",
     # Accessible spaces now have their own minimum length; offline-tested only.
     "check_parking_spaces": "retest",
     # The table texts were one row low live; the batch case stopped before apply.

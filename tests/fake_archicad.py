@@ -764,6 +764,21 @@ class FakeArchicad:
     def _o_GetAllClassificationsInSystem(self, p):
         return {"classificationItems": self.classification_items[p["classificationSystemId"]["guid"]]}
 
+    def _o_GetClassificationsOfElements(self, p):
+        """element["classification"]: the item GUID, None when unclassified, "error" when it cannot be read."""
+        rows = []
+        (system,) = p["classificationSystemIds"]
+        for i in p["elements"]:
+            item = self.elements[i["elementId"]["guid"]].get("classification")
+            if item == "error":
+                rows.append({"error": {"code": -1, "message": "no classification"}})
+                continue
+            cell = {"classificationSystemId": system["classificationSystemId"]}
+            if item:
+                cell["classificationItemId"] = {"guid": item}
+            rows.append({"classificationIds": [{"classificationId": cell}]})
+        return {"elementClassifications": rows}
+
     def _o_GetElementsRelatedToZones(self, p):
         want = p.get("elementTypes")
         out = []
