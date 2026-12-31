@@ -172,6 +172,13 @@ def test_an_unknown_page_lists_the_similar_or_all_pages(m):
         preview(m, [g(77)])
 
 
+def test_a_layout_number_with_different_case_is_refused(m):
+    with pytest.raises(ArchicadDataError, match="No layout has .*'a-101'.*Similar layouts: 'A-101 Plans'"):
+        preview(m, ["a-101"])
+    assert not m.named("GetElementsByType")
+    assert_nothing_written(m)
+
+
 @pytest.mark.parametrize("layouts, worksheets, says", [
     (["Notes"], None, "'Notes' is not a layout: .*worksheet"), (None, ["Plans"], "'Plans' is not a worksheet: .*layout"),
     (None, ["Cut"], "'Cut' is not a worksheet: .*section"), (["A3 frame"], None, "is a master layout.*every layout"),
@@ -301,6 +308,29 @@ def test_a_text_of_another_page_is_left_out(m):
         for i, r in zip(p["elements"], real(p)["databases"])]}
     out = preview(m)
     assert planned(out) == [g(12)] and out["skipped"][0]["reasons"] == ["other_page"]
+
+
+def test_a_containing_database_error_prevents_writing(m, monkeypatch):
+    out = preview(m)
+    real = m._t_GetContainingDatabases
+
+    def with_error(p):
+        rows = real(p)
+        for index, item in enumerate(p["elements"]):
+            if item["elementId"]["guid"] == g(11):
+                rows["databases"][index] = {"error": {"code": -1, "message": "Failed to get the containing database"}}
+        return rows
+
+    monkeypatch.setattr(m, "_t_GetContainingDatabases", with_error)
+    with pytest.raises(ArchicadDataError, match="no longer matches"):
+        apply(m, out)
+    assert_nothing_written(m)
+    retry = preview(m)
+    assert planned(retry) == [g(12)]
+    skipped, = retry["skipped"]
+    assert skipped["guid"] == g(11) and skipped["reasons"] == ["unreadable"]
+    assert apply(m, retry)["attempted"] == 1
+    assert m.text(11) == "old note"
 
 
 def test_new_content_that_looks_like_autotext_is_left_out(m):
