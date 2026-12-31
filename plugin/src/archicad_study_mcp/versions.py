@@ -82,6 +82,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     # Old numbers and conflicts now come from the property that is written; live so far: the built-in one only.
     **dict.fromkeys(("preview_zone_numbering", "apply_zone_numbering"), "retest"),
     # Licences written without ValidUntil are judged by the date on the element, and as_of may not be in the past.
+    # Apply now reports approved unparsed dates by confirmed slot when other writes on the same element fail.
     **dict.fromkeys(("get_green_material_info", "preview_green_material_write", "apply_green_material_write"), "retest"),
     # Without a story they now cover the model texts of every story instead of the window in front. Named layouts and
     # worksheets are written with another command; offline-tested only.

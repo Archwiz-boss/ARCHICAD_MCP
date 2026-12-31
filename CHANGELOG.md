@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: green material apply results count slots with approved unparsed validity when their writes and read-back succeed, even if a different slot on the same element fails. Offline tests only.
 - Fixed: issue readiness reports layout database errors once and still warns when navigator branches could not be read. Offline tests only.
 - Fixed: recording a tool-status reason leaves existing reasons intact for tools whose code still matches their recorded override.
 - Fixed: a batch preview that cannot verify rollback after sending a trial run warns the user to check the model, undo if needed, and stop before applying the batch. Offline tests only; the preview remains pending live retesting.
