@@ -309,3 +309,35 @@ def test_custom_outdoor_name_that_is_neither_gets_one_sentence_about_terraces():
 def test_a_balcony_name_gets_no_terrace_warning(name):
     out = balcony_plan(name).run(outdoor_zone_keywords=["陽台", "balcony"], deep_balcony_openings=["D1"])
     assert not any("露臺除外" in w for w in out["warnings"])
+
+
+def placed(p, n, offset):
+    p.m.elements[g(n)]["details"]["centerOffset"] = offset
+    return p
+
+
+def test_door_related_to_the_room_only_beside_a_balcony_segment_is_marked():
+    p = balcony_plan()                      # balcony along 0-5 of the wall
+    p.opening(22, 1, "LONE", ROOM, etype="Door")
+    p.opening(23, 1, "PAST", ROOM, etype="Door")
+    placed(placed(p, 22, 2.0), 23, 8.0)
+    out = p.run()
+    rows = {o["id"]: o for o in numbered(out)["101"]["openings"]}
+    assert rows["LONE"]["may_adjoin_outdoor_zone"]["number"] == "102"
+    assert "adjoins_outdoor_zone" not in rows["LONE"]
+    assert rows["LONE"]["evidence"].startswith("exterior candidate") and "not related" in rows["LONE"]["evidence"]
+    assert "may_adjoin_outdoor_zone" not in rows["PAST"] and "may_adjoin_outdoor_zone" not in rows["W1"]
+    assert "no zone" in rows["PAST"]["evidence"]
+    assert any(w.startswith("1 openings may adjoin a balcony") for w in out["warnings"])
+
+
+def test_no_mark_without_a_position_or_for_a_balcony_on_the_room_side():
+    p = balcony_plan()
+    p.opening(22, 1, "LONE", ROOM, etype="Door")
+    assert "may_adjoin_outdoor_zone" not in str(p.run())
+    p = Plan()
+    p.zone(ROOM, "臥室", "101", rect(0, 0, 5, 4))
+    p.zone(BALCONY, "陽台", "102", rect(5, 0, 10, 4))        # south of the wall, like the room
+    p.wall(1, (0, 4.1), (10, 4.1), (ROOM, 0, 5), (BALCONY, 5, 10))
+    p.opening(22, 1, "LONE", ROOM, etype="Door")
+    assert "may_adjoin_outdoor_zone" not in str(placed(p, 22, 7.0).run())

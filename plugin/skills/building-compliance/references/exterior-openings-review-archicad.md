@@ -66,6 +66,7 @@ Zone 的編號或名稱含「陽台、陽臺、露台、露臺」時當成室外
 - 室外 Zone 不列在 `zones`，另外列在 `outdoor_zones`。**回報時要唸出哪些 Zone 被當成室外**：名稱只是含有這些詞（例如「陽台儲藏室」）也會被當成室外。
 - 只關聯到室外 Zone 的開口（陽台和陽台之間、陽台對外）不算到任何房間，列在 `outdoor_only_openings`。`owner_wall_has_room_zone` 是 true 時，那道牆沿線有房間，請使用者確認是不是漏掉的房間開口。
 - 兩側都沒有 Zone 關聯、所在的牆卻有 Zone 紀錄的開口，另外列在 `unrelated_openings_on_zone_walls`（GUID、編號），沒有計入，**列出來請使用者確認**。模型有室外 Zone 時另外在 `warnings` 提醒一則。
+- 開口只關聯到房間，但它沿牆的位置（`centerOffset`）落在另一側的室外 Zone 牆段內時，照樣計入，標 `may_adjoin_outdoor_zone`（可能鄰陽台、露台，沒關聯到），和「另一側沒畫 Zone」分開。讀不到開口位置或分不出牆的哪一側時不標。
 - 只看 Zone 名稱。沒有畫 Zone 的陽台、Archicad 沒有把開口關聯到的陽台，不會標出來。
 
 ### 兩側是同一個 Zone 的開口

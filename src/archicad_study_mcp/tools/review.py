@@ -94,6 +94,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                 wall_zones[w].add(z)
 
     openings: dict[str, dict] = {}
+    offsets: dict[str, float | None] = {}  # centre of the opening along its wall
     others: dict[str, dict] = {}
     opening_bad = 0
     for etype in ("Window", "Door"):
@@ -107,6 +108,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                              "owner": (d.get("ownerElementId") or {}).get("guid"),
                              "width_m": d.get("width"), "height_m": d.get("height"),
                              "sill_m": d.get("sillHeight")}
+            offsets[gid] = heights.finite_number(d.get("centerOffset"))
     orel = _relations(gw, port, list(openings), "openingRelations")
     owners = {same(o["owner"]): o["owner"] for o in openings.values() if o["owner"]}
     owner_details = ac.details_of(gw, port, list(owners.values()), ["floorIndex", "details"])
@@ -125,6 +127,11 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
 
     outdoor_walls = {same(ac.guid_of(wp)) for z, rel in zrel.items() if z in outdoor
                      for wp in (rel or {}).get("wallParts") or []}
+    outdoor_parts: dict[str, list[tuple[str, float, float]]] = defaultdict(list)
+    for z, rel in zrel.items():
+        for wp in ((rel or {}).get("wallParts") or []) if z in outdoor else []:
+            outdoor_parts[same(ac.guid_of(wp))].append(
+                (z, float(wp.get("begDistance") or 0.0), float(wp.get("endDistance") or 0.0)))
     indoor = [zone_rows[z].get("details") or {} for z in zone_ids if z not in outdoor]
     across: dict[str, bool] = {}
 
@@ -167,9 +174,21 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
             if owner not in across:
                 across[owner] = _indoor_across(wall_d.get(owner, {}), sides_of[owner], indoor)
             wall_one_side = not across[owner]
+        # Related to the room only, but placed where an outdoor zone runs along the other side of the wall.
+        maybe = None
+        if len(sides) == 1 and beyond is None and offsets[oid] is not None and owner in outdoor_parts:
+            room_sides = sides_of[owner]
+            maybe = next((outdoor[z] for z, beg, end in outdoor_parts[owner]
+                          if min(beg, end) <= offsets[oid] <= max(beg, end) and len(room_sides) == 1
+                          and None not in room_sides
+                          and _side(wall_d.get(owner, {}), zone_rows[z].get("details") or {}, beg, end)
+                          not in (None, *room_sides)), None)
         if wall_one_side and one_side and beyond:
             evidence = ("exterior candidate: every room zone along the owner wall is on one side of it, and the other "
                         "side of the opening is the outdoor zone in adjoins_outdoor_zone")
+        elif wall_one_side and one_side and maybe:
+            evidence = ("exterior candidate: every room zone along the owner wall is on one side of it; an outdoor zone "
+                        "is on the other side here but is not related to the opening (may_adjoin_outdoor_zone)")
         elif wall_one_side and one_side:
             evidence = ("exterior candidate: every zone along the owner wall is on one side of it, "
                         "and the other side of the opening has no zone")
@@ -179,6 +198,8 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
             interior += 1
             continue
         adjoins = {"adjoins_outdoor_zone": {k: beyond[k] for k in ("guid", "number", "name")}} if beyond else {}
+        if maybe:
+            adjoins = {"may_adjoin_outdoor_zone": {k: maybe[k] for k in ("guid", "number", "name")}}
         for z in dict.fromkeys(rooms):  # once per zone, also when the zone is on both sides
             per_zone[z].append(o | {"evidence": evidence} | adjoins)
 
@@ -340,11 +361,14 @@ def _balcony_notes(listed: dict[str, dict], deep: dict[str, str] | None,
               if (z := o.get("adjoins_outdoor_zone"))}
     terrace = {g for g, label in labels.items() if keyword_hit(label, TERRACE_KEYWORDS)}
     adjoining = [g for g, o in listed.items() if "adjoins_outdoor_zone" in o]
+    maybe = [g for g, o in listed.items() if "may_adjoin_outdoor_zone" in o and g not in (deep or {})]
+    out = [f"{len(maybe)} openings may adjoin a balcony or terrace that Archicad did not relate to them "
+           "(may_adjoin_outdoor_zone). They are counted; ask the user to check them."] if maybe else []
     if deep is None:
         balcony = len(adjoining) - len(terrace)
-        return ([f"{balcony} openings adjoin a balcony and no daylight discount was applied. Give those behind a "
-                 "balcony deeper than 2 m in deep_balcony_openings (the depth is not measured)."]
-                if balcony else []), None
+        return out + ([f"{balcony} openings adjoin a balcony and no daylight discount was applied. Give those behind "
+                       "a balcony deeper than 2 m in deep_balcony_openings (the depth is not measured)."]
+                      if balcony else []), None
     used = [g for g in deep if g in listed]
     lone = [g for g in used if g not in adjoining]
     report = {"factor": DEEP_BALCONY_FACTOR, "openings": used,
@@ -355,7 +379,6 @@ def _balcony_notes(listed: dict[str, dict], deep: dict[str, str] | None,
     def names(guids: list[str]) -> str:
         return ", ".join(str(listed[g]["id"] or g) for g in guids)
 
-    out = []
     if on_terrace := [g for g in used if g in terrace]:
         out.append(f"Discounted although they adjoin a terrace: {names(on_terrace)}. 第 42 條第 4 款寫「露臺除外」; "
                    "ask the user to confirm.")
