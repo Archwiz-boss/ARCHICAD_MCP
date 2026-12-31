@@ -231,7 +231,7 @@ class _Solver:
         self.grid, self.stairs = grid, stairs
         cell_m = grid.cell_m
         origin = (grid.xmin, grid.ymin)
-        openings = [(way.at, way.dir, way.width, way.host) for way in ways]
+        openings = [(way.at, way.dir, way.width, way.host[:3]) for way in ways]
         lines = egress_paths.wall_lines(grid.walls, [], origin)
         scene = egress_paths.walkable(list(grid.outlines.values()), openings, grid.walls, lines, origin, cell_m)
         self.compare = egress_paths.Comparison(scene, separation_m + 1e-9, min(cell_m, 0.25))

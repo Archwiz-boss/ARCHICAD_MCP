@@ -30,21 +30,23 @@ def run(model, **kw):
     return egress.check_walking_distance_impl(model, 1, "1F", **kw)
 
 
-@pytest.mark.parametrize("name", ["電梯間", "電梯廳", "升降機間", "昇降機梯廳", "Elevator hall", "LIFT LOBBY"])
+@pytest.mark.parametrize("name", ["電梯間", "電梯廳", "升降機間", "昇降機梯廳", "升降梯間", "昇降梯間", "電扶梯間", "手扶梯間", "電 梯 間",
+                                  "電梯-間", "Elevator hall", "LIFT LOBBY"])
 def test_a_lift_is_not_a_stair_by_the_default_keywords(name):
     out = run(corridor(name), limit_m=50)
     assert out["stair_zones"] == ["安全梯"]
     assert next(r for r in out["zones"] if r["zone"] == "走廊")["max_walking_m"] > 15
 
 
-@pytest.mark.parametrize("name", ["樓梯電梯間", "電梯樓梯", "安全梯及電梯", "Lift stair", "特別安全梯"])
+@pytest.mark.parametrize("name", ["樓梯電梯間", "樓電梯間", "電梯樓梯間", "安全梯兼緊急昇降機間", "電梯樓梯", "安全梯及電梯",
+                                  "Lift stair", "特別安全梯"])
 def test_a_stair_named_together_with_a_lift_is_still_a_stair(name):
     assert sorted(run(corridor(name))["stair_zones"]) == sorted(["安全梯", name])
 
 
 def test_the_zones_left_out_are_named_in_warnings():
     text = " ".join(run(corridor("電梯間"))["warnings"])
-    assert "電梯間" in text and "stair_zone_keywords" in text and "stair_groups" in text
+    assert "電梯間" in text and "stair_zone_keywords" in text and "stair_groups" not in text
     assert "lift" not in " ".join(run(corridor("東梯間"))["warnings"])
 
 
@@ -53,15 +55,34 @@ def test_keywords_the_user_gives_are_matched_as_written():
     assert sorted(out["stair_zones"]) == ["安全梯", "電梯間"] and not out["warnings"]
 
 
-def test_stair_groups_may_name_a_zone_left_out_for_being_a_lift():
-    out = run(corridor("電梯間"), repeated_distance=True, stair_groups=[{"name": "B梯", "zones": ["電梯間"]}])
-    assert sorted(out["stair_zones"]) == ["安全梯", "電梯間"] and not out["warnings"]
-    assert sorted(s["name"] for s in out["repeated_distance"]["stairs"]) == ["B梯", "安全梯"]
-    assert next(e for e in out["exits"] if e.get("zone") == "電梯間")["basis"] == "stair_groups"
+@pytest.mark.parametrize("name", ["電梯間", "客梯間", "貨梯間"])
+def test_the_error_without_a_stair_names_the_lift_zones_left_out(name):
+    """客梯間 and 貨梯間 still match 梯間, as documented; only the others are left out."""
+    model = corridor(name, west="會議室")
+    if name != "電梯間":
+        assert run(model)["stair_zones"] == [name]
+        return
+    with pytest.raises(egress.ac.ArchicadDataError) as error:
+        run(model)
+    assert "電梯間" in str(error.value) and "word for a lift" in str(error.value)
 
 
-def test_one_stair_and_a_lift_give_no_repeated_length():
-    out = run(corridor("電梯間"), repeated_distance=True, limit_m=50)
-    row = next(r for r in out["zones"] if r["zone"] == "走廊")
-    assert row["repeated"]["status"] != "computed" and "least_repeated_pair" not in row["repeated"]
-    assert "走廊" in out["repeated_distance"]["zones_lacking_a_second_stair"]
+@pytest.mark.parametrize("name", ["1樓電梯間", "一樓電梯間", "B1樓電梯間", "大樓電梯間", "二樓升降梯間", "A棟樓電梯間", "1樓 電梯間",
+                                  "扶梯間", "自動扶梯間", "昇降機梯間", "升降機梯間", "電動梯間", "電梯梯間"])
+def test_the_word_樓_before_a_lift_belongs_to_the_storey_unless_the_name_starts_with_it(name):
+    out = run(corridor(name), limit_m=15)
+    assert out["stair_zones"] == ["安全梯"] and name in " ".join(out["warnings"])
+    assert next(r for r in out["zones"] if r["zone"] == "走廊")["over_limit_by_m"] > 0
+
+
+@pytest.mark.parametrize("name", ["樓電梯間", "樓 電梯間", "樓、電梯間", "樓/電梯間", "樓梯電梯間"])
+def test_a_name_that_starts_with_樓電梯_is_a_stair_and_a_lift(name):
+    assert sorted(run(corridor(name))["stair_zones"]) == sorted(["安全梯", name])
+
+
+def test_the_name_starts_after_the_zone_number():
+    model = corridor("樓電梯間")
+    for element in model.elements.values():
+        if element["details"].get("name") == "樓電梯間":
+            element["details"]["numberStr"] = "101"
+    assert "101 樓電梯間" in run(model)["stair_zones"]
