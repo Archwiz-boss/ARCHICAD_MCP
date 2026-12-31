@@ -341,14 +341,27 @@ def apply_place_views_impl(gw, port, plan_token_: str) -> dict:
                 run.answered(gid)
                 wrote.append(outcome(x, gid))
                 (created.append((r, gid)) if gid else failed.append({"view": r["view"], "error": ac.error_text(x)}))
-        read = _drawing_rows(gw, port, [gid for _, gid in created] + before)
+        # the whole layout again: others may have placed drawings since the plan was computed
+        new = {gid.lower() for _, gid in created}
+        known, not_reread = {gid.lower() for gid in before}, None
+        try:
+            listed = _drawings_on(gw, port, p["layout"]["database_guid"])
+            on_layout = {gid.lower() for gid in listed}
+            others = [gid for gid in listed if gid.lower() not in new]
+        except ac.ArchicadDataError as error:
+            not_reread, on_layout, others = str(error), new, before
+        added = [gid for gid in others if gid.lower() not in known]
+        read = _drawing_rows(gw, port, [gid for _, gid in created] + others)
         boxes = [_bounds_of(row) for row in read]
         mismatched = []
         for (r, gid), row in zip(created, read):
             if "error" in row or row.get("type") != "Drawing":
                 mismatched.append({"view": r["view"], "guid": gid, "read_back": row.get("type") or "missing"})
+            elif gid.lower() not in on_layout:
+                mismatched.append({"view": r["view"], "guid": gid, "read_back": "not on the layout"})
         now = ac.restore_window(gw, port, window, story)  # placing drawings leaves the layout in front
-        names = [r["view"] for r, _ in created] + [f"already on the layout: {g}" for g in before]
+        names = [r["view"] for r, _ in created] + [
+            f"{'already on the layout' if g.lower() in known else 'added during the apply'}: {g}" for g in others]
         unread = [n for n, b in zip(names, boxes) if b is None]
         gaps = p["grid"]["gaps_m"]
         overlaps, close = _pair_conflicts(list(zip(names, boxes)), len(created), gaps["row"], gaps["column"])
@@ -356,12 +369,13 @@ def apply_place_views_impl(gw, port, plan_token_: str) -> dict:
                 "created": [{"view": r["view"], "drawing_guid": gid} for r, gid in created],
                 "write_failed": failed, "read_back_mismatch": mismatched, "unplaced": p["unplaced"],
                 "overlaps": overlaps, "too_close": close,
-                "window_in_front": now, "drawings_already_on_layout": len(before), "size_unreadable": unread,
-                "success": not failed and not mismatched,
+                "window_in_front": now, "drawings_already_on_layout": len(before), "added_during_apply": added,
+                "size_unreadable": unread, "layout_not_reread": not_reread,
+                "success": not failed and not mismatched and not not_reread,
                 "note": undo_note(wrote, WRITE_BATCH, "drawings") +
                 (f" {len(p['unplaced'])} views of the preview had no free cell and were not placed." if p["unplaced"]
                  else "") + " Overlaps are judged from the bounds of the drawings on the layout, including those that were there "
-                "before. If window_in_front is a layout, ask the user to bring the floor plan forward before the next "
+                "before and those added meanwhile. If window_in_front is a layout, ask the user to bring the floor plan forward before the next "
                 "model query."})
 
 

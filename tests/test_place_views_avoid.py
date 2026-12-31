@@ -226,3 +226,62 @@ def test_a_confirmed_layout_without_a_list_gives_no_token(m):
     m._t_GetElementsByType = lambda p: {"executionResultForDatabases": [{"success": True}]}
     with pytest.raises(ArchicadDataError, match="no list of drawings.*free cells are unknown"):
         preview(m)
+
+
+# ---- drawings that arrive while the views are being placed
+
+def when(m, command, hook):
+    """Run hook once, just before Archicad answers this command."""
+    real, done = getattr(m, "_t_" + command), []
+
+    def answer(p):
+        if not done:
+            done.append(1)
+            hook()
+        return real(p)
+
+    setattr(m, "_t_" + command, answer)
+
+
+@pytest.mark.parametrize("command", ["GetStories", "CreateDrawings"])
+def test_a_drawing_added_during_the_apply_is_checked_too(m, command):
+    p = preview(m, ("1",))
+    when(m, command, lambda: draw(m, 600, 0.05, 0.25, 0.2, 0.35))
+    out = apply(m, p)
+    assert out["added_during_apply"] == [g(600)] and out["drawings_already_on_layout"] == 0
+    assert out["overlaps"] == [["1 1F", f"added during the apply: {g(600)}"]]
+
+
+def test_a_drawing_removed_during_the_apply_is_no_finding(m):
+    draw(m, 600, 2.0, 2.0, 2.1, 2.1)
+    p = preview(m, ("1",))
+    when(m, "CreateDrawings", lambda: m.elements.pop(g(600)))
+    out = apply(m, p)
+    assert out["overlaps"] == out["size_unreadable"] == [] and out["success"]
+
+
+def test_a_new_drawing_on_another_layout_is_a_mismatch(m):
+    p, real = preview(m, ("1",)), m._t_CreateDrawings
+
+    def elsewhere(params):
+        out = real(params)
+        m.elements[out["elements"][0]["elementId"]["guid"]]["database"] = OTHER
+        return out
+
+    m._t_CreateDrawings = elsewhere
+    out = apply(m, p)
+    assert out["read_back_mismatch"][0]["read_back"] == "not on the layout" and not out["success"]
+
+
+def test_a_layout_that_cannot_be_listed_after_the_write_is_reported(m):
+    draw(m, 600, 2.0, 2.0, 2.1, 2.1)
+    p, real = preview(m, ("1",)), m._t_CreateDrawings
+
+    def close(params):
+        out = real(params)
+        m._t_GetElementsByType = lambda q: {"elements": [], "executionResultForDatabases": [{"success": False}]}
+        return out
+
+    m._t_CreateDrawings = close
+    out = apply(m, p)
+    assert len(out["created"]) == 1 and out["layout_not_reread"] and not out["success"]
