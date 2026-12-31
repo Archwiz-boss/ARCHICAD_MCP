@@ -70,8 +70,7 @@ def _parse_date(text: str) -> dt.date | None:
         return None
 
 
-def parse_valid_until(text: str | None) -> dt.date | None:
-    """Read an unambiguous date or the end of a valid date range."""
+def _parse_validity_text(text: str | None) -> dt.date | None:
     if not text:
         return None
     normalized = str(text).translate(DATE_NORMALIZATION).strip()
@@ -85,6 +84,15 @@ def parse_valid_until(text: str | None) -> dt.date | None:
         start, end = (_parse_date(part.strip()) for part in parts)
         if start and end and start <= end:
             return end
+    return None
+
+
+def parse_valid_until(text: str | None, as_of: dt.date | None = None) -> dt.date | None:
+    """Read the end date, rejecting dates more than 20 calendar years after the judging date."""
+    end = _parse_validity_text(text)
+    as_of = as_of or dt.date.today()
+    if end and (end.year, end.month, end.day) <= (as_of.year + 20, as_of.month, as_of.day):
+        return end
     return None
 
 
@@ -131,7 +139,7 @@ NO_NUMBER = r"\((?:no|unreadable) number\) .*"
 MERGED = {"name": "Name", "category": "Category", "valid_until": "ValidUntil"}
 
 
-def _merge_certificate(uses: list[dict]) -> dict:
+def _merge_certificate(uses: list[dict], as_of: dt.date) -> dict:
     """One certificate from all the slots that carry it. Every field takes the value that could be read; an empty field
     is no contradiction. Different values are listed in conflicts and none is chosen. Dates are compared as dates."""
     out, conflicts, unread = {}, {}, []
@@ -139,7 +147,7 @@ def _merge_certificate(uses: list[dict]) -> dict:
         found: dict = {}
         for u in uses:
             if u[f]:
-                found.setdefault((parse_valid_until(u[f]) if f == "ValidUntil" else None) or u[f], u[f])
+                found.setdefault((parse_valid_until(u[f], as_of) if f == "ValidUntil" else None) or u[f], u[f])
         out[key] = next(iter(found.values())) if len(found) == 1 else None
         if len(found) > 1:
             conflicts[key] = list(found.values())
@@ -174,7 +182,7 @@ def get_green_material_info_impl(gw: ArchicadGateway, port: int, element_guids: 
             v = {f: cell[f"{PREFIX}{s}_{f}"].get("value") for f in SUMMARY_FIELDS}
             if not v["CertNo"] and not v["Name"]:
                 continue
-            end = parse_valid_until(v["ValidUntil"])
+            end = parse_valid_until(v["ValidUntil"], today)
             state = "unreadable" if f"{PREFIX}{s}_ValidUntil" in bad else "unparsed" if end is None else \
                 ("expired" if end < today else "valid")
             slots.append({"slot": s, **v, "licence": state})
@@ -190,7 +198,7 @@ def get_green_material_info_impl(gw: ArchicadGateway, port: int, element_guids: 
         rows.append({"guid": gid, "certified": _flag(cell[PREFIX + "Certified"].get("value")), "slots": slots}
                     | ({"unreadable_fields": bad} if bad else {})
                     | ({"not_available_fields": absent} if absent else {}))
-    certs = {k: _merge_certificate(u) for k, u in uses.items()}
+    certs = {k: _merge_certificate(u, today) for k, u in uses.items()}
     differ = [f"{k} ({', '.join(c['conflicts'])})" for k, c in sorted(certs.items()) if "conflicts" in c]
     return {"as_of": today.isoformat(), "elements_checked": len(guids), "with_data": len(rows) - without - unknown,
             "without_data": without, "data_unknown": unknown, "partly_unreadable": partly,
@@ -207,7 +215,8 @@ def get_green_material_info_impl(gw: ArchicadGateway, port: int, element_guids: 
             "unreadable_validity": sorted(k for k, v in certs.items() if v["licence"] == "unreadable"),
             "conflicting_validity": sorted(k for k, v in certs.items() if v["licence"] == "conflicting"),
             "elements": rows[:300],
-            "note": "Validity is judged on ValidUntil (a period 'a ~ b' uses its end; ROC years accepted). An unparsed "
+            "note": "Validity is judged on ValidUntil (a period 'a ~ b' uses its end; ROC years accepted). Dates more "
+                    "than 20 years after as_of are unparsed to catch typos. An unparsed "
                     "date is reported, not treated as expired. A certificate takes each field from the elements it could "
                     "be read on, and its elements counts each element once. not_available_fields are properties that do not exist for that element."
                     + ac.LABEL_NOTE.replace("(empty)", "(no number)")}
@@ -243,6 +252,13 @@ def _same_number(a, b) -> bool:
     return (_blank(a) and _blank(b)) or str(a).strip() == str(b).strip()
 
 
+CERT_WIDTH = {code: code - 0xFEE0 for code in range(0xFF01, 0xFF5F)}
+
+
+def _similar_cert_no(value) -> str:
+    return "".join(str(value).translate(CERT_WIDTH).lower().split())
+
+
 def _licence_slots(slots: dict | None) -> dict[str, dict]:
     """The slots that get licence data, with what is written to them. Emptying number and name writes no licence."""
     merged: dict[str, dict] = {}
@@ -271,7 +287,7 @@ def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today
         if _blank(data.get("ValidUntil")):
             asking.append(slot)
             continue
-        end = parse_valid_until(data["ValidUntil"])
+        end = parse_valid_until(data["ValidUntil"], today)
         entry = {"slot": slot, "cert_no": data.get("CertNo"), "valid_until": data["ValidUntil"]}
         if end is None:
             input_unparsed[slot] = str(data["ValidUntil"])
@@ -307,7 +323,7 @@ def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today
             if "error" in cell:
                 continue  # reported as unreadable; no token is issued
             text, old_number = cell.get("value"), held.get("value")
-            end = parse_valid_until(text)
+            end = parse_valid_until(text, today)
             number = (data["CertNo"] or None) if "CertNo" in data else old_number
             why = {"valid_until": text, "source": "element"}
             replaces_number = not _blank(old_number) and not _blank(number) and not _same_number(number, old_number)
@@ -332,14 +348,16 @@ def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today
             groups.setdefault((id(found), *entry.items()), (found, entry, []))[2].append(guid)
     for found, entry, on in groups.values():
         found.append(entry | {"elements": len(on), "guids": on[:SHOWN_ELEMENTS]})
-    unparsed = []
+    unparsed, unparsed_targets = [], {}
     for key, guids in unparsed_groups.items():
         slot, cert, text, source = key
         approval = plan_token("gm-unparsed", key, sorted(guids), today.isoformat())
+        unparsed_targets[approval] = guids
         unparsed.append({"slot": slot, "cert_no": cert, "valid_until": text, "source": source,
                          "approval_id": approval, "elements": len(guids), "guids": guids[:SHOWN_ELEMENTS],
                          "guids_omitted": max(0, len(guids) - SHOWN_ELEMENTS)})
-    return {"expired_licences": expired, "unparsed_validity": unparsed, "unknown_validity": unknown,
+    return {"expired_licences": expired, "unparsed_validity": unparsed, "unparsed_targets": unparsed_targets,
+            "unknown_validity": unknown,
             "validity_read": read}
 
 
@@ -367,7 +385,8 @@ def build_gm_plan(gw, port, element_guids, certified=None, recycled_ratio=None, 
     items = [i for i in items if i[0] in editable]
     guids = list(dict.fromkeys(g for g in element_guids if g in editable))
     licences = _licence_slots(slots)
-    clear_items, cleared, replacement_read, replacements = _replacement_clears(gw, port, guids, licences, definitions)
+    clear_items, cleared, replacement_read, replacements, similar = _replacement_clears(
+        gw, port, guids, licences, definitions, today)
     items.extend(clear_items)
     validity = _judge_validity(gw, port, guids, licences, today, cleared)
     validity["validity_read"].update(replacement_read)
@@ -375,6 +394,7 @@ def build_gm_plan(gw, port, element_guids, certified=None, recycled_ratio=None, 
     return {"elements": len(element_guids) - len(skipped), "skipped_not_editable": skipped, "fields": fields,
             **validity, "items": items, "plan_token": token,
             "definitions": definitions, "cleared": cleared, "replacements": replacements,
+            "similar_certificate_numbers": similar,
             "as_of": today.isoformat()}
 
 
@@ -425,13 +445,14 @@ def _read_old_values(gw, port, guids, definitions, numeric_ids=()) -> dict:
         return {(g, name): {"error": f"{type(error).__name__}: {error}"} for g in guids for name in names.values()}
 
 
-def _replacement_clears(gw, port, guids, licences, definitions):
+def _replacement_clears(gw, port, guids, licences, definitions, today):
     """Find omitted fields only for elements replacing a nonblank certificate."""
     writes, cleared, read = [], {}, {}
     replacements: dict[str, set[str]] = defaultdict(set)
+    similar: dict[tuple[str, str, str], list] = defaultdict(list)
     replacing = {s: data for s, data in licences.items() if not _blank(data.get("CertNo"))}
     if not guids or not replacing:
-        return writes, cleared, read, replacements
+        return writes, cleared, read, replacements, []
     have = _custom_props(gw, port)
     numbers = {f"{PREFIX}{s}_CertNo": definitions[f"{PREFIX}{s}_CertNo"] for s in replacing}
     read.update(_read_old_values(gw, port, guids, numbers))
@@ -452,7 +473,20 @@ def _replacement_clears(gw, port, guids, licences, definitions):
                 definitions[name] = omitted[name]
                 writes.append((g, omitted[name]["propertyId"]["guid"], None))
                 cleared[g, name] = cell
-    return writes, cleared, read, replacements
+        new = str(data["CertNo"])
+        near = [g for g in changed if _similar_cert_no(read[g, number]["value"]) == _similar_cert_no(new)]
+        date_name = f"{PREFIX}{slot}_ValidUntil"
+        dates = read
+        if date_name in have and date_name not in omitted:
+            dates = _read_old_values(gw, port, near, {date_name: have[date_name]})
+        for g in near:
+            cell = dates.get((g, date_name), {})
+            old_end = parse_valid_until(cell.get("value"), today)
+            similar[slot, read[g, number]["value"], new].append(bool(old_end and old_end < today))
+    warnings = [{"slot": slot, "old_cert_no": old, "new_cert_no": new, "elements": len(expiries),
+                 "expired_old_validity_elements": sum(expiries)}
+                for (slot, old, new), expiries in similar.items()]
+    return writes, cleared, read, replacements, warnings
 
 
 def _unreadable(old: dict) -> list[dict]:
@@ -564,14 +598,14 @@ def preview_green_material_write_impl(gw, port, element_guids, certified=None, r
     p = build_gm_plan(gw, port, *inputs)
     dry = _preview_values(gw, port, p["items"])
     fails = [{"guid": i[0], "error": ac.error_text(x)} for i, x in zip(p["items"], dry) if not x.get("success")]
-    replacement_failed = p["cleared"] and fails
+    replacement_failed = p["replacements"] and fails
     old = _old_values(gw, port, p)
     unread = _unreadable(_guarded_values(p["validity_read"], old))
     token = None if unread or replacement_failed else issue_preview(gw, port, project, "green_material_write", inputs, (p, old))
     items = p.pop("items")
     cleared = p.pop("cleared")
     replacements = p.pop("replacements")
-    del p["definitions"], p["validity_read"]
+    del p["definitions"], p["validity_read"], p["unparsed_targets"]
     by_field: dict[tuple[str, str], int] = defaultdict(int)
     for _, name in cleared:
         slot, field = name.removeprefix(PREFIX).split("_", 1)
@@ -594,13 +628,15 @@ def preview_green_material_write_impl(gw, port, element_guids, certified=None, r
                             "available for it; after a failed read, check Archicad. Then preview again."}
     if replacement_failed:
         return p | {"plan_token": None, "writes": len(items), "dry_run_failures": fails[:50], "preview_only": True,
-                    "note": "Tapir dryRun failed in a write that clears replaced licence data. Nothing changed. "
+                    "note": "Tapir dryRun failed in a certificate replacement. Nothing changed. "
                             "Resolve the dry-run errors and preview again."}
     return p | {"plan_token": token, "writes": len(items), "dry_run_failures": fails[:50], "preview_only": True,
                 "note": (("Tapir dryRun; nothing changed. Expired licences block apply unless the user explicitly "
                          "approves them (allow_expired=true).") if p["expired_licences"] else "Tapir dryRun; nothing changed.")
                 + (" Show the user the old values in cleared_fields, the cleared_omitted count, and both clearance "
                    "and replacement summaries before asking them to confirm." if cleared else "")
+                + (" Ask whether the similar certificate numbers refer to the same certificate. Report any expired "
+                   "old dates in similar_certificate_numbers." if p["similar_certificate_numbers"] else "")
                 + (" The validity of some licences is unknown after this write (unknown_validity): there is no date, "
                    "this write empties it, or the date on the element was entered for another certificate number. Tell "
                    "the user before asking them to confirm." if p["unknown_validity"] else "")
@@ -629,8 +665,8 @@ def apply_green_material_write_impl(gw, port, plan_token_: str, *, allow_expired
         current = _guarded_values(p["validity_read"], now)
         _check_old_values(before, {key: cell for key, cell in current.items() if key in before})
         run.consume((p, now), writes=len(p["items"]), confirmation_error=" ".join(confirmation_errors) or None)
-        res = _apply_replacement(gw, port, p, run) if p["cleared"] else []
-        if not p["cleared"]:
+        res = _apply_replacement(gw, port, p, run) if p["replacements"] else []
+        if not p["replacements"]:
             for part in ac.chunks(p["items"]):
                 run.sending(len(part))
                 rows = ac.set_property_values(gw, port, part, False)
@@ -649,12 +685,19 @@ def apply_green_material_write_impl(gw, port, plan_token_: str, *, allow_expired
             if not matches:
                 mismatched.append({"guid": g, "property_guid": pg, "expected": v, "read_back": got}
                                   | ({"error": cell["error"]} if "error" in cell else {}))
+        unconfirmed = {row["guid"] for row in failed + mismatched}
+        written_unparsed = []
+        for entry in p["unparsed_validity"]:
+            confirmed = len(set(p["unparsed_targets"][entry["approval_id"]]) - unconfirmed)
+            if confirmed:
+                written_unparsed.append({k: entry[k] for k in ("slot", "cert_no", "valid_until")} | {"elements": confirmed})
         return with_preview_result({"attempted": len(p["items"]), "written": len(p["items"]) - len(failed), "write_failed": failed[:50], "read_back_mismatch": mismatched[:50],
                 "skipped_not_editable": p["skipped_not_editable"],
                 "written_with_expired_licence": p["expired_licences"] if allow_expired else [],
+                "written_with_unparsed_validity": written_unparsed,
                 "success": not failed and not mismatched,
                 "note": (f"To revert, check Archicad's Undo menu for '{REPLACEMENT_UNDO}'."
-                         if p["cleared"] else undo_note((outcome(x, x.get("success")) for x in res), ac.BATCH, "values"))})
+                         if p["replacements"] else undo_note((outcome(x, x.get("success")) for x in res), ac.BATCH, "values"))})
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:

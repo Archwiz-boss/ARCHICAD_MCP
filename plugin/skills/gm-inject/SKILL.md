@@ -24,7 +24,7 @@ Method: `references/green-material-properties-archicad.md`.
 6. For expired licences, ask which earlier filing stage included the document while valid, record the answer, and obtain explicit approval before passing `allow_expired=true`. For each `unparsed_validity` group, show the slot, certificate, original date text, source, element count and omitted GUID count. Ask the user to check the certificate and explicitly approve each group. Never supply approvals on the user's behalf. If the date is corrected, preview again.
 7. After confirmation: apply with `port`, `plan_token` and the approvals granted by the user. Pass approved row IDs as `approved_unparsed_validity`. A settings change calls for a new preview and confirmation. For a refusal or interruption, follow 單次預覽與套用規則 and 寫入中斷與結果不明 in `references/write-preview-archicad.md`.
 8. If apply refuses because fields changed or could not be read, nothing was written: relay the elements, fields and both values, then preview again and get a new confirmation.
-9. Report `success`, failures, mismatches and `written_with_expired_licence`. When `note` gives a number of times to press Undo, relay it (every 500 values are one undo step, so one Undo takes back only the last batch). Relay any warning in `note` too (`references/write-preview-archicad.md` section 分批寫入與復原).
+9. Report `success`, failures, mismatches, `written_with_expired_licence` and `written_with_unparsed_validity`. Relay the undo instructions and warnings in `note` (`references/write-preview-archicad.md` section 分批寫入與復原).
 
 ## Never
 
