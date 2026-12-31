@@ -330,7 +330,7 @@ def _measure(o, u, bodies, zone_edges, structure: bool, related: set | None) -> 
         ends.append({k: body[k] for k in ("type", "id", "guid", "layer", "thickness_m", "finish")})
     return {"clear_m": round(at[1] - at[0], 6), "zone_m": round(za + zb, 6), "from": ends[0], "to": ends[1],
             "reference_point": _pt(*ref), "direction": {"x": n[0], "y": n[1]}, "witness_points": points,
-            "faces_at": at, "_ends": ((a, fa), (b, fb))}, None
+            "faces_at": at, "_edges": (ea, eb), "_ends": ((a, fa), (b, fb))}, None
 
 
 NO_FINISH = "no finish wall at this end"
@@ -358,16 +358,10 @@ def _remarks(row: dict, zone: dict, face: str, layers_given: bool) -> list[str]:
     return out
 
 
-def _match_key(points: list[dict]) -> tuple | None:
-    """What two adjacent witness points are attached to. A face is told by its index; of a column only the element
+def _match_key(points: list[dict]) -> tuple:
+    """What two planned witness points are attached to. A face is told by its index; of a column only the element
     counts, because either corner of a face gives the same dimension."""
-    out = []
-    for p in points:
-        guid = _guid_text(p.get("baseElementId") or p.get("elementId"))
-        if not guid:
-            return None
-        out.append((guid, p.get("inIndex") if p.get("line") else None))
-    return tuple(sorted(out, key=str))
+    return tuple(sorted(((_guid_text(p["elementId"]), p["inIndex"] if p["line"] else None) for p in points), key=str))
 
 
 def _bordering(gw, port, zones: list[str]) -> dict[str, set[str]]:
@@ -382,53 +376,109 @@ def _bordering(gw, port, zones: list[str]) -> dict[str, set[str]]:
     return {z: listed for z, listed in walls.items() if listed}
 
 
-def _existing(gw, port, idx: int) -> tuple[list[dict], int, int]:
-    """The dimension segments of the story, how many dimensions could not be read completely, and how many of those tell
-    nothing about what they are attached to. What a segment does not say is None."""
-    dims, _, blind = _on_story(gw, port, "Dimension", idx, ["floorIndex"])
-    out, partly = [], 0
-    for row in _aligned(gw, port, "GetDimensionData", "dimensionsData", dims) if dims else []:
-        points = row.get("witnessPoints")
-        if "error" in row or not isinstance(points, list) or not all(isinstance(p, dict) for p in points):
-            blind += 1
-            continue
-        n = row.get("direction") or {}
-        n = (ac.plain_number(n.get("x")), ac.plain_number(n.get("y")))
-        unclear = False
-        for a, b in zip(points, points[1:]):
-            ends = []
-            for p in (a, b):
-                if guid := _guid_text(p.get("baseElementId") or p.get("elementId")):  # absent: attached to nothing
-                    ends.append((guid, "?" if not isinstance(p.get("line"), bool) or p["line"] and p.get("inIndex") is None
-                                 else p["inIndex"] if p["line"] else None))
-            if len(ends) < 2:
-                continue
-            seg = {"ends": sorted(ends, key=str), "value": ac.plain_number(b.get("dimensionValue")),
-                   "direction": None if None in n else n}
-            unclear |= None in (seg["value"], seg["direction"]) or "?" in (ends[0][1], ends[1][1])
-            out.append(seg)
-        partly += unclear
-    return out, blind + partly, blind
+COMPLETE, PARTLY, UNREADABLE = "complete", "partly", "unreadable"
+ALREADY = "already dimensioned between the same two faces"
+MAYBE_ALREADY = ("an existing dimension agrees in everything that could be read of it, but not everything could be read or it "
+                 "is not attached to a wall: it cannot be excluded that this one is already there")
+UNKNOWN_DIMENSIONS = ("an existing dimension of this story could not be read at all: it cannot be excluded that this one is "
+                      "already there")
 
 
-def _duplicate(row: dict, existing: list[dict], blind: int) -> str | None:
-    """Why a planned dimension is left out because of an existing one: it is there, or that cannot be excluded."""
-    key, n = _match_key(row["witness_points"]), row["direction"]
-    maybe = blind > 0
+def _read_existing(row, gid: str) -> tuple[str, list[dict]]:
+    """One existing dimension: COMPLETE, PARTLY or UNREADABLE, and its segments. What a segment does not say is None;
+    a value of the wrong kind makes the whole dimension UNREADABLE. Never raises."""
+    def pair(item, key):
+        """A point or a vector as (x, y), None when it is absent."""
+        if item.get(key) is None:
+            return None
+        xy = tuple(ac.plain_number(item[key][k]) for k in ("x", "y"))
+        if None in xy:
+            raise ValueError(key)
+        return xy
+
+    def end(p):
+        guid, line, index = p.get("baseElementId"), p.get("line"), p.get("inIndex")
+        if guid is not None and not _guid_text(guid) or line is not None and not isinstance(line, bool) or \
+                index is not None and type(index) not in (int, float):
+            raise ValueError("witness point")
+        return {"guid": _guid_text(guid), "line": line, "index": index, "at": pair(p, "coordinate")}
+
+    try:
+        points = row["witnessPoints"]
+        if "error" in row or _guid_text(row.get("elementId")) not in (None, gid.lower()) or not isinstance(points, list) \
+                or len(points) < 2:
+            return UNREADABLE, []
+        n = pair(row, "direction")
+        if n and not (size := math.hypot(*n)):
+            return UNREADABLE, []
+        ends, segments = [end(p) for p in points], []
+        for a, b, last in zip(ends, ends[1:], points[1:]):
+            value = ac.plain_number(last.get("dimensionValue"))
+            if value is None and last.get("dimensionValue") is not None:
+                return UNREADABLE, []
+            segments.append({"ends": (a, b), "value": value, "direction": n and (n[0] / size, n[1] / size)})
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return UNREADABLE, []
+    if all(seg["value"] is None and not any(e["guid"] or e["at"] for e in seg["ends"]) for seg in segments):
+        return UNREADABLE, []
+    whole = all(None not in (seg["value"], seg["direction"]) and all(
+        e["guid"] and e["line"] is not None and (e["index"] is not None or not e["line"]) for e in seg["ends"])
+        for seg in segments)
+    return COMPLETE if whole else PARTLY, segments
+
+
+def _existing(gw, port, idx: int) -> tuple[list[dict], dict[str, int]]:
+    """The segments of the dimensions of the story, and how many dimensions were read in which way."""
+    dims, _, lost = _on_story(gw, port, "Dimension", idx, ["floorIndex"])
+    try:
+        rows = _aligned(gw, port, "GetDimensionData", "dimensionsData", dims) if dims else []
+    except Exception:  # the command failed as a whole: every dimension is unreadable, the preview still lists that
+        rows = [None] * len(dims)
+    out, states = [], Counter({UNREADABLE: lost})
+    for gid, row in zip(dims, rows):
+        state, segments = _read_existing(row, gid)
+        states[state] += 1
+        out += segments
+    return out, {k: states[k] for k in (COMPLETE, PARTLY, UNREADABLE)}
+
+
+def _same_end(have: dict, want: dict, edge: tuple, n: tuple) -> bool | None:
+    """Whether an end of an existing dimension is this planned end: True, False, or None when what can be read agrees
+    but does not settle it. The place decides only where the attachment does not."""
+    if have["guid"] and have["guid"] != _guid_text(want["elementId"]):
+        return False
+    if have["guid"] and have["line"] is not None:
+        if not want["line"] and not have["line"]:
+            return True  # either corner of the face of a column gives the same dimension
+        if want["line"] and have["line"] and have["index"] is not None:
+            return have["index"] == want["inIndex"]
+    if have["at"]:
+        x, y = have["at"]
+        off = abs((x - edge[0]) * n[0] + (y - edge[1]) * n[1])
+        along, side = [(p[0] - edge[0]) * -n[1] + (p[1] - edge[1]) * n[0] for p in ((x, y), edge[2:4])], SAME_M
+        if off > side or not min(0.0, along[1]) - side <= along[0] <= max(0.0, along[1]) + side:
+            return False
+    return None
+
+
+def _duplicate(row: dict, existing: list[dict], unreadable: int) -> str | None:
+    """Why a planned dimension is left out because of an existing one: it is there, or that cannot be excluded. One
+    thing that is clearly different is enough to keep it."""
+    n, wants = (row["direction"]["x"], row["direction"]["y"]), row["witness_points"]
+    maybe = False
     for seg in existing:
-        if [g for g, _ in seg["ends"]] != [g for g, _ in key] or any(
-                "?" != have != want for (_, have), (_, want) in zip(seg["ends"], key)):
-            continue
         value, v = seg["value"], seg["direction"]
         if value is not None and abs(value - row["clear_m"]) > DIMENSION_TOL or \
-                v is not None and abs(v[0] * n["y"] - v[1] * n["x"]) >= 1e-3:
+                v is not None and abs(v[0] * n[1] - v[1] * n[0]) >= 1e-3:
             continue
-        if value is None or v is None or any(have == "?" for _, have in seg["ends"]):
+        for ends in (seg["ends"], seg["ends"][::-1]):
+            same = [_same_end(have, want, edge, n) for have, want, edge in zip(ends, wants, row["_edges"])]
+            if False in same:
+                continue
+            if None not in (*same, value, v):
+                return ALREADY
             maybe = True
-        else:
-            return "already dimensioned between the same two faces"
-    return ("an existing dimension of this story could not be read completely, so it cannot be excluded that this one is "
-            "already there") if maybe else None
+    return MAYBE_ALREADY if maybe else UNKNOWN_DIMENSIONS if unreadable else None
 
 
 def _finish_layers(gw, port, names: list[str] | None) -> tuple[dict, set | None]:
@@ -476,7 +526,7 @@ def build_room_dimension_plan(gw, port, story, face: str | None = None, finish_l
         if outside := sorted(set(points_of) - asked):
             raise PreviewInputError(f"measure_points names a Zone that is not in zone_guids: {', '.join(outside[:10])}.")
     bodies, left_out = _bodies(gw, port, idx, levels, layers, finish)
-    existing, unread_dims, blind_dims = _existing(gw, port, idx)
+    existing, dims_read = _existing(gw, port, idx)
     bordering = _bordering(gw, port, zones)
     distance_only = 0
     plan, skipped = [], []
@@ -527,13 +577,13 @@ def build_room_dimension_plan(gw, port, story, face: str | None = None, finish_l
                                           _match_key(row["witness_points"])
                                           and abs(r["clear_m"] - row["clear_m"]) <= DIMENSION_TOL), None)):
                     row, why = None, f"the same two faces are already dimensioned in this preview for {twin['zone']}"
-                if row and (why_not := _duplicate(row, existing, blind_dims)):
+                if row and (why_not := _duplicate(row, existing, dims_read[UNREADABLE])):
                     row, why = None, why_not
                 if row is None:
                     skipped.append(at | {"direction": name, "reason": why})
                     continue
                 remarks = _remarks(row, zone, face, bool(finish_layers))
-                del row["_ends"]
+                del row["_ends"], row["_edges"]
                 plan.append(at | {"direction_name": name} | row | {"remarks": remarks})
     done = Counter(r["zone_guid"] for r in plan)
     missing = {s["zone_guid"] for s in skipped}
@@ -545,10 +595,11 @@ def build_room_dimension_plan(gw, port, story, face: str | None = None, finish_l
                         "zones_partly": sum(z in missing for z in done), "zones_without": len(zones) - len(done),
                         "ends_without_finish_wall": no_finish if finish_layers else None,
                         "zone_size_differs": sum(abs(r["clear_m"] - r["zone_m"]) > SAME_M for r in plan),
-                        "zones_without_boundary_data": distance_only},
+                        "zones_without_boundary_data": distance_only,
+                        "existing_dimensions_partly_read": dims_read[PARTLY]},
             "not_considered": {"hidden_walls_and_columns": left_out.get("hidden", 0),
                                "unreadable_walls_and_columns": left_out.get("unreadable", 0),
-                               "unreadable_zones": unread_zones, "unreadable_dimensions": unread_dims}}
+                               "unreadable_zones": unread_zones, "unreadable_dimensions": dims_read[UNREADABLE]}}
 
 
 def _listed(name: str, rows: list[dict]) -> dict:

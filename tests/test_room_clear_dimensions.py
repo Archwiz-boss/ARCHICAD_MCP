@@ -449,27 +449,88 @@ def without(*path):
     return change
 
 
+def with_value(value, *path):
+    def change(row):
+        part = row
+        for key in path[:-1]:
+            part = part[key]
+        part[path[-1]] = value
+        return row
+    return change
+
+
+def both(*changes):
+    def change(row):
+        for one in changes:
+            row = one(row)
+        return row
+    return change
+
+
+POINT, VALUE = ("witnessPoints", 0), ("witnessPoints", 1, "dimensionValue")
+UNATTACHED = both(without(*POINT, "baseElementId"), without("witnessPoints", 1, "baseElementId"))
+
+
 @pytest.mark.parametrize("change", [
-    lambda row: {"error": {"code": -1, "message": "unreadable"}}, without("witnessPoints"), without("direction"),
-    without("witnessPoints", 1, "dimensionValue"), without("witnessPoints", 0, "inIndex"),
-    without("witnessPoints", 0, "line")])
-def test_existing_dimension_that_cannot_be_read_is_not_made_again(gw, monkeypatch, change):
+    without("direction"), without(*VALUE), without(*POINT, "inIndex"), without(*POINT, "line"),
+    without(*POINT, "baseElementId"), UNATTACHED, both(UNATTACHED, without(*VALUE)),
+    both(UNATTACHED, without("direction")), both(without(*POINT, "baseElementId"), without(*POINT, "coordinate")),
+    both(UNATTACHED, with_value({"x": 0.0, "y": 3.0}, *POINT, "coordinate"))])  # another place on the same face
+def test_partly_read_dimension_that_agrees_is_not_made_again(gw, monkeypatch, change):
+    many(gw, 2)
+    apply(gw, preview(gw, zone_guids=[ZONE]))
+    change_reading(gw, monkeypatch, change)
+    p = preview(gw)
+    assert {r["zone"] for r in p["plan"]} == {"102 Room"} and len(p["plan"]) == 2  # the other room is not touched
+    assert reasons(p) == [("X", rooms.MAYBE_ALREADY), ("Y", rooms.ALREADY)]
+    assert p["summary"]["existing_dimensions_partly_read"] == 1 and p["not_considered"]["unreadable_dimensions"] == 0
+
+
+@pytest.mark.parametrize("change", [
+    both(without("direction"), with_value(4.3, *VALUE)), both(UNATTACHED, with_value(4.3, *VALUE)),
+    both(UNATTACHED, with_value({"x": 0.0, "y": 1.0}, "direction")),
+    both(UNATTACHED, with_value({"x": 0.1, "y": 0.0}, *POINT, "coordinate")),
+    both(UNATTACHED, with_value({"x": 0.0, "y": 7.0}, *POINT, "coordinate")),  # in line with the face, in another room
+    both(without(*POINT, "baseElementId"), with_value({"guid": g(13)}, "witnessPoints", 1, "baseElementId")),
+    both(without(*VALUE), with_value(20, *POINT, "inIndex"))])
+def test_partly_read_dimension_with_one_clear_difference_stops_nothing(gw, monkeypatch, change):
     apply(gw, preview(gw))
+    change_reading(gw, monkeypatch, change)
+    assert sizes(preview(gw)) == {"X": 4.0}
+
+
+def test_many_dimensions_drawn_by_hand_do_not_stop_the_story(gw, monkeypatch):
+    many(gw, 20)
+    apply(gw, preview(gw, zone_guids=[ZONE]))
+    read = gw._t_GetDimensionData
+    monkeypatch.setattr(gw, "_t_GetDimensionData", lambda params: {
+        "dimensionsData": [UNATTACHED(row) for row in read(params)["dimensionsData"]]})
+    p = preview(gw)
+    assert p["plan_total"] == 38 and p["skipped_total"] == 2 and p["summary"]["existing_dimensions_partly_read"] == 2
+
+
+@pytest.mark.parametrize("change", [
+    lambda row: {"error": {"code": -1, "message": "unreadable"}}, lambda row: None, lambda row: "text",
+    without("witnessPoints"), with_value([], "witnessPoints"), with_value("none", "witnessPoints"),
+    with_value([None, None], "witnessPoints"), with_value("unknown", "direction"),
+    with_value({"x": 0, "y": 0}, "direction"), with_value({"x": 1}, "direction"), with_value("long", *VALUE),
+    with_value(float("nan"), *VALUE), with_value(7, *POINT, "coordinate"), with_value("wall", *POINT, "baseElementId"),
+    with_value("yes", *POINT, "line"), with_value([10], *POINT, "inIndex"), with_value({"guid": g(77)}, "elementId")])
+def test_dimension_that_cannot_be_read_at_all(gw, monkeypatch, change):
+    many(gw, 2)
+    apply(gw, preview(gw, zone_guids=[ZONE]))
     change_reading(gw, monkeypatch, change)
     p = preview(gw)
     assert not p["plan"] and p["not_considered"]["unreadable_dimensions"] == 1
-    assert ["cannot be excluded" in r for _, r in reasons(p)] == [True, False]
+    assert [r for _, r in reasons(p)] == [rooms.UNKNOWN_DIMENSIONS, rooms.ALREADY] + [rooms.UNKNOWN_DIMENSIONS] * 2
 
 
-def test_partly_read_dimension_of_other_faces_stops_nothing(gw, monkeypatch):
-    many(gw, 2)
-    apply(gw, preview(gw, zone_guids=[ZONE]))
-    change_reading(gw, monkeypatch, without("witnessPoints", 1, "dimensionValue"))
+def test_failed_reading_of_all_dimensions_is_listed(gw):
+    apply(gw, preview(gw))
+    gw.failing.add("GetDimensionData")
     p = preview(gw)
-    assert {r["zone"] for r in p["plan"]} == {"102 Room"} and len(p["plan"]) == 2
-    change_reading(gw, monkeypatch, lambda row: {"error": {"code": -1, "message": "unreadable"}})
-    p = preview(gw)  # nothing tells where that one is, so it could be any of them
-    assert not p["plan"] and p["not_considered"]["unreadable_dimensions"] == 1
+    assert not p["plan"] and p["not_considered"]["unreadable_dimensions"] == 2
+    assert [r for _, r in reasons(p)] == [rooms.UNKNOWN_DIMENSIONS] * 2
 
 
 def test_two_previews_applied_at_once_make_the_dimensions_once(gw, monkeypatch):
