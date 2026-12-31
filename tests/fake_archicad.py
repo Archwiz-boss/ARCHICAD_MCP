@@ -506,7 +506,8 @@ class FakeArchicad:
             seg = {"structureType": "Profile", "width": 0.207, "depth": 2.98, "circleBased": False} if profile else \
                 {"structureType": "Basic", "width": d["width"], "depth": d["depth"], "circleBased": d["circleBased"]}
             c = d["coordinates"]
-            out.append(self._created("Column", d | {"origin": {"x": c["x"], "y": c["y"]}, "segments": [seg]}))
+            out.append(self._created("Column", d | {"origin": {"x": c["x"], "y": c["y"]}, "segments": [seg]},
+                                     d.get("floorIndex", 0)))
         return {"elements": out}
 
     def _t_CreateBeams(self, p):
@@ -516,7 +517,7 @@ class FakeArchicad:
             profile = self.profile_tool_default and "buildingMaterialId" not in d
             seg = {"structureType": "Profile", "width": 0.15, "height": 0.3} if profile else \
                 {"structureType": "Basic", "width": d["width"], "height": d["height"]}
-            out.append(self._created("Beam", d | {"segments": [{"geometry": seg}]}))
+            out.append(self._created("Beam", d | {"segments": [{"geometry": seg}]}, d.get("floorIndex", 0)))
         return {"elements": out}
 
     def _t_DeleteElements(self, p):
@@ -639,10 +640,10 @@ class FakeArchicad:
             out.append({"databaseId": {"guid": db}} if db else {"error": {"code": -1, "message": "no db"}})
         return {"databases": out}
 
-    def _created(self, etype, extra=None):
+    def _created(self, etype, extra=None, floor=0):
         gid = self._new()
         if not self.silently_drop_writes:
-            self.add_element(gid, etype, 0, extra or {})
+            self.add_element(gid, etype, floor, extra or {})
         return {"elementId": {"guid": gid}}
 
     def _t_CreateDrawings(self, p):

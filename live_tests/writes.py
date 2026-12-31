@@ -1050,13 +1050,15 @@ WRITE_CASES = (
         prepare_room_dimensions_columns, tolerance=0.00001, stale=True, case_id="apply_room_clear_dimensions_columns"),
     WriteCase(
         "apply_create_columns", "MCP-LIVE-04 建一支柱 MCP-LIVE-C1",
-        "MCP-LIVE-04 為 index 3、標高 9 m；建材 MCP-LIVE-MATERIAL 存在；沒有 Element ID 為 MCP-LIVE-C1 的柱。",
+        "MCP-LIVE-04 為 index 3、標高 9 m；建材 MCP-LIVE-MATERIAL 存在；沒有 Element ID 為 MCP-LIVE-C1 的柱，"
+        "MCP-LIVE-04 的 (10, 0) 50 mm 以內也沒有別的柱（上次執行後沒復原就會有，預覽會列為重複而不建）。",
         {"story": STORY_4, "columns": [{"x": 10.0, "y": 0.0, "width": 0.4, "depth": 0.5, "label": "MCP-LIVE-C1"}],
          "height_m": 3.0, "building_material": MATERIAL},
         "柱立在樓層標高 9 m、位置 (10, 0)、斷面 0.4 × 0.5、高 3 m、矩形。讀回用 GetDetailsOfElements。", UNDO_ONE,
         {"preview": {"story": {"index": 3, "name": STORY_4, "level_m": 9.0}, "count": 1, "height_m": 3.0,
                      "building_material": {"name": MATERIAL},
-                     "plan_total": 1, "plan_listed": 1, "plan_omitted": 0,
+                     "plan_total": 1, "plan_listed": 1, "plan_omitted": 0, "to_create": 1, "not_created": 0,
+                     "duplicates": [],
                      "sizes": [{"shape": "rectangular", "width_m": 0.4, "depth_m": 0.5, "height_m": 3.0, "count": 1}],
                      "plan": [{"x": 10.0, "y": 0.0, "width": 0.4, "depth": 0.5, "angle": 0.0, "round": False,
                                "id": "MCP-LIVE-C1"}]},

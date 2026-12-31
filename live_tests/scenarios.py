@@ -418,10 +418,27 @@ SCENARIOS = (
              {"story": STORY_4, "height_m": 3.0, "building_material": "MCP-LIVE-MATERIAL",
               "columns": [{"x": 40.0 + n, "y": 0.0, "width": 0.4, "depth": 0.5} for n in range(60)]
               + [{"x": 40.0, "y": 2.0, "width": 0.5, "depth": 0.5, "round": True}]},
-             "60 支 0.4 × 0.5 矩形柱加 1 支直徑 0.5 圓柱共 61；清單上限 60，未列出 1；sizes 要涵蓋 61 支。",
+             "60 支 0.4 × 0.5 矩形柱加 1 支直徑 0.5 圓柱共 61；清單上限 60，未列出 1；sizes 要涵蓋 61 支。"
+             "MCP-LIVE-04 這些位置沒有柱，所以沒有重複。",
              {"count": 61, "plan_total": 61, "plan_listed": 60, "plan_omitted": 1,
+              "to_create": 61, "not_created": 0, "duplicates": [], "unreadable_existing": 0,
               "sizes": [{"shape": "rectangular", "width_m": 0.4, "depth_m": 0.5, "height_m": 3.0, "count": 60},
                         {"shape": "round", "diameter_m": 0.5, "height_m": 3.0, "count": 1}]}, 0.000001),
+    Scenario("preview_create_columns",
+             "MCP-LIVE-02 有柱 MCP-LIVE-RC1 中心 (5.2, 7.5)、0.4 × 0.4、高 3 m；(50, 50) 附近沒有柱。只預覽，不套用。",
+             {"story": STORY_2, "height_m": 3.0, "building_material": "MCP-LIVE-MATERIAL",
+              "columns": [{"x": 5.2, "y": 7.5, "width": 0.4, "depth": 0.4}, {"x": 50.0, "y": 50.0, "width": 0.4, "depth": 0.4},
+                          {"x": 8.83, "y": 7.5, "width": 0.5, "depth": 0.4}]},
+             "第 1 支和 MCP-LIVE-RC1 同位置同尺寸；第 3 支離 MCP-LIVE-RC2 中心 30 mm（50 mm 以內）而寬度不同；"
+             "兩支都不建，只建 (50, 50) 那一支。",
+             {"count": 1, "to_create": 1, "not_created": 2, "unreadable_existing": 0,
+              "plan": [{"x": 50.0, "y": 50.0}],
+              "duplicates": [
+                  {"item": 1, "kind": "same place and size", "create": False,
+                   "existing": [{"id": "MCP-LIVE-RC1", "distance_m": 0.0, "same_size": True}]},
+                  {"item": 3, "kind": "same place, other size", "create": False,
+                   "existing": [{"id": "MCP-LIVE-RC2", "distance_m": 0.03, "same_size": False}]}]}, 0.000001,
+             name="duplicate"),
     Scenario("preview_create_beams",
              "MCP-LIVE-04 與建材 MCP-LIVE-MATERIAL 存在。只預覽，不套用。",
              {"story": STORY_4, "level_m": 3.0, "width_m": 0.3, "height_m": 0.6,

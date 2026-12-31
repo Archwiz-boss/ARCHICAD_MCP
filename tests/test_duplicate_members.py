@@ -1,0 +1,275 @@
+"""Columns and beams already at the place where new ones are to be built. Offline tests only."""
+
+import math
+import random
+import time
+
+import pytest
+
+from archicad_study_mcp.archicad.common import ArchicadDataError
+from archicad_study_mcp.tools import duplicates, dxf
+from fake_archicad import g
+from test_undo_notes import model
+
+REFUSED = "changed since the preview.*Nothing was written"
+RANDOM_CASES = 200
+
+
+@pytest.fixture
+def gw():
+    gw = model()
+    gw.add_story(1, "2F", 3.0)
+    return gw
+
+
+def written(gw, command):
+    return [item for w in gw.writes if command in w for item in next(iter(w[command].values()))]
+
+
+# ---- columns ------------------------------------------------------------------
+
+def col(x, y=0.0, width=0.4, depth=0.6, **more):
+    return {"x": x, "y": y, "width": width, "depth": depth} | more
+
+
+def add_column(gw, guid, x, y=0.0, width=0.4, depth=0.6, height=3.0, floor=0, eid="", round_=False, **details):
+    gw.add_element(guid, "Column", floor, {"origin": {"x": x, "y": y}, "height": height, "segments": [
+        {"structureType": "Basic", "width": width, "depth": depth, "circleBased": round_}]} | details, eid=eid)
+
+
+def columns(gw, rows=None, **args):
+    return dxf.preview_create_columns_impl(gw, 1, "1F", rows or [col(0.0), col(6.0), col(12.0)],
+                                           **{"height_m": 3.0, "building_material": "RC"} | args)
+
+
+def apply_columns(gw, p):
+    return dxf.apply_create_columns_impl(gw, 1, p["plan_token"])
+
+
+def xs(p):
+    return [c["x"] for c in p["plan"]]
+
+
+@pytest.mark.parametrize("at, distance", [((6.0, 0.0), 0.0), ((6.03, 0.04), 0.05), ((5.95, 0.0), 0.05)],
+                         ids=["same", "50 mm diagonal", "50 mm"])
+def test_a_column_that_is_there_is_listed_and_not_created(gw, at, distance):
+    add_column(gw, g(50), *at, eid="C2")
+    p = columns(gw)
+    assert xs(p) == [0.0, 12.0] and (p["to_create"], p["not_created"], p["count"], p["plan_total"]) == (2, 1, 2, 2)
+    [d] = p["duplicates"]
+    assert (d["item"], d["x"], d["create"], d["kind"]) == (2, 6.0, False, "same place and size")
+    assert d["existing"] == [{"guid": g(50), "id": "C2", "distance_m": pytest.approx(distance, abs=1e-6), "same_size": True}]
+    assert "1 of 3 are not created" in p["note"] and "never decide this for the user" in p["note"]
+    out = apply_columns(gw, p)
+    assert out["success"] and [c["coordinates"]["x"] for c in written(gw, "CreateColumns")] == [0.0, 12.0]
+
+
+def test_columns_of_another_story_or_farther_away_are_no_duplicates(gw):
+    add_column(gw, g(50), 6.0, floor=1)
+    add_column(gw, g(51), 6.051)
+    add_column(gw, g(52), 0.04, 0.04)  # 56.6 mm
+    p = columns(gw)
+    assert xs(p) == [0.0, 6.0, 12.0] and p["duplicates"] == p["overlaps"] == [] and p["not_created"] == 0
+    assert apply_columns(gw, p)["created"] == 3
+
+
+@pytest.mark.parametrize("other", [{"width": 0.5}, {"depth": 0.5}, {"height": 3.6}, {"round_": True},
+                                   {"segments": []}, {"segments": [{"width": "0.4", "depth": 0.6}]}], ids=str)
+def test_another_size_at_the_same_place_is_listed_apart(gw, other):
+    add_column(gw, g(50), 6.0, **other)
+    p = columns(gw)
+    [d] = p["duplicates"]
+    assert d["kind"] == "same place, other size" and d["create"] is False and xs(p) == [0.0, 12.0]
+
+
+def test_columns_of_one_batch_at_the_same_place(gw):
+    p = columns(gw, [col(0.0, id="A"), col(0.03, id="B"), col(6.0), col(0.0, width=0.8, id="C")])
+    assert xs(p) == [0.0, 6.0] and p["not_created"] == 2
+    kinds = {d["id"]: (d["kind"], d["same_batch"][0]["id"], d["existing"]) for d in p["duplicates"]}
+    assert kinds == {"B": ("same place and size", "A", []), "C": ("same place, other size", "A", [])}
+
+
+def test_the_user_names_the_columns_to_create_anyway(gw):
+    add_column(gw, g(50), 0.0)
+    add_column(gw, g(51), 6.0)
+    p = columns(gw)
+    ids = {d["x"]: d["approval_id"] for d in p["duplicates"]}
+    assert set(ids) == {0.0, 6.0} and len(set(ids.values())) == 2 and xs(p) == [12.0]
+    q = columns(gw, approved_duplicates=[ids[6.0]])
+    assert xs(q) == [6.0, 12.0] and [(d["x"], d["create"]) for d in q["duplicates"]] == [(0.0, False), (6.0, True)]
+    assert apply_columns(gw, q)["created"] == 2
+
+
+def test_an_approval_holds_only_for_what_the_user_saw(gw):
+    with pytest.raises(ArchicadDataError, match="ids that no duplicate has now"):
+        columns(gw, approved_duplicates=["yes"])
+    add_column(gw, g(50), 6.0)
+    seen = columns(gw)["duplicates"][0]["approval_id"]
+    assert columns(gw, approved_duplicates=[seen])["to_create"] == 3
+    for change in (lambda: gw.elements[g(50)]["details"]["origin"].update(x=6.001),
+                   lambda: gw.elements[g(50)]["details"]["segments"][0].update(width=0.45),
+                   lambda: add_column(gw, g(51), 6.0)):
+        change()
+        with pytest.raises(ArchicadDataError, match="ask the user again"):
+            columns(gw, approved_duplicates=[seen])
+        seen = columns(gw)["duplicates"][0]["approval_id"]
+    with pytest.raises(ArchicadDataError, match="ids that no duplicate has now"):  # the same batch at another height
+        columns(gw, approved_duplicates=[seen], height_m=3.3)
+    assert not gw.writes
+
+
+@pytest.mark.parametrize("approve", [False, True])
+def test_a_column_added_after_the_preview_stops_the_apply(gw, approve):
+    add_column(gw, g(50), 0.0)
+    p = columns(gw, approved_duplicates=[columns(gw)["duplicates"][0]["approval_id"]] if approve else None)
+    add_column(gw, g(51), 12.02)
+    with pytest.raises(ArchicadDataError, match=REFUSED):
+        apply_columns(gw, p)
+    with pytest.raises(ArchicadDataError, match="plan_token"):  # used up
+        apply_columns(gw, p)
+    assert not gw.writes
+
+
+@pytest.mark.parametrize("change", [
+    lambda gw: gw.elements[g(50)]["details"]["origin"].update(x=6.01),
+    lambda gw: gw.elements[g(50)]["details"].update(height=4.0), lambda gw: gw.elements.pop(g(50))],
+    ids=["moved", "resized", "gone"])
+def test_a_changed_duplicate_stops_the_apply(gw, change):
+    add_column(gw, g(50), 6.0)
+    p = columns(gw)
+    change(gw)
+    with pytest.raises(ArchicadDataError, match=REFUSED):
+        apply_columns(gw, p)
+    assert not gw.writes
+
+
+def test_columns_that_change_far_away_do_not_stop_the_apply(gw):
+    add_column(gw, g(50), 60.0)
+    p = columns(gw)
+    add_column(gw, g(51), 6.06)  # 60 mm from a planned column
+    add_column(gw, g(52), 6.0, floor=1)
+    gw.elements[g(50)]["details"]["origin"]["x"] = 61.0
+    assert apply_columns(gw, p)["created"] == 3
+
+
+def test_no_columns_left_to_create_gives_no_token(gw):
+    assert apply_columns(gw, columns(gw))["success"]
+    p = columns(gw)
+    assert p["plan"] == [] and p["plan_token"] is None and (p["to_create"], p["not_created"]) == (0, 3)
+    assert "no plan_token" in p["note"] and "single-use plan_token" not in p["note"]
+
+
+@pytest.mark.parametrize("broken", [{"origin": None}, {"origin": {"x": "6", "y": 0}}, {"origin": {"x": math.nan, "y": 0}},
+                                    {"origin": [6, 0]}], ids=str)
+def test_unreadable_columns_are_counted(gw, broken):
+    add_column(gw, g(50), 6.0, **broken)
+    p = columns(gw)
+    assert p["unreadable_existing"] == 1 and p["note"].startswith("WARNING: 1 existing elements could not be read")
+    assert p["plan_token"] and p["to_create"] == 3
+    assert apply_columns(gw, p)["success"]
+
+
+@pytest.mark.parametrize("row", [{"error": {"code": -1}}, {"floorIndex": None}, {"floorIndex": 0.5}, {"type": "Beam"},
+                                 {"details": None}], ids=str)
+def test_a_column_whose_row_cannot_be_used_is_counted(gw, row):
+    add_column(gw, g(50), 6.0)
+    details = gw._t_GetDetailsOfElements
+    gw._t_GetDetailsOfElements = lambda p: {"detailsOfElements": [
+        r | row if r.get("type") == "Column" else r for r in details(p)["detailsOfElements"]]}
+    p = columns(gw)
+    assert (p["unreadable_existing"], p["not_created"]) == (1, 0) and p["note"].startswith("WARNING: 1 ")
+
+
+def test_columns_without_a_guid_are_counted(gw):
+    listed = gw._t_GetElementsByType
+    gw._t_GetElementsByType = lambda p: {"elements": [{}, {"elementId": {"guid": ""}}]} if p["elementType"] == "Column" \
+        else listed(p)
+    p = columns(gw)
+    assert p["unreadable_existing"] == 2 and p["plan_token"] and p["note"].startswith("WARNING: 2 ")
+
+
+@pytest.mark.parametrize("fail", [
+    lambda gw: gw.failing.add("GetElementsByType"), lambda gw: gw.failing.add("GetDetailsOfElements"),
+    lambda gw: setattr(gw, "_t_GetElementsByType", lambda p: {"elements": [], "cancelled": True}),
+    lambda gw: setattr(gw, "_t_GetDetailsOfElements", lambda p: {"detailsOfElements": []}),
+    lambda gw: setattr(gw, "_t_GetDetailsOfElements", lambda p: {}),
+    lambda gw: setattr(gw, "window", "Layout")],
+    ids=["list fails", "details fail", "list cancelled", "details cut short", "no details", "layout in front"])
+def test_no_token_when_the_columns_cannot_be_read(gw, fail):
+    add_column(gw, g(50), 60.0)
+    p = columns(gw)
+    fail(gw)
+    with pytest.raises(Exception):
+        columns(gw)
+    with pytest.raises(Exception):
+        apply_columns(gw, p)
+    assert not gw.writes
+
+
+def test_a_duplicate_column_on_a_hidden_layer_is_found_and_marked(gw):
+    add_column(gw, g(50), 6.0)
+    gw.hidden.add(g(50))
+    assert columns(gw)["duplicates"][0]["existing"][0]["on_hidden_layer"] is True
+
+
+def test_the_column_list_stops_at_60_rows_and_says_so(gw):
+    for i in range(71):
+        add_column(gw, g(100 + i), float(i * 3), eid=f"C{i}")
+    p = columns(gw, [col(float(i * 3)) for i in range(75)])
+    assert len(p["duplicates"]) == duplicates.SHOWN_ROWS and p["duplicates_not_shown"] == 11
+    assert (p["to_create"], p["not_created"]) == (4, 71) and "71 of 75 are not created" in p["note"]
+
+
+def old_columns_request(rows, story_index, level, height, dx, dy, favorite, material):
+    """What apply sent before duplicates were looked for."""
+    out = []
+    for c in rows:
+        it = {"coordinates": {"x": round(c["x"] + dx, 6), "y": round(c["y"] + dy, 6), "z": level}, "floorIndex": story_index,
+              "height": height, "width": c["width"], "depth": c["depth"], "axisRotationAngle": c.get("angle", 0.0),
+              "circleBased": bool(c.get("round"))}
+        if c.get("label") or c.get("id"):
+            it["id"] = str(c.get("label") or c.get("id"))
+        if favorite:
+            it["favoriteName"] = favorite
+        if material:
+            it["buildingMaterialId"] = {"guid": material}
+        out.append(it)
+    return out
+
+
+def test_without_duplicates_the_same_columns_are_written_as_before():
+    rng = random.Random(76)
+    for _ in range(RANDOM_CASES):
+        gw = model()
+        gw.add_story(1, "2F", 3.0)
+        story = rng.choice([0, 1])
+        places = rng.sample([(x * 0.5, y * 0.5) for x in range(40) for y in range(40)], rng.randint(2, 40))
+        split = rng.randint(1, len(places) - 1)
+        rows = [col(x, y, rng.choice([0.4, 0.5, 0.8]), rng.choice([0.4, 0.6]), round=rng.random() < 0.2,
+                    angle=rng.choice([0.0, 0.5])) | rng.choice([{}, {"label": "C1"}, {"id": 7}]) for x, y in places[:split]]
+        dx, dy, height = rng.choice([0.0, 0.25, -3.0]), rng.choice([0.0, 0.25]), rng.choice([3.0, 4.2])
+        for n, (x, y) in enumerate(places[split:]):  # other places of this story, and the same places on the other one
+            add_column(gw, g(100 + n), x + dx, y + dy, floor=story)
+        for n, (x, y) in enumerate(places[:split]):
+            add_column(gw, g(500 + n), x + dx, y + dy, floor=1 - story)
+        favorite, material = rng.choice([(None, "RC"), ("Fav", None), ("Fav", "RC")])
+        p = dxf.preview_create_columns_impl(gw, 1, ["1F", "2F"][story], rows, height, dx, dy, favorite, material)
+        assert (p["not_created"], p["duplicates"], p["unreadable_existing"]) == (0, [], 0)
+        assert dxf.apply_create_columns_impl(gw, 1, p["plan_token"])["success"]
+        assert written(gw, "CreateColumns") == old_columns_request(
+            rows, story, [0.0, 3.0][story], height, dx, dy, favorite, g(10) if material else None)
+
+
+def test_500_columns_against_5000_are_quick(gw):
+    """The whole preview and apply with a gateway that answers at once: what this server adds to Archicad's own time."""
+    for i in range(5000):
+        add_column(gw, g(1000 + i), (i % 100) * 6.0, (i // 100) * 6.0)
+    rows = [col((i % 50) * 12.0 + (3.0 if i % 2 else 0.0), (i // 50) * 6.0) for i in range(500)]
+    start = time.perf_counter()
+    p = columns(gw, rows)
+    preview = time.perf_counter() - start
+    assert (p["to_create"], p["not_created"]) == (250, 250)
+    start = time.perf_counter()
+    assert apply_columns(gw, p)["created"] == 250
+    print(f"\ncolumns 500 against 5000: preview {preview:.2f} s, apply {time.perf_counter() - start:.2f} s")
+    assert preview < 20  # about 0.3 s; the limit is for slow machines

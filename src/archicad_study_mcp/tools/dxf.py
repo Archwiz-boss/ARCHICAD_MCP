@@ -14,7 +14,7 @@ from typing import Callable
 
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.connection import ArchicadGateway
-from archicad_study_mcp.tools import beam_lines
+from archicad_study_mcp.tools import beam_lines, duplicates
 from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.char_widths import limits, text_limits
 from archicad_study_mcp.tools.mtext_format import WIDTH_FACTORS, read_mtext, within
@@ -30,6 +30,9 @@ MAX_ITEMS = 2000
 WRITE_BATCH = 200
 SHOWN_ROWS = 60  # rows of the plan a preview lists; apply writes all of them
 SIZE_TOL = 1e-4
+# Two columns of one story whose centres are this close are one column: the distance within which the method this
+# follows drops a second column. See the domain file.
+SAME_COLUMN_M = 0.05
 # When four corners are a rectangle. The first two values are those of the method this follows (IsRectangularQuad and
 # DedupPoints of DwgColumnExecutor.cs), the third is its size step; see the domain file.
 CORNER_COS = 0.05  # largest cosine of a corner: 2.9 degrees off a right angle
@@ -557,9 +560,59 @@ def _material(gw, port, ref: str | None) -> dict | None:
     return {"guid": hits[0]["attributeId"]["guid"], "name": hits[0].get("name")}
 
 
+def _existing(gw, port, element_type: str, story_index: int, shape_of: Callable[[str, dict], duplicates.Shape | None],
+              ) -> tuple[list[duplicates.Shape], int]:
+    """The elements of one type on one story as shapes, and how many could not be read. An element whose story is not
+    known counts as not read: it may stand on this one."""
+    guids, unreadable = duplicates.elements_of_type(gw, port, element_type)
+    found = []
+    for guid, row in zip(guids, duplicates.rows_of(gw, port, "GetDetailsOfElements", guids, "detailsOfElements",
+                                                   fields=["type", "details"])):
+        story = row.get("floorIndex")
+        known = "error" not in row and row.get("type") == element_type and duplicates.finite(story) and story == int(story)
+        if known and story != story_index:
+            continue
+        details = row.get("details")
+        shape = shape_of(guid, details) if known and isinstance(details, dict) else None
+        if shape is None:
+            unreadable += 1
+        else:
+            found.append(shape)
+    return found, unreadable
+
+
+def _size(*values) -> tuple[float, ...]:
+    """Sizes to compare. One that Archicad does not give as a number above 0 becomes -1, which no planned size is, so
+    the element still holds its place and counts as another size."""
+    return tuple(float(v) if duplicates.finite(v) and v > 0 else -1.0 for v in values)
+
+
+def _column_shape(guid: str | None, d: dict) -> duplicates.Shape | None:
+    """An existing column by its centre. Its rotation is not compared: Tapir is not known to give it."""
+    at, seg = d.get("origin"), (d.get("segments") or [{}])[0]
+    seg = seg if isinstance(seg, dict) else {}
+    if not isinstance(at, dict) or not duplicates.finite(at.get("x"), at.get("y")):
+        return None
+    return duplicates.Shape(((float(at["x"]), float(at["y"])),), _size(seg.get("width"), seg.get("depth"), d.get("height"))
+                            + (float(seg.get("circleBased") is True),), guid)
+
+
+def _checked(gw, port, rows: list[dict], shapes: list[duplicates.Shape], existing: list[duplicates.Shape],
+             unreadable: int, tolerance: float, approved, scope: tuple, **how) -> dict:
+    """The rows that are built, and for the plan what was found at their places: an apply compares it again."""
+    found = duplicates.compare(shapes, existing, tolerance, approved, scope, **how)
+    return {"plan": [rows[i] for i in found["build"]], "_rows": [{"item": n} | row for n, row in enumerate(rows, start=1)],
+            "_found": found, "_unreadable": unreadable}
+
+
+def _public(plan: dict) -> dict:
+    return {k: v for k, v in plan.items() if not k.startswith("_")}
+
+
 def _build_columns_plan(gw, port, story, columns: list[dict], height_m: float, dx_m: float = 0.0,
                                 dy_m: float = 0.0, favorite_name: str | None = None,
-                                building_material: str | None = None) -> dict:
+                                building_material: str | None = None,
+                                approved_duplicates: list[str] | None = None) -> dict:
     if not columns or len(columns) > MAX_ITEMS:
         raise PreviewInputError(f"Give 1 to {MAX_ITEMS} columns.")
     _number(height_m, "height_m", positive=True)
@@ -578,8 +631,14 @@ def _build_columns_plan(gw, port, story, columns: list[dict], height_m: float, d
         p = _shift(c, dx_m, dy_m, who)
         plan.append({"x": p["x"], "y": p["y"], "width": c["width"], "depth": c["depth"], "angle": c.get("angle", 0.0),
                      "round": bool(c.get("round")), "id": c.get("label") or c.get("id")})
+    existing, unreadable = _existing(gw, port, "Column", idx, _column_shape)
+    shapes = [duplicates.Shape(((float(c["x"]), float(c["y"])),), _size(c["width"], c["depth"], height_m) + (float(c["round"]),))
+              for c in plan]
+    checked = _checked(gw, port, plan, shapes, existing, unreadable, SAME_COLUMN_M, approved_duplicates,
+                       ("create_columns", idx), overlap=lambda a, b, tolerance: False)
+    plan = checked["plan"]
     token = plan_token("cols", idx, lvl, height_m, favorite_name, mat, plan)
-    return {"story": {"index": idx, "name": name, "level_m": lvl}, "count": len(plan), "plan": plan,
+    return checked | {"story": {"index": idx, "name": name, "level_m": lvl}, "count": len(plan),
             "height_m": height_m, "favorite_name": favorite_name, "building_material": mat, "plan_token": token, "preview_only": True,
             "note": "Nothing changed. Apply switches Archicad to this story. Columns stand on the story level; check the offset (dx_m, dy_m) aligns the DXF "
                     "with the model grid before applying."}
@@ -587,18 +646,22 @@ def _build_columns_plan(gw, port, story, columns: list[dict], height_m: float, d
 
 def preview_create_columns_impl(gw, port, story, columns: list[dict], height_m: float, dx_m: float = 0.0,
                                 dy_m: float = 0.0, favorite_name: str | None = None,
-                                building_material: str | None = None) -> dict:
+                                building_material: str | None = None,
+                                approved_duplicates: list[str] | None = None) -> dict:
     project = project_identity(gw, port)
-    inputs = (story, columns, height_m, dx_m, dy_m, favorite_name, building_material)
+    inputs = (story, columns, height_m, dx_m, dy_m, favorite_name, building_material, approved_duplicates)
     plan = _build_columns_plan(gw, port, *inputs)
-    token = issue_preview(gw, port, project, "create_columns", inputs, plan)
+    checked, first, note = duplicates.listing(gw, port, plan["_found"], plan["_rows"], "Column", plan["_unreadable"])
+    token = issue_preview(gw, port, project, "create_columns", inputs, plan) if plan["plan"] else None
     listing, omitted_note = plan_listing(plan["plan"], lambda c: _column_size(c, plan["height_m"]))
-    return plan | listing | {"plan_token": token, "note": plan["note"] + omitted_note + SINGLE_USE_NOTE}
+    return _public(plan) | listing | checked | {
+        "plan_token": token, "note": first + plan["note"] + omitted_note + note + (SINGLE_USE_NOTE if token else "")}
 
 
 def apply_create_columns_impl(gw, port, plan_token_: str) -> dict:
     with apply_preview(gw, port, plan_token_, "create_columns") as run:
         prev = _build_columns_plan(gw, port, *run.inputs)
+        _same_surroundings(run, prev)
         idx, lvl = prev["story"]["index"], prev["story"]["level_m"]
         data = []
         for c in prev["plan"]:
@@ -614,6 +677,12 @@ def apply_create_columns_impl(gw, port, plan_token_: str) -> dict:
             data.append(it)
         run.consume(prev, writes=len(data))
         return with_preview_result(_create(run, gw, port, "CreateColumns", "columnsData", data, "Column", idx, _column_differences))
+
+
+def _same_surroundings(run, plan: dict) -> None:
+    """Refuse the apply when the elements at the planned places are not those of the preview."""
+    before = run.previewed()
+    duplicates.changed([before[k] for k in ("_found", "_unreadable")], [plan[k] for k in ("_found", "_unreadable")])
 
 
 def _differs(got, want) -> bool:
@@ -826,17 +895,20 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
 
     def preview_create_columns(port: int, story: str, columns: list[dict], height_m: float, dx_m: float = 0.0,
                                dy_m: float = 0.0, favorite_name: str | None = None,
-                               building_material: str | None = None) -> dict:
+                               building_material: str | None = None,
+                               approved_duplicates: list[str] | None = None) -> dict:
         """Preview creating columns (from read_dxf_columns) on a story with a height and an alignment offset.
         Needs a building_material (name from list_building_materials) or a Column favorite. Nothing changes; returns
-        a plan_token."""
+        a plan_token. Columns whose centre is within 50 mm of a column of that story, or of an earlier one of the
+        batch, are listed in duplicates and not created. approved_duplicates: approval_id of each duplicate the user,
+        after seeing that list, asked to create anyway; never fill it in for the user."""
         return preview_create_columns_impl(gateway_provider(), port, story, columns, height_m, dx_m, dy_m,
-                                           favorite_name, building_material)
+                                           favorite_name, building_material, approved_duplicates)
 
     def apply_create_columns(port: int, plan_token: str) -> dict:
         """Apply the preview from preview_create_columns using its single-use plan_token and the same port.
         Call only after the user confirmed that preview. Switches Archicad to that story, then reads size, shape,
-        height and position back."""
+        height and position back. Refuses if other columns are at the planned places by then."""
         return apply_create_columns_impl(gateway_provider(), port, plan_token)
 
     def preview_create_beams(port: int, story: str, beams: list[dict], level_m: float, width_m: float | None = None,

@@ -15,7 +15,7 @@ description: "Archicad 專用寫入工具共用的單次預覽憑證規則：專
 metadata:
   version: "1.0"
   created: "2026-12-30"
-  updated: "2026-12-31"
+  updated: "2027-01-01"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [guarded-batch-write-archicad.md, zone-numbering.md, zone-height-batch-archicad.md, text-batch-edit-archicad.md, green-material-properties-archicad.md, wall-thickness-dimension-archicad.md, room-clear-dimension-archicad.md, grid-setout-archicad.md, dxf-column-beam-import-archicad.md, facade-panels-archicad.md, drawing-placement-archicad.md, beam-slab-alignment-archicad.md, curtain-wall-pattern-archicad.md, finish-code-governance-archicad.md, layer-visibility-archicad.md, table-worksheet-archicad.md, wall-section-batch-archicad.md]
@@ -52,7 +52,7 @@ metadata:
 
 ## 同位置的重複元件
 
-建立軸線（`preview_create_grids`）與立面板件（`preview_facade_panels`）時，預覽會比對模型現有的同類元件及同一批內部。同位置已有的**預設不建**，其餘照建。只有離線測試。
+建立軸線（`preview_create_grids`）、立面板件（`preview_facade_panels`）與柱（`preview_create_columns`）時，預覽會比對模型現有的同類元件及同一批內部。同位置已有的**預設不建**，其餘照建。只有離線測試。
 
 | 情況 | 預覽欄位 | 會不會建 |
 |---|---|---|
@@ -61,7 +61,7 @@ metadata:
 | 部分重疊（長短不同的共線軸線、蓋到一部分的板件） | `overlaps` | 照建，只提醒 |
 | 個別現有元件讀不到 | `unreadable_existing` 的數量，`note` 最前面有警告 | 照建，但不能說沒有重複 |
 
-位置比法與容差見 [重複的軸線](grid-setout-archicad.md#重複的軸線) 與 [重複的板件](facade-panels-archicad.md#重複的板件)。
+位置比法與容差見 [重複的軸線](grid-setout-archicad.md#重複的軸線)、[重複的板件](facade-panels-archicad.md#重複的板件) 與 [重複的柱](dxf-column-beam-import-archicad.md#重複的柱)。
 
 1. **告訴使用者**會建（`to_create`）與不建（`not_created`）的數量，逐筆列出不建的、撞到的 GUID 與 ID、相距多少。清單最多 60 筆，其餘數量看 `duplicates_not_shown`、`overlaps_not_shown`；每筆最多列 5 個現有元件。`on_hidden_layer` 表示在隱藏圖層，畫面上看不到。
 2. **要照樣建，由使用者逐筆點名**。把那幾筆的 `approval_id` 放進 `approved_duplicates` 重新預覽，再取得同意。沒有全部放行的開關，AI 不可代答或推論「應該都要建」。
@@ -75,7 +75,7 @@ metadata:
 
 ## 重複套用不會被擋
 
-軸線與立面板件會檢查，見上一節。建柱、建梁、牆厚標註與批次寫入的建立指令還不會檢查，套用前提醒使用者同一目標兩份預覽各套用一次，或預覽後有人在同位置或同一面牆加入同樣元素，都可能重複或重疊。套用後請使用者檢查模型，需要時按 `note` 復原。
+軸線、立面板件與柱會檢查，見上一節。建梁、牆厚標註與批次寫入的建立指令還不會檢查，套用前提醒使用者同一目標兩份預覽各套用一次，或預覽後有人在同位置或同一面牆加入同樣元素，都可能重複或重疊。套用後請使用者檢查模型，需要時按 `note` 復原。
 
 - 放置視圖不檢查同一視圖是否已放過，但新圖面擋到要用的格子會拒絕，見「視圖放上圖紙與排列（Archicad）」。
 - 房間淨寬標註在同樣兩個面之間已有相同標註時會拒絕（只有離線測試）。沒有接在牆柱上的標註只能用位置與數值比對。
@@ -97,6 +97,6 @@ metadata:
   - 這一輪沒有測復原、超過一批、寫入中斷與讀回失敗。
   - 梁底對齊之後（2026-12-31）改寫了找樓板的方法，憑證機制不變，改寫後只有離線測試。
 - **表格工作圖**：套用後讀回的內容相符，但畫面上文字低一格；修正後只有離線測試，仍待重測。
-- **同位置的重複元件**：軸線與立面板件的檢查只有離線測試。
+- **同位置的重複元件**：軸線、立面板件與柱的檢查只有離線測試。
 - **現行版本只有離線測試**：專案未儲存時拒絕預覽；換專案、換連接埠、伺服器重啟、超過 256 份時清除舊預覽、缺少核准旗標的拒絕；寫入或讀回中斷時的回報。
 - **Teamwork 專案沒有實機測試**：所有寫入工具都一樣，預覽的 `teamwork_warning` 也只有離線測試。

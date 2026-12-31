@@ -175,7 +175,7 @@ def test_each_preview_issues_a_fresh_token(tracked_workflow):
         gw.elements[guid]["props"][g(20)] = "false"
     for guid in [k for k, e in gw.elements.items() if e["type"] == "Drawing"]:
         del gw.elements[guid]  # the first drawings would block the cells of the second preview
-    if command in ("CreateGridElements", "CreateMorphs"):  # what the first apply built would be duplicates now
+    if command in ("CreateGridElements", "CreateMorphs", "CreateColumns"):  # what the first apply built would be duplicates now
         with pytest.raises(ArchicadDataError, match="existing elements .* changed since the preview"):
             apply(plan_token_=second)
         assert calls == [command]
