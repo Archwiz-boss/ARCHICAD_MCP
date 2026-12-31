@@ -1,0 +1,727 @@
+"""Height ratio geometry (建築技術規則建築設計施工編第 14、16、164 條；地方土管的建築物高度比). Pure Python, no Archicad.
+
+Method and the readings chosen: domain/height-ratio-archicad.md. Everything here is plane geometry in metres, in
+coordinates near the origin; the tool moves map coordinates before calling. Nothing here decides what a road, a legal
+width or a building height is: those come from the user.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from typing import Callable
+
+from archicad_study_mcp.tools import planar as pl
+from archicad_study_mcp.tools.planar import Point, Ring
+
+EPS = 1e-6
+SLOPE = 3.6               # 第 164 條
+GAP_M = 0.3               # own value: a road fill this close to a site edge adjoins it
+CHAMFER_MAX_M = 10.0      # own value: a corner cut is at most this long
+CHAMFER_TURN_DEG = 30.0   # own value: the two roads at a corner cut differ at least this much in direction
+SAME_DIRECTION_DEG = 5.0  # own value: a corner cut differs more than this from both roads
+SAGITTA_M = 0.001         # chords stay this close to an arc
+
+
+class HeightRatioError(ValueError):
+    """The input cannot be used as it is; the message says what to give instead."""
+
+
+def _unit(a: Point, b: Point) -> tuple[float, float, float]:
+    length = math.dist(a, b)
+    return ((b[0] - a[0]) / length, (b[1] - a[1]) / length, length) if length else (0.0, 0.0, 0.0)
+
+
+def _angle(u: tuple, v: tuple) -> float:
+    """Angle between two directions in degrees, 0..180."""
+    return math.degrees(math.atan2(abs(u[0] * v[1] - u[1] * v[0]), u[0] * v[0] + u[1] * v[1]))
+
+
+def line_length(line: list[Point]) -> float:
+    return sum(math.dist(a, b) for a, b in zip(line, line[1:]))
+
+
+def clean_line(points) -> list[Point]:
+    """An open line without repeated points and without points on a straight run."""
+    line: list[Point] = []
+    for p in points:
+        p = (float(p[0]), float(p[1]))
+        if not line or math.dist(p, line[-1]) > pl.TOL:
+            line.append(p)
+    n = 1
+    while n < len(line) - 1:
+        u, v = _unit(line[n - 1], line[n]), _unit(line[n], line[n + 1])
+        if abs(u[0] * v[1] - u[1] * v[0]) <= 1e-12 and u[0] * v[0] + u[1] * v[1] > 0:
+            del line[n]
+        else:
+            n += 1
+    return line
+
+
+def extend(line: list[Point], reach: float) -> list[Point]:
+    """The line with its first and last piece run on by `reach`: a boundary line does not end at the site corner."""
+    a, b = _unit(line[0], line[1]), _unit(line[-2], line[-1])
+    return [(line[0][0] - a[0] * reach, line[0][1] - a[1] * reach), *line[1:-1],
+            (line[-1][0] + b[0] * reach, line[-1][1] + b[1] * reach)]
+
+
+def distance(p: Point, lines: list[list[Point]]) -> tuple[float, Point]:
+    """Shortest distance from p to the lines, and the nearest point on them."""
+    best, foot = math.inf, p
+    for line in lines:
+        for a, b in zip(line, line[1:]):
+            d, t = pl.point_segment(p, a, b)
+            if d < best:
+                best, foot = d, (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]))
+    return best, foot
+
+
+def strip(line: list[Point], width: float, side: int, sagitta: float = SAGITTA_M) -> list[list[Ring]]:
+    """Everything within `width` of the line on one side (1 left, -1 right), as pieces that may overlap. Where the
+    line bends away from that side the gap is filled with a round corner."""
+    pieces: list[list[Ring]] = []
+    if width <= EPS:
+        return pieces
+    normals = []
+    for a, b in zip(line, line[1:]):
+        ux, uy, _ = _unit(a, b)
+        n = (-uy * side * width, ux * side * width)
+        normals.append(n)
+        pieces.append([[a, b, (b[0] + n[0], b[1] + n[1]), (a[0] + n[0], a[1] + n[1])]])
+    for v, a, b, n1, n2 in zip(line[1:], line, line[2:], normals, normals[1:]):
+        u1, u2 = _unit(a, v), _unit(v, b)
+        cross, dot = u1[0] * u2[1] - u1[1] * u2[0], u1[0] * u2[0] + u1[1] * u2[1]
+        if cross * side < -1e-12:
+            arc = pl.arc_points((v[0] + n1[0], v[1] + n1[1]), (v[0] + n2[0], v[1] + n2[1]), math.atan2(cross, dot),
+                                sagitta)
+            pieces.append([[v, *arc]])
+    return pieces
+
+
+def band(lines: list[list[Point]], width: float, sagitta: float = SAGITTA_M) -> list[list[Ring]]:
+    return [piece for line in lines for side in (1, -1) for piece in strip(line, width, side, sagitta)]
+
+
+def _rings_of(pieces: list[list[Ring]]) -> list[Ring]:
+    return [ring for piece in pieces for ring in piece]
+
+
+def outward(a: Point, b: Point, site: list[Ring], toward: Point | None = None) -> tuple[float, float]:
+    """Unit normal of a-b that points away from the site, or toward a point when the site does not tell."""
+    ux, uy, _ = _unit(a, b)
+    mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+    left = pl.in_rings((mid[0] - uy * 1e-3, mid[1] + ux * 1e-3), site)
+    right = pl.in_rings((mid[0] + uy * 1e-3, mid[1] - ux * 1e-3), site)
+    if left != right:
+        return (uy, -ux) if left else (-uy, ux)
+    if toward is not None:
+        s = (toward[0] - mid[0]) * -uy + (toward[1] - mid[1]) * ux
+        return (-uy, ux) if s > 0 else (uy, -ux)
+    raise HeightRatioError("A road boundary line does not lie on the site outline, so which side the road is on is "
+                           "unknown. Give the road as a fill, or give its opposite boundary line.")
+
+
+# ---------------------------------------------------------------- road width between two boundary lines
+
+def measure_width(lines: list[list[Point]], normals: list[list[tuple]], targets: list[tuple[Point, Point]],
+                  gap: float = GAP_M) -> dict:
+    """Width across the road, square to each piece of the site-side line, to the first target edge beyond `gap`.
+    Width changes linearly between the stations, so least, greatest and mean are exact for straight edges."""
+    least = greatest = None
+    area = covered = uncovered = 0.0
+    opposite: list[list[Point]] = []
+    for line, line_normals in zip(lines, normals):
+        hits: list[Point] = []
+        for (a, b), n in zip(zip(line, line[1:]), line_normals):
+            ux, uy, length = _unit(a, b)
+            if length <= 2e-6:
+                continue
+            marks = {1e-7, length - 1e-7}
+            for c, d in targets:
+                for q in (c, d):
+                    s = (q[0] - a[0]) * ux + (q[1] - a[1]) * uy
+                    if 2e-7 < s < length - 2e-7:
+                        marks |= {s - 1e-7, s + 1e-7}
+            before = None
+            for s in sorted(marks):
+                q = (a[0] + ux * s, a[1] + uy * s)
+                width = None
+                for c, d in targets:
+                    ex, ey = d[0] - c[0], d[1] - c[1]
+                    den = n[0] * ey - n[1] * ex
+                    if abs(den) < 1e-12:
+                        continue
+                    t = ((c[0] - q[0]) * ey - (c[1] - q[1]) * ex) / den
+                    along = ((c[0] - q[0]) * n[1] - (c[1] - q[1]) * n[0]) / den
+                    if -1e-9 <= along <= 1 + 1e-9 and t > gap and (width is None or t < width):
+                        width = t
+                if width is not None:
+                    hit = (q[0] + n[0] * width, q[1] + n[1] * width)
+                    hits.append(hit)
+                    if least is None or width < least[0] - 1e-9:
+                        least = (width, q, hit)
+                    if greatest is None or width > greatest[0] + 1e-9:
+                        greatest = (width, q, hit)
+                if before is not None:
+                    if width is not None and before[1] is not None:
+                        area += (width + before[1]) / 2 * (s - before[0])
+                        covered += s - before[0]
+                    else:
+                        uncovered += s - before[0]
+                before = (s, width)
+        if hits:
+            opposite.append(clean_line(hits))
+    return {"least": least, "greatest": greatest, "mean": area / covered if covered > EPS else None,
+            "measured_length": covered, "no_opposite_length": uncovered if uncovered > 1e-5 else 0.0,
+            "opposite": [line for line in opposite if len(line) >= 2]}
+
+
+def whole_fill_mean(rings: list[Ring]) -> float | None:
+    """Mean width of a long fill as area / length, with the length of the rectangle of the same area and perimeter.
+    Exact for a rectangle; an estimate for anything else."""
+    area = abs(sum(pl.ring_area(r) for r in rings))
+    around = sum(math.dist(a, b) for a, b in zip(rings[0], rings[0][1:] + rings[0][:1]))
+    root = around * around - 16 * area
+    if area <= EPS or root < 0:
+        return None
+    return area / ((around + math.sqrt(root)) / 4)
+
+
+# ---------------------------------------------------------------- which site edges adjoin which road fill
+
+def site_edges(site_outer: Ring, fills: list[list[Ring]], gap: float = GAP_M) -> list[dict]:
+    """The site outline in order, cut where a road fill starts or ends, each piece with the roads it adjoins."""
+    out = []
+    for a, b in zip(site_outer, site_outer[1:] + site_outer[:1]):
+        ux, uy, length = _unit(a, b)
+        marks = {0.0, length}
+        for rings in fills:
+            for ring in rings:
+                for c, d in zip(ring, ring[1:] + ring[:1]):
+                    for q in (c, d):
+                        s = (q[0] - a[0]) * ux + (q[1] - a[1]) * uy
+                        if abs((q[0] - a[0]) * uy - (q[1] - a[1]) * ux) <= gap + EPS and EPS < s < length - EPS:
+                            marks.add(s)
+                    d1 = ux * (c[1] - a[1]) - uy * (c[0] - a[0])
+                    d2 = ux * (d[1] - a[1]) - uy * (d[0] - a[0])
+                    if d1 * d2 < 0:
+                        t = d1 / (d1 - d2)
+                        s = (c[0] + t * (d[0] - c[0]) - a[0]) * ux + (c[1] + t * (d[1] - c[1]) - a[1]) * uy
+                        if EPS < s < length - EPS:
+                            marks.add(s)
+        marks = sorted(marks)
+        for s1, s2 in zip(marks, marks[1:]):
+            if s2 - s1 <= EPS:
+                continue
+            mid = (a[0] + ux * (s1 + s2) / 2, a[1] + uy * (s1 + s2) / 2)
+            roads = {n for n, rings in enumerate(fills)
+                     if pl.in_rings(mid, rings) or distance(mid, [r + r[:1] for r in rings])[0] <= gap}
+            out.append({"a": (a[0] + ux * s1, a[1] + uy * s1), "b": (a[0] + ux * s2, a[1] + uy * s2),
+                        "length": s2 - s1, "dir": (ux, uy), "roads": roads, "chamfer": None})
+    return out
+
+
+def find_chamfers(edges: list[dict], longest: float = CHAMFER_MAX_M) -> list[dict]:
+    """Corner cuts: short edges between the edges of two different roads that meet at an angle. They are taken out
+    of both roads and the two road lines are run on to where they meet."""
+    found = []
+    count = len(edges)
+    for i, before in enumerate(edges):
+        if not before["roads"] or before["chamfer"] is not None:
+            continue
+        total, cut = 0.0, []
+        for step in range(1, count - 1):
+            edge = edges[(i + step) % count]
+            total += edge["length"]
+            if total > longest + EPS or min(_angle(edge["dir"], before["dir"]), 180) <= SAME_DIRECTION_DEG:
+                break
+            cut.append(edge)
+            after = edges[(i + step + 1) % count]
+            pairs = [(x, y) for x in before["roads"] for y in after["roads"] if x != y]
+            if (pairs and after["chamfer"] is None and _angle(before["dir"], after["dir"]) >= CHAMFER_TURN_DEG
+                    and all(_angle(e["dir"], after["dir"]) > SAME_DIRECTION_DEG for e in cut)):
+                (ux, uy), (vx, vy) = before["dir"], after["dir"]
+                den = ux * vy - uy * vx
+                t = ((after["a"][0] - before["b"][0]) * vy - (after["a"][1] - before["b"][1]) * vx) / den
+                meet = (before["b"][0] + ux * t, before["b"][1] + uy * t)
+                item = {"points": [cut[0]["a"], *(e["b"] for e in cut)], "length": total, "meet": meet,
+                        "before_roads": set(before["roads"]), "after_roads": set(after["roads"]),
+                        "before_end": before["b"], "after_start": after["a"]}
+                for e in cut:
+                    e["chamfer"] = item
+                found.append(item)
+                break
+    return found
+
+
+def road_lines(edges: list[dict], road: int) -> list[list[Point]]:
+    """The site edges that adjoin one road, joined into lines in the order of the site outline."""
+    keep = [road in e["roads"] and e["chamfer"] is None for e in edges]
+    if all(keep):
+        raise HeightRatioError("A road fill adjoins the whole site outline. Draw one fill for each road.")
+    lines, count = [], len(edges)
+    for i in range(count):
+        if keep[i] and not keep[i - 1]:
+            line, k = [edges[i]["a"]], i
+            while keep[k % count]:
+                line.append(edges[k % count]["b"])
+                k += 1
+            lines.append(clean_line(line))
+    return lines
+
+
+# ---------------------------------------------------------------- roads
+
+@dataclass
+class Road:
+    name: str
+    lines: list[list[Point]]                  # site-side boundary (building line), as used for the check
+    width: float                              # adopted W / Sw
+    length: float                             # adopted L
+    normals: list[list[tuple]]                # outward unit normal of every piece of every line
+    opposite: list[list[Point]] | None = None  # opposite boundary line when its shape is used
+    polygon: list[Ring] | None = None         # road area when a fill gives it and the adopted width follows the fill
+    shadow_lines: list[list[Point]] = field(default_factory=list)  # boundary run on to the corner meets, for the strip
+    open_space_opposite: bool = False
+    extra_width: float = 0.0
+    excluded: bool = False
+    info: dict = field(default_factory=dict)
+
+
+def survey_roads(site: list[Ring], specs: list[dict], gap: float = GAP_M, chamfer_max: float = CHAMFER_MAX_M,
+                 length_basis: str = "extended") -> list[Road]:
+    """Read every road from its fill or from the lines given, measure it, and settle the values the check uses.
+    spec: name, polygon (rings) or frontage (lines) with optional opposite (lines), legal_width, width_basis
+    (least | mean | whole_mean), straighten, other_side_width, open_space_opposite, extra_width, exclude."""
+    if length_basis not in ("extended", "actual"):
+        raise HeightRatioError("length_basis is 'extended' (to where the two road lines meet) or 'actual'.")
+    names = [s.get("name") for s in specs]
+    if len(set(names)) != len(names) or not all(names):
+        raise HeightRatioError("Every road needs its own name.")
+    edges = site_edges(site[0], [s.get("polygon") or [] for s in specs], gap)
+    chamfers = find_chamfers(edges, chamfer_max) if chamfer_max > 0 else []
+    roads = []
+    for n, spec in enumerate(specs):
+        name, warnings = spec["name"], []
+        polygon = spec.get("polygon")
+        info: dict = {"name": name, "source": "fill" if polygon else "lines"}
+        if spec.get("frontage"):
+            lines = [clean_line(line) for line in spec["frontage"]]
+            info["source"] = "lines"
+        elif polygon:
+            lines = road_lines(edges, n)
+            if not lines:
+                raise HeightRatioError(f"Road {name!r}: no site edge lies within {gap} m of this fill, so it does not "
+                                       "adjoin the site. Check the fill, raise gap_m, or give the boundary line.")
+        else:
+            raise HeightRatioError(f"Road {name!r} needs a fill (polygon) or a site-side boundary line (frontage).")
+        if any(len(line) < 2 for line in lines):
+            raise HeightRatioError(f"Road {name!r}: a boundary line needs at least two different points.")
+        mine = [c for c in chamfers if not spec.get("frontage") and (n in c["before_roads"] or n in c["after_roads"])]
+        actual = sum(line_length(line) for line in lines)
+        longer, shadow_lines = actual, [list(line) for line in lines]
+        for c in mine:
+            for line in shadow_lines:
+                if n in c["before_roads"] and math.dist(line[-1], c["before_end"]) <= pl.TOL:
+                    longer += math.dist(line[-1], c["meet"])
+                    line[-1] = c["meet"]
+                if n in c["after_roads"] and math.dist(line[0], c["after_start"]) <= pl.TOL:
+                    longer += math.dist(line[0], c["meet"])
+                    line[0] = c["meet"]
+        targets: list[tuple[Point, Point]] = []
+        if spec.get("opposite"):
+            for line in spec["opposite"]:
+                targets += list(zip(line, line[1:]))
+        elif polygon:
+            for ring in polygon:
+                targets += list(zip(ring, ring[1:] + ring[:1]))
+        toward = None
+        if targets:
+            xs = [p for seg in targets for p in seg]
+            toward = (sum(p[0] for p in xs) / len(xs), sum(p[1] for p in xs) / len(xs))
+        straight = None
+        if len(lines) == 1 and len(lines[0]) > 2:
+            chord = [lines[0][0], lines[0][-1]]
+            straight = {"line": chord, "length": line_length(chord),
+                        "largest_offset": max(distance(p, [extend(chord, 1e4)])[0] for p in lines[0])}
+        measured = None
+        if targets:
+            normals = [[outward(a, b, site, toward) for a, b in zip(line, line[1:])] for line in lines]
+            measured = measure_width(lines, normals, targets, gap if polygon and not spec.get("opposite") else EPS)
+            if measured["least"] is None:
+                raise HeightRatioError(f"Road {name!r}: no opposite boundary was found square to its site-side line. "
+                                       "Give the opposite boundary line or the width.")
+            if straight:
+                chord_normals = [[outward(*straight["line"], site, toward)]]
+                other = measure_width([straight["line"]], chord_normals, [(a, b) for line in measured["opposite"]
+                                                                          for a, b in [(line[0], line[-1])]], EPS)
+                straight["width"] = other["mean"]
+        if spec.get("straighten"):
+            if not straight:
+                raise HeightRatioError(f"Road {name!r}: its site-side line is already straight, or it is in several "
+                                       "pieces; straighten does not apply.")
+            lines = shadow_lines = [straight["line"]]
+            actual = longer = straight["length"]
+        basis = spec.get("width_basis") or "least"
+        values = {"least": measured["least"][0] if measured else None, "mean": measured["mean"] if measured else None,
+                  "whole_mean": whole_fill_mean(polygon) if polygon else None}
+        if spec.get("straighten") and straight.get("width") is not None:
+            values = {"least": straight["width"], "mean": straight["width"], "whole_mean": values["whole_mean"]}
+        if basis not in values:
+            raise HeightRatioError("width_basis is one of: least, mean, whole_mean.")
+        legal = spec.get("legal_width")
+        if legal is not None:
+            if not (isinstance(legal, (int, float)) and math.isfinite(legal) and legal > 0):
+                raise HeightRatioError(f"Road {name!r}: legal_width must be a positive number of metres.")
+            width, basis_text = float(legal), "given by the user"
+            if measured and not (values["least"] - 0.01 <= width <= measured["greatest"][0] + 0.01):
+                warnings.append(f"The given width {width:g} m is outside what the shapes measure "
+                                f"({values['least']:.3f} to {measured['greatest'][0]:.3f} m). The given width is used.")
+        elif values[basis] is not None:
+            width, basis_text = values[basis], f"estimated from the shapes ({basis}); not the legal width"
+            warnings.append("No legal width was given. The width measured from the shapes is used, which is not the "
+                            "legal road width (building line designation, planned road, setback of an existing lane, "
+                            "wall line). Results for this road are estimates from the shapes.")
+        else:
+            raise HeightRatioError(f"Road {name!r}: give legal_width, an opposite boundary line, or a fill.")
+        other = spec.get("other_side_width")
+        if other:
+            info["article_14_item_5"] = {"near_side_width": width, "other_side_width": other,
+                                         "sum": width + other, "cap_twice_near": 2 * width}
+            width = min(width + other, 2 * width)
+        if measured:
+            if measured["no_opposite_length"]:
+                warnings.append(f"Along {measured['no_opposite_length']:.2f} m of the site-side line no opposite "
+                                "boundary was found (a junction or open land may face it); that stretch is left out "
+                                "of the measured widths.")
+            if measured["greatest"][0] > 1.5 * measured["least"][0]:
+                warnings.append("The measured width varies by more than half. The fill may include a junction or "
+                                "another road, or the road tapers: check which width applies.")
+        use_shape = legal is None and not spec.get("straighten") and not other
+        normals = [[outward(a, b, site, toward) for a, b in zip(line, line[1:])] for line in lines]
+        info |= {"lines": lines, "length_actual": actual, "length_to_corner_meet": longer,
+                 "chamfers": [{"points": c["points"], "length": c["length"], "meet": c["meet"]} for c in mine],
+                 "measured": measured and {"least": measured["least"], "greatest": measured["greatest"],
+                                           "mean_along_site": measured["mean"], "whole_fill_mean": values["whole_mean"],
+                                           "no_opposite_length": measured["no_opposite_length"],
+                                           "opposite": measured["opposite"]},
+                 "straightened": straight, "width": width, "width_basis": basis_text,
+                 "estimated_from_shapes": legal is None, "warnings": warnings}
+        roads.append(Road(name=name, lines=lines, width=width, length=longer if length_basis == "extended" else actual,
+                          normals=normals, opposite=measured["opposite"] if measured and use_shape else None,
+                          polygon=polygon if use_shape and polygon else None, shadow_lines=shadow_lines
+                          if length_basis == "extended" else lines, open_space_opposite=bool(spec.get("open_space_opposite")),
+                          extra_width=float(spec.get("extra_width") or 0.0), excluded=bool(spec.get("exclude")),
+                          info=info))
+    return roads
+
+
+# ---------------------------------------------------------------- 第 16 條: which road governs which part of the site
+
+def rank_roads(roads: list[Road], order: list[str] | None = None) -> tuple[list[Road], list[str]]:
+    """Widest first. Roads of one width keep the order given, with a warning, unless `order` names them all."""
+    used = [r for r in roads if not r.excluded]
+    if not used:
+        raise HeightRatioError("Every road is excluded; at least one road must remain.")
+    if order:
+        by_name = {r.name: r for r in used}
+        if sorted(order) != sorted(by_name):
+            raise HeightRatioError("road_order must name every road that is not excluded, once.")
+        return [by_name[n] for n in order], []
+    ranked = sorted(used, key=lambda r: -r.width)
+    ties = [f"{a.name} and {b.name} are both {a.width:g} m wide" for a, b in zip(ranked, ranked[1:])
+            if abs(a.width - b.width) <= 1e-9]
+    return ranked, ([f"Roads of equal width: {'; '.join(ties)}. 第 16 條 does not say which comes first; they are "
+                     "taken in the order given. Pass road_order to choose."] if ties else [])
+
+
+@dataclass
+class Zoning:
+    site: list[Ring]
+    roads: list[Road]
+    reach: float
+    bands: list[list[list[Ring]]]
+    centres: list[list[list[Ring]]]
+    scope: str
+    rings: list[Ring]
+
+    def label(self, p: Point):
+        if not pl.in_rings(p, self.site):
+            return None
+        if len(self.roads) == 1:
+            return 0, "only_road"
+        if pl.in_any(p, self.bands[0]):
+            return 0, "within_widest"
+        near = [pl.in_any(p, c) for c in self.centres]
+        if not any(near[1:]):
+            return 0, "beyond_all"
+        for n in range(1, len(self.roads)):
+            if pl.in_any(p, self.bands[n]) and (self.scope == "any" or near[n]):
+                return n, "within_next"
+        return 0, "left_in_centre_bands"
+
+
+def zoning(site: list[Ring], ranked: list[Road], centre_depth: float = 10.0, factor: float = 2.0,
+           max_depth: float = 30.0, scope: str = "any", sagitta: float = SAGITTA_M) -> Zoning:
+    if scope not in ("any", "own"):
+        raise HeightRatioError("centre_band_scope is 'any' (as in 圖 16-(1)) or 'own'.")
+    xs, ys = [p[0] for r in site for p in r], [p[1] for r in site for p in r]
+    reach = 4 * (max(xs) - min(xs) + max(ys) - min(ys)) + 4 * max_depth + 100
+    bands, centres = [], []
+    for road in ranked:
+        lines = [extend(line, reach) for line in road.lines]
+        bands.append(band(lines, min(factor * road.width, max_depth), sagitta))
+        centres.append(band(lines, centre_depth - road.width / 2, sagitta))
+    rings = list(site)
+    if len(ranked) > 1:
+        rings += [r for pieces in bands + centres[1:] for r in _rings_of(pieces)]
+    return Zoning(site, ranked, reach, bands, centres, scope, rings)
+
+
+def zone_shapes(z: Zoning) -> dict:
+    return pl.overlay(z.rings, z.label)
+
+
+# ---------------------------------------------------------------- building parts against the slope lines
+
+def _polygons(shape: pl.Shape, world: Callable) -> list[dict]:
+    return [{"outline": [world(p) for p in poly["outline"]], "holes": [[world(p) for p in h] for h in poly["holes"]]}
+            for poly in shape.polygons()]
+
+
+def part_pieces(z: Zoning, part: list[Ring]) -> dict:
+    """The part cut by the zones: {(road rank, kind): Shape}, and under None what lies outside the site."""
+    return pl.overlay(z.rings + part, lambda p: (z.label(p) or "outside") if pl.in_rings(p, part) else None)
+
+
+def check_points(z: Zoning, rank: int, rings: list[Ring], height: float, ratio: float | None,
+                 world: Callable) -> list[dict]:
+    """Every corner of one piece of a part against the road that governs it."""
+    road = z.roads[rank]
+    lines = [extend(line, z.reach) for line in road.lines]
+    opposite = [extend(line, z.reach) for line in road.opposite] if road.opposite else None
+    points = {(round(p[0], 7), round(p[1], 7)): p for ring in rings for p in ring}
+    if opposite and ratio is not None:  # the nearest point to a corner of the opposite line can lie along an edge
+        for ring in rings:
+            for a, b in zip(ring, ring[1:] + ring[:1]):
+                for line in road.opposite:
+                    for q in line:
+                        d, t = pl.point_segment(q, a, b)
+                        if 0 < t < 1:
+                            p = (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]))
+                            points.setdefault((round(p[0], 7), round(p[1], 7)), p)
+    out = []
+    for p in points.values():
+        d = distance(p, lines)[0]
+        row = {"point": world(p), "height": height, "road": road.name, "D": d,
+               "art164": {"allowed": SLOPE * (road.width + d), "margin": SLOPE * (road.width + d) - height},
+               "art14": {"allowed": 1.5 * road.width + 6, "margin": 1.5 * road.width + 6 - height}}
+        if ratio is not None:
+            across = (distance(p, opposite)[0] if opposite else d + road.width) + road.extra_width
+            row["opposite_ratio"] = {"distance": across, "allowed": ratio * across, "margin": ratio * across - height}
+        out.append(row)
+    return out
+
+
+# ---------------------------------------------------------------- 第 164 條: shadow on the road
+
+def sweep(rings: list[Ring], vector: tuple[float, float]) -> list[list[Ring]]:
+    """Everything a shape passes over when moved along a vector, as pieces that may overlap."""
+    vx, vy = vector
+    moved = [[(x + vx, y + vy) for x, y in ring] for ring in rings]
+    pieces = [rings, moved]
+    for ring in rings:
+        for a, b in zip(ring, ring[1:] + ring[:1]):
+            pieces.append([[a, b, (b[0] + vx, b[1] + vy), (a[0] + vx, a[1] + vy)]])
+    return pieces
+
+
+def road_region(road: Road, sagitta: float = SAGITTA_M) -> tuple[list[list[Ring]], str]:
+    """Where a shadow counts as lying on this road."""
+    if road.polygon:
+        return [road.polygon], "the road fill"
+    pieces = []
+    for line in road.shadow_lines:
+        ux, uy, _ = _unit(line[0], line[1])
+        n = road.normals[road.lines.index(line)][0] if line in road.lines else None
+        if n is None:
+            near = min(road.lines, key=lambda own: distance(line[0], [own])[0] + distance(line[-1], [own])[0])
+            n = road.normals[road.lines.index(near)][0]
+            ux, uy, _ = _unit(near[0], near[1])
+        pieces += strip(line, road.width, 1 if (-uy * n[0] + ux * n[1]) > 0 else -1, sagitta)
+    return pieces, "a strip of the adopted width along the site-side line"
+
+
+def shadow(road: Road, casters: list[tuple[list[Ring], float]], reach: float, world: Callable,
+           sagitta: float = SAGITTA_M) -> dict:
+    """Shadow area on one road. casters: (rings, height) of every part, or piece of a part, that casts on it."""
+    region, source = road_region(road, sagitta)
+    lines = [extend(line, reach) for line in road.lines]
+    directions: list[tuple] = []
+    for n in (n for line in road.normals for n in line):
+        if not any(abs(n[0] - m[0]) + abs(n[1] - m[1]) < 1e-9 for m in directions):
+            directions.append(n)
+    pieces: list[list[Ring]] = []
+    deepest = None
+    for rings, height in casters:
+        for p in (p for ring in rings for p in ring):
+            depth = height / SLOPE - distance(p, lines)[0]
+            if deepest is None or depth > deepest[0]:
+                deepest = (depth, p, height)
+        if deepest and max(height / SLOPE - distance(p, lines)[0] for ring in rings for p in ring) > EPS:
+            for n in directions:
+                pieces += sweep(rings, (n[0] * height / SLOPE, n[1] * height / SLOPE))
+    shape = None
+    if pieces:
+        shape = pl.overlay(_rings_of(region) + _rings_of(pieces),
+                           lambda p: "shadow" if pl.in_any(p, region) and pl.in_any(p, pieces) else None).get("shadow")
+    area = shape.area if shape else 0.0
+    limit = road.length * road.width / 2 * (2 if road.open_space_opposite else 1)
+    out = {"road": road.name, "As": area, "L": road.length, "Sw": road.width, "limit": limit,
+           "limit_formula": "L x Sw" if road.open_space_opposite else "L x Sw / 2",
+           "open_space_opposite_doubled": road.open_space_opposite, "margin": limit - area,
+           "within_limit": limit - area >= -EPS, "counted_on": source, "directions": len(directions),
+           "polygons": _polygons(shape, world) if shape else []}
+    if deepest:
+        out["deepest"] = {"depth_beyond_building_line": deepest[0], "point": world(deepest[1]), "height": deepest[2],
+                          "beyond_opposite_boundary": deepest[0] > road.width + EPS,
+                          "over_by": max(0.0, deepest[0] - road.width)}
+    return out
+
+
+# ---------------------------------------------------------------- the whole review
+
+NOT_CHECKED = [
+    "第 15 條 (permanent open space beside or across the road) is not calculated. It matters when the site adjoins or "
+    "faces a park, square, river, green belt or similar land; 第 166 條 leaves it out in volume-controlled districts.",
+    "第 19 條 (site at the end of a road) is not calculated. Say so if a road ends at the site.",
+    "第 23 條 (residential districts: 21 m and 7 storeys) and 第 24 條 (36 m and 12 storeys where volume is not "
+    "controlled) are not calculated. 第 166 條 leaves 第 23 條 out in volume-controlled districts.",
+    "第 14 條第 1 項各款 (wall line, roundabout, private access way, green belt or river in the road) and 第 8 條 "
+    "(existing lanes) are applied only as the user states them: through legal_width, other_side_width and exclude.",
+    "Building height and what counts toward it (第 1 條第 9 款: roof structures, parapets up to 1.5 m, pitched roofs) "
+    "and the site ground level (第 1 條第 8 款) are the user's figures; the tool does not judge them.",
+    "Urban plan documents and local ordinances can set other limits; they are not read.",
+]
+
+
+def _out(value, world: Callable):
+    if isinstance(value, tuple) and len(value) == 2 and all(isinstance(v, (int, float)) for v in value):
+        return world(value)
+    if isinstance(value, dict):
+        return {k: _out(v, world) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_out(v, world) for v in value]
+    return value
+
+
+def _worst(rows: list[dict], key: str) -> dict | None:
+    rows = [r for r in rows if key in r]
+    if not rows:
+        return None
+    r = min(rows, key=lambda r: r[key]["margin"])
+    return {"point": r["point"], "road": r["road"], "D": r["D"], "height": r["height"], **r[key],
+            "within_limit": r[key]["margin"] >= -EPS}
+
+
+def review(site: list[Ring], road_specs: list[dict], parts: list[dict], *, volume_control: bool, method_15: str,
+           ratio: float | None = None, centre_depth: float = 10.0, max_depth: float = 30.0, factor: float = 2.0,
+           scope: str = "any", road_order: list[str] | None = None, gap: float = GAP_M,
+           chamfer_max: float = CHAMFER_MAX_M, length_basis: str = "extended", sagitta: float = SAGITTA_M,
+           world: Callable = lambda p: [p[0], p[1]], roads_only: bool = False) -> dict:
+    """parts: [{"name", "rings", "height"}]. Returns plain data; nothing in it is a ruling on the code."""
+    if method_15 not in ("article14", "opposite_ratio", "both", "none"):
+        raise HeightRatioError("method_15 is one of: article14, opposite_ratio, both, none.")
+    use_ratio = method_15 in ("opposite_ratio", "both")
+    if use_ratio and not (isinstance(ratio, (int, float)) and math.isfinite(ratio) and ratio > 0):
+        raise HeightRatioError("The opposite-boundary method needs ratio (for example 1.5 for 臺北市住宅區).")
+    roads = survey_roads(site, road_specs, gap, chamfer_max, length_basis)
+    ranked, warnings = rank_roads(roads, road_order)
+    out: dict = {"roads": [_out(r.info, world) | {"excluded": r.excluded, "L": r.length,
+                                                  "rank": ranked.index(r) + 1 if r in ranked else None}
+                           for r in roads],
+                 "ranking": [r.name for r in ranked], "warnings": warnings, "length_basis": length_basis}
+    if roads_only:
+        return out
+    z = zoning(site, ranked, centre_depth, factor, max_depth, scope, sagitta)
+    shapes = zone_shapes(z)
+    out["site_area"] = sum(s.area for s in shapes.values())
+    out["zones"] = [{"road": ranked[rank].name, "rank": rank + 1, "kind": kind, "area": shape.area,
+                     "polygons": _polygons(shape, world)} for (rank, kind), shape in sorted(shapes.items())]
+    left = shapes.get((0, "left_in_centre_bands"))
+    if left:
+        out["differs_from_knowledge_base"] = {
+            "area": left.area, "given_to": ranked[0].name, "knowledge_base_gives_to": ranked[-1].name,
+            "why": "This land lies within the centre-line depth of another road but beyond twice the width of every "
+                   "such road. 第 16 條第 3 款 gives land outside the first two items to the widest road, which is "
+                   "what is done here; the knowledge base gives what is left to the last road."}
+    part_rows, by_zone = [], {n: [] for n in range(len(ranked))}
+    for part in parts:
+        height = part["height"]
+        if not (isinstance(height, (int, float)) and math.isfinite(height) and height > 0):
+            raise HeightRatioError(f"Part {part['name']!r}: height must be a positive number of metres above the "
+                                   "site ground level.")
+        pieces = part_pieces(z, part["rings"])
+        row = {"name": part["name"], "height": height, "pieces": [],
+               "area_outside_site": pieces["outside"].area if "outside" in pieces else 0.0}
+        if row["area_outside_site"] > 1e-4:
+            warnings.append(f"Part {part['name']!r} lies partly outside the site ({row['area_outside_site']:.2f} m2); "
+                            "that area is not checked.")
+        every = []
+        for key, shape in sorted((k, s) for k, s in pieces.items() if k != "outside"):
+            rank, kind = key
+            road = ranked[rank]
+            points = check_points(z, rank, shape.rings, height, ratio if use_ratio else None, world)
+            every += points
+            by_zone[rank].append((shape.rings, height))
+            piece = {"road": road.name, "zone": kind, "area": shape.area, "points": points,
+                     "art164": _worst(points, "art164")}
+            if method_15 in ("article14", "both"):
+                piece["art14"] = _worst(points, "art14")
+                if road.width < 7 - 1e-9:
+                    depth = 3.5 - road.width / 2
+                    inside = min(p["D"] for p in points) < depth - EPS
+                    piece["art14_para2"] = {"depth_from_boundary": depth, "part_reaches_it": inside, "allowed": 9.0,
+                                            "within_limit": (height <= 9 + EPS) if inside else None}
+            if use_ratio:
+                piece["opposite_ratio"] = _worst(points, "opposite_ratio")
+            row["pieces"].append(piece)
+        for key in ("art164", "art14", "opposite_ratio"):
+            if any(key in p for p in every):
+                row[key] = _worst(every, key)
+        part_rows.append(row)
+    out["parts"] = part_rows
+    whole = [(p["rings"], p["height"]) for p in parts]
+    out["art164"] = {
+        "applies": "第九章 applies in volume-controlled districts (第 160 條)." if volume_control else
+                   "The user says this is not a volume-controlled district; 第 164 條 is in 第九章, which applies to "
+                   "volume-controlled districts (第 160 條). The figures are given for reference.",
+        "formula": "H <= 3.6 (Sw + D); As <= L x Sw / 2",
+        "slope_within_limit": all(r["art164"]["within_limit"] for r in part_rows if "art164" in r),
+        "shadow": [shadow(ranked[n], by_zone[n], z.reach, world, sagitta) for n in range(len(ranked))],
+        "shadow_whole_building": [shadow(ranked[n], whole, z.reach, world, sagitta) for n in range(len(ranked))]
+        if len(ranked) > 1 else None,
+        "shadow_basis": "Each road takes the shadow of the building parts in its own 第 16 條 zone. "
+                        "shadow_whole_building casts every part on every road, which is stricter; the code does not "
+                        "say which applies."}
+    if method_15 in ("article14", "both"):
+        out["art14"] = {
+            "applies": ("第 166 條 leaves 第 14 條第 1 項 (the 1.5 W + 6 limit) out in volume-controlled districts. It "
+                        "names only 第 1 項; whether 第 2 項 (9 m within 3.5 m of the centre line of a road under 7 m) "
+                        "still applies is for the architect to judge. Both are given for reference.")
+            if volume_control else "The user says this is not a volume-controlled district; 第 14 條 applies.",
+            "formula": "H <= 1.5 W + 6; where W < 7 m, H <= 9 m within 3.5 m of the road centre line",
+            "within_limit": all(r["art14"]["within_limit"] for r in part_rows if "art14" in r),
+            "para2_within_limit": all(p["art14_para2"]["within_limit"] is not False
+                                      for r in part_rows for p in r["pieces"] if "art14_para2" in p)}
+    if use_ratio:
+        out["opposite_ratio"] = {
+            "ratio": ratio, "formula": "H <= ratio x least horizontal distance to the opposite road boundary",
+            "within_limit": all(r["opposite_ratio"]["within_limit"] for r in part_rows if "opposite_ratio" in r),
+            "note": "The ratio and whether this rule applies come from the local ordinance, as the user states them. "
+                    "Where the opposite boundary is read from a fill the least distance to that line is used; where "
+                    "a width is given the distance is D + width."}
+    out["not_checked"] = NOT_CHECKED
+    out["note"] = ("For the architect's judgement only; not a ruling on the code. Widths, heights, ground level and "
+                   "which roads count are the user's figures or estimates from the shapes as marked.")
+    return out
