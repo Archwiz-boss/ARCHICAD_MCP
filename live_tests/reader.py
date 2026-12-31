@@ -63,6 +63,22 @@ class Reader:
             raise MissingFixture(f"需要 {story} 上唯一、不在熱連結內、內容完全等於 {content} 的文字。")
         return found[0]
 
+    def page_texts(self, database) -> dict[str, dict]:
+        """Details of every Text of one layout or worksheet, whichever window is in front."""
+        result = self.tapir("GetElementsByType", {"elementType": "Text", "databases": [{"databaseId": {"guid": database}}]})
+        status = result.get("executionResultForDatabases") or []
+        if result.get("cancelled") or len(status) != 1 or not status[0].get("success"):
+            raise MissingFixture("讀不到測試圖紙或工作圖。請在 Archicad 各開啟一次，再切回平面圖。")
+        guids = [item["elementId"]["guid"] for item in result["elements"]]
+        if not guids:
+            return {}
+        rows = self.tapir("GetDetailsOfElements", {
+            "elements": [{"elementId": {"guid": g}} for g in guids], "fields": ["type", "details", "hotlinkId"],
+            "readFromOtherDatabases": True})["detailsOfElements"]
+        if len(rows) != len(guids) or any("error" in row or row.get("fromOtherDatabase") for row in rows):
+            raise ValueError("detail not available")
+        return dict(zip(guids, rows))
+
     def boxes(self, guids) -> list[dict]:
         if not guids:
             return []

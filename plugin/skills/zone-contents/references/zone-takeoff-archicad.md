@@ -16,9 +16,9 @@ sources:
 name: zone-takeoff-archicad
 description: "以 Archicad Zone 為基礎的數量計算共通方法：逐區保留來源、周長、面積、高度、邊界牆與邊界上的門窗，推出踢腳、內牆粉刷、室內施工架，每個數字都附算式與來源。使用者要算踢腳、粉刷、空間表、室內施工架時讀這份。"
 metadata:
-  version: "1.5"
+  version: "1.6"
   created: "2026-12-21"
-  updated: "2026-12-30"
+  updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [archicad-terminology-map.md, opening-count-by-zone.md, partition-takeoff-archicad.md, floor-level-ordering.md]
@@ -148,10 +148,16 @@ Archicad 把兩側都回報為同一個 Zone 的門窗，另外列在 `same_zone
 
 ## 輸出
 
+預設要說：
+
+- 使用者要的工項合計，附單位（公尺、平方公尺、立方公尺）
+- 高度來源與面積定義
+- 排除的 Zone 與原因、各種警告、讀不到與留空（沒算進合計）的數量、不在邊界上的門窗數量
+- 有的話：重疊的 Zone、沒扣除的別層門窗、兩側是同一個 Zone 的門窗清單（依上面各節請使用者確認）
+
+「看明細」才列（使用者要的就是表時直接給）：
+
 - 逐區表：號碼、名稱、面積、周長、高度、各工項數量與算式
-- 每個數字的單位（公尺、平方公尺、立方公尺）
-- 排除的 Zone 與原因、各種警告
-- 兩側是同一個 Zone 的門窗清單
 - 樓層順序依 [floor-level-ordering.md](floor-level-ordering.md)
 
 ## 區域圖層要顯示

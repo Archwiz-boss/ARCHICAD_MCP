@@ -13,7 +13,7 @@ sources:
 name: model-qa-archicad
 description: "模型品質總檢的流程：先看元件數量概況，再依項目路由到已有的檢查工具（門窗編號、Zone 面積、圖號、牆內外、碰撞、粉刷代碼），最後彙整成一份待處理清單。使用者要做模型 QA、出圖前檢查時讀這份。"
 metadata:
-  version: "1.1"
+  version: "1.2"
   created: "2026-12-21"
   updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
@@ -27,18 +27,18 @@ metadata:
 ## 流程
 
 1. **概況**：`get_model_summary` 看各類元件、各樓層、各圖層的數量，先抓明顯異常（某層沒有 Zone、某圖層異常多）。
-2. **逐項檢查**，依使用者選的項目：
+2. **逐項檢查**。預設**快速出圖**，不先問：概況、門窗編號、Zone 面積定義、圖號，回報時用一行說明用了哪一種、沒查哪些、可以改成詳細。使用者要詳細總檢才依需求加其他項目：
 
 | 項目 | 工具 | 方法 |
 |---|---|---|
-| 門窗編號重複 | `check_duplicate_marks`（先問判定方式） | `model-consistency-archicad.md` |
+| 門窗編號重複 | `check_duplicate_marks`（本案已定的判定方式；沒有就先用 `types` 並講明） | `model-consistency-archicad.md` |
 | Zone 面積定義不一致 | `check_zone_area_definitions` | 同上 |
 | 圖號重複與缺漏 | `get_layout_book` | `layout-book-archicad.md` |
 | 牆內外候選 | `check_wall_orientation` | `wall-interior-exterior-candidates.md` |
 | 碰撞 | `check_collisions` | `clash-detection-archicad.md` |
 | 粉刷代碼 | `check_finish_codes` | `finish-code-governance-archicad.md` |
 
-3. **彙整**：每項列出發現數與前幾筆 GUID；讀不到的資料另列，不算通過。
+3. **彙整**：每項列出發現數；讀不到、未判定的資料另列，不算通過。GUID 明細要看再給。
 
 ## 原則
 
@@ -72,5 +72,7 @@ metadata:
 | 6. 跨文件數字一致性：Skill／Domain／Tool 數量一致、`domain/*.md` 與總表雙向一致、網頁連結目標存在 | `unsupported` | 原因不明 | 上游由 repo 腳本自動檢查，屬於 repo 維護，不是模型檢查。 |
 | 執行：依序查圖紙、詳圖元件、視圖、參數，產出合格／不合格摘要 | `approximate` | 原因不明 | 由使用者選項目；彙整發現數與 GUID，不給合格／不合格。讀不到的不算通過，沒跑的寫「未檢查」。 |
 | Path Maintenance：改檔案路徑時確認交叉參照、觸發關鍵字表與 Skill 描述 | `unsupported` | 原因不明 | 屬於 repo 維護，本條目沒有列入。 |
+
+上表「執行」列寫的「由使用者選項目」只適用詳細總檢；快速出圖直接做固定四項（本專案主人 2026-12-31 決定）。
 
 本條目「流程」表裡的門窗編號重複、Zone 面積定義、牆內外候選、碰撞、粉刷代碼，以及開頭的 `get_model_summary` 概況，都不在上游 `qa-review` 的檢查表內，是本專案把其他方法串進來的。

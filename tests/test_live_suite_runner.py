@@ -6,7 +6,7 @@ from importlib.util import find_spec
 from pathlib import Path, PureWindowsPath
 
 import pytest
-from fake_archicad import FakeArchicad
+from fake_archicad import FakeArchicad, text_details
 from fake_archicad import g as plain_g
 
 from archicad_study_mcp.connection import InstanceInfo
@@ -149,6 +149,24 @@ def model():
     subset = ac.add_nav("LayoutBook", "SubSetItem", "MCP-LIVE-SHEETS")
     layout = ac.add_nav("LayoutBook", "LayoutItem", "MCP-LIVE-LAYOUT", "LIVE-01", parent=subset)
     ac.databases[layout["navigatorItemId"]["guid"]] = g(700)
+    ac.dbs = [{"type": "Layout", "databaseId": {"guid": g(700)}, "name": "MCP-LIVE-LAYOUT", "referenceId": "LIVE-01"}]
+    texts = iter(range(710, 730))
+    for n, (map_id, item_type, name, number, kind, rows) in enumerate([
+            ("LayoutBook", "LayoutItem", "MCP-LIVE-TEXT-A", "LIVE-11", "Layout", [
+                ("MCP-LIVE-PAGE-OLD", 0.1, 0.1), ("MCP-LIVE-BOTH-1", 0.1, 0.12), ("MCP-LIVE-WRAP-1", 0.1, 0.14),
+                ("MCP-LIVE-WRAP-2", 0.1, 0.16)]),
+            ("LayoutBook", "LayoutItem", "MCP-LIVE-TEXT-B", "LIVE-12", "Layout", [("MCP-LIVE-BOTH-2", 0.1, 0.1)]),
+            ("ProjectMap", "WorksheetDrawingItem", "MCP-LIVE-NOTES", "LIVE-N1", "Worksheet", [
+                ("MCP-LIVE-NOTE-OLD", 1.0, 1.0), ("MCP-LIVE-BOTH-3", 1.0, 2.0)])]):
+        item = ac.add_nav(map_id, item_type, name, number, parent=subset if map_id == "LayoutBook" else None)
+        ac.databases[item["navigatorItemId"]["guid"]] = g(701 + n)
+        ac.dbs.append({"type": kind, "databaseId": {"guid": g(701 + n)}, "name": name, "referenceId": number})
+        for text, x, y in rows:
+            wrap = {"width": 60.0} if text == "MCP-LIVE-WRAP-1" else {}
+            guid = g(next(texts))
+            ac.add_element(guid, "Text", 0, text_details(text, x, y, **wrap))
+            ac.elements[guid]["database"] = g(701 + n)
+            ac.elements[guid]["details"]["style"]["nonBreaking"] = not wrap
     views = ac.add_nav("PublicViewMap", "FolderItem", "MCP-LIVE-VIEWS")
     ac.add_nav("PublicViewMap", "StoryItem", "MCP-LIVE-PLAN", "LIVE", parent=views)
     ac.add_property(g(124), "ID", "Element ID", builtin="General_ElementID")
@@ -241,7 +259,7 @@ def add_write_fixtures(ac):
     ac.attributes["Layer"] = [{k: row[k] for k in ("attributeId", "index", "name")} for row in ac.layers]
 
 
-WRITE_COMMANDS = {"ModifyZones", "ModifyTexts", "ModifyBeams", "ModifyLayers", "ModifyCurtainWalls",
+WRITE_COMMANDS = {"SetDetailsOfElements", "ModifyZones", "ModifyTexts", "ModifyBeams", "ModifyLayers", "ModifyCurtainWalls",
                   "SetPropertyValuesOfElements", "ExecuteCommands", "CreateWorksheets", "CreateLineElements",
                   "CreateTexts", "CreateColumns", "CreateBeams", "CreateGridElements", "CreateMorphs",
                   "CreateDrawings", "CreateSections", "CreateWallThicknessDimensions", "ChangeWindow"}
@@ -368,7 +386,8 @@ def test_confirmed_writes_read_back_independently(model):
 
     report = run_fake(model, write=True, selected=["apply_zone_heights", "apply_text_edits"], confirm=approve)
     ran = [name for name, _ in prompts]
-    assert ran == ["apply_zone_heights", "apply_text_edits", "apply_text_edits_all_stories"]
+    pages = [f"apply_text_edits_{name}" for name in ("layout", "two_layouts", "worksheet", "layout_wrapped", "layout_move")]
+    assert ran == ["apply_zone_heights", "apply_text_edits", "apply_text_edits_all_stories", *pages]
     for name, preview in prompts:
         row = scenario(report, name)
         assert row["status"] == MATCH and row["observed"] == row["expected"], row
@@ -377,6 +396,7 @@ def test_confirmed_writes_read_back_independently(model):
         assert row["observed"]["stale_token_refused"] is True
         assert row["wrote"] and row["cleanup"]
     assert (model.commands.count("ModifyZones"), model.commands.count("ModifyTexts")) == (1, 2)
+    assert model.commands.count("SetDetailsOfElements") == len(pages)
     assert not {"ChangeWindow", "SaveProject", "Quit"}.intersection(model.commands)
 
 

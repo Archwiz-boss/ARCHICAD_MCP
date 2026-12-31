@@ -380,3 +380,29 @@ def test_commands_outside_the_lists_are_never_sent(model, command):
     with guard.approved([Approval(command, {})]), pytest.raises(StopRun):
         guard.tapir(guard.port, command, {})
     assert command not in model.commands
+
+
+PAGE_CASE = "apply_text_edits_layout"
+
+
+@pytest.mark.parametrize("other", ["MCP-LIVE-BOTH-2", "MCP-LIVE-NOTE-OLD", "MCP-LIVE-TEXT-OLD"])
+def test_a_page_case_sees_a_change_on_another_page_or_in_the_model(model, other):
+    guid = next(k for k, e in model.elements.items() if e["details"].get("text") == other)
+    real = model._t_SetDetailsOfElements
+
+    def write(p):
+        model.elements[guid]["details"]["position"] = {"x": 9.0, "y": 9.0}
+        return real(p)
+
+    model._t_SetDetailsOfElements = write
+    cases = [case for case in WRITE_CASES if case.id == PAGE_CASE]
+    report, _ = run_writes(model, cases=cases)
+    row = scenario(report, PAGE_CASE)
+    assert row["status"] == MISMATCH
+    assert row["observed"]["after"]["model_texts_unchanged"] is (other != "MCP-LIVE-TEXT-OLD")
+
+
+def test_a_page_never_opened_skips_the_case(model):
+    model.unopened = {next(e["database"] for e in model.elements.values() if e["details"].get("text") == "MCP-LIVE-NOTE-OLD")}
+    report, _ = run_writes(model, cases=[case for case in WRITE_CASES if case.id == PAGE_CASE])
+    assert scenario(report, PAGE_CASE)["status"] == SKIPPED and "SetDetailsOfElements" not in model.commands

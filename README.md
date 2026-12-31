@@ -134,8 +134,8 @@ Tapir 安裝程式、各 client 設定檔位置、macOS、DXF 選用套件與疑
 | `check_parking_spaces` | read | 車位分類計數、低於指定尺寸的車位（待核驗資料） | `parking-check` |
 | `preview_zone_heights` | read | 依關鍵字規則預覽 Zone 高度變更（讀取後計算，不改模型） | `batch-room-height` |
 | `apply_zone_heights` | **write** | 依確認過的預覽寫入 Zone 高度，逐筆檢查並讀回核對 | `batch-room-height` |
-| `preview_text_edits` | read | 預覽文字取代與平移（自動文字不改內容） | `text-note-batch` |
-| `apply_text_edits` | **write** | 依確認過的預覽修改文字，讀回文字與位置核對 | `text-note-batch` |
+| `preview_text_edits` | read | 預覽文字取代與平移（自動文字不改內容）；圖冊頁與工作圖要逐頁指定（需要 Tapir 3.2.0 以上，只有離線測試） | `text-note-batch` |
+| `apply_text_edits` | **write** | 依確認過的預覽修改文字，讀回文字與位置核對；圖冊頁與工作圖另核對格式 | `text-note-batch` |
 | `get_layout_book` | read | 圖冊子集、圖紙與母圖，重複與缺漏圖號 | `sheet-management` |
 | `list_views` | read | 視圖對應表或專案對應表的視圖清單 | `sheet-management`、`viewport-arrangement` |
 | `preview_place_views` | read | 預覽視圖在圖紙上的格狀排列 | `viewport-arrangement` |

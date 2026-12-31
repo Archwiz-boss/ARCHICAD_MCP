@@ -12,13 +12,13 @@ description: Writes Archicad takeoff results into an existing Excel file; backup
 
 # Update an existing Excel workbook from Archicad quantities
 
-Method: `domain/excel-workbook-update-archicad.md`.
+Method: `domain/excel-workbook-update-archicad.md`. Reply style: `domain/reply-style-archicad.md`.
 
 ## Steps
 
 1. `archicad-connect` → `port`; run the takeoff tool the workbook needs (e.g. `get_zone_takeoff`, `get_wall_takeoff`) and keep its formulas and sources.
 2. Inspect the workbook locally: sheet, header row, column addresses, formula columns.
-3. Match model records to rows; list unmatched records and rows instead of guessing.
-4. Dry-run: show old → new per cell; never touch formula cells.
+3. Match model records to rows; list unmatched records and rows instead of guessing; ask open mapping questions once.
+4. Dry-run: file, sheet, old → new per cell (identical ones grouped), formulas in full, unmatched and unread items; never touch formula cells.
 5. After confirmation: back up with a timestamp, write values, mark changed cells, save.
-6. Reopen and read back the written cells and subtotals; report differences.
+6. Reopen and read back the written cells and subtotals; report differences and the backup file.
