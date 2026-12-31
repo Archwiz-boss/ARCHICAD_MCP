@@ -68,11 +68,11 @@
 
 第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 測過第十輪的 2 支、第十一輪的 14 支（其中牆厚標註 2 支在第十二輪重測），第十三、十四輪的抽測，以及第十五輪的案例。抽測與第十五輪只確認下面列出的情境，不等於每支工具都在 3.2.0 完整重測。
 
-### 通過（39 支）
+### 通過（37 支）
 
 讀取結果與已知答案一致，或寫入後讀回正確：
 
-`list_archicad_instances`、`find_elements`、`list_layers`、`check_collisions`、`check_green_material_schema`、`read_dxf_layers`、`check_wall_orientation`、`get_green_material_info`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`highlight_elements_by_value`、`clear_highlight`、`preview_place_views`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`、`check_zone_area_definitions`、`check_detectors_by_zone`、`list_building_materials`、`get_attribute_folders`、`get_classification_tree`、`get_grids`、`preview_zone_heights`、`apply_zone_heights`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_create_columns`、`apply_create_columns`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_wall_sections`、`apply_wall_sections`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`apply_place_views`、`get_layout_book`、`list_views`
+`list_archicad_instances`、`find_elements`、`list_layers`、`check_collisions`、`check_green_material_schema`、`read_dxf_layers`、`check_wall_orientation`、`get_green_material_info`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`highlight_elements_by_value`、`clear_highlight`、`preview_place_views`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`、`check_zone_area_definitions`、`check_detectors_by_zone`、`list_building_materials`、`get_attribute_folders`、`get_classification_tree`、`get_grids`、`preview_zone_heights`、`apply_zone_heights`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_wall_sections`、`apply_wall_sections`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`apply_place_views`、`get_layout_book`、`list_views`
 
 有些情境沒有測到：
 
@@ -84,7 +84,7 @@
 - `check_zone_area_definitions`：只比兩個自訂面積屬性（5 個 Zone，1 個不一致）；內建面積的扣除規則與單位切換沒有測。
 - `check_detectors_by_zone`：一個矩形 Zone、兩個探測器、一個出風口；弧邊或有洞的 Zone、熱連結沒有測。
 - `list_building_materials`：只用關鍵字核對一筆。`get_attribute_folders`：只測圖層的兩層資料夾。`get_classification_tree`：只測兩層兩個項目。`get_grids`：只測一條直線軸線。
-- `preview_create_columns`、`preview_facade_panels`（建梁的預覽當時也一樣，現列待重測）：超過 60 筆清單的總數與尺寸數量只看預覽，套用只用小型案例。
+- `preview_facade_panels`（建柱與建梁的預覽當時也一樣，現列待重測）：超過 60 筆清單的總數與尺寸數量只看預覽，套用只用小型案例。
 - 依類型列出元件的工具，需要平面圖或 3D 視窗在前景；前景是其他視窗時會停止並提示。
 - `get_curtain_wall_panels`：只測單段直線的帷幕牆，沒有測多段或弧形帷幕牆。
 - `check_wall_orientation`：真實樓層的結果沒有逐一核對。
@@ -121,7 +121,7 @@
 - `get_library_part_usage`：只核對已放置的物件；未使用的圖庫元件沒有核對。
 - `get_zone_contents`：只有一個 Zone 的一道牆，預期值也由同一個官方 API 讀出；家具、燈具等沒有核對。
 
-### 待重測（28 支）
+### 待重測（30 支）
 
 **高牆索引（1 支）。** `find_tall_walls`：改了排除房間的處理。命中排除關鍵字的 Zone 只從該牆的相鄰清單拿掉並列出，牆仍保留；相鄰 Zone 全部命中的牆另列一類。原本是可執行、數值未核對。只有離線測試。實機測試腳本的案例已更新，還沒跑過。
 
@@ -150,10 +150,12 @@
 
 **DXF 柱外框（1 支）。** `read_dxf_columns`：先前實測的圖都是封閉的矩形與圓，結果相符。之後修正一個錯誤：沒有封閉的四點折線、梯形與平行四邊形也會當成矩形柱。已改為要封閉、四個角都接近直角、對邊等長，不符的列出原因與數量。修正後只有離線測試。這支只讀 DXF 檔，不讀模型；實機測試腳本已加上案例，還沒跑過。之後再加上邊長小於 100 mm 或大於 3000 mm 的另外列出，只有離線測試。
 
+**建柱（2 支）。** `preview_create_columns`、`apply_create_columns`：先前實測的位置、斷面、高度與樓層相符（第十五輪，commit e5ff509，一支柱；另在 8ccb8b0 預覽 61 支）。之後加上數值檢查，尺寸、座標、角度、高度與對位不是有限的數就拒絕，尺寸要大於 0；正常輸入的寫入內容不變。只有離線測試。
+
 **DXF 雙線梁與梁號（3 支）。** `read_dxf_beams`、`preview_create_beams`、`apply_create_beams`：先前實測的是單線讀法，以及整批一個斷面的建立（第十五輪，commit e5ff509，一支梁；另在 8ccb8b0 預覽 61 支），結果相符。之後加上下列各項，都只有離線測試，用程式產生的 DXF 核對手算值，沒有用真實圖面試過：
 
-- 讀圖：雙線配對、不建梁的線分類列出、梁號對尺寸表；沒開選項時輸出和改版前相同，只多了疑似雙線的警告。
-- 建立：每支梁帶自己的寬、高與梁號，整批的寬高改為可以不給；預覽列出每種梁號的尺寸與支數。寫入與讀回核對的方式沒有改，梁號（Element ID）沒有讀回核對。
+- 讀圖：雙線配對、不建梁的線分類列出、梁號對尺寸表；沒開選項時輸出和改版前相同，只多了疑似雙線的警告。兩端寬差超過 5 mm、梁號可能屬於另一支、圖層沒有梁號、超過 2,000 支沒有回傳的，都會列出或警告。
+- 建立：每支梁帶自己的寬、高與梁號，整批的寬高改為可以不給；預覽列出每種梁號的尺寸與支數，清單裡有讀圖時不建的梁會先提醒，不是有限數或尺寸不大於 0 的拒絕。寫入與讀回核對的方式沒有改，梁號（Element ID）沒有讀回核對。
 - 實機測試腳本已加上一個讀圖案例與一個只預覽的案例，還沒跑過。
 
 

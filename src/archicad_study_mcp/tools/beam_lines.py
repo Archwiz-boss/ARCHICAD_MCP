@@ -1,8 +1,8 @@
 """Beams drawn as two parallel lines, and the beam marks written next to them. Plain geometry in metres, no DXF and no
 Archicad. Method: domain/dxf-column-beam-import-archicad.md.
 
-The pairing follows the upstream audit reader (pair_beam_lines in dwg_audit_worker.py): two lines are one beam when no
-other line lies between them and each is the other's nearest partner. What stays open is listed, never guessed."""
+The pairing takes this from the upstream audit reader (pair_beam_lines in dwg_audit_worker.py): two lines are one beam
+when no other line lies between them and each is the other's nearest partner. The domain file lists the differences. What stays open is listed, never guessed."""
 
 from __future__ import annotations
 
