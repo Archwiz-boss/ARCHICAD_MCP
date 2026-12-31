@@ -492,3 +492,27 @@ def test_replacement_rolls_back_when_apply_refuses_one_clear(replacement, monkey
     with pytest.raises(ArchicadDataError, match="did not keep.*clear refused"):
         apply(replacement, out)
     assert replacement.elements[g(1)]["props"] == before
+
+
+@pytest.mark.parametrize("during_preview", [True, False])
+def test_replacement_without_clears_refuses_any_failed_row(model, monkeypatch, during_preview):
+    write = model._t_SetPropertyValuesOfElements
+    before = model.elements[g(1)]["props"].copy()
+
+    def reject_certificate(params):
+        result = write(params)
+        if bool(params.get("dryRun")) == during_preview:
+            for row, item in zip(result["executionResults"], params["elementPropertyValues"]):
+                if item["propertyId"]["guid"] == CERT:
+                    row.update(success=False, error={"message": "certificate refused"})
+        return result
+
+    monkeypatch.setattr(model, "_t_SetPropertyValuesOfElements", reject_certificate)
+    out = preview(model, {"Mat1": {"CertNo": "GBM-NEW", "Name": "New board", "ValidUntil": FUTURE}})
+    assert out["cleared_total"] == 0
+    if during_preview:
+        assert out["plan_token"] is None
+    else:
+        with pytest.raises(ArchicadDataError, match="did not keep.*certificate refused"):
+            apply(model, out)
+    assert model.elements[g(1)]["props"] == before

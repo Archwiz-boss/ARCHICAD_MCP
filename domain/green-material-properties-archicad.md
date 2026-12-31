@@ -64,7 +64,7 @@ Archicad 自訂屬性必須指定適用的分類，這要依專案的分類系�
 4. 一般的是／否與數字值以文字送出。清空使用 Tapir 3.2.0 的 `UserUndefined` 狀態，數字欄位清空後為未定義。
 5. 寫入後逐筆讀回，依型別比對：是／否不分大小寫，數字依畫面顯示的小數位比對。
 
-**復原**：有清空舊值的換證透過 Tapir 3.2.0 的 `ExecuteCommands` 一起套用，任一寫入被拒時回復整次操作，只有離線測試。成功後可在復原選單查 `Replace green material certificates`。其餘寫入每 500 個值送一批，每批一個復原步驟，依 `note` 確認次數。見 [分批寫入與復原](write-preview-archicad.md#分批寫入與復原)。
+**復原**：含換證的寫入透過 Tapir 3.2.0 的 `ExecuteCommands` 在同一個交易套用。試跑任一筆失敗即不發憑證；套用任一筆被拒時回復整次操作，只有離線測試。成功後可在復原選單查 `Replace green material certificates`。其餘寫入每 500 個值送一批，每批一個復原步驟，依 `note` 確認次數。見 [分批寫入與復原](write-preview-archicad.md#分批寫入與復原)。
 
 ### 寫入時怎麼判定效期
 

@@ -596,7 +596,7 @@ def preview_green_material_write_impl(gw, port, element_guids, certified=None, r
     p = build_gm_plan(gw, port, *inputs)
     dry = _preview_values(gw, port, p["items"])
     fails = [{"guid": i[0], "error": ac.error_text(x)} for i, x in zip(p["items"], dry) if not x.get("success")]
-    replacement_failed = p["cleared"] and fails
+    replacement_failed = p["replacements"] and fails
     old = _old_values(gw, port, p)
     unread = _unreadable(_guarded_values(p["validity_read"], old))
     token = None if unread or replacement_failed else issue_preview(gw, port, project, "green_material_write", inputs, (p, old))
@@ -626,7 +626,7 @@ def preview_green_material_write_impl(gw, port, element_guids, certified=None, r
                             "available for it; after a failed read, check Archicad. Then preview again."}
     if replacement_failed:
         return p | {"plan_token": None, "writes": len(items), "dry_run_failures": fails[:50], "preview_only": True,
-                    "note": "Tapir dryRun failed in a write that clears replaced licence data. Nothing changed. "
+                    "note": "Tapir dryRun failed in a certificate replacement. Nothing changed. "
                             "Resolve the dry-run errors and preview again."}
     return p | {"plan_token": token, "writes": len(items), "dry_run_failures": fails[:50], "preview_only": True,
                 "note": (("Tapir dryRun; nothing changed. Expired licences block apply unless the user explicitly "
@@ -663,8 +663,8 @@ def apply_green_material_write_impl(gw, port, plan_token_: str, *, allow_expired
         current = _guarded_values(p["validity_read"], now)
         _check_old_values(before, {key: cell for key, cell in current.items() if key in before})
         run.consume((p, now), writes=len(p["items"]), confirmation_error=" ".join(confirmation_errors) or None)
-        res = _apply_replacement(gw, port, p, run) if p["cleared"] else []
-        if not p["cleared"]:
+        res = _apply_replacement(gw, port, p, run) if p["replacements"] else []
+        if not p["replacements"]:
             for part in ac.chunks(p["items"]):
                 run.sending(len(part))
                 rows = ac.set_property_values(gw, port, part, False)
@@ -688,7 +688,7 @@ def apply_green_material_write_impl(gw, port, plan_token_: str, *, allow_expired
                 "written_with_expired_licence": p["expired_licences"] if allow_expired else [],
                 "success": not failed and not mismatched,
                 "note": (f"To revert, check Archicad's Undo menu for '{REPLACEMENT_UNDO}'."
-                         if p["cleared"] else undo_note((outcome(x, x.get("success")) for x in res), ac.BATCH, "values"))})
+                         if p["replacements"] else undo_note((outcome(x, x.get("success")) for x in res), ac.BATCH, "values"))})
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
