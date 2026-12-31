@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import replace
+from pathlib import Path
 from threading import Barrier
 
 import pytest
@@ -412,6 +413,25 @@ def test_the_record_is_bounded_and_the_oldest_get_the_general_message(monkeypatc
         for token in others[2:]:
             with pytest.raises(ArchicadDataError, match=SAME):
                 store.require(token)
+
+
+def test_the_domain_gives_the_limits_of_each_store():
+    """The batch tool and the dedicated tools keep their previews apart, each with its own limits."""
+    stores = [write_previews.PreviewTokens() for _ in range(2)]
+    preview = write_previews.StoredPreview("tool", 1, ("project",), (), {"plan": [1]})
+    for store in stores:
+        for _ in range(2):
+            first, *_ = [store.issue(preview) for _ in range(write_previews.MAX_PENDING_PREVIEWS)]
+            store.consume(first, store.require(first), write_previews.WriteOutcome())
+        for _ in range(write_previews.MAX_PENDING_PREVIEWS + 1):
+            store.issue(preview)
+        assert len(store._pending) == write_previews.MAX_PENDING_PREVIEWS
+        assert len(store._cancelled) == write_previews.MAX_CANCELLED_PREVIEWS
+    assert batch._previews is not write_previews._dedicated_previews
+    text = (Path(__file__).parents[1] / "domain" / "write-preview-archicad.md").read_text(encoding="utf-8")
+    assert "批次寫入一區，其他專用寫入工具共用另一區" in text
+    assert f"每區最多保留 {write_previews.MAX_PENDING_PREVIEWS} 份待套用預覽" in text
+    assert f"每區另外最多記 {write_previews.MAX_CANCELLED_PREVIEWS} 筆作廢原因" in text
 
 
 def test_the_reason_is_given_when_the_other_apply_changed_the_model_first(monkeypatch):
