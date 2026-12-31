@@ -183,7 +183,33 @@ def test_a_date_that_cannot_be_understood_is_in_the_note(model, data, held):
     out = preview(model, {"Mat1": data})
     assert [e["valid_until"] for e in out["unparsed_validity"]] == ["next year"]
     assert "unparsed_validity" in out["note"] and "unknown_validity" not in out["note"]
-    assert apply(model, out)["success"]
+    with pytest.raises(ArchicadDataError, match="Unparsed validity"):
+        apply(model, out, allow_expired=True)
+    assert not model.writes
+    assert apply(model, out, approved_unparsed_validity=[out["unparsed_validity"][0]["approval_id"]])["success"]
+
+
+def test_each_element_requires_its_own_unparsed_approval(model):
+    for n in (1, 2):
+        model.elements[g(n)]["props"][UNTIL] = "next year"
+    out = preview(model, {"Mat1": {"Name": "Board"}}, (1, 2))
+    approvals = [row["approval_id"] for row in out["unparsed_validity"]]
+    assert len(set(approvals)) == 2
+    for wrong in (approvals[:1], approvals + ["unknown"], approvals[:1] * 2):
+        with pytest.raises(ArchicadDataError, match="Unparsed validity"):
+            apply(model, out, approved_unparsed_validity=wrong)
+    assert not model.writes
+    assert apply(model, out, approved_unparsed_validity=approvals)["success"]
+
+
+def test_unparsed_approval_does_not_approve_expired_dates(model):
+    model.elements[g(2)]["props"][UNTIL] = "next year"
+    out = preview(model, {"Mat1": {"Name": "Board"}}, (1, 2))
+    approvals = [row["approval_id"] for row in out["unparsed_validity"]]
+    with pytest.raises(ArchicadDataError, match="Expired"):
+        apply(model, out, approved_unparsed_validity=approvals)
+    assert not model.writes
+    assert apply(model, out, approved_unparsed_validity=approvals, allow_expired=True)["success"]
 
 
 def test_a_date_property_that_does_not_exist_is_unknown(model):

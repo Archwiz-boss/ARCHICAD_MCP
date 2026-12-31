@@ -256,7 +256,11 @@ def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today
     element holds. An expired date on the element always counts. Otherwise unknown_validity lists the licences that have
     no date after the write (none on either side, or the write empties it) and those whose date was entered for another
     certificate number. validity_read holds every value that was used."""
-    expired, unparsed, unknown, read = [], [], [], {}
+    expired, unknown, read = [], [], {}
+    unparsed = []
+
+    def add_unparsed(guid, entry):
+        unparsed.append(entry | {"approval_id": f"{guid}/{entry['slot']}", "elements": 1, "guids": [guid]})
     asking = []
     for slot, data in licences.items():
         if _blank(data.get("ValidUntil")):
@@ -265,7 +269,8 @@ def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today
         end = parse_valid_until(data["ValidUntil"])
         entry = {"slot": slot, "cert_no": data.get("CertNo"), "valid_until": data["ValidUntil"]}
         if end is None:
-            unparsed.append(entry)
+            for guid in guids:
+                add_unparsed(guid, entry | {"source": "input"})
         elif end < today:
             expired.append(entry)
     names = [f"{PREFIX}{slot}_{f}" for slot in asking for f in ("ValidUntil", "CertNo")]
@@ -304,7 +309,8 @@ def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today
                 found, why = unknown, {"reason": "other_certificate", "element_valid_until": text,
                                        "element_cert_no": old_number}
             elif end is None:
-                found = unparsed
+                add_unparsed(guid, {"slot": slot, "cert_no": number} | why)
+                continue
             else:
                 continue
             entry = {"slot": slot, "cert_no": number} | why
@@ -456,23 +462,29 @@ def preview_green_material_write_impl(gw, port, element_guids, certified=None, r
                 + (" The validity of some licences is unknown after this write (unknown_validity): there is no date, "
                    "this write empties it, or the date on the element was entered for another certificate number. Tell "
                    "the user before asking them to confirm." if p["unknown_validity"] else "")
-                + (" Some validity dates could not be understood and were not judged (unparsed_validity). Tell the user "
-                   "before asking them to confirm." if p["unparsed_validity"] else "")
+                + (" Ask the user to explicitly approve each row in unparsed_validity before applying. Never approve "
+                   "on their behalf. Pass each approved approval_id in approved_unparsed_validity." if p["unparsed_validity"] else "")
                 + SINGLE_USE_NOTE}
 
 
-def apply_green_material_write_impl(gw, port, plan_token_: str, *, allow_expired: bool = False) -> dict:
+def apply_green_material_write_impl(gw, port, plan_token_: str, *, allow_expired: bool = False,
+                                    approved_unparsed_validity: list[str] | None = None) -> dict:
     with apply_preview(gw, port, plan_token_, "green_material_write") as run:
         p = build_gm_plan(gw, port, *run.inputs)
-        confirmation_error = None
+        confirmation_errors = []
         if p["expired_licences"] and not allow_expired:
-            confirmation_error = (f"Expired licences: {p['expired_licences']}. Ask the user; apply again with "
-                                  "allow_expired=true only on their explicit approval.")
+            confirmation_errors.append(f"Expired licences: {p['expired_licences']}. Ask the user; apply again with "
+                                       "allow_expired=true only on their explicit approval.")
+        required = sorted(e["approval_id"] for e in p["unparsed_validity"])
+        if sorted(approved_unparsed_validity or []) != required:
+            confirmation_errors.append("Unparsed validity approval does not match the preview. Ask the user to "
+                                       "explicitly approve each row of unparsed_validity and pass its approval_id "
+                                       "in approved_unparsed_validity. Never approve on their behalf.")
         now = _old_values(gw, port, p)
         previous_plan, previous_values = run.previewed()
         if previous_plan["items"] == p["items"]:
             _check_old_values(previous_plan["validity_read"] | previous_values, p["validity_read"] | now)
-        run.consume((p, now), writes=len(p["items"]), confirmation_error=confirmation_error)
+        run.consume((p, now), writes=len(p["items"]), confirmation_error=" ".join(confirmation_errors) or None)
         res = []
         for part in ac.chunks(p["items"]):
             run.sending(len(part))
@@ -522,12 +534,16 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         return preview_green_material_write_impl(gateway_provider(), port, element_guids, certified, recycled_ratio,
                                                  acoustic_nrc, slots, as_of)
 
-    def apply_green_material_write(port: int, plan_token: str, allow_expired: bool = False) -> dict:
+    def apply_green_material_write(port: int, plan_token: str, allow_expired: bool = False,
+                                   approved_unparsed_validity: list[str] | None = None) -> dict:
         """Apply the preview from preview_green_material_write using its single-use plan_token and the same port.
         Call only after the user confirmed that preview. Refuses expired licences unless allow_expired is set on the
-        user's explicit approval. Refuses when a field to write changed since the preview or cannot be read; preview
+        user's explicit approval. Independently requires each unparsed_validity row's approval_id in
+        approved_unparsed_validity after the user explicitly approves that row. Never approve on their behalf.
+        Refuses when a field to write changed since the preview or cannot be read; preview
         again then. Reads every value back."""
-        return apply_green_material_write_impl(gateway_provider(), port, plan_token, allow_expired=allow_expired)
+        return apply_green_material_write_impl(gateway_provider(), port, plan_token, allow_expired=allow_expired,
+                                               approved_unparsed_validity=approved_unparsed_validity)
 
     return add_tools(server, [
         (check_green_material_schema, "Check Green Material Schema"),
