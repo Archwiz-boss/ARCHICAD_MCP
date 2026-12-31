@@ -173,3 +173,26 @@ def test_tall_wall_index_keeps_walls_beside_excluded_rooms():
     assert [(w["id"], w["zones"], w["excluded_zones"]) for w in out["walls"]] == [("SHARED", ["101 辦公室"], ["102 管道間"])]
     assert [w["id"] for w in out["walls_only_excluded_zones"]] == ["SHAFT"]
     assert out["zones"] == ["101 辦公室"] and out["removed_zones"] == ["102 管道間", "103 樓梯間"]
+
+
+def above(out):
+    return [w for w in out["warnings"] if "above the zone height" in w]
+
+
+def test_clear_height_above_the_zone_height_warns_once_and_is_still_used(model):
+    out, rows = take(model, clear_heights_m={"101": 2600, "102": 3.5})
+    assert rows["101"]["wall_finish_m2"] == pytest.approx(14 * 2600 - 3.3)
+    [warning] = above(out)
+    assert "101 Z101: clear height 2600 m, zone height 3 m" in warning and "102 Z102" in warning
+    assert "metres" in warning
+
+
+@pytest.mark.parametrize("given", [None, {"101": 3.0}, {"101": 2.5}])
+def test_clear_height_up_to_the_zone_height_does_not_warn(model, given):
+    assert not above(take(model, clear_heights_m=given)[0])
+
+
+def test_clear_height_is_not_compared_with_an_unreadable_zone_height(model):
+    model.elements[g(30)]["details"]["height"] = None
+    out, rows = take(model, clear_heights_m={"101": 2600})
+    assert not above(out) and rows["101"]["finish_height_m"] == 2600

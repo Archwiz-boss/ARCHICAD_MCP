@@ -334,6 +334,16 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
     unused = [z for z in clear if z not in zones]
     if unused:
         warnings_all.append(f"{len(unused)} zones with a given clear height are excluded by the keywords, so it was not used.")
+    over = []
+    for z in zones:
+        d = zone_rows[z].get("details") or {}
+        zone_height = heights.finite_number(d.get("height"))
+        if z in clear and zone_height is not None and clear[z] > zone_height:
+            label = f"{d.get('numberStr') or ''} {d.get('name') or ''}".strip() or z
+            over.append(f"{label}: clear height {clear[z]:g} m, zone height {zone_height:g} m")
+    if over:
+        warnings_all.append(f"The given clear height is above the zone height for {len(over)} zones ({'; '.join(over)}). "
+                            "Ask the user to confirm the values are in metres. They were used as given.")
     overlaps, overlap_warnings = zone_overlaps({z: zone_rows[z].get("details") or {} for z in zones})
     warnings_all += overlap_warnings
     unrelated: dict[str, list[dict]] = defaultdict(list)  # owner wall -> openings with no zone on either side
