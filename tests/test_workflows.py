@@ -283,3 +283,57 @@ def test_issue_readiness_does_not_call_a_view_unplaced_when_a_source_is_unreadab
     assert views["not_on_layouts"] == []
     assert len(views["not_determined"]) == (2 if case == "no link" else 3)
     assert views["drawings_with_unknown_source"] if case == "no link" else views["unread_layouts"]
+
+
+# ---- partly exterior walls and outdoor zones
+
+
+def _straight_wall_room(model, zones):
+    """A 10 m wall along y = 0 and zones given as (name, x0, x1, side), side +1 above the wall and -1 below."""
+    model.add_element(g(50), "Wall", 0, {"geometryType": "Straight", "arcAngle": 0.0, "begThickness": 0.2,
+                                         "begCoordinate": {"x": 0, "y": 0}, "endCoordinate": {"x": 10, "y": 0}})
+    for n, (name, x0, x1, side) in enumerate(zones, 60):
+        low, high = sorted((0.0, side * 3.0))
+        outline = [{"x": x, "y": y} for x, y in ((x0, low), (x1, low), (x1, high), (x0, high))]
+        model.add_element(g(n), "Zone", 0, {"name": name, "polygonOutline": outline})
+        model.relations[g(n)] = {"zoneRelations": {"wallParts": [
+            {"elementId": {"guid": g(50)}, "begDistance": x0, "endDistance": x1}]}}
+
+
+def test_a_long_wall_that_faces_outside_along_part_is_listed_apart(model):
+    _straight_wall_room(model, [("客廳", 0, 10, 1), ("臥室", 0, 6, -1)])
+    out = walls.check_wall_orientation_impl(model, 1, "1F")
+    [part] = out["partly_exterior_candidates"]
+    assert (part["guid"], part["exterior_length_m"], part["exterior_ratio"]) == (g(50), 4.0, 0.4)
+    assert g(50) not in out["interior_candidates"] + out["exterior_candidates"]
+
+
+def test_the_gap_of_a_partition_does_not_make_a_wall_partly_exterior(model):
+    _straight_wall_room(model, [("客廳", 0, 10, 1), ("臥室", 0, 4.9, -1), ("書房", 5.1, 10, -1)])
+    out = walls.check_wall_orientation_impl(model, 1, "1F")
+    assert g(50) in out["interior_candidates"] and out["partly_exterior_candidates"] == []
+
+
+def test_the_exterior_part_is_unknown_without_distances(model):
+    _straight_wall_room(model, [("客廳", 0, 10, 1), ("臥室", 0, 10, -1)])
+    for rel in model.relations.values():
+        for wp in rel["zoneRelations"]["wallParts"]:
+            del wp["begDistance"], wp["endDistance"]
+    out = walls.check_wall_orientation_impl(model, 1, "1F")
+    assert out["exterior_part_not_determined"] == [{"guid": g(50), "exterior_part": "無法判斷"}]
+
+
+@pytest.mark.parametrize("name", ["前陽台", "陽臺", "露台", "屋頂露臺"])
+def test_a_balcony_zone_is_outdoors(model, name):
+    _straight_wall_room(model, [("客廳", 0, 10, 1), (name, 0, 10, -1)])
+    out = walls.check_wall_orientation_impl(model, 1, "1F")
+    assert out["exterior_candidates"] == [g(50)] and [z["guid"] for z in out["outdoor_zones"]] == [g(61)]
+    out = walls.check_wall_orientation_impl(model, 1, "1F", outdoor_zone_keywords=[])
+    assert out["interior_candidates"] == [g(50)] and out["outdoor_zones"] == []
+
+
+def test_a_wall_of_a_balcony_alone_is_neither_interior_nor_without_zones(model):
+    _straight_wall_room(model, [("陽台", 0, 10, -1)])
+    out = walls.check_wall_orientation_impl(model, 1, "1F")
+    assert out["only_outdoor_zones"] == [g(50)]
+    assert g(50) not in out["exterior_candidates"] + out["no_zone_boundary"]
