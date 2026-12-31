@@ -91,6 +91,7 @@ TOOL_POLICY: dict[str, Access] = {
     "get_attribute_folders": "read",
     "get_classification_tree": "read",
     "get_zone_contents": "read",
+    "check_height_ratio": "read",
 }
 
 

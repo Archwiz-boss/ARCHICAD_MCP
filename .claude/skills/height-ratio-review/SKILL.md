@@ -1,0 +1,36 @@
+---
+type: Skill
+status: draft
+generated: { by: claude-code/claude-fable-5-2, at: "2027-01-01T00:00:00Z" }
+sources:
+  - id: domain-height-ratio-archicad
+    resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/height-ratio-archicad.md
+    title: "Archwiz Bridge domain/height-ratio-archicad.md"
+name: height-ratio-review
+description: Gathers height ratio data for an Archicad site in Taiwan; no verdict. Read-only. 觸發條件：高度比、面前道路、道路陰影、3.6、斜線、建築線、height ratio、front road、road shadow。
+---
+
+# Height ratio review (Archicad)
+
+Method: `domain/height-ratio-archicad.md`. Replies and questions: `domain/reply-style-archicad.md`. Every figure is data for the architect to judge, not a code verdict.
+
+## Steps
+
+1. Ask in one message what is not settled; never assume any of these:
+   - Is the site in a volume-controlled district (實施容積管制地區)?
+   - Which 1.5 rule: 第 14 條 `H ≤ 1.5W + 6`, the opposite-boundary ratio of a local ordinance, both, or neither? For the ratio rule, which ratio?
+   - How the site and roads are drawn: a fill over each front road (preferred) and a fill, Zone or slab for the site, or boundary lines, or coordinates.
+   - The legal width of each road.
+   - The site ground level, and the height or top elevation of each building part (the user decides what counts toward height, 第 1 條第 9 款).
+2. Shapes by GUID need `archicad-connect` → `port`. With coordinates only, no connection is needed.
+3. Call `check_height_ratio(site, roads, parts, port)` first without `roads_confirmed`. It checks nothing and returns the roads read from the shapes.
+4. Show the roads for confirmation: site-side line, opposite boundary, least / mean width with places, `length_actual` and `length_to_corner_meet`, segments taken as corner cuts (`chamfers`), `straightened` if the line bends, and every warning. Say that a width measured from shapes is not the legal road width. Ask which roads to exclude (第 8 條 existing lane under 7 m) and whether a road is special under 第 14 條第 1 項各款; the user states these, the tool does not decide.
+5. After the user confirms or corrects, call again with `roads_confirmed: true`, `volume_control`, `method_15`, `ratio`, and `legal_width` per road. For 臺北市土管第 13 條 pass `centre_depth_m` 11 (site up to 500 ㎡) or 12.
+6. Report briefly, citing the Domain step: zones per road with areas; per part the worst point of each rule (allowed, actual, margin, coordinates); per road `As`, `L`, `Sw`, limit, margin, deepest shadow and whether it passes the opposite boundary. Give `shadow_whole_building` too when it differs. Details on request.
+7. Always relay: roads marked `estimated_from_shapes`; `differs_from_knowledge_base`; equal-width warnings; the `applies` notes of 第 14 條 and 第 164 條; and `not_checked` (第 15、19、23、24 條 are not calculated).
+
+## Never
+
+- Say the design complies or does not comply with the code; report whether each figure is within its formula.
+- Fill in the district, the 1.5 rule, the ratio, a legal width or a height yourself.
+- Skip the road confirmation, or treat a width measured from a fill as the legal width.

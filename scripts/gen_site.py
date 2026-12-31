@@ -660,6 +660,8 @@ def index_page(site: Site) -> str:
         ("轉譯與貢獻", [("mapping.html", "mapping", "BIM_MCP 70 支 skill 對照", "A／B／C 分級、批次規劃與驗證計畫。"),
                    ("contributing.html", "contribute", "回貢獻上游", "把 Archicad 的方法送回 BIM_MCP_study 的流程。")]),
         ("台灣建築知識庫", [("d/building-code-lookup-tw.html", "codes", "建築法規查證入口", "主題對條號、去哪裡查、怎麼記錄。"),
+                     ("d/height-ratio-archicad.html", "codes", "高度比與面前道路檢討",
+                      "第 14、16、164 條與地方土管的高度比；方法來自條文與 HJPLUS 知識庫，上游沒有這項。"),
                      ("https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/", "external", "HJPLUS 台灣建築師知識庫",
                       "外部網站：台灣建築法規、建照、綠建材與施工實務。"),
                      ("https://github.com/shuotao/REVIT_MCP_study/tree/main/domain", "external", "BIM_MCP_study domain",
@@ -734,7 +736,7 @@ def index_page_en(site: Site) -> str:
                           for t, n, h, s, d in layers)
 
     refs = [
-        ("Install & Support", [(f"{BLOB}README.en.md", "readme", "English README", "Overview, quick install, all 78 tools, and Archicad EN ↔ ZH terminology."),
+        ("Install & Support", [(f"{BLOB}README.en.md", "readme", "English README", "Overview, quick install, all 79 tools, and Archicad EN ↔ ZH terminology."),
                                ("../install.html", "deploy", "Install & setup (ZH)", "Tapir, uv, per-client MCP configs, macOS notes, and troubleshooting."),
                                ("../versions.html", "versions", "Version support (ZH)", "Verification levels and live test evidence across Archicad 25–29.")]),
         ("Design Principles", [("../principles.html", "principles", "Principles (ZH)", f"{len(site.principles)} docs: core principles, capability boundaries, session guard, and lessons."),
@@ -745,6 +747,8 @@ def index_page_en(site: Site) -> str:
         ("Mapping & Upstream", [("../mapping.html", "mapping", "70 BIM_MCP skills mapping (ZH)", "A/B/C classification, batch plan, and verification plan."),
                                 ("../contributing.html", "contribute", "Contributing upstream (ZH)", "How to contribute Archicad domain methods back to BIM_MCP_study.")]),
         ("Taiwan Architecture KB", [("d/building-code-lookup-tw.html", "codes", "Building code lookup entry (ZH)", "Topics mapped to Taiwanese code articles, lookup sources, and recording rules."),
+                                    ("d/height-ratio-archicad.html", "codes", "Height ratio and front roads (ZH)",
+                                     "Articles 14, 16 and 164 and local height ratios; from the code and the HJPLUS knowledge base, not from upstream."),
                                     ("https://h30190.github.io/HJPLUS_Taiwan_Architect_KB/", "external", "HJPLUS Taiwan Architect KB",
                                      "External site (ZH): Taiwanese building codes, permits, green materials, and practice."),
                                     ("https://github.com/shuotao/REVIT_MCP_study/tree/main/domain", "external", "BIM_MCP_study domain",

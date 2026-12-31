@@ -102,6 +102,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("preview_create_beams", "apply_create_beams"), "retest"),
     # Rewritten after their live run: alignment, slab filter, samples along the beam. Offline tests only since then.
     **dict.fromkeys(("preview_beam_slab_alignment", "apply_beam_slab_alignment"), "retest"),
+    # New tool; offline-tested only. Reading a fill outline (coordinates, arcs, holes) is unconfirmed live.
+    "check_height_ratio": "retest",
     # Behaviour changed after its live run; offline-tested only.
     "get_zone_takeoff": "retest",
     # Behaviour changed after its live run; offline-tested only.

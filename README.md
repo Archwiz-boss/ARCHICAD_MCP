@@ -23,7 +23,7 @@
 
 Archwiz Bridge 是供 Graphisoft® Archicad® 軟體使用的開源 MCP 伺服器，讓 AI 在 Archicad 裡完成具體的建築工作流。本專案是 [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) 的 Archicad 對應版：同樣用「domain SOP + skill + 具名工具」三層，把建築師的作業方法交給 AI 執行。
 
-> **狀態：0.20.0，所有批次完成，Archicad 28 部分工具通過實機測試。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（加上批次寫入閘門與官方 API 補充工具，共 78 支工具）已完成。Archicad 28（Windows）有 31 支通過，8 支可以執行但數值未核對，39 支待重測。待重測的是：綠建材查詢（日期解析變更，只有離線測試）；內外牆候選（`check_wall_orientation`），改為陽台、露台視為室外，並另列部分是外牆的牆，只有離線測試；出圖前缺漏檢查（`check_issue_readiness`），新增的工具，只有離線測試；高牆索引（`find_tall_walls`），改了排除房間的處理，只有離線測試；隔間牆算量（`get_wall_takeoff`），加了超過相鄰 Zone 頂部的清單，並扣除別層始位的宿主門窗，只有離線測試；逐區算量（`get_zone_takeoff`），加了各室淨高，只有離線測試；外部開口（`get_exterior_openings_by_zone`），加上依開啟方式套用自然排煙係數的選項，只有離線測試；工作圖表格（預覽與套用），實機上文字低一格，已改為指定文字錨點，修正後只有離線測試；批次寫入（`preview_command_batch`、`apply_command_batch`），改了套用方式與新元件樓層規則後，實機案例因比對腳本出錯沒有跑到套用；步行距離（`check_walking_distance`），實機案例只有一扇門，沒有測到阻斷未指定的單側外門；粉刷代碼（`check_finish_codes`、`preview_finish_code_remap`、`apply_finish_code_remap`），改了 `+` 串接、含空白代碼的拆解與改號方式，只有離線測試；建立軸線（`preview_create_grids`、`apply_create_grids`），預設字母改為略過 I、O 並在 Z 之後接 AA，只有離線測試；門窗編號重複（`check_duplicate_marks`），改了編號正規化與判定方式（現在預設同號不同類型才算），只有離線測試；Zone 重新編號（預覽與套用），指定自訂號碼屬性時誤讀內建號碼，已改為讀實際寫入的屬性，修正後只有離線測試；綠建材寫入（預覽與套用），沒給效期或把判定日期設在過去時沒有擋下過期標章，已修正，修正後只有離線測試；文字批次修改（預覽與套用），沒給樓層時會處理圖冊或工作圖的文字，已改為只處理模型文字，修正後只有離線測試；讀 DXF 柱外框（`read_dxf_columns`），沒有封閉或不是直角的四點折線會當成矩形柱，已改為不認，修正後只有離線測試；讀 DXF 梁與建梁（`read_dxf_beams`、`preview_create_beams`、`apply_create_beams`），加上雙線配對、梁號對尺寸表與每支梁自己的斷面，只有離線測試；建柱（`preview_create_columns`、`apply_create_columns`）改為拒絕不是有限數的尺寸與座標，只有離線測試；梁頂對齊樓板（`preview_beam_slab_alignment`、`apply_beam_slab_alignment`），實測後改寫了對齊方式、結構樓板篩選與取樣，只有離線測試；停車位檢查（`check_parking_spaces`），無障礙車位的長度改用自己的預設值 6.0 m（原本和一般車位共用 5.5 m），只有離線測試；視圖放上圖紙（`preview_place_views`、`apply_place_views`），改為預覽時讀圖紙上原有的圖並跳過會重疊的格子，只有離線測試；剖面批次建立（`preview_wall_sections`、`apply_wall_sections`），編號改為預設照平面位置由左到右、由上到下，只有離線測試；房間淨寬、淨深標註（`preview_room_clear_dimensions`、`apply_room_clear_dimensions`），新增的工具，只有離線測試。寫入工具的套用只交連接埠與預覽憑證（`plan_token`），上列待重測以外的已用 Tapir 3.2.0 重測通過，每支只測一組小型案例，這次沒有測復原。牆厚標註（預覽與套用）在複合牆上標到的是核心厚度，不是總厚；預覽會標出複合牆與預期的標註值，套用後讀回數字核對，數字不同或無法核對都不算成功，已用 Tapir 3.2.0 重測通過，其中讀回數字不同與讀取失敗的處理只有離線測試。2026-12-30 重測的案例用 Tapir 3.2.0；其他工具的完整實測多用 Tapir 3.0.0，3.2.0 只抽測過。Archicad 25、26、27、29 與 macOS 只跑過離線測試。逐支結果見 [docs/version-support.md](docs/version-support.md)。
+> **狀態：0.20.0，所有批次完成，Archicad 28 部分工具通過實機測試。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（加上批次寫入閘門與官方 API 補充工具，共 79 支工具）已完成。Archicad 28（Windows）有 31 支通過，8 支可以執行但數值未核對，40 支待重測。待重測的是：高度比檢討（`check_height_ratio`，新增，只有離線測試）、綠建材查詢（日期解析變更，只有離線測試）；內外牆候選（`check_wall_orientation`），改為陽台、露台視為室外，並另列部分是外牆的牆，只有離線測試；出圖前缺漏檢查（`check_issue_readiness`），新增的工具，只有離線測試；高牆索引（`find_tall_walls`），改了排除房間的處理，只有離線測試；隔間牆算量（`get_wall_takeoff`），加了超過相鄰 Zone 頂部的清單，並扣除別層始位的宿主門窗，只有離線測試；逐區算量（`get_zone_takeoff`），加了各室淨高，只有離線測試；外部開口（`get_exterior_openings_by_zone`），加上依開啟方式套用自然排煙係數的選項，只有離線測試；工作圖表格（預覽與套用），實機上文字低一格，已改為指定文字錨點，修正後只有離線測試；批次寫入（`preview_command_batch`、`apply_command_batch`），改了套用方式與新元件樓層規則後，實機案例因比對腳本出錯沒有跑到套用；步行距離（`check_walking_distance`），實機案例只有一扇門，沒有測到阻斷未指定的單側外門；粉刷代碼（`check_finish_codes`、`preview_finish_code_remap`、`apply_finish_code_remap`），改了 `+` 串接、含空白代碼的拆解與改號方式，只有離線測試；建立軸線（`preview_create_grids`、`apply_create_grids`），預設字母改為略過 I、O 並在 Z 之後接 AA，只有離線測試；門窗編號重複（`check_duplicate_marks`），改了編號正規化與判定方式（現在預設同號不同類型才算），只有離線測試；Zone 重新編號（預覽與套用），指定自訂號碼屬性時誤讀內建號碼，已改為讀實際寫入的屬性，修正後只有離線測試；綠建材寫入（預覽與套用），沒給效期或把判定日期設在過去時沒有擋下過期標章，已修正，修正後只有離線測試；文字批次修改（預覽與套用），沒給樓層時會處理圖冊或工作圖的文字，已改為只處理模型文字，修正後只有離線測試；讀 DXF 柱外框（`read_dxf_columns`），沒有封閉或不是直角的四點折線會當成矩形柱，已改為不認，修正後只有離線測試；讀 DXF 梁與建梁（`read_dxf_beams`、`preview_create_beams`、`apply_create_beams`），加上雙線配對、梁號對尺寸表與每支梁自己的斷面，只有離線測試；建柱（`preview_create_columns`、`apply_create_columns`）改為拒絕不是有限數的尺寸與座標，只有離線測試；梁頂對齊樓板（`preview_beam_slab_alignment`、`apply_beam_slab_alignment`），實測後改寫了對齊方式、結構樓板篩選與取樣，只有離線測試；停車位檢查（`check_parking_spaces`），無障礙車位的長度改用自己的預設值 6.0 m（原本和一般車位共用 5.5 m），只有離線測試；視圖放上圖紙（`preview_place_views`、`apply_place_views`），改為預覽時讀圖紙上原有的圖並跳過會重疊的格子，只有離線測試；剖面批次建立（`preview_wall_sections`、`apply_wall_sections`），編號改為預設照平面位置由左到右、由上到下，只有離線測試；房間淨寬、淨深標註（`preview_room_clear_dimensions`、`apply_room_clear_dimensions`），新增的工具，只有離線測試。寫入工具的套用只交連接埠與預覽憑證（`plan_token`），上列待重測以外的已用 Tapir 3.2.0 重測通過，每支只測一組小型案例，這次沒有測復原。牆厚標註（預覽與套用）在複合牆上標到的是核心厚度，不是總厚；預覽會標出複合牆與預期的標註值，套用後讀回數字核對，數字不同或無法核對都不算成功，已用 Tapir 3.2.0 重測通過，其中讀回數字不同與讀取失敗的處理只有離線測試。2026-12-30 重測的案例用 Tapir 3.2.0；其他工具的完整實測多用 Tapir 3.0.0，3.2.0 只抽測過。Archicad 25、26、27、29 與 macOS 只跑過離線測試。逐支結果見 [docs/version-support.md](docs/version-support.md)。
 
 ## 架構
 
@@ -66,7 +66,7 @@ archwiz-bridge (Python, 本 repo)
 
 需求：Archicad 25–29（開著要處理的專案）、[Tapir Add-On](https://github.com/ENZYME-APD/tapir-archicad-automation/releases) 3.0.0 以上、[Git](https://git-scm.com/)、[uv](https://docs.astral.sh/uv/getting-started/installation/)。
 
-建議把整個 repo clone 到本機，這樣 AI 才能同時讀到 56 份 `domain/` SOP、45 支 `.claude/skills/`、`principles/` 與內建的 `.mcp.json`：
+建議把整個 repo clone 到本機，這樣 AI 才能同時讀到 57 份 `domain/` SOP、46 支 `.claude/skills/`、`principles/` 與內建的 `.mcp.json`：
 
 ```bash
 git clone https://github.com/Archwiz-boss/ARCHICAD_MCP.git
@@ -173,6 +173,7 @@ Tapir 安裝程式、各 client 設定檔位置、macOS、DXF 選用套件與疑
 | `preview_facade_panels` | read | 預覽牆面上的造型板件陣列（需要 Tapir 3.2.0 以上） | `facade-generation` |
 | `apply_facade_panels` | **write** | 依確認過的預覽建立造型板件 | `facade-generation` |
 | `check_walking_distance` | read | 網格最短路徑估算各 Zone 到指定出口的步行距離，可加算到兩座樓梯的重複步行距離（待核驗） | `walking-egress-review` |
+| `check_height_ratio` | read | 面前道路分區、3.6 斜線、道路陰影面積與 1.5 規定的檢討資料，只供建築師判斷（離線測試） | `height-ratio-review` |
 | `list_layers` | read | 圖層與隱藏、鎖定、線框狀態 | `view-category-visibility` |
 | `preview_layer_visibility` | read | 預覽以關鍵字隱藏或顯示圖層 | `view-category-visibility` |
 | `apply_layer_visibility` | **write** | 依確認過的預覽改圖層顯示並讀回 | `view-category-visibility` |
@@ -228,7 +229,7 @@ AI 開發規則見 [CLAUDE.md](CLAUDE.md)。BIM_MCP_study 70 支 skill 的轉譯
 
 ## 致謝
 
-- [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study)：作業方法與三層架構的來源。56 份 domain 中有 53 份在 `sources` 標了對應的上游檔案，其餘 3 份是本專案新增的。
+- [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study)：作業方法與三層架構的來源。57 份 domain 中有 53 份在 `sources` 標了對應的上游檔案，其餘 4 份是本專案新增的。
 - [Tapir Archicad Add-On](https://github.com/ENZYME-APD/tapir-archicad-automation) 與 [multiconn_archicad](https://github.com/SzamosiMate/multiconn_archicad)（皆為 MIT）：連接 Archicad 的依賴套件，本 repo 沒有複製它們的程式碼。
 
 - [HJPLUS 台灣建築師知識庫](https://github.com/h30190/HJPLUS_Taiwan_Architect_KB)（內容 CC BY-SA 4.0）：台灣建築實務的延伸閱讀。

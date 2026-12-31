@@ -2,6 +2,9 @@
 
 只記條目的新增、刪除與改名；修改內容不用記（看 git 紀錄）。舊紀錄保留。
 
+## 2027-01-01
+* **Creation**: 高度比與面前道路檢討資料（`height-ratio-archicad.md`）：上游沒有這項，方法來自條文與本專案主人的公開知識庫；只有離線測試。
+
 ## 2026-12-31
 * **Creation**: 房間淨寬、淨深標註（`room-clear-dimension-archicad.md`）：從牆厚標註分出的新方法，只有離線測試。
 * **Creation**: 回覆與提問的共通寫法（`reply-style-archicad.md`）：本專案主人的決定，上游沒有這份。

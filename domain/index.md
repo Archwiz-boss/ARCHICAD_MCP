@@ -84,6 +84,7 @@ license: MIT
 * [帷幕牆面板排列（Archicad）](curtain-wall-pattern-archicad.md) - 面板網格、重複樣式、讀回
 * [立面板件陣列（Archicad）](facade-panels-archicad.md) - 造型方塊陣列與深度節奏
 * [避難步行距離檢討資料（Archicad）](walking-distance-archicad.md) - 網格最短路徑、最不利點、到兩座樓梯的重複步行距離，一律待核驗
+* [高度比與面前道路檢討資料（Archicad）](height-ratio-archicad.md) - 面前道路分區、3.6 斜線、道路陰影面積、1.5 規定，只供建築師判斷
 
 # 顯示、表格與翻模
 

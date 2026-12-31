@@ -2,6 +2,9 @@
 
 Only added, removed and renamed skills are logged; content edits are not (see the git history). Old entries stay.
 
+## 2027-01-01
+* **Creation**: height-ratio-review: front roads, slope lines and road shadow of a site (offline tests only).
+
 ## 2026-12-29
 * **Update**: excel-to-legend no longer treats refused lines and texts as proof that there is nothing to undo; the batch write skills relay that a batch refused completely can mean more undo steps (judged from the source code of Tapir, not reproduced live; offline tests).
 * **Update**: curtain-wall and cad-floor-grid-align no longer treat a refused write as proof that nothing changed (judged from the source code of Tapir, not reproduced live); view-category-visibility goes back one name per run (offline tests).
