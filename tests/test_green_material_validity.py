@@ -370,6 +370,16 @@ def test_the_result_is_the_same_plan_data_the_caller_may_see(model):
     assert not {"items", "definitions", "validity_read", "cleared", "replacements"} & set(out)
 
 
+@pytest.mark.parametrize("number", ["gbm-old", "ＧＢＭ－ＯＬＤ", "GBM -OLD"])
+def test_similar_certificate_number_warns_about_the_earlier_expiry(model, number):
+    out = preview(model, {"Mat1": {"CertNo": number, "ValidUntil": FUTURE}}, (1, 2))
+    assert out["similar_certificate_numbers"] == [
+        {"slot": "Mat1", "old_cert_no": "GBM-OLD", "new_cert_no": number,
+         "elements": 2, "expired_old_validity_elements": 2}]
+    assert not out["expired_licences"] and out["cleared_total"] == 2
+    assert "same certificate" in out["note"] and not model.writes
+
+
 @pytest.fixture
 def replacement(model):
     for key, field, kind in ((g(30), "TVOC", "Real"), (g(31), "Formaldehyde", "Real"),

@@ -252,6 +252,13 @@ def _same_number(a, b) -> bool:
     return (_blank(a) and _blank(b)) or str(a).strip() == str(b).strip()
 
 
+CERT_WIDTH = {code: code - 0xFEE0 for code in range(0xFF01, 0xFF5F)}
+
+
+def _similar_cert_no(value) -> str:
+    return "".join(str(value).translate(CERT_WIDTH).lower().split())
+
+
 def _licence_slots(slots: dict | None) -> dict[str, dict]:
     """The slots that get licence data, with what is written to them. Emptying number and name writes no licence."""
     merged: dict[str, dict] = {}
@@ -376,7 +383,8 @@ def build_gm_plan(gw, port, element_guids, certified=None, recycled_ratio=None, 
     items = [i for i in items if i[0] in editable]
     guids = list(dict.fromkeys(g for g in element_guids if g in editable))
     licences = _licence_slots(slots)
-    clear_items, cleared, replacement_read, replacements = _replacement_clears(gw, port, guids, licences, definitions)
+    clear_items, cleared, replacement_read, replacements, similar = _replacement_clears(
+        gw, port, guids, licences, definitions, today)
     items.extend(clear_items)
     validity = _judge_validity(gw, port, guids, licences, today, cleared)
     validity["validity_read"].update(replacement_read)
@@ -384,6 +392,7 @@ def build_gm_plan(gw, port, element_guids, certified=None, recycled_ratio=None, 
     return {"elements": len(element_guids) - len(skipped), "skipped_not_editable": skipped, "fields": fields,
             **validity, "items": items, "plan_token": token,
             "definitions": definitions, "cleared": cleared, "replacements": replacements,
+            "similar_certificate_numbers": similar,
             "as_of": today.isoformat()}
 
 
@@ -434,13 +443,14 @@ def _read_old_values(gw, port, guids, definitions, numeric_ids=()) -> dict:
         return {(g, name): {"error": f"{type(error).__name__}: {error}"} for g in guids for name in names.values()}
 
 
-def _replacement_clears(gw, port, guids, licences, definitions):
+def _replacement_clears(gw, port, guids, licences, definitions, today):
     """Find omitted fields only for elements replacing a nonblank certificate."""
     writes, cleared, read = [], {}, {}
     replacements: dict[str, set[str]] = defaultdict(set)
+    similar: dict[tuple[str, str, str], list] = defaultdict(list)
     replacing = {s: data for s, data in licences.items() if not _blank(data.get("CertNo"))}
     if not guids or not replacing:
-        return writes, cleared, read, replacements
+        return writes, cleared, read, replacements, []
     have = _custom_props(gw, port)
     numbers = {f"{PREFIX}{s}_CertNo": definitions[f"{PREFIX}{s}_CertNo"] for s in replacing}
     read.update(_read_old_values(gw, port, guids, numbers))
@@ -461,7 +471,20 @@ def _replacement_clears(gw, port, guids, licences, definitions):
                 definitions[name] = omitted[name]
                 writes.append((g, omitted[name]["propertyId"]["guid"], None))
                 cleared[g, name] = cell
-    return writes, cleared, read, replacements
+        new = str(data["CertNo"])
+        near = [g for g in changed if _similar_cert_no(read[g, number]["value"]) == _similar_cert_no(new)]
+        date_name = f"{PREFIX}{slot}_ValidUntil"
+        dates = read
+        if date_name in have and date_name not in omitted:
+            dates = _read_old_values(gw, port, near, {date_name: have[date_name]})
+        for g in near:
+            cell = dates.get((g, date_name), {})
+            old_end = parse_valid_until(cell.get("value"), today)
+            similar[slot, read[g, number]["value"], new].append(bool(old_end and old_end < today))
+    warnings = [{"slot": slot, "old_cert_no": old, "new_cert_no": new, "elements": len(expiries),
+                 "expired_old_validity_elements": sum(expiries)}
+                for (slot, old, new), expiries in similar.items()]
+    return writes, cleared, read, replacements, warnings
 
 
 def _unreadable(old: dict) -> list[dict]:
@@ -610,6 +633,8 @@ def preview_green_material_write_impl(gw, port, element_guids, certified=None, r
                          "approves them (allow_expired=true).") if p["expired_licences"] else "Tapir dryRun; nothing changed.")
                 + (" Show the user the old values in cleared_fields, the cleared_omitted count, and both clearance "
                    "and replacement summaries before asking them to confirm." if cleared else "")
+                + (" Ask whether the similar certificate numbers refer to the same certificate. Report any expired "
+                   "old dates in similar_certificate_numbers." if p["similar_certificate_numbers"] else "")
                 + (" The validity of some licences is unknown after this write (unknown_validity): there is no date, "
                    "this write empties it, or the date on the element was entered for another certificate number. Tell "
                    "the user before asking them to confirm." if p["unknown_validity"] else "")
