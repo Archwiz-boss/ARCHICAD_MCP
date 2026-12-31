@@ -449,18 +449,41 @@ def _beam_differences(want: dict, d: dict) -> dict:
             if (got[k] != v if isinstance(v, str) else _differs(got[k], v))}
 
 
-def _build_beams_plan(gw, port, story, beams: list[dict], level_m: float, width_m: float, height_m: float,
-                              dx_m: float = 0.0, dy_m: float = 0.0, favorite_name: str | None = None,
+def _beam_section(n: int, beam: dict, batch: dict) -> dict:
+    """Width and height of one beam: its own, else the ones of the batch."""
+    out = {}
+    for key, default in batch.items():
+        value = beam.get(key) if beam.get(key) is not None else default
+        if value is None:
+            raise PreviewInputError(f"Beam {n} ({beam.get('id') or 'no mark'}) has no {key}, and no {key}_m is given for "
+                                    "the batch.")
+        if value <= 0:
+            raise PreviewInputError(f"Beam {n} ({beam.get('id') or 'no mark'}): {key} must be > 0.")
+        out[key] = value
+    return out
+
+
+def _count_marks(plan: list[dict]) -> list[dict]:
+    """Every mark with its size and count, all rows of the plan; empty when no beam has a mark."""
+    marks = Counter((str(b["id"]) if b["id"] else None, b["width"], b["height"]) for b in plan)
+    if not any(mark for mark, _, _ in marks):
+        return []
+    return [{"id": mark, "width_m": w, "height_m": h, "count": n}
+            for (mark, w, h), n in sorted(marks.items(), key=lambda r: (r[0][0] is None, r[0][0] or "", r[0][1:]))]
+
+
+def _build_beams_plan(gw, port, story, beams: list[dict], level_m: float, width_m: float | None = None,
+                              height_m: float | None = None, dx_m: float = 0.0, dy_m: float = 0.0, favorite_name: str | None = None,
                               building_material: str | None = None) -> dict:
     if not beams or len(beams) > MAX_ITEMS:
         raise PreviewInputError(f"Give 1 to {MAX_ITEMS} beams.")
-    if width_m <= 0 or height_m <= 0:
+    if any(v is not None and v <= 0 for v in (width_m, height_m)):
         raise PreviewInputError("Beam width and height must be > 0.")
+    batch = {"width": width_m, "height": height_m}
     mat = _material(gw, port, building_material)
     idx, lvl, name = _story_level(gw, port, story)
     plan = [{"start": _shift(b["start"], dx_m, dy_m), "end": _shift(b["end"], dx_m, dy_m),
-             "width": b.get("width") or width_m, "height": b.get("height") or height_m, "id": b.get("id")}
-            for b in beams]
+             **_beam_section(n, b, batch), "id": b.get("id")} for n, b in enumerate(beams, start=1)]
     token = plan_token("beams", idx, lvl, level_m, favorite_name, mat, plan)
     return {"story": {"index": idx, "name": name, "level_m": lvl}, "count": len(plan), "plan": plan,
             "reference_line_m": round(lvl + level_m, 6), "favorite_name": favorite_name, "building_material": mat,
@@ -470,14 +493,21 @@ def _build_beams_plan(gw, port, story, beams: list[dict], level_m: float, width_
                     "anchor, the beam top). Batch by type (girders, secondary beams, ground beams) as separate runs."}
 
 
-def preview_create_beams_impl(gw, port, story, beams: list[dict], level_m: float, width_m: float, height_m: float,
-                              dx_m: float = 0.0, dy_m: float = 0.0, favorite_name: str | None = None,
+def preview_create_beams_impl(gw, port, story, beams: list[dict], level_m: float, width_m: float | None = None,
+                              height_m: float | None = None, dx_m: float = 0.0, dy_m: float = 0.0, favorite_name: str | None = None,
                               building_material: str | None = None) -> dict:
     project = project_identity(gw, port)
     inputs = (story, beams, level_m, width_m, height_m, dx_m, dy_m, favorite_name, building_material)
     plan = _build_beams_plan(gw, port, *inputs)
     token = issue_preview(gw, port, project, "create_beams", inputs, plan)
     listing, omitted_note = plan_listing(plan["plan"], lambda b: (("width_m", b["width"]), ("height_m", b["height"])))
+    if marks := _count_marks(plan["plan"]):
+        listing["marks"] = marks
+        sizes = Counter(m["id"] for m in marks if m["id"])
+        if several := [mark for mark, n in sizes.items() if n > 1]:
+            listing["marks_with_several_sizes"] = several
+        omitted_note += (" The mark is written as Element ID. Show the user marks: the count and size of every mark"
+                         + (", and that marks_with_several_sizes have more than one size." if several else "."))
     return plan | listing | {"plan_token": token, "note": plan["note"] + omitted_note + SINGLE_USE_NOTE}
 
 
@@ -574,11 +604,12 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         height and position back."""
         return apply_create_columns_impl(gateway_provider(), port, plan_token)
 
-    def preview_create_beams(port: int, story: str, beams: list[dict], level_m: float, width_m: float,
-                             height_m: float, dx_m: float = 0.0, dy_m: float = 0.0,
+    def preview_create_beams(port: int, story: str, beams: list[dict], level_m: float, width_m: float | None = None,
+                             height_m: float | None = None, dx_m: float = 0.0, dy_m: float = 0.0,
                              favorite_name: str | None = None, building_material: str | None = None) -> dict:
-        """Preview creating beams (from read_dxf_beams) on a story at level_m above it with a default section.
-        Nothing changes; returns a plan_token."""
+        """Preview creating beams (from read_dxf_beams) on a story at level_m above it. A beam's own width, height and id
+        (its mark, written as Element ID) are used; width_m and height_m are for the beams without their own.
+        Nothing changes; returns the count of every mark and size and a plan_token."""
         return preview_create_beams_impl(gateway_provider(), port, story, beams, level_m, width_m, height_m, dx_m,
                                          dy_m, favorite_name, building_material)
 

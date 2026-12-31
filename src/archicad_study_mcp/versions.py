@@ -52,7 +52,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "get_attribute_folders", "get_classification_tree", "get_grids"), "passed"),
     # live_tests write run of 2026-12-30 (commit e5ff509, Tapir 3.2.0): preview, apply and read-back matched.
     **dict.fromkeys(("preview_zone_heights", "apply_zone_heights", "preview_layer_visibility", "apply_layer_visibility", "preview_create_columns",
-                     "apply_create_columns", "preview_create_beams", "apply_create_beams", "preview_curtain_panel_pattern", "apply_curtain_panel_pattern", "preview_wall_sections",
+                     "apply_create_columns", "preview_curtain_panel_pattern", "apply_curtain_panel_pattern", "preview_wall_sections",
                      "apply_wall_sections", "apply_wall_thickness_dimensions", "preview_facade_panels",
                      "apply_facade_panels", "apply_place_views"), "passed"),
     # Rerun after their path fix (commit a1e8397, Tapir 3.2.0).
@@ -86,6 +86,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     "read_dxf_columns": "retest",
     # It can now pair double lines and read marks; the single-line reading is unchanged. Offline tests only.
     "read_dxf_beams": "retest",
+    # Every beam may carry its own section and mark, and the batch section became optional; offline-tested only.
+    **dict.fromkeys(("preview_create_beams", "apply_create_beams"), "retest"),
     # Rewritten after their live run: alignment, slab filter, samples along the beam. Offline tests only since then.
     **dict.fromkeys(("preview_beam_slab_alignment", "apply_beam_slab_alignment"), "retest"),
 }}
