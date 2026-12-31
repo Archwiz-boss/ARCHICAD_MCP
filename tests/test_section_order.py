@@ -127,3 +127,19 @@ def test_the_element_id_order_keeps_the_order_archicad_gives_for_equal_offsets()
     m.elements = dict(reversed(m.elements.items()))
     p = preview(m, mode="perpendicular", sort_order="element_id")
     assert [s["openings"] for s in p["plan"]] == [[g(101)], [g(100)]]
+
+
+def test_no_tolerance_compares_the_raw_x():
+    """Midpoints 0 and 0.0004 m in X; the right wall is higher. Upstream compares X itself, so the left one is first."""
+    walls = {1: ("L", (-1, 0), (1, 0)), 2: ("R", (-0.9996, 5), (1.0004, 5))}
+    p = preview(model(walls), column_tolerance_m=0)
+    assert [(s["wall"], s["column"]) for s in p["plan"]] == [("L", 1), ("R", 2)]
+    assert walls_of(preview(model(walls), column_tolerance_m=0.001)) == ["R", "L"]
+
+
+def test_no_tolerance_compares_the_raw_x_of_the_openings_too():
+    """The wall leans 0.4 mm to the right on its way up: only a wall with equal X at both ends runs from the top."""
+    lean = preview(model({1: ("W", (0, 0), (0.0004, 10))}, {1: [2.0, 7.0]}), mode="perpendicular", column_tolerance_m=0)
+    plumb = preview(model({1: ("W", (0, 0), (0, 10))}, {1: [2.0, 7.0]}), mode="perpendicular", column_tolerance_m=0)
+    assert [s["openings"] for s in lean["plan"]] == [[g(100)], [g(101)]]
+    assert [s["openings"] for s in plumb["plan"]] == [[g(101)], [g(100)]]

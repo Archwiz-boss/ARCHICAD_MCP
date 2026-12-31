@@ -426,21 +426,24 @@ def _pt(x: float, y: float) -> dict:
 def _by_position(walls: list[dict], tolerance: float) -> list[dict]:
     """Columns from left to right, each from top to bottom, by the midpoint of the reference line. A column holds the
     walls up to the tolerance to the right of its first wall, so a row of close walls does not chain into one column.
-    Equal positions go by element ID, then by GUID. Sets "column", counted from 1."""
+    Equal positions go by element ID, then by GUID. Sets "column", counted from 1. Without a tolerance the raw
+    coordinates are compared, as upstream does; with one, Y counts to the millimetre."""
+    slack = 1e-9 if tolerance else 0.0  # keeps a wall exactly at the tolerance in the column
+    y = (lambda w: round(w["mid"][1], 3)) if tolerance else (lambda w: w["mid"][1])
     columns: list[list[dict]] = []
     for w in sorted(walls, key=lambda w: w["mid"][0]):
-        if columns and w["mid"][0] - columns[-1][0]["mid"][0] <= tolerance + 1e-9:
+        if columns and w["mid"][0] - columns[-1][0]["mid"][0] <= tolerance + slack:
             columns[-1].append(w)
         else:
             columns.append([w])
     return [w | {"column": n} for n, column in enumerate(columns, 1)
-            for w in sorted(column, key=lambda w: (-w["mid"][1], w["mid"][0], w["id"], w["guid"].lower()))]
+            for w in sorted(column, key=lambda w: (-y(w), w["mid"][0], w["id"], w["guid"].lower()))]
 
 
 def _runs_backwards(u: tuple[float, float, float], tolerance: float) -> bool:
     """Whether a wall runs from right to left, or, when its ends are in one column, from bottom to top."""
     dx, dy = u[0] * u[2], u[1] * u[2]
-    if abs(dy) > abs(dx) and abs(dx) <= max(tolerance, 0.001):
+    if abs(dy) > abs(dx) and abs(dx) <= max(tolerance, 1e-9):
         return dy > 0
     return dx < 0
 
@@ -503,8 +506,7 @@ def build_wall_section_plan(gw, port, story, mode: str = "parallel", name_prefix
         else:
             sign = -1 if _runs_backwards(u, column_tolerance_m) else 1
             ops = sorted(ops, key=lambda o: (sign * (o.get("center_offset_m") or 0.0), o.get("id") or "", o["guid"].lower()))
-        # to the millimetre, so that rounding inside Archicad does not decide between walls at one position
-        mid = tuple(round((float(b[k]) + float(e[k])) / 2, 3) for k in "xy")
+        mid = tuple((float(b[k]) + float(e[k])) / 2 for k in "xy")
         usable.append({"guid": w, "id": rows[w].get("id") or "", "label": label, "details": d, "u": u, "t": t,
                        "openings": ops, "mid": mid})
     if sort_order == "x_then_y":
