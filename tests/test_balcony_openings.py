@@ -289,3 +289,23 @@ def test_the_list_of_unrelated_openings_leaves_old_warnings_alone_without_outdoo
     assert out["unrelated_openings_on_zone_walls"]["count"] == 1
     assert not any("unrelated_openings_on_zone_walls" in w for w in out["warnings"])
     assert "unrelated_openings_on_zone_walls" not in balcony_plan().run()
+
+
+@pytest.mark.parametrize("name", ["Terrace", "TERRACE 2"])
+def test_custom_english_terrace_name_gets_the_terrace_warning(name):
+    out = balcony_plan(name).run(outdoor_zone_keywords=["terrace"], deep_balcony_openings=["D1"])
+    assert numbered(out)["101"]["daylight_area_m2"] == pytest.approx(4.8)
+    assert any("露臺除外" in w and "D1" in w for w in out["warnings"])
+
+
+def test_custom_outdoor_name_that_is_neither_gets_one_sentence_about_terraces():
+    out = balcony_plan("後院").run(outdoor_zone_keywords=["後院"], deep_balcony_openings=["D1"])
+    assert numbered(out)["101"]["daylight_area_m2"] == pytest.approx(4.8)
+    about = [w for w in out["warnings"] if "露臺除外" in w]
+    assert len(about) == 1 and "D1" in about[0] and "balcony or a terrace" in about[0]
+
+
+@pytest.mark.parametrize("name", ["陽台", "Balcony"])
+def test_a_balcony_name_gets_no_terrace_warning(name):
+    out = balcony_plan(name).run(outdoor_zone_keywords=["陽台", "balcony"], deep_balcony_openings=["D1"])
+    assert not any("露臺除外" in w for w in out["warnings"])

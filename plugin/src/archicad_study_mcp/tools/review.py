@@ -13,8 +13,8 @@ from archicad_study_mcp.archicad import heights
 from archicad_study_mcp.archicad import operation
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
-from archicad_study_mcp.tools.openings import (OUTDOOR_ZONE_KEYWORDS, TERRACE_KEYWORDS, keyword_hit,
-                                               same_zone_report)
+from archicad_study_mcp.tools.openings import (BALCONY_KEYWORDS, OUTDOOR_ZONE_KEYWORDS, TERRACE_KEYWORDS,
+                                               keyword_hit, same_zone_report)
 from archicad_study_mcp.tools.stories import resolve_story
 from archicad_study_mcp.tools.takeoff import (_on_story, _relation_warnings, _relations, other_story_openings,
                                                same_zone_row, unread_warnings)
@@ -336,8 +336,9 @@ def _balcony_notes(listed: dict[str, dict], deep: dict[str, str] | None,
                    outdoor: dict[str, dict]) -> tuple[list[str], dict | None]:
     """The warnings about balconies and terraces, and what was done with deep_balcony_openings. listed are the
     opening rows of the result by GUID."""
-    terrace = {g for g, o in listed.items() if (z := o.get("adjoins_outdoor_zone"))
-               and keyword_hit(f"{z['number'] or ''} {z['name'] or ''}", TERRACE_KEYWORDS)}
+    labels = {g: f"{z['number'] or ''} {z['name'] or ''}" for g, o in listed.items()
+              if (z := o.get("adjoins_outdoor_zone"))}
+    terrace = {g for g, label in labels.items() if keyword_hit(label, TERRACE_KEYWORDS)}
     adjoining = [g for g, o in listed.items() if "adjoins_outdoor_zone" in o]
     if deep is None:
         balcony = len(adjoining) - len(terrace)
@@ -358,6 +359,10 @@ def _balcony_notes(listed: dict[str, dict], deep: dict[str, str] | None,
     if on_terrace := [g for g in used if g in terrace]:
         out.append(f"Discounted although they adjoin a terrace: {names(on_terrace)}. 第 42 條第 4 款寫「露臺除外」; "
                    "ask the user to confirm.")
+    if unclear := [g for g in used if g in labels and g not in terrace
+                   and not keyword_hit(labels[g], BALCONY_KEYWORDS)]:
+        out.append(f"The names of the zones beside {names(unclear)} do not tell a balcony or a terrace; 第 42 條第 4 款"
+                   "寫「露臺除外」, so check that they are not terraces.")
     if lone:
         out.append(f"Discounted with no adjoining outdoor zone in the model: {names(lone)}. Confirm that a balcony "
                    "or corridor deeper than 2 m is outside them.")

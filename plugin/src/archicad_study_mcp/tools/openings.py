@@ -18,7 +18,8 @@ OPENING_TYPES = {"Door", "Window", "Skylight"}
 GROUP_MODES = ("libpart", "id", "width")
 # Zones with one of these words in their number or name are outdoors for the exterior opening review.
 OUTDOOR_ZONE_KEYWORDS = ["陽台", "陽臺", "露台", "露臺"]
-TERRACE_KEYWORDS = ["露台", "露臺"]
+TERRACE_KEYWORDS = ["露台", "露臺", "terrace"]
+BALCONY_KEYWORDS = ["陽台", "陽臺", "balcony"]
 _SEP = re.compile(r"[\s\-_/．.、,，()（）]+")
 _ASCII = re.compile(r"^[a-z0-9 ]+$")
 
