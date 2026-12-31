@@ -41,7 +41,7 @@
 | 2b 算量 | `quantity-takeoff-excel`（本 repo 名為 `quantity-takeoff`）、`partition-takeoff`、`scaffold-takeoff` | `get_zone_takeoff`、`get_wall_takeoff` | 0.4.0 已實作；寫入既有 Excel 不在這一批（後來由 3f 的 `excel-workbook-update` 處理） |
 | 2c 法規檢討 | `building-compliance`、`fire-safety-check`、`smoke-exhaust`、`parking-check` | `get_exterior_openings_by_zone`、`check_parking_spaces` | 0.5.0 已實作；輸出一律待核驗；鄰地距離、淨高、走廊不支援 |
 | 2d 寫入與資料 | `batch-room-height`、`text-note-batch`（`GM_query`、`GM_inject` 延後） | `preview_zone_heights`、`apply_zone_heights`、`preview_text_edits`、`apply_text_edits` | 0.6.0 已實作；GM 兩支移到 3d |
-| 2e 圖紙 | `sheet-management`、`viewport-arrangement`、`auto-dimension`、`wall-section-batch` | `get_layout_book`、`list_views`、`preview_place_views`、`apply_place_views`、`preview_wall_sections`、`apply_wall_sections`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions` | 0.7.0 已實作；圖號改號與重排、裝箱排版、淨寬與軸線串接尺寸不在範圍內 |
+| 2e 圖紙 | `sheet-management`、`viewport-arrangement`、`auto-dimension`、`wall-section-batch` | `get_layout_book`、`list_views`、`preview_place_views`、`apply_place_views`、`preview_wall_sections`、`apply_wall_sections`、`preview_wall_thickness_dimensions`、`apply_wall_thickness_dimensions`、`preview_room_clear_dimensions`、`apply_room_clear_dimensions` | 0.7.0 已實作，房間淨寬、淨深之後補上；圖號改號與重排、裝箱排版、軸線串接尺寸不在範圍內 |
 
 ## 第三批分小批（2026-12-21 起）
 
@@ -70,7 +70,7 @@
 | `building-compliance`、`fire-safety-check`、`smoke-exhaust`、`parking-check` | B | 法規公式共用，模型資料走 Zone／Opening 屬性 | 先有第一批的查詢與上色才做得動；Zone 面積不得當送審依據 |
 | `batch-room-height` | B | Zone 高度屬性 / `ModifyZones` | 寫入，等共用寫入元件穩定；0.6.0 `preview/apply_zone_heights`（2d） |
 | `sheet-management`、`viewport-arrangement` | B | Tapir 3.0 新增 `CreateLayout`、`CreateDrawings`、`ChangeDrawingLink` | Layout Book 語意與 Revit 不同，需另寫 domain |
-| `auto-dimension` | B | `CreateAssociativeDimensions`、`CreateWallThicknessDimensions` | 標註見證點要重新設計；0.7.0 牆厚標註（2e） |
+| `auto-dimension` | B | `CreateAssociativeDimensions`、`CreateWallThicknessDimensions` | 標註見證點要重新設計；0.7.0 牆厚標註（2e），之後補上房間淨寬、淨深 |
 | `wall-section-batch` | B | `CreateSections` | 同上；0.7.0 `preview/apply_wall_sections`（2e） |
 | `text-note-batch` | B | `ModifyTexts`、`SetDetailsOfElements`（圖冊頁與工作圖）、`MeasureTexts` | 價值中等；0.6.0 `preview/apply_text_edits`（2d） |
 | `GM_query`、`GM_inject` | B *新分級* | 綠建材共享參數 → Property；材料 → Building Material / Surface | 台灣在地價值高，但 GM 資料流要先拆出不綁 Revit 的部分 |
@@ -97,7 +97,7 @@
 | `batch-room-height` | B | candidate | `ModifyZones`；0.6.0 `preview/apply_zone_heights` | 2d |
 | `sheet-management` | B | candidate | `CreateLayout`；0.7.0 `get_layout_book` | 2e |
 | `viewport-arrangement` | B | candidate | `CreateDrawings`、`GetDetailsOfElements`（bounds）；0.7.0 `preview/apply_place_views` | 2e |
-| `auto-dimension` | B | candidate | `CreateAssociativeDimensions`；0.7.0 牆厚標註 | 2e |
+| `auto-dimension` | B | candidate | `CreateAssociativeDimensions`；0.7.0 牆厚標註，之後補上房間淨寬、淨深 | 2e |
 | `wall-section-batch` | B | candidate | `CreateSections`；0.7.0 `preview/apply_wall_sections` | 2e |
 | `text-note-batch` | B | candidate | `ModifyTexts`；0.6.0 `preview/apply_text_edits` | 2d |
 | `GM_query` | B | *新分級* | Property 讀取；0.11.0 自訂屬性讀取 | 3d |

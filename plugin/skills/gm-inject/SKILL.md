@@ -24,4 +24,6 @@ Method: `references/green-material-properties-archicad.md`. Reply style: `refere
 
 ## Reference
 
+`allow_expired` covers the whole plan. Use it only when the user approved every expired row or group. To write a subset, preview that subset and get new consent.
+
 Apply rereads fields to write or clear. See 不蓋掉預覽後的變更 in the method. Clearance and the new validity behaviour have offline tests. Clearance breakdowns count elements per slot and field, and unique elements per old certificate, respectively.

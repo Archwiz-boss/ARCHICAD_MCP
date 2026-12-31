@@ -662,6 +662,44 @@ class FakeArchicad:
         return {"elements": [self._created("Dimension", d) if self.elements.get(d["wallId"]["guid"]) else
                              {"error": {"code": -1, "message": "no wall"}} for d in p["dimensionsData"]]}
 
+    def _t_GetSnapPointsOfElements(self, p):
+        """The corners of a column, given by the test as element["snaps"]; each counts from 1 as in Archicad."""
+        rows = []
+        for item in p["elements"]:
+            e = self.elements[item["elementId"]["guid"]]
+            rows.append({"snapPoints": [{"coordinate": {"x": x, "y": y, "z": 0.0}, "neigId": 7, "inIndex": i}
+                                        for i, (x, y) in enumerate(e.get("snaps", []), 1)]})
+        return {"snapPointsOfElements": rows}
+
+    def _t_CreateAssociativeDimensions(self, p):
+        """As Tapir 3.2.0: a dimension keeps what it is attached to and measures it whenever it is read."""
+        self.writes.append({"CreateAssociativeDimensions": p})
+        out = []
+        for d in p["dimensionsData"]:
+            if any(w["elementId"]["guid"] not in self.elements for w in d["witnessPoints"]):
+                out.append({"error": {"code": -1, "message": "no element"}})
+                continue
+            made = self._created("Dimension", copy.deepcopy(d))
+            if not self.silently_drop_writes:
+                self.elements[made["elementId"]["guid"]]["floorIndex"] = d["floorIndex"]
+            out.append(made)
+        return {"elements": out}
+
+    def _witness_at(self, w):
+        """Where a witness point lies. For a wall the test gives element["faces"]: a point on face 10 and one on 20."""
+        e = self.elements[w["elementId"]["guid"]]
+        return e["faces"][w["inIndex"]] if w.get("line") else e["snaps"][w["inIndex"] - 1]
+
+    def _associative_data(self, guid, d):
+        n = d["direction"]
+        points = sorted(((x * n["x"] + y * n["y"], (x, y), w) for w in d["witnessPoints"]
+                         for x, y in [self._witness_at(w)]), key=lambda k: k[0])
+        value = self.dimension_values.get(guid, points[1][0] - points[0][0])
+        return {"elementId": {"guid": guid}, "direction": n, "witnessPoints": [
+            {"dimensionValue": v, "content": "MeasuredValue", "line": w["line"], "inIndex": w["inIndex"],
+             "coordinate": {"x": at[0], "y": at[1]}, "baseElementId": w["elementId"]}
+            for v, (_, at, w) in zip((0, value), points)]}
+
     def _t_GetComposites(self, p):
         out = []
         for a in p["attributeIds"]:
@@ -683,13 +721,17 @@ class FakeArchicad:
             if made is None:
                 out.append({"error": {"code": -2130313115, "message": "Failed to get element"}})
                 continue
+            if "witnessPoints" in made["details"]:
+                out.append(self._associative_data(guid, made["details"]))
+                continue
             wall = made["details"]["wallId"]["guid"]
             d = self.elements[wall]["details"]
             value = d["begThickness"]
             if d.get("structureType") == "Composite":
                 value = sum(t for kind, t in self.composites[d["compositeId"]["guid"]] if kind == "Core")
             value = self.dimension_values.get(wall, value)
-            out.append({"elementId": {"guid": guid}, "appearance": "Linear", "witnessPoints": [
+            out.append({"elementId": {"guid": guid}, "appearance": "Linear", "direction": made["details"]["direction"],
+                        "witnessPoints": [
                 {"dimensionValue": v, "content": "MeasuredValue", "customText": f"{v:.3f}", "line": True, "inIndex": i,
                  "baseElementId": {"guid": wall}} for v, i in ((0, 11), (value, 21))],
                 "layeredElementDimensions": {"total": True, "core": False, "referenceLine": False}})

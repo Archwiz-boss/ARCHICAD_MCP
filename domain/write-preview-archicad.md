@@ -18,7 +18,7 @@ metadata:
   updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  related: [guarded-batch-write-archicad.md, zone-numbering.md, zone-height-batch-archicad.md, text-batch-edit-archicad.md, green-material-properties-archicad.md, wall-thickness-dimension-archicad.md, grid-setout-archicad.md, dxf-column-beam-import-archicad.md, facade-panels-archicad.md, drawing-placement-archicad.md, beam-slab-alignment-archicad.md, curtain-wall-pattern-archicad.md, finish-code-governance-archicad.md, layer-visibility-archicad.md, table-worksheet-archicad.md, wall-section-batch-archicad.md]
+  related: [guarded-batch-write-archicad.md, zone-numbering.md, zone-height-batch-archicad.md, text-batch-edit-archicad.md, green-material-properties-archicad.md, wall-thickness-dimension-archicad.md, room-clear-dimension-archicad.md, grid-setout-archicad.md, dxf-column-beam-import-archicad.md, facade-panels-archicad.md, drawing-placement-archicad.md, beam-slab-alignment-archicad.md, curtain-wall-pattern-archicad.md, finish-code-governance-archicad.md, layer-visibility-archicad.md, table-worksheet-archicad.md, wall-section-batch-archicad.md]
   tags: [寫入, 預覽, plan_token, 憑證, 確認, 中斷, 重複]
 ---
 
@@ -40,7 +40,7 @@ metadata:
 ## 寫入中斷與結果不明
 
 逾時、寫入或讀回中斷時，完整轉述已確認寫入的數量與識別碼（最多 50 個，另報省略數）、回錯或未確認數、結果不明的批次及數量、未派送數；若已收到所有寫入回覆但未完成讀回，也要說明。結果不明不得算成功或失敗。
-原憑證已消耗。先請使用者查模型，核對已寫入與結果不明的項目。不要的可用 Archicad 復原退回。針對剩餘範圍重新預覽及取得同意。
+原憑證已消耗。先請使用者查模型，核對已寫入與結果不明的項目。不要的可用 Archicad 復原退回，圖層顯示除外（見下節）。針對剩餘範圍重新預覽及取得同意。
 
 ## 分批寫入與復原
 
@@ -52,7 +52,11 @@ metadata:
 
 ## 重複套用不會被擋
 
-建立新元件、軸線、尺寸標註或立面板件前，提醒使用者同一目標兩份預覽各套用一次，或預覽後有人在同位置或同一面牆加入同樣元素，都可能重複或重疊。套用後請使用者檢查模型，需要時按 `note` 復原。放置視圖若新圖面擋到要用的格子會拒絕，見「視圖放上圖紙與排列（Archicad）」。綠建材等工具會在寫前比對既有欄位，值有變動就拒絕整批，見各工具 Domain。
+建立新元件、軸線、尺寸標註或立面板件前，提醒使用者同一目標兩份預覽各套用一次，或預覽後有人在同位置或同一面牆加入同樣元素，都可能重複或重疊。套用後請使用者檢查模型，需要時按 `note` 復原。
+
+- 放置視圖若新圖面擋到要用的格子會拒絕，見「視圖放上圖紙與排列（Archicad）」。
+- 房間淨寬標註在同樣兩個面之間已有相同標註時會拒絕（只有離線測試）。沒有接在牆柱上的標註只能用位置與數值比對。
+- 綠建材等工具會在寫前比對既有欄位，值有變動就拒絕整批，見各工具 Domain。
 
 ## 參考
 
