@@ -5,6 +5,8 @@ import math
 
 import pytest
 
+from archicad_study_mcp.tools.egress_routes import Line
+from archicad_study_mcp.tools.egress_unseen import Unseen, UnseenWall
 from test_egress_repeated import Plan, corridor_plan, pair, repeated
 
 KINDS = ["curved_wall", "polygonal_wall", "curtain_wall"]
@@ -117,6 +119,20 @@ def test_a_thin_wall_1_cm_short_of_the_corner_a_path_turns_at(t):
 
 
 @pytest.mark.parametrize("t", THICKNESSES)
+def test_a_path_brushes_a_wall_within_2_cm_of_its_end_or_of_a_doorway(t):
+    """A wall from y = 0 up to 5 with a doorway from 2 to 3. The path runs along y;
+    a slanted one that starts to cross within 2 cm of the doorway still goes through a wall of 2 cm or more."""
+    def meets(y, rise=0):
+        floor = Unseen([UnseenWall("W", "W", "polygonal_wall", ring=[(0, 0), (t, 0), (t, 5), (0, 5)])], 0.25, (0, 0))
+        floor.add_door("W", (0, 2.5), (0, 1), 1.0)
+        return bool(floor.met_by(Line([(-1, y - rise), (1, y + rise)])))
+
+    assert [meets(y) for y in (-0.01, 0.015, 0.025, 1)] == [False, False, True, True]
+    assert [meets(y) for y in (1.975, 1.985, 2.5, 3.015, 3.025)] == [True, False, False, False, True]
+    assert meets(3.015, rise=1) == (t >= 0.02)
+
+
+@pytest.mark.parametrize("t", THICKNESSES)
 def test_a_path_through_the_door_of_a_thin_wall_counts(t):
     p = Plan()
     p.zone("西段", -10, 0, 0, 2)
@@ -154,14 +170,14 @@ def test_a_thin_wall_between_the_two_paths_counts_too(t):
 
 @pytest.mark.parametrize("t", THICKNESSES)
 def test_start_points_against_the_face_of_a_thin_wall(t):
-    """Start points lie at x = 0.125 and so on. Those 5 mm from the wall reach only the stair on their side; those on its
-    face are counted as inside it."""
+    """Start points lie at x = 0.125 and so on. Those 5 mm from the wall reach only the stair on their side; those 1 mm
+    from it are counted as inside it."""
     p = corridor_plan()
     guid = body(p, (0.13, 0), (0.13 + t, 0), (0.13 + t, 2), (0.13, 2))
     out = p.run()
     assert shut(out, guid) and "points_inside_walls" not in repeated(out, "走廊")
     p = corridor_plan()
-    body(p, (0.125, 0), (0.125 + t, 0), (0.125 + t, 2), (0.125, 2))
+    body(p, (0.126, 0), (0.126 + t, 0), (0.126 + t, 2), (0.126, 2))
     r = repeated(p.run(), "走廊")
     assert r["status"] == "undetermined" and r["points_inside_walls"] == 8
 
