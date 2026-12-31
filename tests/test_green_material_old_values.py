@@ -197,7 +197,7 @@ def test_second_preview_is_refused_after_the_first_changed_the_values(model):
     second = preview(model, certified=True)["plan_token"]  # another plan that writes the same field
     assert apply(model, first)["success"]
     model.writes.clear()
-    with pytest.raises(ArchicadDataError, match="identical preview has already been applied"):
+    with pytest.raises(ArchicadDataError, match="identical preview was applied first"):
         apply(model, same)
     assert not model.writes
     assert 'GreenMaterial_Certified: was "False" at preview, is now "True"' in refused(model, second)

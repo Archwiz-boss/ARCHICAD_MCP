@@ -172,7 +172,7 @@ def test_each_preview_issues_a_fresh_token(tracked_workflow):
     second = preview()["plan_token"]
     assert first != second
     assert apply(plan_token_=first)["success"]
-    with pytest.raises(ArchicadDataError, match="identical preview has already been applied"):
+    with pytest.raises(ArchicadDataError, match="identical preview was applied first"):
         apply(plan_token_=second)
     assert calls == [command]
     for guid in (g(1), g(2)):

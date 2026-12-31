@@ -557,7 +557,7 @@ def test_two_previews_applied_at_once_make_the_dimensions_once(gw, monkeypatch):
     with ThreadPoolExecutor(2) as pool:
         results = list(pool.map(attempt, plans))
     refused = next(x for x in results if x is not True)
-    assert True in results and refused.startswith("An identical preview has already been applied")
+    assert True in results and refused.startswith("An identical preview was applied first")
     assert sum(COMMAND in w for w in gw.writes) == 1
     assert sum(e["type"] == "Dimension" for e in gw.elements.values()) == 2
 
@@ -605,7 +605,7 @@ def test_dimension_added_after_the_preview_is_refused(gw):
     many(gw, 2)
     first, same, part = preview(gw), preview(gw), preview(gw, zone_guids=[ZONE])
     apply(gw, first)
-    with pytest.raises(ArchicadDataError, match="identical preview has already been applied"):
+    with pytest.raises(ArchicadDataError, match="identical preview was applied first"):
         apply(gw, same)
     with pytest.raises(ArchicadDataError, match="already dimensioned"):  # another plan, for some of the same places
         apply(gw, part)

@@ -16,9 +16,9 @@ STALE_PREVIEW = (
     f"An older preview may have been evicted at the limit of {MAX_PENDING_PREVIEWS} pending previews. "
     "Check the model for previous changes, then preview again and ask for confirmation."
 )
-ALREADY_APPLIED = (
-    "An identical preview has already been applied, or its write was attempted, so this plan_token was cancelled and this "
-    "call wrote nothing. To do the same thing once more, check the model, preview again and ask the user for confirmation."
+CANCELLED = (
+    "An identical preview was applied first, so this plan_token was cancelled and this call wrote nothing. {first} "
+    "To do the same thing once more, check the model, preview again and ask the user for confirmation."
 )
 CHECK_MODEL = (
     "The preview has been used. Check the model for changes before running a new preview and asking "
@@ -49,6 +49,34 @@ class StoredPreview:
     plan: object
 
 
+@dataclass
+class WriteOutcome:
+    """How far the apply that claimed a preview got. Counts items; closed once that apply can send nothing more."""
+
+    total: int = 0
+    sent: int = 0
+    confirmed: int = 0
+    refused: int = 0
+    closed: bool = False
+
+    def __str__(self) -> str:
+        if not self.total:
+            return "The first one had nothing to change, so nothing was sent to Archicad for it."
+        if not self.closed:
+            return ("The first one is still running and part of it may have been written." if self.sent else
+                    "The first one is still running and has not sent anything to Archicad yet.")
+        if not self.sent:
+            return "The first one was stopped before anything was sent to Archicad, so it wrote nothing either."
+        if self.confirmed == self.total:
+            return "The first one has been written."
+        if self.confirmed:
+            return (f"Only {self.confirmed} of {self.total} item(s) of the first one are confirmed as written; the others "
+                    "were refused, not sent, or their result is unknown.")
+        if self.refused == self.sent:
+            return "The first one was sent, and Archicad confirmed none of it as written."
+        return "The first one was sent, but its result is unknown: it may or may not have been written."
+
+
 def _identical(a: StoredPreview, b: StoredPreview) -> bool:
     """Whether two previews would write the same thing. A batch bound to the current story keeps that story outside the
     comparison of its plan, so it is compared here."""
@@ -58,11 +86,12 @@ def _identical(a: StoredPreview, b: StoredPreview) -> bool:
 
 class PreviewTokens:
     """Keep a bounded set of pending previews and atomically claim one for dispatch. Claiming one cancels the pending
-    previews identical to it; which tokens were cancelled is remembered, also bounded, to give the reason later."""
+    previews identical to it. Each cancelled token is remembered, also bounded, with the outcome of the claimed one, to
+    give the reason later."""
 
     def __init__(self):
         self._pending: dict[str, StoredPreview] = {}
-        self._cancelled: dict[str, None] = {}
+        self._cancelled: dict[str, WriteOutcome] = {}
         self._lock = Lock()
 
     def issue(self, preview: StoredPreview) -> str:
@@ -85,14 +114,20 @@ class PreviewTokens:
         with self._lock:
             return token in self._cancelled
 
+    def refusal(self, token: str) -> ArchicadDataError:
+        with self._lock:
+            return self._refusal(token)
+
     def _refusal(self, token: str) -> ArchicadDataError:
-        return ArchicadDataError(ALREADY_APPLIED if token in self._cancelled else STALE_PREVIEW)
+        first = self._cancelled.get(token)
+        return ArchicadDataError(STALE_PREVIEW if first is None else CANCELLED.format(first=first))
 
     def discard(self, token: str) -> None:
         with self._lock:
             self._pending.pop(token, None)
 
-    def consume(self, token: str, preview: StoredPreview, *, confirmation_error: str | None = None) -> None:
+    def consume(self, token: str, preview: StoredPreview, outcome: WriteOutcome, *,
+                confirmation_error: str | None = None) -> None:
         with self._lock:
             if self._pending.get(token) is not preview:
                 raise self._refusal(token)
@@ -101,7 +136,7 @@ class PreviewTokens:
             del self._pending[token]
             for other in [key for key, pending in self._pending.items() if _identical(pending, preview)]:
                 del self._pending[other]
-                self._cancelled[other] = None
+                self._cancelled[other] = outcome
             while len(self._cancelled) > MAX_CANCELLED_PREVIEWS:
                 del self._cancelled[next(iter(self._cancelled))]
 
@@ -146,9 +181,11 @@ class PreviewApplication:
         self._preview = preview
         if (tool, port) != (preview.tool, preview.port):
             raise ArchicadDataError(STALE_PREVIEW)
-        self._check_project()
+        self.check_project()
         self.inputs = deepcopy(preview.inputs)
         self.used = False
+        self.outcome = WriteOutcome()
+        self.sends_later = False  # set by a tool that sends after the scope of apply_preview and then closes the outcome
         self._total = self._batch = self._unanswered = self._refused = 0
         self._confirmed: list[str] = []
         self._unknown: list[tuple[int, int]] = []
@@ -157,7 +194,7 @@ class PreviewApplication:
         """Return a copy of the original plan for a tool with specific change diagnostics."""
         return deepcopy(self._preview.plan)
 
-    def _check_project(self):
+    def check_project(self):
         if project_identity(self._gw, self._port) != self._preview.project:
             raise ArchicadDataError(STALE_PREVIEW)
 
@@ -165,13 +202,19 @@ class PreviewApplication:
         """Claim the preview for a number of writes. Nothing may be dispatched before this returns."""
         if self._preview.plan != plan:
             raise ArchicadDataError(STALE_PREVIEW)
-        self._check_project()
-        self._store.consume(self._token, self._preview, confirmation_error=confirmation_error)
+        self.check_project()
+        self.outcome.total = writes
+        self._store.consume(self._token, self._preview, self.outcome, confirmation_error=confirmation_error)
         self._total, self.used = writes, True
 
     def sending(self, items: int) -> None:
         """Call just before a batch goes out: until it is answered, its result is unknown."""
-        self._check_project()
+        self.check_project()
+        self.mark_sent(items)
+
+    def mark_sent(self, items: int) -> None:
+        """The part of sending() for a tool that has checked the project itself."""
+        self.outcome.sent += items
         if self._unanswered:
             self._unknown.append((self._batch, self._unanswered))
         self._batch += 1
@@ -182,8 +225,10 @@ class PreviewApplication:
         self._unanswered -= 1
         if identifier:
             self._confirmed.append(identifier)
+            self.outcome.confirmed += 1
         else:
             self._refused += 1
+            self.outcome.refused += 1
 
     def report(self) -> str:
         done, shown = len(self._confirmed), self._confirmed[:SHOWN_IDENTIFIERS]
@@ -221,12 +266,15 @@ def apply_preview(gw, port, token, tool, *, store=None):
                                     f"{type(error).__name__}: {error}") from error
         if isinstance(error, ArchicadDataError) and store.cancelled(token):
             # An identical preview was applied while this one was being checked, which may be what the check ran into.
-            raise ArchicadDataError(ALREADY_APPLIED) from error
+            raise store.refusal(token) from error
         if isinstance(error, ArchicadDataError) and not isinstance(error, PreviewInputError):
             store.discard(token)
             if "preview again" not in str(error).lower():
                 raise ArchicadDataError(f"{error} Preview again and ask for confirmation.") from error
         raise
+    finally:
+        if run is not None and not run.sends_later:
+            run.outcome.closed = True
 
 
 def with_preview_result(result: dict) -> dict:

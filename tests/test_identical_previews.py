@@ -14,7 +14,10 @@ from archicad_study_mcp.archicad.common import ArchicadDataError
 from archicad_study_mcp.tools import batch, write_previews
 from test_write_tool_contract import CASES, CONSENT, EVERY_WRITE_TOOL, WRITES, Case, Run, _module_of, call
 
-SAME = "(?s)identical preview has already been applied.*wrote nothing.*preview again.*confirmation"
+SAME = "(?s)identical preview was applied first.*this call wrote nothing.*preview again.*confirmation"
+WRITTEN = "The first one has been written"
+STOPPED = "stopped before anything was sent to Archicad, so it wrote nothing either"
+UNKNOWN = "its result is unknown: it may or may not have been written"
 GENERIC = "plan_token is used, unknown"
 # Runs one apply at a time by itself: the second call cannot rebuild its plan before the first one is done.
 ONE_AT_A_TIME = {"apply_room_clear_dimensions"}
@@ -53,8 +56,8 @@ def test_one_after_the_other_writes_once_and_says_why(tool, monkeypatch):
     assert len({run.token, *others}) == 3
     assert apply(run, others[0])["success"] is True
     for _ in range(2):  # the reason does not change when the token is tried again
-        refused(run, run.token)
-        refused(run, others[1])
+        refused(run, run.token, WRITTEN)
+        refused(run, others[1], WRITTEN)
     refused(run, others[0], GENERIC)
     assert run.case.written(run.sent, run.gw) == run.case.planned(run.preview)
 
@@ -83,7 +86,7 @@ def test_at_once_writes_once(tool, monkeypatch):
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(one, tokens))
     errors = [r for r in results if isinstance(r, Exception)]
-    assert len(errors) == 1 and "identical preview has already been applied" in str(errors[0])
+    assert len(errors) == 1 and "identical preview was applied first" in str(errors[0])
     assert next(r for r in results if r is not errors[0])["success"] is True
     assert run.case.written(run.sent, run.gw) == run.case.planned(run.preview)
 
@@ -133,7 +136,93 @@ def test_a_lost_reply_cancels_too(tool, monkeypatch):
         assert "did not complete" in str(error)
     assert run.sent
     monkeypatch.setattr(run.gw, "tapir", tapir)
-    refused(run, other)
+    # A worksheet that lost its reply has 1 item sent of many; every other tool lost its first batch.
+    refused(run, other, UNKNOWN)
+
+
+@EVERY_WRITE_TOOL
+def test_an_apply_stopped_before_sending_is_not_called_written(tool, monkeypatch):
+    """The other project is opened after the first token was claimed and before its write goes out."""
+    if tool == "apply_command_batch":  # a batch that only changes elements reads nothing more once it is claimed
+        monkeypatch.setitem(CASES, tool, creating_batch)
+    run = Run(tool, monkeypatch)
+    other, consume = preview_again(run), write_previews.PreviewTokens.consume
+
+    def claim_then_switch(*args, **kwargs):
+        consume(*args, **kwargs)
+        run.gw.project_location = "Other/Test.pln"
+
+    monkeypatch.setattr(write_previews.PreviewTokens, "consume", claim_then_switch)
+    with pytest.raises(ToolError):
+        apply(run, run.token)
+    assert not data_writes(run)
+    run.gw.project_location = "Fixtures/Test.pln"
+    refused(run, other, STOPPED)
+
+
+def test_a_batch_stopped_by_a_changed_story_is_not_called_written(monkeypatch):
+    """The story is compared after the token was claimed and the project was checked for the last time."""
+    monkeypatch.setitem(CASES, "apply_command_batch", creating_batch)
+    run = Run("apply_command_batch", monkeypatch)
+    other, consume = preview_again(run), write_previews.PreviewTokens.consume
+
+    def claim_then_raise(*args, **kwargs):
+        consume(*args, **kwargs)
+        run.gw.stories[0]["level"] = 0.5
+        run.gw.stories[0]["index"] = 5
+
+    monkeypatch.setattr(write_previews.PreviewTokens, "consume", claim_then_raise)
+    with pytest.raises(ToolError):
+        apply(run, run.token)
+    assert not data_writes(run)
+    refused(run, other, STOPPED)
+
+
+def test_nothing_to_change_is_not_called_written(monkeypatch):
+    run = Run("apply_layer_visibility", monkeypatch)
+    first, other = (preview_again(run, hide_keywords=["Notes"], show_keywords=None) for _ in range(2))
+    assert apply(run, first)["attempted"] == 0
+    refused(run, other, "had nothing to change, so nothing was sent")
+    assert not run.sent
+
+
+@pytest.mark.parametrize("answers, reason", [
+    ([False, False], "Archicad confirmed none of it as written"),
+    ([True, False], "Only 1 of 2 item.s. of the first one are confirmed as written")])
+def test_refused_items_are_told_apart(answers, reason, monkeypatch):
+    run = Run("apply_layer_visibility", monkeypatch)
+    other = preview_again(run)
+    monkeypatch.setattr(run.gw, "_t_ModifyLayers", lambda params: {"executionResults": [
+        {"success": True} if ok else {"success": False, "error": {"message": "refused"}} for ok in answers]})
+    assert apply(run, run.token)["success"] is False
+    refused(run, other, reason)
+
+
+@pytest.mark.parametrize("reply, reason", [
+    ({"success": False, "rolledBack": True}, "Archicad confirmed none of it as written"), ({"success": False}, UNKNOWN)])
+def test_a_batch_that_archicad_refuses_is_told_apart(reply, reason, monkeypatch):
+    run = Run("apply_command_batch", monkeypatch)
+    other, execute = preview_again(run), run.gw._t_ExecuteCommands
+    monkeypatch.setattr(run.gw, "_t_ExecuteCommands", lambda p: execute(p) if p.get("dryRun") else reply)
+    assert apply(run, run.token)["success"] is False
+    refused(run, other, reason)
+
+
+def test_a_write_that_is_still_running_is_not_called_finished(monkeypatch):
+    run = Run("apply_zone_heights", monkeypatch)
+    other, modify, seen = preview_again(run), run.gw._t_ModifyZones, []
+    impl = _module_of(run.tool).apply_zone_heights_impl
+
+    def meanwhile(params):
+        with pytest.raises(ArchicadDataError) as caught:
+            impl(run.gw, 1, other)
+        seen.append(str(caught.value))
+        return modify(params)
+
+    monkeypatch.setattr(run.gw, "_t_ModifyZones", meanwhile)
+    assert apply(run, run.token)["success"] is True
+    assert len(seen) == 1 and "still running and part of it may have been written" in seen[0]
+    refused(run, other, WRITTEN)
 
 
 # ---- approval that is missing ----------------------------------------------
@@ -315,7 +404,7 @@ def test_the_record_is_bounded_and_the_oldest_get_the_general_message(monkeypatc
     preview = write_previews.StoredPreview("tool", 1, ("project",), (), {"plan": [1]})
     for _ in range(3):
         first, *others = [store.issue(preview) for _ in range(6)]
-        store.consume(first, store.require(first))
+        store.consume(first, store.require(first), write_previews.WriteOutcome())
         assert len(store._cancelled) == 3 and not store._pending
         for token in others[:2]:
             with pytest.raises(ArchicadDataError, match=GENERIC):
