@@ -125,11 +125,20 @@ def test_the_reach_of_a_slanting_beam(read, off, ready):
 
 
 def test_a_mark_between_two_beams(read):
-    d = Drawing().beam(0, 0, 6000, 300).beam(0, 1000, 6000, 1300)
-    out = read(Drawing().beam(0, 0, 6000, 300).beam(0, 1000, 6000, 1300).text("B1", (2800, 650)))
-    assert out["beams"] == [] and out["unused_marks"][0]["reason"] == "two beams are equally near"
-    out = read(d.text("B1", (2800, 550)))
-    assert got(out) == [("B1", 0.3, 0.6)] and out["unsure_mark_count"] == 1 and out["unsure_marks"][0]["id"] == "B1"
+    """Neither beam is ready while the mark may belong to the other one."""
+    for y in (650, 550):
+        out = read(Drawing().beam(0, 0, 6000, 300).beam(0, 1000, 6000, 1300).text("B1", (2800, y)))
+        assert out["beams"] == [] and left(out) == {bl.UNSURE_MARK: 2}
+        assert [m["mark"] for m in out["unsure_marks"]] == ["B1"] and out["unsure_mark_count"] == 1
+        assert [r["marks"] for r in out["not_built"][0]["rows"]] == [["B1"], ["B1"]]
+
+
+def test_a_beam_with_its_own_mark_also_waits_for_an_unsure_one(read):
+    d = Drawing().beam(0, 0, 6000, 300).beam(0, 1000, 6000, 1300).text("B1", (1000, 150)).text("B2", (4000, 600))
+    out = read(d)
+    assert out["beams"] == [] and [r["marks"] for r in out["not_built"][0]["rows"]] == [["B1", "B2"], ["B2"]]
+    same = Drawing().beam(0, 0, 6000, 300).beam(0, 1000, 6000, 1300).text("B1", (1000, 150)).text("B1", (4000, 600))
+    assert got(read(same)) == [("B1", 0.3, 0.6)]
 
 
 def test_one_mark_names_one_beam_only(read):

@@ -20,7 +20,7 @@ COLUMN_MAX_M = 3.0  # the largest column side: a closed rectangle up to this may
 CORNER_COS = 0.05
 MARK_REACH_M = 2.5  # X and Y beams: mark to beam centre
 MARK_REACH_DIAGONAL_M = 0.5  # other beams: mark to axis, plus half the width
-UNSURE_RATIO = 2.0  # the next beam is nearer than this many times the distance of the nearest
+UNSURE_RATIO = 2.0  # a beam up to this many times as far as the nearest may be meant too
 WIDTH_TOL_M = 0.005  # set by the project owner; upstream uses 6 mm
 EPS = 1e-6
 
@@ -461,6 +461,7 @@ _REST = re.compile(r"^其餘\s*(\S+?)\s*開頭$")
 _CODE_END = re.compile(r"[\s(（\[【]")
 
 NO_MARK = "no mark"
+UNSURE_MARK = "mark may belong to another beam"
 TWO_MARKS = "two different marks"
 NOT_IN_TABLE = "mark not in the size table"
 WIDTH_DIFFERS = "width differs from the size table"
@@ -504,15 +505,17 @@ def _mark_of(text, table) -> str | None:
 
 
 def assign_marks(beams, texts, table) -> dict:
-    """Give each text to the nearest beam of its direction, then each beam the size of its one mark.
+    """Give each text to the nearest beam of its direction, then each beam the size of its one mark. A text that is
+    nearly as close to a second beam names neither.
 
     texts are {text, x, y, angle, axes}: axes is "x" or "y" when the layer holds the marks of one direction, "xy" when
     it holds both; then the text runs along its beam. Returns the ready beams, not_built {reason: rows}, the texts that
-    no beam got and the beams whose mark also lies near another beam."""
+    no beam got and those that may belong to more than one."""
     axes = [((b["start"]["x"], b["start"]["y"]), (b["end"]["x"], b["end"]["y"])) for b in beams]
     angles = [angle_of(*a) for a in axes]
     kinds = [direction_of(a) for a in angles]
-    got, unused, ignored = defaultdict(list), [], Counter()
+    sure, maybe = defaultdict(set), defaultdict(set)
+    unused, unsure, ignored = [], [], Counter()
 
     def in_reach(n, pt, distance):
         if kinds[n] == "diagonal":
@@ -520,37 +523,46 @@ def assign_marks(beams, texts, table) -> dict:
         (x0, y0), (x1, y1) = axes[n]
         return math.dist(pt, ((x0 + x1) / 2, (y0 + y1) / 2)) < MARK_REACH_M
 
-    for t in texts:
-        mark, pt = _mark_of(t["text"], table), (t["x"], t["y"])
-        if mark is None:
-            ignored[t["text"].strip()] += 1
-            continue
+    def beams_for(t, pt) -> tuple[list[int], str | None]:
+        """The beams this mark may name, or why there is none."""
         near = sorted((_point_to_segment(pt, *a), n) for n, a in enumerate(axes))
         along = [_angle_gap(t["angle"], a) <= AXIS_DEG + EPS for a in angles]
         if t["axes"] == "xy":
             fits = [(d, n) for d, n in near if along[n]]
         else:
             fits = [(d, n) for d, n in near if kinds[n] == t["axes"] or (kinds[n] == "diagonal" and along[n])]
-        reason = None
         # Horizontal is also how texts are written that show no direction, so a nearer beam across it leaves it open.
         if t["axes"] == "xy" and fits and _angle_gap(t["angle"], 0.0) <= EPS and near[0][0] < fits[0][0] - JOIN_M:
-            reason = "a beam of another direction is nearer"
-        elif not fits or not in_reach(fits[0][1], pt, fits[0][0]):
+            return [], "a beam of another direction is nearer"
+        if not fits or not in_reach(fits[0][1], pt, fits[0][0]):
             fits = [(d, n) for d, n in near if kinds[n] == "diagonal" and in_reach(n, pt, d)]
             if not fits:
-                reason = "no beam of its direction in reach"
-        if reason is None and len(fits) > 1 and fits[1][0] - fits[0][0] <= JOIN_M:
-            reason = "two beams are equally near"
-        if reason:
-            unused.append({"mark": mark, "x": round(pt[0], 6), "y": round(pt[1], 6), "reason": reason})
-            continue
-        got[fits[0][1]].append((mark, len(fits) > 1 and fits[1][0] < UNSURE_RATIO * fits[0][0]))
+                return [], "no beam of its direction in reach"
+        limit = max(UNSURE_RATIO * fits[0][0], fits[0][0] + JOIN_M) + EPS
+        return [n for d, n in fits if d <= limit], None
 
-    ready, not_built, unsure = [], defaultdict(list), []
+    for t in texts:
+        mark, pt = _mark_of(t["text"], table), (t["x"], t["y"])
+        if mark is None:
+            ignored[t["text"].strip()] += 1
+            continue
+        found, reason = beams_for(t, pt)
+        place = {"mark": mark, "x": round(pt[0], 6), "y": round(pt[1], 6)}
+        if not found:
+            unused.append(place | {"reason": reason})
+        elif len(found) == 1:
+            sure[found[0]].add(mark)
+        else:
+            unsure.append(place)
+            for n in found:
+                maybe[n].add(mark)
+
+    ready, not_built = [], defaultdict(list)
     for n, b in enumerate(beams):
-        marks = sorted({m for m, _ in got[n]})
-        if len(marks) != 1:
-            not_built[TWO_MARKS if marks else NO_MARK].append(b | ({"marks": marks} if marks else {}))
+        marks = sorted(sure[n] | maybe[n])
+        if len(marks) != 1 or not sure[n]:
+            reason = TWO_MARKS if len(sure[n]) > 1 else UNSURE_MARK if marks else NO_MARK
+            not_built[reason].append(b | ({"marks": marks} if marks else {}))
             continue
         b = b | {"id": marks[0]}
         if table:
@@ -564,7 +576,5 @@ def assign_marks(beams, texts, table) -> dict:
                 continue
             b = b | {"width": size[0], "height": size[1]}
         ready.append(b)
-        if any(near_two for _, near_two in got[n]):
-            unsure.append({"id": marks[0], "start": b["start"], "end": b["end"]})
     return {"beams": ready, "not_built": dict(not_built), "unused_marks": unused, "unsure_marks": unsure,
             "other_texts": dict(ignored)}

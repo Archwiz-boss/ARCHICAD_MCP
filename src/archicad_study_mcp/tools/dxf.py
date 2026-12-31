@@ -340,10 +340,10 @@ def _add_marks(out: dict, texts: list[dict], table: dict | None) -> None:
             "note": out["note"] + (
                 " beams holds only the beams with exactly one mark" + (" and its size from size_table" if table else
                 "; they have no height yet: ask the user for the size table (mark, width_m, height_m) and read again") +
-                ". Every beam without a mark, with two marks, with a mark outside the table or with a drawn width that "
+                ". Every beam without a mark, with two marks, with a mark that may belong to another beam, with a mark outside the table or with a drawn width that "
                 f"differs from the table by more than {beam_lines.WIDTH_TOL_M * 1000:g} mm is in not_built; the user "
-                "decides. Tell the user about unsure_marks (the mark is nearly as close to another beam) and "
-                "unused_marks. The depth is never read from the plan.")}
+                "decides. Tell the user about unused_marks (no beam got them)."
+                " The depth is never read from the plan.")}
 
 
 # ---------------------------------------------------------------- creation
