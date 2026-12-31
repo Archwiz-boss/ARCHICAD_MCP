@@ -11,6 +11,7 @@ column, and whether the dimensions follow a moved wall."""
 from __future__ import annotations
 
 import math
+import re
 from collections import Counter, defaultdict
 from threading import Lock
 from typing import Callable
@@ -42,6 +43,8 @@ CONTACT_M = 0.01  # own value: up to this gap two outlines touch (Zone edge and 
 THIN_WALL_M = 0.05  # own value: a wall up to this thickness is named when it is taken for the structure
 COLUMN_NOTCH_M = 0.01  # a corner of the Zone this close to a column comes from the column, not from the room's shape
 SAME_M = 0.001  # differences up to 1 mm between a Zone, a 3D box and the elements are not mentioned
+SAME_READING_M = 1e-6  # two readings of an unchanged model may differ by this much
+MEASURED = re.compile(r"\d+(\.\d+)?(?= mm? )")  # a length in a reason or remark
 PARALLEL = 1e-6  # sine of the angle between two faces that still count as parallel
 SQUARE = math.sin(math.radians(1))  # a Zone edge may be drawn this far off the wall; the dimension follows the wall
 Edge = tuple[float, float, float, float, str]  # x1, y1, x2, y2 and what it is: "10", "20", "column" or "end"
@@ -661,6 +664,12 @@ def _read_value(row, gid: str, planned: dict) -> tuple[float | None, str | None,
     at = sorted(p["coordinate"]["x"] * n["x"] + p["coordinate"]["y"] * n["y"] for p in points)
     if any(abs(got - want) > DIMENSION_TOL for got, want in zip(at, planned["faces_at"])):
         return value, "a witness point is on another face than planned", True
+    # Right as far as it can be read. It is only checked when that tells the two faces of each wall apart.
+    if any(_guid_text(p["baseElementId"]) in faces and (p.get("inIndex") is None or p.get("line") is not True)
+           for p in points):
+        return value, "the face number of a wall was not returned", False
+    if any(e["type"] == "Wall" and (e["thickness_m"] or 0.0) <= DIMENSION_TOL for e in (planned["from"], planned["to"])):
+        return value, "a wall is not thicker than the tolerance, so its two faces cannot be told apart", False
     return value, None, False
 
 
@@ -681,15 +690,43 @@ def _read_values(gw, port, made: list[tuple[dict, str]]) -> list[tuple[float | N
     return out
 
 
+def _same_plan(a, b, limit: float = SAME_READING_M, text: bool = False) -> bool:
+    """Equal, apart from coordinates that differ by no more than SAME_READING_M between two readings of the model."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        # A length comes from two coordinates and is rounded; the texts repeat such lengths.
+        return a.keys() == b.keys() and all(
+            _same_plan(v, b[k], 3 * SAME_READING_M if k in ("clear_m", "zone_m") else SAME_READING_M,
+                       k in ("reason", "remarks")) for k, v in a.items())
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        return len(a) == len(b) and all(_same_plan(x, y, limit, text) for x, y in zip(a, b))
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return abs(a - b) <= limit + 1e-12
+    if text and isinstance(a, str) and isinstance(b, str):
+        return MEASURED.sub("", a) == MEASURED.sub("", b)
+    return a == b
+
+
+def _all_there(before: dict, now: dict) -> bool:
+    """Whether everything the preview planned is dimensioned by now, or was already when it was made."""
+    def key(row):
+        return row["zone_guid"], str(row.get("measure_point")), row.get("direction_name") or row["direction"]
+    there = {key(s) for s in now["skipped"] if s["reason"] == ALREADY}
+    wanted = before["plan"] or before["skipped"]
+    return bool(wanted) and all(key(row) in there for row in wanted)
+
+
 def apply_room_clear_dimensions_impl(gw, port, plan_token_: str) -> dict:
     # The token is looked up before the lock: a token in use is refused at once, another one waits and reads again.
     with apply_preview(gw, port, plan_token_, "room_clear_dimensions") as run, _apply_locks[port]:
         p = build_room_dimension_plan(gw, port, *run.inputs)
+        if _all_there(run.previewed(), p):
+            raise ac.ArchicadDataError("All of these are already dimensioned: nothing was added, and there is no need to "
+                                       "preview again.")
         if not p["plan"]:
             raise ac.ArchicadDataError("The plan is empty: no Zone could be dimensioned. Nothing was created.")
         run.consume(p, writes=len(p["plan"]))
         ac.show_story(gw, port, p["story"]["index"])
-        if build_room_dimension_plan(gw, port, *run.inputs) != p:
+        if not _same_plan(build_room_dimension_plan(gw, port, *run.inputs), p):
             raise ac.ArchicadDataError("The model or what is visible changed when the floor plan was shown. Nothing was "
                                        "created. Preview again and ask for confirmation.")
         created, failed, differ, unchecked, wrote = [], [], [], [], []

@@ -423,8 +423,14 @@ def test_second_preview_skips_what_is_dimensioned(gw):
     assert apply(gw, preview(gw))["success"]
     p = preview(gw)
     assert not p["plan"] and [r for _, r in reasons(p)] == ["already dimensioned between the same two faces"] * 2
-    with pytest.raises(ArchicadDataError, match="plan is empty"):
+    with pytest.raises(ArchicadDataError, match="^All of these are already dimensioned: nothing was added"):
         apply(gw, p)
+
+
+def test_empty_plan_for_other_reasons_is_not_called_dimensioned(gw):
+    del gw.elements[g(12)], gw.elements[g(11)]
+    with pytest.raises(ArchicadDataError, match="plan is empty"):
+        apply(gw, preview(gw))
 
 
 def change_reading(gw, monkeypatch, change):
@@ -546,10 +552,12 @@ def test_two_previews_applied_at_once_make_the_dimensions_once(gw, monkeypatch):
         try:
             return apply(gw, p)["success"]
         except ArchicadDataError as e:
-            return "preview again" in str(e).lower()
+            return str(e)
 
     with ThreadPoolExecutor(2) as pool:
-        assert list(pool.map(attempt, plans)) == [True, True]
+        results = list(pool.map(attempt, plans))
+    refused = next(x for x in results if x is not True)
+    assert True in results and refused.startswith("All of these are already dimensioned: nothing was added")
     assert sum(COMMAND in w for w in gw.writes) == 1
     assert sum(e["type"] == "Dimension" for e in gw.elements.values()) == 2
 
@@ -567,10 +575,36 @@ def test_change_while_the_floor_plan_is_shown_is_refused(gw, monkeypatch):
     assert not any(COMMAND in w for w in gw.writes)
 
 
+@pytest.mark.parametrize("shift, accepted", [(1e-12, True), (9e-7, True), (1e-5, False)])
+def test_rounding_between_two_readings_is_no_change(gw, monkeypatch, shift, accepted):
+    p, change = preview(gw), gw._t_ChangeWindow
+
+    def nudge(params):
+        for end in ("begCoordinate", "endCoordinate"):
+            gw.elements[g(12)]["details"][end]["x"] += shift
+        return change(params)
+
+    monkeypatch.setattr(gw, "_t_ChangeWindow", nudge)
+    if accepted:
+        assert apply(gw, p)["success"]
+    else:
+        with pytest.raises(ArchicadDataError, match="Preview again"):
+            apply(gw, p)
+
+
+def test_lengths_may_differ_by_both_ends_and_texts_by_their_rounding():
+    row = {"clear_m": 4.0, "faces_at": [0.0, 4.0], "remarks": ["the Zone measures 3.999 m here"], "zone": "A 3.999 m room"}
+    assert rooms._same_plan(row, row | {"clear_m": 4.000002, "faces_at": [-1e-6, 4.000001],
+                                                  "remarks": ["the Zone measures 4.000 m here"]})
+    for change in ({"clear_m": 4.00001}, {"faces_at": [0.0, 4.000002]}, {"remarks": ["Wall 4: thin"]},
+                   {"zone": "A 4.000 m room"}):
+        assert not rooms._same_plan(row, row | change)
+
+
 def test_dimension_added_after_the_preview_is_refused(gw):
     first, second = preview(gw), preview(gw)
     apply(gw, first)
-    with pytest.raises(ArchicadDataError, match="(?i)preview again"):
+    with pytest.raises(ArchicadDataError, match="already dimensioned"):
         apply(gw, second)
     assert sum(COMMAND in w for w in gw.writes) == 1
 
@@ -642,6 +676,34 @@ def test_other_face_number_in_the_read_back_is_a_mismatch(gw, monkeypatch):
         "dimensionsData": [other_face(row) for row in read(params)["dimensionsData"]]})
     out = apply(gw, p)
     assert out["verification"] == "mismatch" and "another face number" in out["value_mismatch"][0]["reason"]
+
+
+@pytest.mark.parametrize("missing", ["inIndex", "line"])
+def test_missing_face_number_in_the_read_back_is_not_checked(gw, monkeypatch, missing):
+    p, read = preview(gw), gw._t_GetDimensionData
+
+    def reading(params):
+        rows = read(params)["dimensionsData"]
+        rows[0]["witnessPoints"][0].pop(missing)
+        return {"dimensionsData": rows}
+
+    monkeypatch.setattr(gw, "_t_GetDimensionData", reading)
+    out = apply(gw, p)
+    assert (out["verification"], out["success"], out["values_matched"]) == ("unverified", False, 1)
+    assert "face number of a wall was not returned" in out["value_not_checked"][0]["reason"]
+
+
+def test_wall_thinner_than_the_tolerance_is_not_checked(gw):
+    """Both faces of a wall of 0.004 mm give the same reading within 0.01 mm."""
+    add_wall(gw, 12, "E", (4, 0), (4, 3), 0.000004, -1)
+    out = apply(gw, preview(gw))
+    assert (out["verification"], out["values_matched"]) == ("unverified", 1)
+    assert "cannot be told apart" in out["value_not_checked"][0]["reason"]
+
+
+def test_columns_are_checked_by_element_and_place(gw):
+    add_column(gw, 41, "C1", square(3.0, 1.5))
+    assert apply(gw, preview(gw))["verification"] == "checked"
 
 
 def test_first_batch_that_cannot_be_read_stops_the_rest(gw):
