@@ -19,7 +19,7 @@ sources:
 name: exterior-wall-opening-distance-archicad
 description: "計算外牆門窗到基地境界線與鄰棟的水平距離，供外牆開口與防火間隔檢討。使用者要檢查開窗距離或防火間隔時讀這份。"
 metadata:
-  version: "1.4"
+  version: "1.5"
   created: "2026-12-22"
   updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
@@ -36,7 +36,7 @@ metadata:
 
 ## 需要的資料
 
-1. **外部開口**：用 `get_exterior_openings_by_zone` 取得候選，判斷依據見[外部開口檢討資料](exterior-openings-review-archicad.md)。`same_zone_both_sides` 是另外供確認的清單，不是候選清單。
+1. **外部開口**：用 `get_exterior_openings_by_zone` 取得候選，判斷依據見[外部開口檢討資料](exterior-openings-review-archicad.md)。`same_zone_both_sides` 是另外供確認的清單，不是候選清單。房間通往陽台、露台的門窗也在候選裡，以 `adjoins_outdoor_zone` 標明鄰陽台；距離怎麼量仍照本文件，由建築師判斷。
 2. **基地境界線**：請使用者指定是哪一條多段線或圖層。模型裡常有好幾條相近的線，不可自動挑。
 3. **同一基地的其他建築物**：在同一個檔案或熱連結裡，由使用者確認哪些元件屬於哪一幢。
 4. **鄰接狀況**：哪一側臨道路或永久性空地、道路寬度或永久性空地深度，由使用者提供。
