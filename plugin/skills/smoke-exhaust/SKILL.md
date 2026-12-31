@@ -23,6 +23,7 @@ Method: `references/exterior-openings-review-archicad.md`, section 高度帶. Re
 5. Always state: status pending; the calculation assumes the zone top (the elevation Archicad shows, floor thickness included) is the ceiling, and a lower real ceiling moves the 80 cm band down so openings now outside may enter it; factors are a project decision; areas use nominal dimensions.
 6. If `other_story_openings` has a `count` other than 0 (null included), a `not_checked`, or a non-zero `height_unknown` or `wall_story_unknown`, read `references/exterior-openings-review-archicad.md` section 別層開口 before reporting; ask the user which listed openings belong here.
 7. If `same_zone_both_sides.count` is not 0, read `references/exterior-openings-review-archicad.md` section 兩側是同一個 Zone 的開口 and section 算不出高度帶面積的開口 before reporting them (what counts in `opening_area_m2` and `band_area_m2`), then list those openings and ask the user to check them. Do not guess the reason or what it means for the code.
+8. Doors and windows to a balcony or terrace count as exterior openings (`adjoins_outdoor_zone`): name the zones in `outdoor_zones` and report `outdoor_only_openings` when its `count` is not 0 (`references/exterior-openings-review-archicad.md` section 陽台、露台). `deep_balcony_openings` does not change smoke exhaust areas.
 
 ## Rules
 
