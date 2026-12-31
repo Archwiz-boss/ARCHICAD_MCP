@@ -25,6 +25,12 @@ MAX_ITEMS = 2000
 WRITE_BATCH = 200
 SHOWN_ROWS = 60  # rows of the plan a preview lists; apply writes all of them
 SIZE_TOL = 1e-4
+# When four corners are a rectangle. The first two values are those of the method this follows (IsRectangularQuad and
+# DedupPoints of DwgColumnExecutor.cs), the third is its size step; see the domain file.
+CORNER_COS = 0.05  # largest cosine of a corner: 2.9 degrees off a right angle
+SAME_POINT_M = 0.0003048  # 0.001 ft: closer points are one point
+SIDE_TOL_M = 0.005  # opposite sides may differ by this
+SHOWN_PLACES = 5
 
 
 def _open(path: str):
@@ -68,11 +74,45 @@ def _points(e) -> list[tuple[float, float]] | None:
     return None
 
 
+def _outline(e) -> tuple[list[tuple[float, float]], bool, bool]:
+    """Vertices of a polyline, whether it is marked closed, and whether a segment is an arc."""
+    if e.dxftype() == "LWPOLYLINE":
+        rows = e.get_points("xyb")
+        return [(p[0], p[1]) for p in rows], bool(e.closed), any(abs(p[2]) > 1e-9 for p in rows)
+    return _points(e), bool(e.is_closed), any(abs(getattr(v.dxf, "bulge", 0.0) or 0.0) > 1e-9 for v in e.vertices)
+
+
+def rectangle_corners(points: list[tuple[float, float]], closed: bool, curved: bool = False) -> tuple[list, str | None]:
+    """The four corners of a closed rectangle, or the reason why this outline (in metres) is none."""
+    pts: list[tuple[float, float]] = []
+    for p in points:
+        if not pts or math.dist(p, pts[-1]) > SAME_POINT_M:
+            pts.append(p)
+    while len(pts) > 1 and math.dist(pts[0], pts[-1]) <= SAME_POINT_M:
+        pts.pop()
+        closed = True
+    if not closed:
+        return [], "not closed"
+    if curved:
+        return [], "has arc segments"
+    if len(pts) != 4:
+        return [], "not four corners"
+    sides = [(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:] + pts[:1])]
+    length = [math.hypot(*s) for s in sides]
+    if any(abs(sides[i][0] * sides[i - 1][0] + sides[i][1] * sides[i - 1][1]) > CORNER_COS * length[i] * length[i - 1]
+           for i in range(4)):
+        return [], "corners are not right angles"
+    if max(abs(length[0] - length[2]), abs(length[1] - length[3])) > SIDE_TOL_M:
+        return [], "opposite sides differ in length"
+    return pts, None
+
+
 def read_dxf_columns_impl(path: str, layer: str, text_layer: str | None = None, unit_scale: float | None = None,
                           label_radius_m: float = 1.0) -> dict:
     doc, sc0, _ = _open(path)
     sc = _scale(sc0, unit_scale)
     cols, skipped = [], Counter()
+    refused: dict[str, list[dict]] = {}  # reason -> first vertex of every polyline that is no rectangle
     msp = doc.modelspace()
     for e in msp.query(f'*[layer=="{layer}"]'):
         t = e.dxftype()
@@ -81,18 +121,17 @@ def read_dxf_columns_impl(path: str, layer: str, text_layer: str | None = None, 
             cols.append({"x": c.x * sc, "y": c.y * sc, "width": 2 * e.dxf.radius * sc, "depth": 2 * e.dxf.radius * sc,
                          "angle": 0.0, "round": True})
             continue
-        pts = _points(e)
-        if pts and len(pts) >= 4:
-            if pts[0] == pts[-1]:
-                pts = pts[:-1]
-            if len(pts) == 4:
-                (x0, y0), (x1, y1), (x2, y2) = pts[0], pts[1], pts[2]
-                w = math.hypot(x1 - x0, y1 - y0)
-                d = math.hypot(x2 - x1, y2 - y1)
-                cx, cy = sum(p[0] for p in pts) / 4, sum(p[1] for p in pts) / 4
-                cols.append({"x": cx * sc, "y": cy * sc, "width": w * sc, "depth": d * sc,
+        if t in ("LWPOLYLINE", "POLYLINE"):
+            raw, closed, curved = _outline(e)
+            raw = [(x * sc, y * sc) for x, y in raw]
+            pts, reason = rectangle_corners(raw, closed, curved)
+            if reason is None:
+                (x0, y0), (x1, y1), (x2, y2), _ = pts
+                cols.append({"x": sum(p[0] for p in pts) / 4, "y": sum(p[1] for p in pts) / 4,
+                             "width": math.hypot(x1 - x0, y1 - y0), "depth": math.hypot(x2 - x1, y2 - y1),
                              "angle": math.atan2(y1 - y0, x1 - x0), "round": False})
                 continue
+            refused.setdefault(reason, []).extend({"x": round(x, 6), "y": round(y, 6)} for x, y in raw[:1])
         skipped[t] += 1
     if text_layer:
         labels = []
@@ -112,8 +151,12 @@ def read_dxf_columns_impl(path: str, layer: str, text_layer: str | None = None, 
     return {"layer": layer, "metres_per_unit": sc, "columns": cols[:MAX_ITEMS], "count": len(cols),
             "sizes": [{"width_m": w, "depth_m": d, "count": n} for (w, d), n in sizes.most_common()],
             "skipped_entities": dict(skipped),
-            "note": "Closed 4-point polylines become rectangular columns (centre, sides, rotation); circles become round "
-                    "columns. Other shapes are counted in skipped_entities."}
+            "skipped_polylines": [{"reason": reason, "count": len(at), "at": at[:SHOWN_PLACES]}
+                                  for reason, at in sorted(refused.items(), key=lambda r: -len(r[1]))],
+            "note": "Closed rectangular polylines become rectangular columns (centre, sides, rotation); circles become "
+                    "round columns. Other shapes are counted in skipped_entities; skipped_polylines gives the reason "
+                    f"why a polyline is no rectangle and the first vertex of up to {SHOWN_PLACES} of them, in metres of "
+                    "the drawing. Show the user what was skipped."}
 
 
 def read_dxf_beams_impl(path: str, layer: str, unit_scale: float | None = None, min_length_m: float = 0.3) -> dict:
@@ -359,8 +402,9 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
 
     def read_dxf_columns(path: str, layer: str, text_layer: str | None = None, unit_scale: float | None = None,
                          label_radius_m: float = 1.0) -> dict:
-        """Columns from a DXF layer: closed 4-point polylines (centre, sides, rotation) and circles, in metres, with
-        the nearest label from text_layer and a size summary. Reads the file only."""
+        """Columns from a DXF layer: closed rectangular polylines (centre, sides, rotation) and circles, in metres, with
+        the nearest label from text_layer and a size summary. Open polylines and shapes without right angles are no
+        columns; skipped_polylines gives reasons and counts. Reads the file only."""
         return read_dxf_columns_impl(path, layer, text_layer, unit_scale, label_radius_m)
 
     def read_dxf_beams(path: str, layer: str, unit_scale: float | None = None, min_length_m: float = 0.3) -> dict:

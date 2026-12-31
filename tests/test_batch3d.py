@@ -51,7 +51,7 @@ def test_info(model):
 
 def test_write_blocks_expired(model):
     slots = {"Mat1": {"Name": "新板材", "CertNo": "GBM0000009", "ValidUntil": "2024-01-01", "TVOC": 0.01}}
-    p = gm.preview_green_material_write_impl(model, 1, [g(3), g(4)], certified=True, slots=slots, as_of="2026-12-21")
+    p = gm.preview_green_material_write_impl(model, 1, [g(3), g(4)], certified=True, slots=slots, as_of="2099-12-21")
     assert p["expired_licences"][0]["cert_no"] == "GBM0000009" and p["skipped_not_editable"] == [g(4)]
     assert p["writes"] == 5 and not model.writes
     with pytest.raises(ArchicadDataError, match="Expired"):

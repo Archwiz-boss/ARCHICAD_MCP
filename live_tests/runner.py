@@ -8,6 +8,8 @@ import base64
 import copy
 import re
 from collections import Counter
+from importlib.util import find_spec
+from pathlib import Path
 
 from mcp.server.mcpserver.exceptions import ToolError
 
@@ -39,7 +41,7 @@ PARTIAL_OR_OFFLINE = {
     "check_walking_distance": "已涵蓋單一 Zone、用 ID／GUID／圖庫元件名稱指定出口門、未指定的單側外門、沒有出口與指定錯誤；"
                               "樓梯 Zone、通道、兩層牆與走不到的情況見人工步驟。",
     "apply_command_batch": "已涵蓋一筆修改加一個新元件、一道牆的絕對高程，以及不存在的樓層；刪除核准與 resultOf 見人工步驟。",
-    "apply_green_material_write": "已涵蓋一個是／否欄位；過期標章的 allow_expired 見人工步驟。",
+    "apply_green_material_write": "已涵蓋一個是／否欄位，以及既有效期已過時的拒絕；過期標章的 allow_expired 見人工步驟。",
 }
 COVERED = {tool for case in ALL_CASES for tool in case.tools}
 DEFERRED = {name: PARTIAL_OR_OFFLINE.get(name, NOT_RUN[access]) for name, access in TOOL_POLICY.items()
@@ -226,6 +228,10 @@ def read_scenario(gw, case, row):
     expected = case.expected
     if case.adapter == "no_gateway":
         result = get_version_support_impl()
+    elif case.adapter == "dxf":  # reads a file of this directory, not the model
+        if find_spec("ezdxf") is None:
+            raise MissingFixture("沒有安裝 ezdxf；請用 uv run --extra dxf 執行。")
+        result = TOOLS[case.tool](**case.inputs | {"path": str(Path(__file__).with_name(case.inputs["path"]))})
     elif case.adapter == "profile":
         reference = profile_reference(gw, case)
         info, picture, fmt = call_tool(case.tool, gw, case.inputs)
@@ -259,7 +265,7 @@ def fixture_state(case: WriteCase, read: Reader):
 
 def rejection_scenario(gw, case: Rejection, row):
     read = Reader(gw)
-    source, target = BY_TOOL[case.preview_of], BY_TOOL[case.apply]
+    source, target = case.source, BY_TOOL[case.apply]
     plans = [fixture_state(source, read)]
     if target is not source and case.apply != "apply_command_batch":
         plans.append(fixture_state(target, read))
@@ -290,7 +296,7 @@ def rejection_scenario(gw, case: Rejection, row):
 def preview_rejection_scenario(gw, case: PreviewRejection, row):
     """Nothing is approved here: a trial run or a write would be stopped at the gateway, counted, and end the run."""
     read = Reader(gw)
-    if case.absent_story in [int(story["index"]) for story in read.stories()["stories"]]:
+    if case.absent_story is not None and case.absent_story in [int(story["index"]) for story in read.stories()["stories"]]:
         raise MissingFixture(f"專案有 index {case.absent_story} 的樓層。")
 
     def walls():
@@ -389,7 +395,7 @@ def initial_row(case) -> dict:
         inputs, tolerance = copy.deepcopy(case.inputs), 0.0
         expected = {"refused": True, "writes_sent": 0, "model_unchanged": True}
     elif isinstance(case, Rejection):
-        inputs = {"preview": BY_TOOL[case.preview_of].preview, "apply": case.apply}
+        inputs = {"preview": case.source.preview, "apply": case.apply}
         expected = {"refused": True, "writes_sent": 0, "model_unchanged": True}
         if case.extra_settings:
             expected["asked_archicad"] = 0

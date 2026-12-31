@@ -122,6 +122,15 @@ def prepare_text_edits(read: Reader) -> Plan:
         lambda p: same_ids(guids(p, "plan"), [guid]))
 
 
+def prepare_text_edits_all(read: Reader) -> Plan:
+    guid, _ = read.one_text(STORY, "MCP-LIVE-TEXT-NEW")
+    return Plan(
+        {"search": "MCP-LIVE-TEXT-NEW", "replace": "MCP-LIVE-TEXT-ALL", "case_sensitive": True},
+        lambda: {"text": read.detail(guid)["details"]["text"]},
+        [Approval("ModifyTexts", {"textsWithDetails": [element(guid) | {"text": "MCP-LIVE-TEXT-ALL"}]})],
+        lambda p: same_ids(guids(p, "plan"), [guid]))
+
+
 # -- zone numbers and finish codes -----------------------------------------
 
 STORY_2_ZONES = ("MCP-LIVE-ZA", "MCP-LIVE-ZB", "MCP-LIVE-ZC")
@@ -153,6 +162,18 @@ def prepare_zone_numbering(read: Reader) -> Plan:
         [property_write(rows, prop, True)])
 
 
+def prepare_zone_numbering_property(read: Reader) -> Plan:
+    zones = story_2_zones(read)
+    prop = read.custom_property("Finish", "MCP-LIVE")
+    rows = [(zones["MCP-LIVE-ZA"], "F01"), (zones["MCP-LIVE-ZC"], "F03")]
+    return Plan(
+        {"story": STORY_2, "start_number": "F01", "number_property": "MCP-LIVE/Finish"},
+        lambda: dict(zip(zones, read.property_texts(list(zones.values()), prop))),
+        [property_write(rows, prop, False)],
+        lambda p: same_ids(guids(p, "plan"), list(zones.values())),
+        [property_write(rows, prop, True)])
+
+
 def prepare_finish_code_remap(read: Reader) -> Plan:
     zones = story_2_zones(read)
     prop = read.custom_property("Finish", "MCP-LIVE")
@@ -164,6 +185,18 @@ def prepare_finish_code_remap(read: Reader) -> Plan:
         lambda: dict(zip(zones, read.property_texts(list(zones.values()), prop))),
         [property_write(rows, prop, False)],
         lambda p: same_ids(guids(p, "plan"), [guid for guid, _ in rows]),
+        [property_write(rows, prop, True)])
+
+
+def prepare_finish_code_remap_joined(read: Reader) -> Plan:
+    zones = story_2_zones(read)
+    prop = read.custom_property("Wall Finish", "MCP-LIVE")
+    rows = [(zones["MCP-LIVE-ZA"], "W02+W03")]  # one zone only: the order Archicad lists zones in does not matter
+    return Plan(
+        {"code_properties": ["MCP-LIVE/Wall Finish"], "mapping": {"W01": "W02", "W02": "W03"}, "story": STORY_2},
+        lambda: dict(zip(zones, read.property_texts(list(zones.values()), prop))),
+        [property_write(rows, prop, False)],
+        lambda p: same_ids(guids(p, "plan"), [zones["MCP-LIVE-ZA"]]),
         [property_write(rows, prop, True)])
 
 
@@ -219,22 +252,29 @@ def prepare_batch_wall(read: Reader) -> Plan:
 
 # -- beam to slab ----------------------------------------------------------
 
-def prepare_beam_slab(read: Reader) -> Plan:
-    index = read.story(STORY_2)[0]
-    beam, row = read.one("Beam", "MCP-LIVE-BEAM")
-    slab, slab_row = read.one("Slab", "MCP-LIVE-SLAB")
-    d = row["details"]
-    require(row["floorIndex"] == index and d.get("anchorPoint", "TopCenter").startswith("Top")
-            and slab_row["floorIndex"] == read.story("MCP-LIVE-03")[0], "梁或樓板的樓層、梁的錨點不符合測試模型。")
+def prepare_beam_slab(beam_id: str, slab_id: str, level: float, settings: dict, named: bool = False):
+    """The level the beam has to get, and the settings the user would choose. The other slabs of the fixture, the floor
+    finishes among them, stay in the model: the tool has to leave them out by itself."""
+    def prepare(read: Reader) -> Plan:
+        index = read.story(STORY_2)[0]
+        beam, row = read.one("Beam", beam_id)
+        slab, slab_row = read.one("Slab", slab_id)
+        d = row["details"]
+        require(row["floorIndex"] == index and d.get("anchorPoint") == "TopCenter" and not d.get("offset")
+                and slab_row["floorIndex"] == read.story("MCP-LIVE-03")[0], "梁或樓板的樓層、梁的錨點或偏移不符合測試模型。")
+        require(read.load_bearing([slab]) == [True], f"{slab_id} 的結構功能要設為承重。")
 
-    def state():
-        beam_box, slab_box = read.boxes([beam, slab])
-        return {"level_m": read.detail(beam)["details"]["level"], "beam_top_m": beam_box["zMax"],
-                "slab_bottom_m": slab_box["zMin"]}
+        def state():
+            beam_box, slab_box = read.boxes([beam, slab])
+            return {"level_m": read.detail(beam)["details"]["level"], "beam_top_m": beam_box["zMax"],
+                    "slab_top_m": slab_box["zMax"], "slab_bottom_m": slab_box["zMin"]}
 
-    return Plan({"story": STORY_2, "max_gap_m": 1.0, "beam_guids": [beam]}, state,
-                [Approval("ModifyBeams", {"beamsWithDetails": [element(beam) | {"level": 2.8}]})],
-                lambda p: same_ids(guids(p, "plan"), [beam]))
+        inputs = {"story": STORY_2, "max_gap_m": 1.0, "beam_guids": [beam]} | settings
+        return Plan(inputs | ({"target_slabs": {beam: slab}} if named else {}), state,
+                    [Approval("ModifyBeams", {"beamsWithDetails": [element(beam) | {"level": level}]})],
+                    lambda p: same_ids(guids(p, "plan"), [beam])
+                    and (not named or same_ids(guids(p, "plan", key="slab_guid"), [slab])))
+    return prepare
 
 
 # -- green material --------------------------------------------------------
@@ -249,6 +289,22 @@ def prepare_green_material(read: Reader) -> Plan:
         [property_write(rows, prop, False)],
         lambda p: p.get("skipped_not_editable") == [],
         [property_write(rows, prop, True)])
+
+
+GREEN_CERT, GREEN_PAST = "MCP-LIVE-GBM-NEW", "2020-01-01"
+
+
+def prepare_green_expired(read: Reader) -> Plan:
+    """A licence number without its date, on a wall that holds a date in the past."""
+    wall = straight_wall(read, "MCP-LIVE-FW", STORY_4, (0, 28), (4, 28))
+    cert, until = (read.custom_property(f"GreenMaterial_Mat1_{f}") for f in ("CertNo", "ValidUntil"))
+    rows = [(wall, GREEN_CERT)]
+    return Plan(
+        {"element_guids": [wall], "slots": {"Mat1": {"CertNo": GREEN_CERT}}},
+        lambda: {"cert_no": read.property_texts([wall], cert)[0], "valid_until": read.property_texts([wall], until)[0]},
+        [property_write(rows, cert, False)],
+        lambda p: p.get("skipped_not_editable") == [],
+        [property_write(rows, cert, True)])
 
 
 # -- layer visibility ------------------------------------------------------
@@ -511,6 +567,8 @@ def story_row(index, name):
     return {"index": index, "name": name}
 
 
+SLAB_COUNTS = {"matched": 6, "excluded": 2, "unreadable": 0}  # the slabs of MCP-LIVE-03
+
 WRITE_CASES = (
     WriteCase(
         "apply_zone_heights", "Zone 101 高度 3 → 3.25 m",
@@ -526,9 +584,20 @@ WRITE_CASES = (
         "MCP-LIVE-01 只有一個內容完全等於 MCP-LIVE-TEXT-OLD 的純文字，可編輯、不在熱連結內。",
         {"story": STORY, "search": "MCP-LIVE-TEXT-OLD", "replace": "MCP-LIVE-TEXT-NEW", "case_sensitive": True},
         "依人工設定的文字預先寫下替換結果；套用後直接用 Tapir GetDetailsOfElements 讀回。", UNDO_ONE,
-        {"preview": {"plan": [{"old_text": "MCP-LIVE-TEXT-OLD", "new_text": "MCP-LIVE-TEXT-NEW"}], "skipped": []},
+        {"preview": {"window": "FloorPlan", "scope": f"model texts on story {STORY} (index 0)",
+                     "plan": [{"old_text": "MCP-LIVE-TEXT-OLD", "new_text": "MCP-LIVE-TEXT-NEW"}], "skipped": []},
          "before": {"text": "MCP-LIVE-TEXT-OLD"}, "after": {"text": "MCP-LIVE-TEXT-NEW"}},
         prepare_text_edits, stale=True),
+    WriteCase(
+        "apply_text_edits", "不給樓層：文字 MCP-LIVE-TEXT-NEW → ALL",
+        "接在上一個文字案例之後執行：MCP-LIVE-01 只有一個內容完全等於 MCP-LIVE-TEXT-NEW 的純文字，其他樓層沒有內容"
+        "含 MCP-LIVE-TEXT-NEW 的文字。平面圖在最前面。",
+        {"search": "MCP-LIVE-TEXT-NEW", "replace": "MCP-LIVE-TEXT-ALL", "case_sensitive": True},
+        "不給樓層時範圍是整個專案的模型文字，只有這一個文字符合；預覽要寫明視窗與範圍。讀回同上一個案例。", UNDO_ONE,
+        {"preview": {"story": None, "window": "FloorPlan", "scope": "model texts on every story of the project",
+                     "plan": [{"old_text": "MCP-LIVE-TEXT-NEW", "new_text": "MCP-LIVE-TEXT-ALL"}], "skipped": []},
+         "before": {"text": "MCP-LIVE-TEXT-NEW"}, "after": {"text": "MCP-LIVE-TEXT-ALL"}},
+        prepare_text_edits_all, stale=True, case_id="apply_text_edits_all_stories"),
     WriteCase(
         "apply_zone_numbering", "MCP-LIVE-02 的 ZA、ZB、ZC 改號為 201–203",
         "MCP-LIVE-02 只有三個可編輯 Zone：ZA (0,6)–(4,9) 號碼 901、ZB (5,6)–(9,9) 號碼 902、"
@@ -554,6 +623,31 @@ WRITE_CASES = (
          "after": {"MCP-LIVE-ZA": "F09", "MCP-LIVE-ZB": "F02", "MCP-LIVE-ZC": "F09"}},
         prepare_finish_code_remap, stale=True),
     WriteCase(
+        "apply_finish_code_remap", "MCP-LIVE-02 的 W01+W02 連續遞補為 W02+W03",
+        "自訂文字屬性 MCP-LIVE/Wall Finish 可用於 Zone：ZA 為 W01+W02、ZB 為 W 04、ZC 為 W05。",
+        {"code_properties": ["MCP-LIVE/Wall Finish"], "mapping": {"W01": "W02", "W02": "W03"}, "story": STORY_2},
+        "對原值只查一次對照表：ZA 的 W01 改 W02、W02 改 W03，+ 保留，得 W02+W03（逐一取代會寫成 W03+W03）；"
+        "ZB、ZC 沒有對照表裡的代碼，不變。", UNDO_ONE,
+        {"preview": {"plan": [{"old": "W01+W02", "new": "W02+W03"}], "skipped": [], "unreadable": [],
+                     "dry_run_failures": []},
+         "before": {"MCP-LIVE-ZA": "W01+W02", "MCP-LIVE-ZB": "W 04", "MCP-LIVE-ZC": "W05"},
+         "after": {"MCP-LIVE-ZA": "W02+W03", "MCP-LIVE-ZB": "W 04", "MCP-LIVE-ZC": "W05"}},
+        prepare_finish_code_remap_joined, stale=True, case_id="apply_finish_code_remap_joined"),
+    WriteCase(
+        "apply_zone_numbering", "MCP-LIVE-02 的 Zone 用自訂屬性 MCP-LIVE/Finish 編號為 F01–F03",
+        "接在裝修代碼案例之後執行：MCP-LIVE/Finish 的 ZA 為 F09、ZB 為 F02、ZC 為 F09。其他樓層的 Zone 沒有用 "
+        "F01–F03。單獨執行時原值不同，會略過；要連同 apply_finish_code_remap 一起選。",
+        {"story": STORY_2, "start_number": "F01", "number_property": "MCP-LIVE/Finish"},
+        "順序和內建號碼案例相同：ZA、ZB、ZC。舊號碼要是 Finish 的值，不是內建號碼 201–203；ZB 已是 F02，"
+        "只寫 ZA 與 ZC 兩筆。讀回用 Finish 屬性。", UNDO_ONE,
+        {"preview": {"count": 3, "will_change": 2, "unchanged": 1, "range": ["F01", "F03"],
+                     "plan": [{"old_number": "F09", "new_number": "F01"}, {"old_number": "F02", "new_number": "F02"},
+                              {"old_number": "F09", "new_number": "F03"}],
+                     "skipped": [], "conflicts": [], "number_unreadable": [], "dry_run_failures": []},
+         "before": {"MCP-LIVE-ZA": "F09", "MCP-LIVE-ZB": "F02", "MCP-LIVE-ZC": "F09"},
+         "after": {"MCP-LIVE-ZA": "F01", "MCP-LIVE-ZB": "F02", "MCP-LIVE-ZC": "F03"}},
+        prepare_zone_numbering_property, stale=True, case_id="apply_zone_numbering_property"),
+    WriteCase(
         "apply_command_batch", "批次：ZB 高度 3 → 3.4 m，並在 MCP-LIVE-02 建一個文字",
         "ZB 固定高度 3 m、無樓層連結；MCP-LIVE-02 為 index 1、標高 3 m，且是畫面上顯示的樓層；"
         "模型沒有內容為 MCP-LIVE-BATCH-NEW 的文字。",
@@ -571,17 +665,54 @@ WRITE_CASES = (
          "apply": {"stories_checked": 1, "story_mismatch": [], "story_unreadable": []}},
         prepare_command_batch, stale=True, story=STORY_2),
     WriteCase(
-        "apply_beam_slab_alignment", "梁 MCP-LIVE-BEAM 升到樓板 MCP-LIVE-SLAB 底",
+        "apply_beam_slab_alignment", "梁 MCP-LIVE-BEAM 升到樓板 MCP-LIVE-SLAB 底（樓板蓋過梁）",
         "MCP-LIVE-02 的水平梁 MCP-LIVE-BEAM (21,12)–(27,12)，高 0.6 m、錨點上緣、相對樓層高度 2.5 m；"
-        "MCP-LIVE-03 的樓板 MCP-LIVE-SLAB (20,10)–(28,14)，厚 0.2 m、頂面對齊該樓層標高 6 m。",
-        {"story": STORY_2, "max_gap_m": 1.0, "beam_guids": ["MCP-LIVE-BEAM"]},
-        "梁頂 = 3 + 2.5 = 5.5；板底 = 6 − 0.2 = 5.8；新的相對高度 = 5.8 − 3 = 2.8，位移 0.3 m。"
-        "前後都用 Get3DBoundingBoxes 核對梁頂與板底。", UNDO_ONE,
+        "MCP-LIVE-03 的承重樓板 MCP-LIVE-SLAB (20,10)–(28,14)，厚 0.2 m、頂面對齊該樓層標高 6 m；"
+        "上面蓋著非承重的完成面樓板 MCP-LIVE-FIN-1，厚 0.05 m、頂 6.05。",
+        {"story": STORY_2, "max_gap_m": 1.0, "beam_guids": ["MCP-LIVE-BEAM"], "alignment": "slab_bottom",
+         "load_bearing_only": True},
+        "梁頂 = 3 + 2.5 = 5.5；板底 = 6 − 0.2 = 5.8；新的相對高度 = 5.8 − 3 = 2.8，位移 0.3 m。沿梁 9 點都在樓板內。"
+        "承重樓板 6 片、完成面 2 片。前後都用 Get3DBoundingBoxes 核對梁頂與板底。", UNDO_ONE,
         {"preview": {"plan": [{"old_level_m": 2.5, "new_level_m": 2.8, "shift_m": 0.3, "beam_top_m": 5.5,
-                               "slab_bottom_m": 5.8}], "skipped": [], "unchanged": 0, "unreadable": 0},
-         "before": {"level_m": 2.5, "beam_top_m": 5.5, "slab_bottom_m": 5.8},
-         "after": {"level_m": 2.8, "beam_top_m": 5.8, "slab_bottom_m": 5.8}},
-        prepare_beam_slab, tolerance=0.001, stale=True),
+                               "slab": "MCP-LIVE-SLAB", "slab_bottom_m": 5.8, "basis": "slab_bottom",
+                               "slabs": [{"slab": "MCP-LIVE-SLAB", "points": 9}]}],
+                     "slab_filter": SLAB_COUNTS, "needs_decision": [], "skipped": [], "unchanged": 0, "unreadable": 0},
+         "before": {"level_m": 2.5, "beam_top_m": 5.5, "slab_top_m": 6.0, "slab_bottom_m": 5.8},
+         "after": {"level_m": 2.8, "beam_top_m": 5.8, "slab_top_m": 6.0, "slab_bottom_m": 5.8}},
+        prepare_beam_slab("MCP-LIVE-BEAM", "MCP-LIVE-SLAB", 2.8, {"alignment": "slab_bottom", "load_bearing_only": True}),
+        tolerance=0.001, stale=True),
+    WriteCase(
+        "apply_beam_slab_alignment", "梁 MCP-LIVE-BEAM-FLUSH 升到兩側結構樓板頂（樓板貼著梁邊）",
+        "MCP-LIVE-02 的梁 MCP-LIVE-BEAM-FLUSH (21,22)–(27,22)，寬 0.3 m、高 0.6 m、錨點上緣置中、相對樓層高度 2.5 m；"
+        "MCP-LIVE-03 的承重樓板 MCP-LIVE-SF-N、MCP-LIVE-SF-S 貼著梁的兩側，厚 0.2 m、頂 5.9；"
+        "上面蓋著非承重的完成面樓板 MCP-LIVE-FIN-2，厚 0.05 m、頂 5.95。",
+        {"story": STORY_2, "max_gap_m": 1.0, "beam_guids": ["MCP-LIVE-BEAM-FLUSH"], "alignment": "slab_top",
+         "load_bearing_only": True},
+        "梁側 = 22 ± 0.15，取樣在側面外 0.05 m（y = 22.2 與 21.8），兩側各 9 點都在樓板內；梁中線上沒有承重樓板。"
+        "新的相對高度 = 5.9 − 3 = 2.9，位移 0.4 m。完成面的頂 5.95 不可被選到。", UNDO_ONE,
+        {"preview": {"plan": [{"old_level_m": 2.5, "new_level_m": 2.9, "shift_m": 0.4, "beam_top_m": 5.5,
+                               "slab_top_m": 5.9, "basis": "slab_top", "slabs": [{"points": 9}, {"points": 9}]}],
+                     "slab_filter": SLAB_COUNTS, "needs_decision": [], "skipped": [], "unchanged": 0, "unreadable": 0},
+         "before": {"level_m": 2.5, "beam_top_m": 5.5, "slab_top_m": 5.9, "slab_bottom_m": 5.7},
+         "after": {"level_m": 2.9, "beam_top_m": 5.9, "slab_top_m": 5.9, "slab_bottom_m": 5.7}},
+        prepare_beam_slab("MCP-LIVE-BEAM-FLUSH", "MCP-LIVE-SF-N", 2.9,
+                          {"alignment": "slab_top", "load_bearing_only": True}),
+        tolerance=0.001, stale=True, case_id="apply_beam_slab_alignment_flush"),
+    WriteCase(
+        "apply_beam_slab_alignment", "梁 MCP-LIVE-BEAM-STEP 兩側不同高，指定對齊南側樓板 MCP-LIVE-SS-S",
+        "MCP-LIVE-02 的梁 MCP-LIVE-BEAM-STEP (21,32)–(27,32)，尺寸同上、相對樓層高度 2.5 m；"
+        "MCP-LIVE-03 的承重樓板 MCP-LIVE-SS-N（頂 5.9）與 MCP-LIVE-SS-S（頂 5.7）貼著梁的兩側，厚 0.2 m。",
+        {"story": STORY_2, "max_gap_m": 1.0, "beam_guids": ["MCP-LIVE-BEAM-STEP"], "alignment": "slab_top",
+         "load_bearing_only": True, "target_slabs": {"MCP-LIVE-BEAM-STEP": "MCP-LIVE-SS-S"}},
+        "使用者指定的樓板頂 5.7；新的相對高度 = 5.7 − 3 = 2.7，位移 0.2 m。", UNDO_ONE,
+        {"preview": {"plan": [{"old_level_m": 2.5, "new_level_m": 2.7, "shift_m": 0.2, "beam_top_m": 5.5,
+                               "slab": "MCP-LIVE-SS-S", "slab_top_m": 5.7, "basis": "slab_top", "chosen_by": "user"}],
+                     "needs_decision": [], "skipped": [], "unchanged": 0, "unreadable": 0},
+         "before": {"level_m": 2.5, "beam_top_m": 5.5, "slab_top_m": 5.7, "slab_bottom_m": 5.5},
+         "after": {"level_m": 2.7, "beam_top_m": 5.7, "slab_top_m": 5.7, "slab_bottom_m": 5.5}},
+        prepare_beam_slab("MCP-LIVE-BEAM-STEP", "MCP-LIVE-SS-S", 2.7,
+                          {"alignment": "slab_top", "load_bearing_only": True}, named=True),
+        tolerance=0.001, stale=True, case_id="apply_beam_slab_alignment_named_slab"),
     WriteCase(
         "apply_green_material_write", "牆 MCP-LIVE-DIM 的 GreenMaterial_Certified 設為是",
         "自訂是／否屬性 GreenMaterial_Certified 可用於牆，MCP-LIVE-DIM 的值為否。",
@@ -754,6 +885,16 @@ WRITE_CASES = (
         prepare_batch_wall, tolerance=0.001, story=STORY_4, case_id="apply_command_batch_wall"),
 )
 
+# Not a write case: its apply has to be refused, see REJECTIONS.
+GREEN_EXPIRED = WriteCase(
+    "apply_green_material_write", "牆 MCP-LIVE-FW 的證號改為 MCP-LIVE-GBM-NEW，不給效期",
+    "自訂文字屬性 GreenMaterial_Mat1_CertNo、GreenMaterial_Mat1_ValidUntil 可用於牆；MCP-LIVE-FW 的證號為 "
+    "MCP-LIVE-GBM、效期為 2020-01-01。",
+    {"element_guids": ["MCP-LIVE-FW"], "slots": {"Mat1": {"CertNo": GREEN_CERT}}},
+    "這次沒給效期，要看牆上既有的 2020-01-01，已過期。", UNDO_ONE,
+    {"preview": {}, "before": {"cert_no": "MCP-LIVE-GBM", "valid_until": GREEN_PAST}, "after": {}},
+    prepare_green_expired)
+
 BY_TOOL = {case.tool: case for case in reversed(WRITE_CASES)}  # the first case of a tool stands for it
 
 
@@ -767,14 +908,19 @@ class Rejection:
     oracle: str
     extra_settings: bool = False
     expect: str = "no longer matches"
+    own_case: WriteCase | None = None  # instead of the first write case of preview_of
+
+    @property
+    def source(self) -> WriteCase:
+        return self.own_case or BY_TOOL[self.preview_of]
 
     @property
     def tools(self) -> list[str]:
-        return [BY_TOOL[self.preview_of].preview, self.apply]
+        return [self.source.preview, self.apply]
 
     @property
     def preconditions(self) -> str:
-        return BY_TOOL[self.preview_of].preconditions + "（在寫入案例之前執行）"
+        return self.source.preconditions + "（在寫入案例之前執行）"
 
 
 @dataclass(frozen=True)
@@ -784,7 +930,7 @@ class PreviewRejection:
     id: str
     preview: str
     inputs: dict
-    absent_story: int  # the index the project must not have
+    absent_story: int | None  # the index the project must not have
     preconditions: str
     oracle: str
     expect: str
@@ -809,4 +955,12 @@ REJECTIONS = (
         99, "專案沒有 index 99 的樓層。（在寫入案例之前執行）",
         "批次建牆寫了不存在的樓層 index 99：預覽應在試跑前拒絕，不送出試跑或寫入，牆的數量不變。",
         "floorIndex is 99, which is no story of this project"),
+    PreviewRejection(
+        "reject_green_past_as_of", "preview_green_material_write",
+        {"element_guids": ["MCP-LIVE-DIM"], "certified": True, "as_of": GREEN_PAST},
+        None, "無，不讀任何元件。（在寫入案例之前執行）",
+        "寫入用的 as_of 早於今天：預覽應在讀取元件與試跑之前拒絕。", "is before today"),
+    Rejection("reject_green_existing_expired", "apply_green_material_write", "apply_green_material_write",
+              "只給證號、沒給效期，牆上既有的效期已過期：沒有核准就套用應拒絕，證號與效期都不變。",
+              expect="Expired licences", own_case=GREEN_EXPIRED),
 )

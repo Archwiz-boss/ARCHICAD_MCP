@@ -7,7 +7,7 @@ from archicad_study_mcp.tools import greenmaterial as gm
 from fake_archicad import FakeArchicad, g
 
 FLAG, NAME, RATIO = g(20), g(21), g(22)
-ARGS = {"certified": True, "slots": {"Mat1": {"Name": "New board"}}, "as_of": "2026-12-21"}
+ARGS = {"certified": True, "slots": {"Mat1": {"Name": "New board"}}, "as_of": "2099-12-21"}
 USED = "plan_token is used, unknown"
 
 
@@ -254,7 +254,7 @@ def test_text_written_to_a_number_property_is_compared_exactly(model, kind, old,
             row["propertyValues"][0]["propertyValue"]["value"] = "0.30" if kind == "Real" else "1200"
         return out
 
-    args = {"slots": {"Mat1": {"Name": "5"}}, "as_of": "2026-12-21"}
+    args = {"slots": {"Mat1": {"Name": "5"}}, "as_of": "2099-12-21"}
     model.elements[g(1)]["props"][NAME] = old
     monkeypatch.setattr(model, "_t_GetPropertyValuesOfElements", rounded)
     token = preview(model, **args)["plan_token"]
@@ -287,7 +287,7 @@ def test_unchanged_values_are_written_once(model, old):
 def test_expired_licence_still_needs_approval(model):
     model.add_property(g(23), "Green Material", "GreenMaterial_Mat1_ValidUntil")
     model.elements[g(1)]["props"][g(23)] = None
-    args = {"slots": {"Mat1": {"ValidUntil": "2024-01-01"}}, "as_of": "2026-12-21"}
+    args = {"slots": {"Mat1": {"ValidUntil": "2024-01-01"}}, "as_of": "2099-12-21"}
     token = preview(model, **args)["plan_token"]
     with pytest.raises(ArchicadDataError, match="Expired licences"):
         apply(model, token, **args)

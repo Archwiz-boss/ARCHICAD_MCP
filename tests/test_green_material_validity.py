@@ -1,0 +1,260 @@
+"""An expired licence is not written without approval, also when the write itself does not carry the date."""
+
+import datetime as dt
+
+import pytest
+
+from archicad_study_mcp.archicad.common import ArchicadDataError
+from archicad_study_mcp.tools import greenmaterial as gm
+from fake_archicad import FakeArchicad, g
+
+CERT, NAME, UNTIL, FLAG, CERT2, UNTIL2 = (g(20 + n) for n in range(6))
+TODAY = dt.date.today()
+PAST, FUTURE = "2020-01-01", "2999-01-01"
+
+
+@pytest.fixture
+def model():
+    m = FakeArchicad()
+    m.add_story(0, "1F")
+    m.add_property(FLAG, "Green Material", "GreenMaterial_Certified", value_type="Boolean")
+    for guid, name in ((CERT, "Mat1_CertNo"), (NAME, "Mat1_Name"), (UNTIL, "Mat1_ValidUntil"),
+                       (CERT2, "Mat2_CertNo"), (UNTIL2, "Mat2_ValidUntil")):
+        m.add_property(guid, "Green Material", f"GreenMaterial_{name}")
+    for n in (1, 2):
+        m.add_element(g(n), "Wall", 0, {}, {FLAG: "False", CERT: "GBM-OLD", NAME: "Board", UNTIL: PAST, CERT2: None,
+                                            UNTIL2: None})
+    return m
+
+
+def preview(m, slots=None, elements=(1,), **args):
+    return gm.preview_green_material_write_impl(m, 1, [g(n) for n in elements], slots=slots, **args)
+
+
+def apply(m, out, **args):
+    return gm.apply_green_material_write_impl(m, 1, out["plan_token"], **args)
+
+
+NEW = {"Mat1": {"CertNo": "GBM-NEW", "Name": "New board"}}
+
+
+def test_the_existing_date_is_judged_when_the_write_has_none(model):
+    out = preview(model, NEW)
+    assert out["expired_licences"] == [{"slot": "Mat1", "cert_no": "GBM-NEW", "valid_until": PAST, "source": "element",
+                                        "elements": 1, "guids": [g(1)]}]
+    with pytest.raises(ArchicadDataError, match="Expired"):
+        apply(model, out)
+    assert not model.writes
+    done = apply(model, out, allow_expired=True)
+    assert done["success"] and done["written_with_expired_licence"] == out["expired_licences"]
+
+
+@pytest.mark.parametrize("data", [{"Name": "Only the name"}, {"CertNo": "GBM-NEW", "ValidUntil": None},
+                                  {"CertNo": "GBM-NEW", "ValidUntil": " "}])
+def test_any_licence_data_without_a_date_is_judged(model, data):
+    out = preview(model, {"Mat1": data})
+    assert [e["valid_until"] for e in out["expired_licences"]] == [PAST]
+
+
+def test_the_certificate_on_the_element_is_named_when_the_write_has_none(model):
+    assert preview(model, {"Mat1": {"Name": "Only the name"}})["expired_licences"][0]["cert_no"] == "GBM-OLD"
+
+
+def test_a_lower_case_slot_is_judged_too(model):
+    assert preview(model, {"mat1": {"CertNo": "GBM-NEW"}})["expired_licences"][0]["slot"] == "Mat1"
+
+
+def test_one_slot_in_two_spellings_is_judged_as_it_is_written(model):
+    """The later spelling wins field by field, so a date in the first one does not vouch for the second."""
+    out = preview(model, {"Mat1": {"CertNo": "A", "ValidUntil": FUTURE}, "mat1": {"CertNo": "B", "ValidUntil": PAST}})
+    assert [(e["cert_no"], e["valid_until"]) for e in out["expired_licences"]] == [("B", PAST)]
+
+
+def test_a_date_in_the_write_replaces_the_existing_one(model):
+    out = preview(model, {"Mat1": {"CertNo": "GBM-NEW", "ValidUntil": FUTURE}})
+    assert out["expired_licences"] == [] and out["unknown_validity"] == []
+    assert apply(model, out)["success"]
+
+
+def test_a_valid_existing_date_passes(model):
+    """The date belongs to the certificate that is written: the same number, or none given."""
+    model.elements[g(1)]["props"][UNTIL] = FUTURE
+    for data in ({"CertNo": "GBM-OLD", "Name": "New board"}, {"CertNo": " GBM-OLD "}, {"Name": "New board"}):
+        out = preview(model, {"Mat1": data})
+        assert out["expired_licences"] == out["unknown_validity"] == out["unparsed_validity"] == []
+        assert "validity" not in out["note"]
+    assert apply(model, out)["success"]
+
+
+def test_elements_are_grouped_by_their_own_date(model):
+    model.add_element(g(3), "Wall", 0, {}, {CERT: "GBM-NEW", NAME: "", UNTIL: FUTURE})
+    model.add_element(g(4), "Wall", 0, {}, {CERT: "GBM-NEW", NAME: "", UNTIL: "someday"})
+    model.add_element(g(5), "Wall", 0, {}, {CERT: "X", NAME: "", UNTIL: ""})
+    model.add_element(g(6), "Wall", 0, {}, {CERT: "X", NAME: "", UNTIL: PAST}, editable=False)  # not written
+    out = preview(model, NEW, (1, 2, 3, 4, 5, 6))
+    assert [(e["valid_until"], e["guids"]) for e in out["expired_licences"]] == [(PAST, [g(1), g(2)])]
+    assert [(e["valid_until"], e["guids"]) for e in out["unparsed_validity"]] == [("someday", [g(4)])]
+    assert [(e["reason"], e["guids"]) for e in out["unknown_validity"]] == [("empty", [g(5)])]
+
+
+@pytest.mark.parametrize("value", [None, "", " "])
+def test_no_date_on_either_side_is_reported_as_unknown(model, value):
+    model.elements[g(1)]["props"][UNTIL] = value
+    out = preview(model, NEW)
+    assert out["unknown_validity"] == [{"slot": "Mat1", "cert_no": "GBM-NEW", "reason": "empty", "elements": 1,
+                                        "guids": [g(1)]}]
+    assert out["expired_licences"] == [] and "unknown" in out["note"]
+    assert apply(model, out)["success"]  # reported, not refused: a missing date is no expired licence
+
+
+@pytest.mark.parametrize("blank", ["", " "])
+@pytest.mark.parametrize("data, number", [({}, "GBM-OLD"), ({"CertNo": "GBM-NEW"}, "GBM-NEW"),
+                                          ({"CertNo": "GBM-OLD"}, "GBM-OLD")])
+@pytest.mark.parametrize("held", [FUTURE, "someday"])
+def test_a_date_that_the_write_empties_is_unknown(model, blank, data, number, held):
+    """The date is gone after the write, whatever the element held."""
+    model.elements[g(1)]["props"][UNTIL] = held
+    out = preview(model, {"Mat1": data | {"ValidUntil": blank}})
+    assert out["unknown_validity"] == [{"slot": "Mat1", "cert_no": number, "reason": "erased", "element_valid_until": held,
+                                        "elements": 1, "guids": [g(1)]}]
+    assert out["expired_licences"] == out["unparsed_validity"] == [] and "unknown_validity" in out["note"]
+    assert apply(model, out)["success"]
+
+
+def test_emptying_an_expired_date_is_still_refused(model):
+    out = preview(model, {"Mat1": {"ValidUntil": ""}})
+    assert [e["valid_until"] for e in out["expired_licences"]] == [PAST] and out["unknown_validity"] == []
+    with pytest.raises(ArchicadDataError, match="Expired"):
+        apply(model, out)
+    assert not model.writes
+
+
+@pytest.mark.parametrize("held, old", [(FUTURE, "GBM-OLD"), ("someday", "GBM-OLD"), (FUTURE, ""), (FUTURE, None)])
+def test_the_date_of_another_certificate_does_not_vouch_for_the_new_one(model, held, old):
+    model.elements[g(1)]["props"] |= {UNTIL: held, CERT: old}
+    out = preview(model, NEW)
+    assert out["unknown_validity"] == [{"slot": "Mat1", "cert_no": "GBM-NEW", "reason": "other_certificate",
+                                        "element_valid_until": held, "element_cert_no": old,
+                                        "elements": 1, "guids": [g(1)]}]
+    assert out["expired_licences"] == out["unparsed_validity"] == [] and "unknown_validity" in out["note"]
+    assert apply(model, out)["success"]
+
+
+def test_elements_are_grouped_by_the_certificate_they_hold(model):
+    for n, number in ((1, "GBM-OLD"), (2, "GBM-NEW"), (3, "GBM-OLD"), (4, "GBM-OTHER")):
+        model.add_element(g(n), "Wall", 0, {}, {CERT: number, NAME: "", UNTIL: FUTURE})
+    out = preview(model, NEW, (1, 2, 3, 4))
+    assert [(e["element_cert_no"], e["guids"]) for e in out["unknown_validity"]] == [
+        ("GBM-OLD", [g(1), g(3)]), ("GBM-OTHER", [g(4)])]
+
+
+def test_a_certificate_changed_after_the_preview_is_refused(model):
+    model.elements[g(1)]["props"][UNTIL] = FUTURE
+    out = preview(model, NEW)
+    model.elements[g(1)]["props"][CERT] = "GBM-NEW"  # the date would now belong to the certificate that is written
+    with pytest.raises(ArchicadDataError, match="Mat1_CertNo: was \"GBM-OLD\" at preview"):
+        apply(model, out)
+    assert not model.writes
+
+
+def test_the_certificate_the_date_belongs_to_is_part_of_the_judging_data(model):
+    """Bound by the judgement itself, not only because the number is also a field to write."""
+    read = gm.build_gm_plan(model, 1, [g(1)], slots=NEW)["validity_read"]
+    assert read[g(1), "GreenMaterial_Mat1_CertNo"]["value"] == "GBM-OLD"
+
+
+def test_a_certificate_that_cannot_be_read_gives_no_token_or_is_refused(model):
+    model.elements[g(1)]["props"][UNTIL] = FUTURE
+    out = preview(model, NEW)
+    model.read_errors.add((g(1), CERT))
+    with pytest.raises(ArchicadDataError, match="could not be read"):
+        apply(model, out)
+    assert not model.writes
+    out = preview(model, NEW)
+    assert out["plan_token"] is None and out["unreadable_total"] == 1 and out["unknown_validity"] == []
+    assert [(u["property"], u["reason"]) for u in out["unreadable_fields"]] == [
+        ("GreenMaterial_Mat1_CertNo", "read_failed")]
+
+
+@pytest.mark.parametrize("data, held", [({"CertNo": "GBM-NEW", "ValidUntil": "next year"}, FUTURE),
+                                        ({"Name": "Only the name"}, "next year")])
+def test_a_date_that_cannot_be_understood_is_in_the_note(model, data, held):
+    model.elements[g(1)]["props"][UNTIL] = held
+    out = preview(model, {"Mat1": data})
+    assert [e["valid_until"] for e in out["unparsed_validity"]] == ["next year"]
+    assert "unparsed_validity" in out["note"] and "unknown_validity" not in out["note"]
+    assert apply(model, out)["success"]
+
+
+def test_a_date_property_that_does_not_exist_is_unknown(model):
+    del model.elements[g(1)]["props"][UNTIL]
+    out = preview(model, NEW)
+    assert out["unknown_validity"][0]["reason"] == "not_available" and out["plan_token"]
+    model.properties = [p for p in model.properties if p["propertyId"]["guid"] != UNTIL]
+    out = preview(model, NEW)
+    assert out["unknown_validity"][0]["reason"] == "not_available" and out["plan_token"]
+    assert apply(model, out)["success"]
+
+
+def test_a_date_that_cannot_be_read_gives_no_token(model):
+    model.read_errors.add((g(1), UNTIL))
+    out = preview(model, NEW)
+    assert out["plan_token"] is None
+    assert [(u["property"], u["reason"]) for u in out["unreadable_fields"]] == [
+        ("GreenMaterial_Mat1_ValidUntil", "read_failed")]
+
+
+@pytest.mark.parametrize("later", ["2020-02-02", None])
+def test_a_date_changed_after_the_preview_is_refused(model, later):
+    model.elements[g(1)]["props"][UNTIL] = FUTURE
+    out = preview(model, NEW)
+    model.elements[g(1)]["props"][UNTIL] = later
+    with pytest.raises(ArchicadDataError, match="GreenMaterial_Mat1_ValidUntil: was \"2999-01-01\" at preview"):
+        apply(model, out, allow_expired=True)
+    assert not model.writes
+
+
+def test_a_date_that_becomes_unreadable_after_the_preview_is_refused(model):
+    model.elements[g(1)]["props"][UNTIL] = FUTURE
+    out = preview(model, NEW)
+    model.read_errors.add((g(1), UNTIL))
+    with pytest.raises(ArchicadDataError, match="could not be read"):
+        apply(model, out)
+    assert not model.writes
+
+
+def test_a_past_as_of_does_not_let_an_expired_licence_through(model):
+    slots = {"Mat1": {"CertNo": "GBM-NEW", "ValidUntil": PAST}}
+    with pytest.raises(ArchicadDataError, match="as_of"):
+        preview(model, slots, as_of="2019-01-01")
+    with pytest.raises(ArchicadDataError, match="as_of"):
+        preview(model, slots, as_of=(TODAY - dt.timedelta(days=1)).isoformat())
+    assert not model.writes
+
+
+def test_as_of_may_be_later_than_today(model):
+    slots = {"Mat1": {"CertNo": "GBM-NEW", "ValidUntil": "2998-01-01"}}
+    assert preview(model, slots)["expired_licences"] == []
+    assert preview(model, slots, as_of=FUTURE)["expired_licences"][0]["valid_until"] == "2998-01-01"
+
+
+def test_the_read_only_query_still_takes_a_past_as_of(model):
+    for name in [n for n in gm.schema_names() if n not in {p["propertyName"] for p in model.properties}]:
+        model.add_property(g(5000 + len(model.properties)), "Green Material", name)
+    assert gm.get_green_material_info_impl(model, 1, [g(1)], as_of="2019-01-01")["expired"] == []
+    assert gm.get_green_material_info_impl(model, 1, [g(1)])["expired"] == ["GBM-OLD"]
+
+
+def test_fields_outside_a_slot_do_not_ask_for_a_date(model):
+    out = preview(model, certified=True)
+    assert out["expired_licences"] == out["unknown_validity"] == []
+
+
+def test_emptying_a_slot_is_not_writing_a_licence(model):
+    out = preview(model, {"Mat1": {"CertNo": "", "Name": "", "ValidUntil": ""}})
+    assert out["expired_licences"] == [] and apply(model, out)["success"]
+
+
+def test_the_result_is_the_same_plan_data_the_caller_may_see(model):
+    out = preview(model, NEW)
+    assert not {"items", "value_types", "validity_read"} & set(out)

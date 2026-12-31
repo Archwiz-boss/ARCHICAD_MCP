@@ -69,7 +69,7 @@ license: MIT
 # 結構與對位
 
 * [結構圖與模型逐層比對（Archicad）](structural-dxf-compare-archicad.md) - 新版結構圖與模型的差異報表
-* [梁頂貼齊樓板底（Archicad）](beam-slab-alignment-archicad.md) - 錨點換算、找樓板、校準後批次
+* [梁頂對齊結構樓板（Archicad）](beam-slab-alignment-archicad.md) - 樓板貼著梁邊或蓋過梁、認結構樓板、校準後批次
 * [IFC 結構元件檢查（Archicad）](ifc-structural-review-archicad.md) - 工具與 IFC 類型對應、非原生候選
 * [軸線讀取與建立（Archicad）](grid-setout-archicad.md) - 依跨距建立正交軸網
 

@@ -11,17 +11,26 @@
 
 | 來源 | 案例 | 改了什麼 |
 | --- | --- | --- |
+| 代碼拆解與改號修正 | `check_finish_codes`、`apply_finish_code_remap_joined` | 新增；模型要補的見「舊模型副本要補的項目」 |
+| 軸線字母照上游 | `preview_create_grids:letters` | 新增；只預覽 26 條橫向軸線的字母 |
+| 門窗編號比對照上游 | `check_duplicate_marks`、`check_duplicate_marks:elements` | 新增；模型要補的見「舊模型副本要補的項目」 |
 | PR 36 | `apply_table_worksheet` | 一併比對每個文字的座標、錨點與角度 |
 | PR 36 | `apply_command_batch` | GUID 比對改為不分大小寫（寫入案例共用這個比對）；這支的套用還沒跑到過 |
 | PR 37 | `apply_command_batch_wall`、`reject_batch_unknown_story` | 新增 |
 | PR 40 | `check_walking_distance` 的 `exit_by_guid`、`exit_by_keyword`、`two_exits`、`no_designated_exit`、`door_on_other_story`、`door_not_found` | 新增 |
+| 梁頂對齊結構樓板 | `apply_beam_slab_alignment` | 改用新設定；上面多一片完成面樓板 |
+| 梁頂對齊結構樓板 | `apply_beam_slab_alignment_flush`、`apply_beam_slab_alignment_named_slab`、`preview_beam_slab_alignment`、`preview_beam_slab_alignment:no_choice` | 新增 |
 | PR 40 | `check_walking_distance`（原案例）、`get_model_summary` | 測試模型多一道牆與一扇門，預期值跟著改 |
+| Zone 號碼屬性修正 | `apply_zone_numbering_property` | 新增：用自訂屬性 `MCP-LIVE/Finish` 編號，接在裝修代碼案例之後 |
+| 綠建材效期修正 | `reject_green_past_as_of`、`reject_green_existing_expired` | 新增；後者需要的兩個自訂屬性沒有時記「沒測」 |
+| 文字修改範圍修正 | `apply_text_edits`、`apply_text_edits_all_stories` | 預覽多比對視窗與範圍；新增不給樓層的案例，接在原案例之後 |
+| DXF 柱外框修正 | `read_dxf_columns` | 新增；讀 `live_tests/columns.dxf`，不讀模型。沒有安裝 ezdxf 就記「沒測」 |
 
 本目錄另有離線測試（`tests/fake_archicad.py` 的假 gateway）。本文的數值是依測試模型手算的預期值，不是實機讀回值。
 
 ## 執行方式
 
-從 repo 根目錄執行。`--list` 不連 Archicad，列出每個案例的代號、工具與前置條件。`--tool` 後面接工具名稱，可以重複指定；選到預覽或套用名稱，會選到所有用到它的案例。拒絕不存在樓層的 `reject_batch_unknown_story` 只用到預覽，`--tool apply_command_batch` 選不到，要加 `--tool preview_command_batch`。
+從 repo 根目錄執行。`read_dxf_columns` 的案例要有 ezdxf，把下面的 `uv run` 改成 `uv run --extra dxf` 才會跑到。`--list` 不連 Archicad，列出每個案例的代號、工具與前置條件。`--tool` 後面接工具名稱，可以重複指定；選到預覽或套用名稱，會選到所有用到它的案例。拒絕不存在樓層的 `reject_batch_unknown_story` 只用到預覽，`--tool apply_command_batch` 選不到，要加 `--tool preview_command_batch`。
 
 ```powershell
 uv run python -m live_tests --list
@@ -30,7 +39,7 @@ uv run python -m live_tests --write
 uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_edits
 ```
 
-不加 `--write` 只跑唯讀案例，包含三個只預覽、不套用的長清單案例。
+不加 `--write` 只跑唯讀案例，包含三個只預覽、不套用的長清單案例、一個只預覽的軸線字母案例，和兩個只預覽的梁頂對齊樓板案例。
 
 ## 安全閘門
 
@@ -48,13 +57,13 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 
 1. 依「建立測試模型」做好副本，停在 `MCP-LIVE-01` 平面圖。
 2. 先跑一次唯讀（不加 `--write`），修正模型到唯讀案例都相符。
-3. 跑 `--write`。唯讀案例與四個拒絕案例先跑，不需要輸入。
-4. 依序看 18 份預覽，每份輸入 `APPLY`（輸入別的字就略過該案例）。
+3. 跑 `--write`。唯讀案例與六個拒絕案例先跑，不需要輸入。
+4. 依序看 23 份預覽，每份輸入 `APPLY`（輸入別的字就略過該案例）。
 5. 第一個批次案例之前，腳本會請你把畫面切到 `MCP-LIVE-02` 平面圖再按 Enter（輸入 `s` 跳過）。最後的批次建牆需要 `MCP-LIVE-04`；完整執行時前面的案例已停在這一層，只有用 `--tool` 單獨跑時才會請你切換。
 6. Archicad 跳出對話框時，由你處理。腳本停在「請先開啟平面圖」時，切回平面圖，用 `--tool` 重跑還沒跑的案例。
 7. 看完「畫面核對」各項後復原：最簡單是不存檔關閉，重新開啟乾淨副本。
 
-寫入順序：Zone 高度、文字、Zone 編號、裝修代碼、批次、梁貼板、綠建材、圖層、表格、視圖上圖、帷幕面板、牆剖面、牆厚標註、柱、梁、軸線、立面板、批次建牆。
+寫入順序：Zone 高度、文字、文字（不給樓層）、Zone 編號、裝修代碼、Zone 編號（自訂屬性）、批次、梁對齊樓板（三支梁）、綠建材、圖層、表格、視圖上圖、帷幕面板、牆剖面、牆厚標註、柱、梁、軸線、立面板、批次建牆。
 
 ## 復原與殘留
 
@@ -71,7 +80,7 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 | `apply_place_views` | 復原一次 | 無；畫面可能停在圖紙 |
 | `apply_table_worksheet` | 復原兩次（線、文字） | 空的工作圖 `MCP-LIVE-TABLE`，手動刪除 |
 | `apply_layer_visibility` | 不在復原清單；到圖層設定把 `MCP-LIVE-HIDE` 改回顯示 | 不改回就維持隱藏 |
-| `apply_green_material_write`、`apply_beam_slab_alignment`、`apply_command_batch`、`apply_finish_code_remap`、`apply_zone_numbering`、`apply_text_edits`、`apply_zone_heights` | 各復原一次 | 無 |
+| `apply_green_material_write`、`apply_beam_slab_alignment` 的三個案例、`apply_command_batch`、`apply_finish_code_remap`、`apply_finish_code_remap_joined`、`apply_zone_numbering`、`apply_text_edits`、`apply_zone_heights`、`apply_zone_numbering_property`、`apply_text_edits_all_stories` | 各復原一次 | 無 |
 
 寫入後的副本不能直接重跑：建立類案例會發現同名元件或原值不符而略過，軸線等計數也會改變。重跑前用乾淨副本。
 
@@ -103,6 +112,7 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 | 物件 `MCP-LIVE-PARKING` | 任意空白處 | 尺寸 5.5 × 2.4 |
 | Morph | 任意空白處 | IFC 類別 IfcBeam |
 | 軸線一條 | (0,10)→(6,10)，不延伸 | 整個模型只有這一條 |
+| 窗四扇 | 在牆 `MCP-LIVE-W2` 上，中心距牆起點 0.8、2.4、3.8、5.2，高 1.0；寬依序 1.0、1.2、0.8、0.8；同一個內建窗元件 | Element ID 依序 `MCP-LIVE-D1`、`mcp-live-d 1`（中間一個空白）、`MCP-LIVE-D2`、`MCP-LIVE-D2`；整個模型只有這四扇窗 |
 
 物件的名稱是庫件名稱（另存成自訂庫件）。
 
@@ -115,9 +125,12 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | Zone ZA | (0,6)–(4,9) | 名稱與 ID `MCP-LIVE-ZA`、號碼 901、固定高度 3、頂部不連結、`Finish` = `F01` |
 | Zone ZB | (5,6)–(9,9) | 名稱與 ID `MCP-LIVE-ZB`、號碼 902、固定高度 3、頂部不連結、`Finish` = `F02` |
 | Zone ZC | (0,0)–(4,3) | 名稱與 ID `MCP-LIVE-ZC`、號碼 903、固定高度 3、頂部不連結、`Finish` = `F01` |
-| 梁 `MCP-LIVE-BEAM` | (21,12)→(27,12)，寬 0.3、高 0.6 | 水平直梁、錨點上緣置中、相對樓層高度 2.5（梁頂標高 5.5） |
+| 梁 `MCP-LIVE-BEAM` | (21,12)→(27,12)，寬 0.3、高 0.6 | 水平直梁、錨點上緣置中、參考線偏移 0、相對樓層高度 2.5（梁頂標高 5.5） |
+| 梁 `MCP-LIVE-BEAM-FLUSH` | (21,22)→(27,22)，寬 0.3、高 0.6 | 同上 |
+| 梁 `MCP-LIVE-BEAM-STEP` | (21,32)→(27,32)，寬 0.3、高 0.6 | 同上 |
+| 梁 `MCP-LIVE-BEAM-ARC` | (21,40)→(27,40)，寬 0.3、高 0.6 | 平面弧形梁，弧角約 57°（1 弧度），其餘同上 |
 
-這一層只有這三個 Zone。沒有內容為 `MCP-LIVE-BATCH-NEW` 的文字。
+這一層只有這三個 Zone、這四支梁。沒有內容為 `MCP-LIVE-BATCH-NEW` 的文字。
 
 ### `MCP-LIVE-03`
 
@@ -128,7 +141,15 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | 牆 `MCP-LIVE-WE` | 參考線 (10.2,0)→(10.2,4)，厚 0.2、高 3 | 直牆；牆體在參考線與 Zone 之間（內面是 x = 10） |
 | 門 `MCP-LIVE-EXIT` | 在 WW 上，中心距牆起點 1.5，寬 1.0、高 2.1（中心 (-0.2, 1.5)） | 內建圖庫的門 |
 | 門 `MCP-LIVE-EXT` | 在 WE 上，中心距牆起點 3.0，寬 1.0、高 2.1（中心 (10.2, 3.0)） | 和 `MCP-LIVE-EXIT` 不同的內建圖庫門元件 |
-| 樓板 `MCP-LIVE-SLAB` | (20,10)–(28,14)，厚 0.2 | 頂面對齊本層標高 6（板底 5.8） |
+| 樓板 `MCP-LIVE-SLAB` | (20,10)–(28,14)，厚 0.2 | 承重；頂面對齊本層標高 6（板底 5.8） |
+| 樓板 `MCP-LIVE-FIN-1` | (20,10)–(28,14)，厚 0.05 | 非承重（完成面），蓋在 `MCP-LIVE-SLAB` 上；頂 6.05 |
+| 樓板 `MCP-LIVE-SF-N`、`MCP-LIVE-SF-S` | (20,22.15)–(28,26)、(20,18)–(28,21.85)，厚 0.2 | 承重，貼著梁 `MCP-LIVE-BEAM-FLUSH` 的兩側；頂 5.9 |
+| 樓板 `MCP-LIVE-FIN-2` | (20,18)–(28,26)，厚 0.05 | 非承重（完成面），蓋在上面兩片與梁的位置上；頂 5.95 |
+| 樓板 `MCP-LIVE-SS-N` | (20,32.15)–(28,36)，厚 0.2 | 承重，貼著梁 `MCP-LIVE-BEAM-STEP` 的北側；頂 5.9 |
+| 樓板 `MCP-LIVE-SS-S` | (20,28)–(28,31.85)，厚 0.2 | 承重，貼著同一支梁的南側；頂 5.7 |
+| 樓板 `MCP-LIVE-SA` | (20,38)–(28,44)，厚 0.2 | 承重，蓋過弧形梁；頂 6.0 |
+
+承重、非承重是元件設定「分類與屬性」裡的結構功能。整個模型只有這 8 片樓板。
 
 這一層只有一個 Zone、兩道牆、兩扇門。兩道牆與兩扇門的 Element ID 要和上表完全一致。
 
@@ -138,8 +159,6 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 2. `exit_door_keywords` 比對圖庫元件名稱，腳本從模型讀出 `MCP-LIVE-EXT` 的名稱當關鍵字，名稱不用寫進案例，也不用新增自訂圖庫。條件是 `MCP-LIVE-EXT` 的名稱不能包含在 `MCP-LIVE-EXIT` 的名稱裡（忽略空白、標點與大小寫）；不符時兩個關鍵字案例記「沒測」，換一種內建的門即可。
 
 別層的門用 `MCP-LIVE-04` 牆 `MCP-LIVE-SW` 上現有的那扇門，腳本依宿主牆找它，不用改那一層。
-
-舊的模型副本要補上牆 `MCP-LIVE-WE` 和門 `MCP-LIVE-EXT`，否則步行距離案例記「沒測」，`get_model_summary` 的牆數不符。
 
 #### 步行距離的手算
 
@@ -167,7 +186,7 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | --- | --- | --- |
 | 牆 `MCP-LIVE-SW` | (0,20)→(6,20) | 牆上一扇門：中心距起點 3.0、寬 0.9、高 2.1 |
 | 牆 `MCP-LIVE-DIM` | (0,24)→(6,24) | 沒有牆厚標註；`GreenMaterial_Certified` = 否 |
-| 牆 `MCP-LIVE-FW` | (0,28)→(4,28) | — |
+| 牆 `MCP-LIVE-FW` | (0,28)→(4,28) | `GreenMaterial_Mat1_CertNo` = `MCP-LIVE-GBM`、`GreenMaterial_Mat1_ValidUntil` = `2020-01-01` |
 | 帷幕牆 `MCP-LIVE-CW` | (0,32)→(4,32)，單段直線、高 2 | 直立（90°）、參考線偏移 0.25（面板在參考線南側，y = 31.75）；分格 1 × 1、圖樣從起點開始；面板類別 1、2 都存在（名稱不要是純數字），8 片都是類別 1，沒有合併或刪除 |
 
 這一層沒有柱、梁、軸線、Morph，也沒有 Element ID 為 `MCP-LIVE-BW` 的牆；(10,12)–(14,12) 附近留空，批次建牆案例會用到。牆工具的預設圖層要顯示、不鎖定。沒有名稱以 `MCP-LIVE-S` 開頭的剖面。
@@ -182,14 +201,29 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | 分類系統 `MCP-LIVE-CLASS` | 項目 A（名稱 `Parent`）下有 B（名稱 `Child`） |
 | MEP | Piping 表 `MCP-LIVE-PIPE`，恰有 25 mm、50 mm 兩筆有效直徑 |
 | 複雜斷面 | `MCP-LIVE-PROFILE` |
-| 屬性群組 `MCP-LIVE` | 面積型 `Area A`、`Area B`（用於 Zone，預設 1.0；只有 Zone 101 改成 24.0、23.5）；文字型 `Finish`（用於 Zone） |
-| 屬性群組 `GreenMaterial` | 是／否屬性 `GreenMaterial_Certified`（用於牆） |
+| 屬性群組 `MCP-LIVE` | 面積型 `Area A`、`Area B`（用於 Zone，預設 1.0；只有 Zone 101 改成 24.0、23.5）；文字型 `Finish`、`Wall Finish`（用於 Zone；`Wall Finish` 只填 ZA = `W01+W02`、ZB = `W 04`（中間一個空白）、ZC = `W05`，`check_finish_codes` 與 `apply_finish_code_remap_joined` 用） |
+| 屬性群組 `GreenMaterial` | 是／否屬性 `GreenMaterial_Certified`、文字屬性 `GreenMaterial_Mat1_CertNo` 與 `GreenMaterial_Mat1_ValidUntil`（都用於牆） |
 | 圖紙 | 子集 `MCP-LIVE-SHEETS` 內一張空白圖紙 `MCP-LIVE-LAYOUT`，手動編號 `LIVE-01` |
 | 視圖地圖 | 根目錄資料夾 `MCP-LIVE-VIEWS` 內，存 `MCP-LIVE-01` 的平面視圖 `MCP-LIVE-PLAN`，ID `LIVE` |
 
-四個自訂屬性（`Area A`、`Area B`、`Finish`、`GreenMaterial_Certified`）要對元件使用的分類開放，沒開放的話元件上填不了值。現有模型開放給「Archicad 類別」分類系統的所有項目。
+七個自訂屬性（`Area A`、`Area B`、`Finish`、`Wall Finish`、`GreenMaterial_Certified`、`GreenMaterial_Mat1_CertNo`、`GreenMaterial_Mat1_ValidUntil`）要對元件使用的分類開放，沒開放的話元件上填不了值。現有模型開放給「Archicad 類別」分類系統的所有項目。
 
 沒有名稱 `MCP-LIVE-TABLE` 或 ID `LIVE-T1` 的視圖或工作圖。
+
+### 舊模型副本要補的項目
+
+先前建好的模型副本照下表補齊，每項只列一次；尺寸、座標與數值以上面各節為準。沒補時，用到該項目的案例會記「沒測」或「不符」。
+
+| 位置 | 要補的項目 | 用到的案例 |
+| --- | --- | --- |
+| 自訂屬性 | 文字屬性 `MCP-LIVE/Wall Finish`（用於 Zone），填 `MCP-LIVE-02` 的 ZA、ZB、ZC | `check_finish_codes`、`apply_finish_code_remap_joined` |
+| 自訂屬性 | 文字屬性 `GreenMaterial_Mat1_CertNo`、`GreenMaterial_Mat1_ValidUntil`（用於牆），填 `MCP-LIVE-04` 的牆 `MCP-LIVE-FW` | `reject_green_existing_expired` |
+| `MCP-LIVE-01` | 牆 `MCP-LIVE-W2` 上的四扇窗 | `check_duplicate_marks`、`check_duplicate_marks:elements` |
+| `MCP-LIVE-02` | 三支梁 `MCP-LIVE-BEAM-FLUSH`、`MCP-LIVE-BEAM-STEP`、`MCP-LIVE-BEAM-ARC`；原有的 `MCP-LIVE-BEAM` 確認參考線偏移 0 | 梁頂對齊樓板的案例 |
+| `MCP-LIVE-03` | 七片樓板 `MCP-LIVE-FIN-1`、`MCP-LIVE-SF-N`、`MCP-LIVE-SF-S`、`MCP-LIVE-FIN-2`、`MCP-LIVE-SS-N`、`MCP-LIVE-SS-S`、`MCP-LIVE-SA`；原有的 `MCP-LIVE-SLAB` 設為承重 | 梁頂對齊樓板的案例 |
+| `MCP-LIVE-03` | 牆 `MCP-LIVE-WE` 與門 `MCP-LIVE-EXT` | 步行距離的案例、`get_model_summary` |
+
+新的自訂屬性要對元件使用的分類開放。`read_dxf_columns` 的案例不用補模型，只要有 ezdxf（見「執行方式」）。
 
 ### 模型的建置現況
 
@@ -214,11 +248,12 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 
 | 項目 | 原因 | 人工步驟 |
 | --- | --- | --- |
+| 文字修改：圖冊、工作圖在最前面時拒絕，以及 3D 視窗在最前面時能不能列出文字 | 腳本要求平面圖在最前面，不切換視窗 | 各切到最前面後呼叫預覽：圖冊與工作圖應拒絕；3D 視窗的筆數要和平面圖相同 |
 | 預覽後換專案再套用 | 腳本不開關專案；安全閘門會先停（離線測試涵蓋） | 用 MCP 用戶端預覽 → 開另一個測試副本 → 套用，應拒絕 |
 | server 重啟後舊憑證 | 腳本在單一行程內呼叫工具 | 預覽 → 重啟 MCP server → 套用，應拒絕 |
 | 建立類工具套用第二次預覽 | 第二份預覽在寫入後套用可能合法地再建一份 | 預覽兩次 → 套用第一份 → 套用第二份，看它是否拒絕或警告重複 |
 | 批次的刪除核准與 `resultOf` | 刪除需要另一份可消耗的元件 | 副本中預覽一筆刪除，確認沒給 `allow_delete` 時拒絕 |
-| 綠建材過期標章 `allow_expired` | 需要另備整組屬性與日期 | 填一個過期日期，確認預設拒絕 |
+| 綠建材過期標章核准後寫入（`allow_expired`） | 沒有核准的拒絕已有案例；核准後的寫入還沒有 | 填一個過期日期，核准後寫入並讀回 |
 | 超過單批上限的多批寫入與多步復原 | 產生大量元件，復原步數需要目視 | 在另一副本建超過 200 個元件後照回報的步數復原 |
 | 手動編輯過框的、多段或弧形帷幕牆 | 狀態無法用固定尺寸描述 | 各建一道，確認預覽回報無法保留時不寫入 |
 | 鎖定、熱連結、Teamwork 保留造成的略過 | 需要額外專案設定；Teamwork 被安全閘門排除 | 鎖定一個目標圖層，確認預覽列在 skipped |

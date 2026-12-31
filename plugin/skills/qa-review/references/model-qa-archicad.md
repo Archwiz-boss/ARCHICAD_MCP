@@ -31,7 +31,7 @@ metadata:
 
 | 項目 | 工具 | 方法 |
 |---|---|---|
-| 門窗編號重複 | `check_duplicate_marks` | `model-consistency-archicad.md` |
+| 門窗編號重複 | `check_duplicate_marks`（先問判定方式） | `model-consistency-archicad.md` |
 | Zone 面積定義不一致 | `check_zone_area_definitions` | 同上 |
 | 圖號重複與缺漏 | `get_layout_book` | `layout-book-archicad.md` |
 | 牆內外候選 | `check_wall_orientation` | `wall-interior-exterior-candidates.md` |

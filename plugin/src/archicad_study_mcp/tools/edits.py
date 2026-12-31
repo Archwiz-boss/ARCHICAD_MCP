@@ -140,20 +140,28 @@ def build_text_plan(gw: ArchicadGateway, port: int, search: str, replace: str | 
         raise ac.ArchicadDataError("Nothing to change: give replace and/or a move.")
     st = resolve_story(gw, port, story) if story is not None else None
     idx = st["index"] if st else None
-    # Without a story the texts of the window in front are edited, e.g. a worksheet or a layout.
-    here = story is None
+    # Archicad lists the texts of the window in front. Only the floor plan and the 3D window stand for the model;
+    # both calls below refuse any other window, so texts of a layout or worksheet are never in the plan.
     window = ac.current_window(gw, port)
-    editable = _editable(gw, port, "Text", here)
-    guids = ac.elements_by_type(gw, port, "Text", any_window=here)
+    scope = f"model texts on story {st.get('name')} (index {idx})" if st else "model texts on every story of the project"
+    editable = _editable(gw, port, "Text")
+    guids = ac.elements_by_type(gw, port, "Text")
     needle = search if case_sensitive else search.lower()
     plan, skipped = [], []
     for gid, row in zip(guids, ac.details_of(gw, port, guids, ["floorIndex", "details", "hotlinkId"])):
         if "error" in row:
+            skipped.append({"guid": gid, "reason": f"details unreadable: {ac.error_text(row)}"})
             continue
-        if idx is not None and (row.get("floorIndex") is None or int(row["floorIndex"]) != idx):
+        if idx is not None and row.get("floorIndex") is None:
+            skipped.append({"guid": gid, "reason": "story unreadable"})
+            continue
+        if idx is not None and int(row["floorIndex"]) != idx:
             continue
         d = row.get("details") or {}
-        text = d.get("text") or ""
+        text = d.get("text")
+        if text is None:
+            skipped.append({"guid": gid, "reason": "text unreadable"})
+            continue
         if needle not in (text if case_sensitive else text.lower()):
             continue
         item = {"guid": gid, "old_text": text, "old_position": d.get("position")}
@@ -177,10 +185,10 @@ def build_text_plan(gw: ArchicadGateway, port: int, search: str, replace: str | 
             skipped.append(item | {"reason": "not editable (locked layer, Teamwork reservation, ...)"})
         else:
             plan.append(item)
-    ac.explain_not_editable(gw, port, "Text", skipped, here)
+    ac.explain_not_editable(gw, port, "Text", skipped)
     token = plan_token(port, search, replace, move_dx_m, move_dy_m, idx, case_sensitive,
                        [(p["guid"], p["old_text"], p.get("old_position")) for p in plan])
-    return {"story": {"index": idx, "name": st.get("name")} if st else None, "window": window, "plan": plan,
+    return {"story": {"index": idx, "name": st.get("name")} if st else None, "window": window, "scope": scope, "plan": plan,
             "skipped": skipped,
             "plan_token": token}
 
@@ -192,8 +200,9 @@ def preview_text_edits_impl(gw, port, search, replace=None, move_dx_m=0.0, move_
     p = build_text_plan(gw, port, *inputs)
     token = issue_preview(gw, port, project, "text_edits", inputs, p)
     return p | {"plan_token": token, "preview_only": True,
-                "note": ("Computed from a read of the model (ModifyTexts has no dryRun); nothing changed. Covers texts "
-                         "of the window in front (see window). Confirm with the user before applying.")
+                "note": ("Computed from a read of the model (ModifyTexts has no dryRun); nothing changed. Covers "
+                         f"{p['scope']}, read with the {p['window']} window in front; not layouts, worksheets, other "
+                         "windows or labels. Tell the user this scope and confirm with them before applying.")
                 + SINGLE_USE_NOTE}
 
 
@@ -253,8 +262,10 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
 
     def preview_text_edits(port: int, search: str, replace: str | None = None, move_dx_m: float = 0.0,
                            move_dy_m: float = 0.0, story: str | None = None, case_sensitive: bool = False) -> dict:
-        """Preview replacing text and/or moving Text elements whose content contains search (optionally on one
-        story). Nothing changes. Texts with autotext are not rewritten. Returns a plan_token."""
+        """Preview replacing text and/or moving Text elements whose content contains search, on one story or, without
+        story, on every story of the project. Texts on layouts, worksheets and other windows are not covered; the
+        floor plan or the 3D window has to be in front. Nothing changes. Texts with autotext are not rewritten; texts
+        that cannot be read are listed in skipped. Returns the scope and a plan_token."""
         return preview_text_edits_impl(gateway_provider(), port, search, replace, move_dx_m, move_dy_m, story,
                                        case_sensitive)
 

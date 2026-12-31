@@ -115,11 +115,11 @@ def test_queries_refuse_a_window_that_shows_part_of_the_model(room, window):
     assert query.find_elements_impl(room, 1, "Wall")["total"] == 5
 
 
-def test_text_edits_without_a_story_follow_the_window(room):
+def test_text_edits_need_a_model_window_with_and_without_a_story(room):
     room.window = "Worksheet"
-    assert edits.preview_text_edits_impl(room, 1, "A", "B")["window"] == "Worksheet"
-    with pytest.raises(ArchicadDataError, match="Worksheet"):
-        edits.preview_text_edits_impl(room, 1, "A", "B", story="1F")
+    for story in (None, "1F"):
+        with pytest.raises(ArchicadDataError, match="Worksheet"):
+            edits.preview_text_edits_impl(room, 1, "A", "B", story=story)
 
 
 def test_empty_plan_is_not_a_success(room):

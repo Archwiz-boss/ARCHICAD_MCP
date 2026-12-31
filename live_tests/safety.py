@@ -20,6 +20,7 @@ READ_TAPIR = frozenset({
     "GetIFCTypeOfElements", "GetAllProperties", "GetPropertyValuesOfElements", "GetTypedPropertyValuesOfElements",
     "GetAddOnVersion", "GetLayers", "GetDatabases", "GetDatabaseIdFromNavigatorItemId",
     "GetSubelementsOfHierarchicalElements", "Get3DBoundingBoxes", "GetComposites", "GetDimensionData",
+    "GetCategoryValuesOfElements",
 })
 READ_OFFICIAL = frozenset({
     "API.GetPropertyIds", "API.GetPropertyValuesOfElements", "API.GetTypesOfElements",
