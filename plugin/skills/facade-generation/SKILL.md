@@ -12,16 +12,20 @@ description: Creates flat box panels (Morphs) on one side of a straight Archicad
 
 # Facade panels (Archicad)
 
-Method: `references/facade-panels-archicad.md`.
+Method: `references/facade-panels-archicad.md`. Reply style: `references/reply-style-archicad.md`.
 
 ## Steps
 
-1. `archicad-connect` → `port`; get the wall GUID. These tools need Tapir 3.2.0 or later and refuse older or unreadable versions (a pre-release such as 3.2.0-beta counts as unreadable): according to the release notes and source code of Tapir, earlier versions turn a new Morph the opposite way, so panels land in the wrong place on walls in some directions (3.2.0 is tested live, 3.0.0 and 3.1.0 are not). If refused, relay the reason and the connected version, and ask the user to update Tapir.
-2. If the user brings a photo, agree panel width, height, gap and depth rhythm from it; state the result as numbers.
+1. `archicad-connect` → `port`; get the wall GUID. These tools need Tapir 3.2.0 or later (see 版本需求 below); if refused, relay the reason and the connected version and ask the user to update Tapir.
+2. Propose width, height, gap, depths and side as numbers (from a photo if given); ask once.
 3. `preview_facade_panels(port, wall_guid, panel_width_m, panel_height_m, gap_m, depths_m, side, face_offset_m, bottom_m, top_m, favorite_name, layer_index)`; `favorite_name` and `layer_index` if any.
-4. Show grid size, favorite, layer index, panel count, first panels and which side they face; confirm the side with the user. Relay `warning` if set. If `plan_omitted` is above 0, the preview lists only the first `plan_listed` rows: before asking for confirmation, tell the user `plan_total`, `plan_omitted` and the count of each size in `sizes`. Warn that duplicates added after the preview (or applying two previews of the same wall) are not refused (read `references/write-preview-archicad.md` section 重複套用不會被擋).
-5. After confirmation: `apply_facade_panels(port, plan_token)`. Apply takes only `port` and `plan_token`; to change a setting, preview again and get a new confirmation. If apply is refused, interrupted, or its result cannot be verified, read `references/write-preview-archicad.md` section 單次預覽與套用規則 and section 寫入中斷與結果不明.
-6. Report created count and failures; ask the user to check the model afterwards. When `note` gives a number of times to press Undo, relay it (every 100 panels are one undo step, so one Undo takes back only the last batch). Relay any warning in `note` too (`references/write-preview-archicad.md` section 分批寫入與復原).
+4. Brief preview: wall, number of new panels (nothing overwritten), grid and sizes, side they face (to be confirmed), face offset, favorite, layer index, and that openings are not cut. Relay `warning` if set. If `plan_omitted` is above 0, the preview lists only the first `plan_listed` rows: before asking for confirmation, tell the user `plan_total`, `plan_omitted` and the count of each size in `sizes`. Duplicates added later (or two previews of one wall) are not refused; say so (`references/write-preview-archicad.md` section 重複套用不會被擋). Panel rows on 「看明細」.
+5. After confirmation: `apply_facade_panels(port, plan_token)`. Only those two arguments; a changed setting needs a new preview and confirmation. If refused, interrupted or unverified, read `references/write-preview-archicad.md` sections 單次預覽與套用規則, 寫入中斷與結果不明.
+6. Report created count and failures; ask the user to check the model. Relay `note`: Undo presses (every 100 panels are one undo step, so one Undo takes back only the last batch) and warnings (`references/write-preview-archicad.md` 分批寫入與復原).
+
+## 版本需求
+
+Tools refuse older or unreadable Tapir versions (a pre-release such as 3.2.0-beta counts as unreadable): according to the release notes and source code of Tapir, earlier versions turn a new Morph the opposite way, so panels land in the wrong place on walls in some directions (3.2.0 is tested live, 3.0.0 and 3.1.0 are not).
 
 ## Never
 

@@ -121,7 +121,7 @@ def find_tall_walls_impl(gw: ArchicadGateway, port: int, story: str | int, min_h
         prop = ac.resolve_property(gw, port, wall_property)
         for w, cells in zip(walls, ac.property_values(gw, port, walls, [prop["guid"]], True, availability=True)):
             prop_vals[w] = ac.value_or_error(cells[0])
-    hits, unjudged, filtered_out = [], [], 0
+    hits, only_excluded, unjudged, filtered_out = [], [], [], 0
     for w in walls:
         d = wrows[w].get("details") or {}
         h = d.get("height")
@@ -136,18 +136,21 @@ def find_tall_walls_impl(gw: ArchicadGateway, port: int, story: str | int, min_h
             continue
         names = wall_zones.get(w, [])
         bad = [n for n in names if exclude_zone_keywords and keyword_hit(n, exclude_zone_keywords)]
-        if bad:
-            filtered_out += 1
-            continue
-        hits.append({"guid": w, "id": wrows[w].get("id"), "height_m": h, "value": prop_vals.get(w),
-                     "zones": names, "length_m": geo.wall_length(d)})
+        kept = [n for n in names if n not in bad]
+        row = {"guid": w, "id": wrows[w].get("id"), "height_m": h, "value": prop_vals.get(w),
+               "zones": kept, "excluded_zones": bad, "length_m": geo.wall_length(d)}
+        (only_excluded if bad and not kept else hits).append(row)
     zones_hit = sorted({n for h in hits for n in h["zones"]})
     return {"story": {"index": idx, "name": st.get("name")}, "min_height_m": min_height_m, "walls": hits,
+            "walls_only_excluded_zones": only_excluded,
+            "removed_zones": sorted({n for h in hits + only_excluded for n in h["excluded_zones"]}),
             "warnings": ac.zone_layer_warnings(gw, port, idx) + ac.unreadable_warning(
                 [prop_vals[w] for w in unjudged], "walls that are tall enough", wall_property or "",
                 "The keywords could not be checked; these walls are in property_unreadable, not in walls."),
             "zones": zones_hit, "filtered_out": filtered_out, "property_unreadable": unjudged, "unreadable": wbad,
-            "note": "Height is the wall's own height setting; walls linked to a top story report their computed height. "
+            "note": "Zones matching exclude_zone_keywords are only taken out of the zone lists (excluded_zones); the "
+                    "wall stays. walls_only_excluded_zones lists the walls whose adjacent zones all matched. "
+                    "Height is the wall's own height setting; walls linked to a top story report their computed height. "
                     "Use highlight_elements_by_value or the GUIDs to mark them."}
 
 
@@ -306,8 +309,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
     def find_tall_walls(port: int, story: str, min_height_m: float = 6.0, wall_keywords: list[str] | None = None,
                         wall_property: str | None = None, exclude_zone_keywords: list[str] | None = None) -> dict:
         """Walls of one story at least min_height_m high, optionally only those whose Element ID (or wall_property
-        value) matches wall_keywords, dropping walls that bound zones matching exclude_zone_keywords; lists the
-        zones they bound. Read-only."""
+        value) matches wall_keywords; lists the zones they bound. Zones matching exclude_zone_keywords are taken out
+        of those lists, not the wall; walls bounding only such zones are in walls_only_excluded_zones. Read-only."""
         return find_tall_walls_impl(gateway_provider(), port, story, min_height_m, wall_keywords, wall_property,
                                     exclude_zone_keywords)
 

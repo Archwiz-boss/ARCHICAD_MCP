@@ -67,11 +67,11 @@
 
 第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 測過第十輪的 2 支、第十一輪的 14 支（其中牆厚標註 2 支在第十二輪重測），第十三、十四輪的抽測，以及第十五輪的案例。抽測與第十五輪只確認下面列出的情境，不等於每支工具都在 3.2.0 完整重測。
 
-### 通過（44 支）
+### 通過（42 支）
 
 讀取結果與已知答案一致，或寫入後讀回正確：
 
-`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_beams`、`check_wall_orientation`、`get_green_material_info`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`、`preview_place_views`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`、`check_zone_area_definitions`、`check_detectors_by_zone`、`list_building_materials`、`get_attribute_folders`、`get_classification_tree`、`get_grids`、`preview_zone_heights`、`apply_zone_heights`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_wall_sections`、`apply_wall_sections`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`apply_place_views`、`get_layout_book`、`list_views`
+`list_archicad_instances`、`find_elements`、`list_layers`、`check_collisions`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_beams`、`check_wall_orientation`、`get_green_material_info`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`highlight_elements_by_value`、`clear_highlight`、`preview_place_views`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`、`check_zone_area_definitions`、`check_detectors_by_zone`、`list_building_materials`、`get_attribute_folders`、`get_classification_tree`、`get_grids`、`preview_zone_heights`、`apply_zone_heights`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`preview_wall_sections`、`apply_wall_sections`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`apply_place_views`、`get_layout_book`、`list_views`
 
 有些情境沒有測到：
 
@@ -87,7 +87,7 @@
 - 依類型列出元件的工具，需要平面圖或 3D 視窗在前景；前景是其他視窗時會停止並提示。
 - `get_curtain_wall_panels`：只測單段直線的帷幕牆，沒有測多段或弧形帷幕牆。
 - `check_wall_orientation`：真實樓層的結果沒有逐一核對。
-- `get_zone_takeoff`：用關鍵字排除重疊 Zone 中的一個，只用模擬名稱測過。真實模型裡每一對的兩個 Zone 名稱相同，關鍵字無法只排除其中一個，要先在 Archicad 改名或刪除。真實樓層的結果沒有逐一核對。
+- 逐區算量：用關鍵字排除重疊 Zone 中的一個，只用模擬名稱測過。真實模型裡每一對的兩個 Zone 名稱相同，關鍵字無法只排除其中一個，要先在 Archicad 改名或刪除。真實樓層的結果沒有逐一核對。
 
 下列工具仍標為通過，但有些行為是在實機測試之後才改的，或實機沒有遇到，**這些部分只有離線測試**：
 
@@ -98,21 +98,21 @@
 - `count_openings_by_zone`：天窗的各 Zone 數量，以及沒有 ID 或圖庫元件名稱的門窗分組。
 - `get_green_material_info`：整列讀取失敗的元件改計入「資料不明」；部分欄位讀不到時的合併。
 - `highlight_elements_by_value`：輸入的文字剛好等於圖例「其他」那一列時，分開顯示。
-- `count_openings_by_zone`、`get_zone_takeoff`：關聯資料或元件清單的 GUID 大小寫不同時，仍視為同一個元件。兩側同一個 Zone 的開口清單超過 300 筆時截短。
-- `get_zone_takeoff`：同一道牆另有開口缺少 Zone 關係時，相關工項留空。
-- `get_zone_takeoff` 的別層開口清單：開口的始位樓層是別層，但 Archicad 仍把它關聯到這一層的 Zone；缺資料而無法判斷高度；讀不到 Zone 頂部標高時，改用底部偏移加高度，並以上方最近的樓層線或再加地板厚度為上限；清單需要的讀取失敗時回傳 null 與原因，主要結果照常回傳。
-- `get_zone_takeoff` 的警告：開口、Zone 或開口所在的牆讀不到，Zone 缺底部偏移，隱藏圖層的檢查失敗。
-- `get_zone_takeoff`、`get_wall_takeoff`：開口尺寸或 Zone 高度不是有限數值（例如 NaN）時視為缺值。
+- `count_openings_by_zone`、逐區算量：關聯資料或元件清單的 GUID 大小寫不同時，仍視為同一個元件。兩側同一個 Zone 的開口清單超過 300 筆時截短。
+- 逐區算量：同一道牆另有開口缺少 Zone 關係時，相關工項留空。
+- 逐區算量 的別層開口清單：開口的始位樓層是別層，但 Archicad 仍把它關聯到這一層的 Zone；缺資料而無法判斷高度；讀不到 Zone 頂部標高時，改用底部偏移加高度，並以上方最近的樓層線或再加地板厚度為上限；清單需要的讀取失敗時回傳 null 與原因，主要結果照常回傳。
+- 逐區算量 的警告：開口、Zone 或開口所在的牆讀不到，Zone 缺底部偏移，隱藏圖層的檢查失敗。
+- 逐區算量、隔間牆算量：開口尺寸或 Zone 高度不是有限數值（例如 NaN）時視為缺值。
 
-### 可執行，數值未核對（9 支）
+### 可執行，數值未核對（8 支）
 
 指令正常回應，但沒有獨立核對數值，或只核對了主要輸出的一部分。下面各支在第十五輪的唯讀案例都相符，列出的是還沒核對的部分：
 
-`get_version_support`、`get_model_summary`、`find_tall_walls`、`get_unused_attributes`、`get_mep_preference_tables`、`get_profile_preview`、`find_ifc_structural_candidates`、`get_library_part_usage`、`get_zone_contents`
+`get_version_support`、`get_model_summary`、`get_unused_attributes`、`get_mep_preference_tables`、`get_profile_preview`、`find_ifc_structural_candidates`、`get_library_part_usage`、`get_zone_contents`
 
 - `get_version_support`：回傳內建的版本表，不讀模型，不是實機讀值。
 - `get_model_summary`：案例只核對牆與 Zone 兩類的數量（6、5），其他類型沒有核對。
-- `find_tall_walls`：先前改過讀不到屬性時的處理。新舊版在實機比較過，有填值的結果相同；這次核對了牆的編號、高度與長度，但每道牆所在的 Zone 沒有核對。
+- 高牆索引：先前改過讀不到屬性時的處理。新舊版在實機比較過，有填值的結果相同；這次核對了牆的編號、高度與長度，但每道牆所在的 Zone 沒有核對。
 - `get_unused_attributes`：只核對一個人工建立的未使用圖層，其他屬性類型沒有核對。
 - `get_mep_preference_tables`：只核對一張管線表；風管、電纜架與無效列沒有核對。
 - `get_profile_preview`：圖檔和工具自己呼叫的官方 API 輸出一致，沒有和斷面編輯器的外觀核對。
@@ -120,7 +120,13 @@
 - `get_library_part_usage`：只核對已放置的物件；未使用的圖庫元件沒有核對。
 - `get_zone_contents`：只有一個 Zone 的一道牆，預期值也由同一個官方 API 讀出；家具、燈具等沒有核對。
 
-### 待重測（22 支）
+### 待重測（25 支）
+
+**高牆索引（1 支）。** `find_tall_walls`：改了排除房間的處理。命中排除關鍵字的 Zone 只從該牆的相鄰清單拿掉並列出，牆仍保留；相鄰 Zone 全部命中的牆另列一類。原本是可執行、數值未核對。只有離線測試。實機測試腳本的案例已更新，還沒跑過。
+
+**隔間牆算量（1 支）。** `get_wall_takeoff`：通過之後另外列出牆頂高過相鄰 Zone 頂部的牆，以及無法判斷的牆；始位樓層在別層、宿主是這道牆的門窗也扣除（原本漏扣）。只有離線測試。實機測試腳本已加上案例，還沒跑過。
+
+**逐區算量（1 支）。** `get_zone_takeoff`：通過之後加了選用的各室淨高（clear_heights_m）。內牆粉刷改用淨高、淨高以上的開口不扣，並另列沒給淨高的 Zone；沒給淨高時數值的算法不變。只有離線測試。實機測試腳本已加上給淨高的案例，還沒跑過。
 
 **粉刷代碼（3 支）。** `check_finish_codes`、`preview_finish_code_remap`、`apply_finish_code_remap`：通過之後改了代碼拆解與改號方式：`+` 串接視為多個代碼；字首與數字之間的一個空白算同一個代碼；改號改為每個代碼只換一次（原本連續遞補或互換的對照表會寫錯值）。只有離線測試。本頁先前各輪這 3 支的結果是舊做法。
 

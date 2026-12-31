@@ -12,12 +12,12 @@ description: Creates Archicad grids from user-given bay spacings; cannot read DW
 
 # Grid set-out (Archicad)
 
-Method: `domain/grid-setout-archicad.md`.
+Method: `domain/grid-setout-archicad.md`. Reply style: `domain/reply-style-archicad.md`.
 
 ## Steps
 
 1. `archicad-connect` → `port`; `get_grids(port)` to see existing grids.
-2. Ask for bay spacings in metres (x left to right, y bottom to top), origin, extension and labels. Default labels: vertical lines 1, 2, 3 … left to right; horizontal lines A, B, C … bottom to top, skipping I and O (after Z: AA, AB). Labels the user gives are used unchanged.
-3. `preview_create_grids(...)`; show lines with labels; warn if grids already exist. Duplicates added after the preview are not refused; warn the user before applying and ask them to check the model afterwards (read `domain/write-preview-archicad.md` section 重複套用不會被擋).
-4. After confirmation: `apply_create_grids(port, plan_token)`. Apply takes only `port` and `plan_token`; to change a setting, preview again and get a new confirmation. If apply is refused, interrupted, or its result cannot be verified, read `domain/write-preview-archicad.md` section 單次預覽與套用規則 and section 寫入中斷與結果不明.
+2. Ask once for missing bay spacings in metres (x left to right, y bottom to top); propose origin, extension and labels (defaults: domain 預設軸號; the user's labels unchanged).
+3. `preview_create_grids(...)`; brief preview: story (or that none is set), new lines per direction with spacings and labels, existing grid count (warn if any), and that labels are not written without `label_parameter`. Say that duplicates added after the preview are not refused; ask for a model check afterwards (`domain/write-preview-archicad.md` section 重複套用不會被擋). Each line on 「看明細」.
+4. After confirmation: `apply_create_grids(port, plan_token)`. Only those two arguments; a changed setting needs a new preview and confirmation. If refused, interrupted or unverified, read `domain/write-preview-archicad.md` sections 單次預覽與套用規則, 寫入中斷與結果不明.
 5. Report `created` and mismatches; if labels were not written, say so. If every line was refused or the result is unknown, relay `note`: check the model and the name of the step in Edit > Undo before pressing Undo.

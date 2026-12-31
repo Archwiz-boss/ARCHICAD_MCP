@@ -12,20 +12,20 @@ description: Aligns Archicad beam tops to structural slab tops or undersides. Wr
 
 # Beam top to structural slab (Archicad)
 
-Method: `references/beam-slab-alignment-archicad.md`.
+Method: `references/beam-slab-alignment-archicad.md`. Reply style: `references/reply-style-archicad.md`.
 
 ## Steps
 
 1. `archicad-connect` → `port`; resolve the story.
-2. Ask the user both questions; never choose for them. If they are unsure, call `preview_beam_slab_alignment(port, story)` alone and show `slab_groups` (slabs per layer and Structural Function).
+2. Ask both questions in one message; never choose for the user. To suggest, call `preview_beam_slab_alignment(port, story)` alone for `slab_groups`.
    - How are the slabs drawn? Up to the sides of the beam → `alignment="slab_top"` (beam top = slab top). Over the beam → `alignment="slab_bottom"` (beam top = slab underside).
    - What marks a structural slab? `structural_layers` (whole layer names, see `list_layers`), `load_bearing_only=true` (Structural Function), or both.
 3. `preview_beam_slab_alignment(port, story, alignment, structural_layers, load_bearing_only, target_slabs, max_gap_m, search_distance_m, beam_guids)`.
-4. Show `slab_filter` first: conditions, slabs matched, excluded, unreadable. Unreadable slabs are not used; say so. Then show each beam's old → new level, shift, slab, `slab_layer`, `basis` and warnings; `skipped` with reasons and warnings; `unchanged` with `unchanged_warnings`. If `slab_layer` is a finish layer, ask the user before going on.
+4. Brief preview: `slab_filter` (conditions, matched, excluded, unreadable; unreadable slabs are not used), beam count, alignment, slab layers, old → new levels (identical ones grouped), `skipped` with reasons, and every warning with its beams (`unchanged_warnings` included). Per beam shift, slab and `basis` on 「看明細」. If `slab_layer` is a finish layer, ask before going on.
 5. For every beam in `needs_decision` (slabs of different heights, or slabs at too few sample points), show the reason, the warning and all candidates (GUID, ID, layer, height, points) and let the user pick. Preview again with `target_slabs={beam GUID: slab GUID}`. Without a pick the beam is not written.
 6. Calibrate: pick one beam, preview with `beam_guids=[guid]`, show it, and after the user confirms apply with its `plan_token`; ask the user to check it in a section.
-7. After the user confirms the calibration: preview again for the full story and show it. After confirmation of that preview: `apply_beam_slab_alignment(port, plan_token)`. Apply takes only `port` and `plan_token`; to change a setting, preview again and get a new confirmation. If apply is refused, interrupted, or its result cannot be verified, read `references/write-preview-archicad.md` section 單次預覽與套用規則 and section 寫入中斷與結果不明.
-8. Report `success`, `write_failed`, `read_back_mismatch`, and the beams left in `needs_decision`. When `note` gives a number of times to press Undo, relay it (every 100 beams are one undo step, so one Undo takes back only the last batch). Relay any warning in `note` too (`references/write-preview-archicad.md` section 分批寫入與復原).
+7. After the user confirms the calibration: preview the full story again and show it. After confirmation of that preview: `apply_beam_slab_alignment(port, plan_token)`. Only those two arguments; a changed setting needs a new preview and confirmation. If refused, interrupted or unverified, read `references/write-preview-archicad.md` sections 單次預覽與套用規則, 寫入中斷與結果不明.
+8. Report `success`, `write_failed`, `read_back_mismatch`, and the beams left in `needs_decision`. Relay `note`: Undo presses (every 100 beams are one undo step, so one Undo takes back only the last batch) and warnings (`references/write-preview-archicad.md` 分批寫入與復原).
 
 ## Never
 
