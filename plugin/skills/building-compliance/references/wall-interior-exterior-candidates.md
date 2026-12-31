@@ -14,9 +14,9 @@ sources:
     resource: https://github.com/ENZYME-APD/tapir-archicad-automation
     title: "Tapir Add-On for Archicad"
 name: wall-interior-exterior-candidates
-description: "以 Zone 邊界關係判定 Archicad 牆的內牆／外牆候選：被兩個以上 Zone 界定為內牆候選、一個為外牆候選、沒有 Zone 界定另列。只產出候選、不翻轉牆。檢查牆內外側、外牆清單時讀這份。"
+description: "以 Zone 邊界關係判定 Archicad 牆的內牆／外牆／部分是外牆候選：兩側都有室內 Zone 為內牆候選、只有一側為外牆候選、只有一段單側的另列部分是外牆，陽台露台的 Zone 視為室外，沒有 Zone 界定另列。只產出候選、不翻轉牆。檢查牆內外側、外牆清單時讀這份。"
 metadata:
-  version: "1.2"
+  version: "1.3"
   created: "2026-12-21"
   updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
@@ -32,11 +32,13 @@ metadata:
 1. 取指定樓層的 Zone 與牆（以元素歸屬 story 判斷）。
 2. 對 Zone 批次讀取邊界關係（每批 50 個），取 `wallParts`：哪一段牆構成這個 Zone 的哪一條邊。
 3. 對每一段 `wallParts`，在該段牆的兩側各取幾個點，看哪一側落在 Zone 多邊形內，得到「牆 → 有 Zone 的側」：
-   - 兩側都有 Zone → **內牆候選**
+   - 名稱含「陽台、陽臺、露台、露臺」的 Zone 當成**室外**（本專案主人 2026-12-31 決定；可用 `outdoor_zone_keywords` 調整），不算任何一側；回報要列出哪些 Zone 被當成室外。
+   - 兩側都有室內 Zone → **內牆候選**
+   - 直牆兩側都有室內 Zone，但有一段只有一側有 → 另列**部分是外牆**，附對外長度與占牆長比例。連續長度未達 0.5 m 的不算（隔間牆在兩室之間留下的缺口；本專案自己的值，可用 `min_exterior_part_m` 調整）。兩側都沒有 Zone 的段落不計。缺起訖距離或判不出側別而算不出時，寫**無法判斷**。
    - 只有一側有 Zone，不論幾個 → **外牆候選**。一道外牆常跨過好幾個房間，只數 Zone 會誤判成內牆（AC28 實測）。
    - 0 個 → **無 Zone 界定**
 
-弧牆、多邊形牆判斷不出側別時，退回用 Zone 數量判斷，並列在 `side_not_determined`。長牆只有部分長度是內牆時，整道列為內牆候選。
+弧牆、多邊形牆判斷不出側別時，退回用室內 Zone 數量判斷，並列在 `side_not_determined`。只被室外 Zone 界定的牆（例如陽台外緣的女兒牆）另列 `only_outdoor_zones`。
 
 ## 路線選擇
 
@@ -61,7 +63,7 @@ metadata:
 | 上游（Revit）的步驟 | 本專案（Archicad）現況 | 差異的原因 | 說明 |
 |---|---|---|---|
 | 目的：查出內外方向顛倒的牆（影響 Exterior／Interior 面標記、飾面錯側、容積邊界判斷） | `unsupported` | 還沒做 | 本條目只分內外牆候選，不檢查牆的方向。「沒有列出問題」不代表方向正確。 |
-| Step 1 `classify_walls(level)`：逐樓層區分內牆與外牆 | `approximate` | 刻意改（走上游 Archicad 邊界建議的路線，細項見下三列） | `check_wall_orientation` 逐樓層執行。 |
+| Step 1 `classify_walls(level)`：逐樓層區分內牆與外牆 | `approximate` | 刻意改（走上游 Archicad 邊界建議的路線，細項見下三列） | `check_wall_orientation` 逐樓層執行。上游分內、外兩類；本專案另分「部分是外牆」，並把陽台、露台的 Zone 當室外，因為長牆常一段對室內一段對室外、陽台與室內之間的牆是外牆（主人決定）。 |
 | 判斷：牆的 Function 參數 | `unsupported` | 原因不明 | Archicad 元件有可設定的 Position（室內／室外），不是軟體沒有（[Graphisoft 說明](https://help.graphisoft.com/AC/27/INT/_AC27_Help/121_IFC/121_IFC-3.htm)）；本工具沒有讀它。 |
 | 判斷：牆是否接觸建築外皮 | `approximate` | 刻意改（上游 Archicad 邊界建議走 Zone 的 `wallParts` 關係） | 改用 Zone 在牆的哪一側；沒放 Zone 的區域判不出來。 |
 | 判斷：牆的類型名稱 | `unsupported` | 原因不明 | Archicad 沒有牆類型；也沒有改用複合結構名稱等屬性。 |

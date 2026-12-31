@@ -51,7 +51,7 @@
 
 ## 2. Clone 本 repo 並準備環境（建議）
 
-Archwiz Bridge 不只是 MCP server（75 支工具），還包含 `domain/`（55 份建築作業 SOP）、`.claude/skills/`（45 支 AI 工作流）、`principles/`（原則與能力邊界）以及現成的 `.mcp.json`。**建議把整個 repo clone 到本機使用**，AI 才能讀到完整的方法與 skill；若只用 `uvx` 啟動，AI 只看得到 MCP 工具，讀不到 `domain/` 與 `skills/`。
+Archwiz Bridge 不只是 MCP server（76 支工具），還包含 `domain/`（55 份建築作業 SOP）、`.claude/skills/`（45 支 AI 工作流）、`principles/`（原則與能力邊界）以及現成的 `.mcp.json`。**建議把整個 repo clone 到本機使用**，AI 才能讀到完整的方法與 skill；若只用 `uvx` 啟動，AI 只看得到 MCP 工具，讀不到 `domain/` 與 `skills/`。
 
 ```bash
 git clone https://github.com/Archwiz-boss/ARCHICAD_MCP.git
@@ -153,7 +153,7 @@ claude mcp add archwiz-bridge -- uv --directory <repo> run archwiz-bridge
 
 ### 方式 B：免 clone 直接用 `uvx` 啟動（僅含 MCP 工具）
 
-如果只想在 Claude Desktop 或其他 client 快速試用 75 支工具、暫時不需要本機的 `domain/` SOP 與 `.claude/skills/`，可以用 `uvx` 直接從 GitHub 啟動。電腦上仍要有 Git 與 uv。`--with ezdxf` 會加裝讀取 DXF 的套件，供 `read_dxf_*` 這 3 支工具使用；用不到可以拿掉，下載量會小很多：
+如果只想在 Claude Desktop 或其他 client 快速試用 76 支工具、暫時不需要本機的 `domain/` SOP 與 `.claude/skills/`，可以用 `uvx` 直接從 GitHub 啟動。電腦上仍要有 Git 與 uv。`--with ezdxf` 會加裝讀取 DXF 的套件，供 `read_dxf_*` 這 3 支工具使用；用不到可以拿掉，下載量會小很多：
 
 ```json
 {
