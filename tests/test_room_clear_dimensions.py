@@ -346,6 +346,27 @@ def test_a_wall_outside_the_zone_has_to_belong_to_the_room(gw, gap, listed, clea
     assert p["summary"]["zones_without_boundary_data"] == (0 if listed else 1)
 
 
+@pytest.mark.parametrize("listed", [(11, 13, 14), (11, 12, 13, 14)])
+def test_a_wall_in_the_room_counts_only_when_archicad_lists_it(gw, listed):
+    """The next room's wall reaches 20 mm into the open side, and the west wall stands 20 mm back: together 4 m, the
+    size of the Zone, so the value alone shows nothing."""
+    add_wall(gw, 12, "E", (3.98, 0), (3.98, 3), 0.2, -1)
+    add_wall(gw, 14, "W", (-0.02, 3), (-0.02, 0), 0.2, -1)
+    borders(gw, *listed)
+    p = preview(gw)
+    if 12 in listed:
+        assert sizes(p) == {"X": 4.0, "Y": 3.0}
+    else:
+        assert sizes(p) == {"Y": 3.0} and reasons(p) == [
+            ("X", "Wall E: stands in the room, but Archicad does not list it as a boundary of this Zone")]
+
+
+def test_a_column_in_the_room_needs_no_list(gw):
+    add_column(gw, 41, "C1", square(3.0, 1.5))
+    borders(gw, 11, 12, 13, 14)
+    assert sizes(preview(gw)) == {"X": 2.8, "Y": 3.0}
+
+
 @pytest.mark.parametrize("listed", [None, (21, 22, 23, 24)])
 def test_gap_between_finish_wall_and_the_wall_behind(gw, listed):
     finishes(gw)

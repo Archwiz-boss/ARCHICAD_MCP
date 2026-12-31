@@ -256,9 +256,9 @@ def _first_face(o, u, bodies, zone_edges, structure: bool, related: set | None
                 ) -> tuple[dict | None, tuple | None, str | None, float, str | None]:
     """The first body on a ray: (body, edge, why it cannot be used, distance of the Zone edge, finish wall in front).
 
-    A body counts only when it is shown to belong to this room: it stands inside the Zone, or Archicad lists the wall
-    among those that border the Zone (related), or, for a column and for a Zone without such a list, it touches the
-    Zone edge. Behind a finish wall it has to touch that wall."""
+    A body counts only when it is shown to belong to this room. Where Archicad lists the walls that border the Zone
+    (related), a wall has to be on that list, even when it stands inside the Zone: it could reach in from the next room.
+    A column, and any wall of a Zone without such a list, has to stand inside the Zone or touch its edge. Behind a finish wall it has to touch that wall."""
     edge_at = _crossings(o, u, zone_edges)[0][0]
     hits = []
     for body in bodies:
@@ -277,9 +277,11 @@ def _first_face(o, u, bodies, zone_edges, structure: bool, related: set | None
             if t > back + CONTACT_M:
                 return body, None, (f"{name}, {(t - back) * 1000:.0f} mm behind Wall {front['id']}: there is a gap behind "
                                     "the finish wall, so what is behind it is not known"), edge_at, front["id"]
-        elif t >= edge_at - SAME_M and not (
-                body["guid"].lower() in related if related is not None and body["type"] == "Wall"
-                else t <= edge_at + CONTACT_M):
+        elif not (body["guid"].lower() in related if related is not None and body["type"] == "Wall"
+                  else t <= edge_at + CONTACT_M):
+            if t < edge_at - SAME_M:
+                return body, None, (f"{name}: stands in the room, but Archicad does not list it as a boundary of this "
+                                    "Zone"), edge_at, None
             return body, None, (f"{name}, {(t - edge_at) * 1000:.0f} mm outside the Zone: not shown to be a boundary of "
                                 "this room (open side, or a wall of another room)"), edge_at, None
         if structure and body["finish"]:
