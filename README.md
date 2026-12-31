@@ -23,7 +23,7 @@
 
 Archwiz Bridge 是供 Graphisoft® Archicad® 軟體使用的開源 MCP 伺服器，讓 AI 在 Archicad 裡完成具體的建築工作流。本專案是 [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) 的 Archicad 對應版：同樣用「domain SOP + skill + 具名工具」三層，把建築師的作業方法交給 AI 執行。
 
-> **狀態：0.20.0，所有批次完成，Archicad 28 部分工具通過實機測試。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（加上批次寫入閘門與官方 API 補充工具，共 75 支工具）已完成。Archicad 28（Windows）有 44 支通過，9 支可以執行但數值未核對，22 支待重測。待重測的是：外部開口（`get_exterior_openings_by_zone`），加上依開啟方式套用自然排煙係數的選項，只有離線測試；工作圖表格（預覽與套用），實機上文字低一格，已改為指定文字錨點，修正後只有離線測試；批次寫入（`preview_command_batch`、`apply_command_batch`），改了套用方式與新元件樓層規則後，實機案例因比對腳本出錯沒有跑到套用；步行距離（`check_walking_distance`），實機案例只有一扇門，沒有測到阻斷未指定的單側外門；粉刷代碼（`check_finish_codes`、`preview_finish_code_remap`、`apply_finish_code_remap`），改了 `+` 串接、含空白代碼的拆解與改號方式，只有離線測試；建立軸線（`preview_create_grids`、`apply_create_grids`），預設字母改為略過 I、O 並在 Z 之後接 AA，只有離線測試；門窗編號重複（`check_duplicate_marks`），改了編號正規化與判定方式，只有離線測試；Zone 重新編號（預覽與套用），指定自訂號碼屬性時誤讀內建號碼，已改為讀實際寫入的屬性，修正後只有離線測試；綠建材寫入（預覽與套用），沒給效期或把判定日期設在過去時沒有擋下過期標章，已修正，修正後只有離線測試；文字批次修改（預覽與套用），沒給樓層時會處理圖冊或工作圖的文字，已改為只處理模型文字，修正後只有離線測試；讀 DXF 柱外框（`read_dxf_columns`），沒有封閉或不是直角的四點折線會當成矩形柱，已改為不認，修正後只有離線測試；梁頂對齊樓板（`preview_beam_slab_alignment`、`apply_beam_slab_alignment`），實測後改寫了對齊方式、結構樓板篩選與取樣，只有離線測試；停車位檢查（`check_parking_spaces`），無障礙車位的長度改用自己的預設值 6.0 m（原本和一般車位共用 5.5 m），只有離線測試。寫入工具的套用只交連接埠與預覽憑證（`plan_token`），上列待重測以外的已用 Tapir 3.2.0 重測通過，每支只測一組小型案例，這次沒有測復原。牆厚標註（預覽與套用）在複合牆上標到的是核心厚度，不是總厚；預覽會標出複合牆與預期的標註值，套用後讀回數字核對，數字不同或無法核對都不算成功，已用 Tapir 3.2.0 重測通過，其中讀回數字不同與讀取失敗的處理只有離線測試。2026-12-30 重測的案例用 Tapir 3.2.0；其他工具的完整實測多用 Tapir 3.0.0，3.2.0 只抽測過。踢腳、粉刷算量（`get_zone_takeoff`）與隔間牆算量（`get_wall_takeoff`）改版後已重測，和手算相符；讀取失敗與缺資料時的處理只有離線測試。Archicad 25、26、27、29 與 macOS 只跑過離線測試。逐支結果見 [docs/version-support.md](docs/version-support.md)。
+> **狀態：0.20.0，所有批次完成，Archicad 28 部分工具通過實機測試。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（加上批次寫入閘門與官方 API 補充工具，共 75 支工具）已完成。Archicad 28（Windows）有 41 支通過，9 支可以執行但數值未核對，25 支待重測。待重測的是：外部開口（`get_exterior_openings_by_zone`），加上依開啟方式套用自然排煙係數的選項，只有離線測試；工作圖表格（預覽與套用），實機上文字低一格，已改為指定文字錨點，修正後只有離線測試；批次寫入（`preview_command_batch`、`apply_command_batch`），改了套用方式與新元件樓層規則後，實機案例因比對腳本出錯沒有跑到套用；步行距離（`check_walking_distance`），實機案例只有一扇門，沒有測到阻斷未指定的單側外門；粉刷代碼（`check_finish_codes`、`preview_finish_code_remap`、`apply_finish_code_remap`），改了 `+` 串接、含空白代碼的拆解與改號方式，只有離線測試；建立軸線（`preview_create_grids`、`apply_create_grids`），預設字母改為略過 I、O 並在 Z 之後接 AA，只有離線測試；門窗編號重複（`check_duplicate_marks`），改了編號正規化與判定方式，只有離線測試；Zone 重新編號（預覽與套用），指定自訂號碼屬性時誤讀內建號碼，已改為讀實際寫入的屬性，修正後只有離線測試；綠建材寫入（預覽與套用），沒給效期或把判定日期設在過去時沒有擋下過期標章，已修正，修正後只有離線測試；文字批次修改（預覽與套用），沒給樓層時會處理圖冊或工作圖的文字，已改為只處理模型文字，修正後只有離線測試；讀 DXF 柱外框（`read_dxf_columns`），沒有封閉或不是直角的四點折線會當成矩形柱，已改為不認，修正後只有離線測試；讀 DXF 梁與建梁（`read_dxf_beams`、`preview_create_beams`、`apply_create_beams`），加上雙線配對、梁號對尺寸表與每支梁自己的斷面，只有離線測試；梁頂對齊樓板（`preview_beam_slab_alignment`、`apply_beam_slab_alignment`），實測後改寫了對齊方式、結構樓板篩選與取樣，只有離線測試；停車位檢查（`check_parking_spaces`），無障礙車位的長度改用自己的預設值 6.0 m（原本和一般車位共用 5.5 m），只有離線測試。寫入工具的套用只交連接埠與預覽憑證（`plan_token`），上列待重測以外的已用 Tapir 3.2.0 重測通過，每支只測一組小型案例，這次沒有測復原。牆厚標註（預覽與套用）在複合牆上標到的是核心厚度，不是總厚；預覽會標出複合牆與預期的標註值，套用後讀回數字核對，數字不同或無法核對都不算成功，已用 Tapir 3.2.0 重測通過，其中讀回數字不同與讀取失敗的處理只有離線測試。2026-12-30 重測的案例用 Tapir 3.2.0；其他工具的完整實測多用 Tapir 3.0.0，3.2.0 只抽測過。踢腳、粉刷算量（`get_zone_takeoff`）與隔間牆算量（`get_wall_takeoff`）改版後已重測，和手算相符；讀取失敗與缺資料時的處理只有離線測試。Archicad 25、26、27、29 與 macOS 只跑過離線測試。逐支結果見 [docs/version-support.md](docs/version-support.md)。
 
 ## 架構
 
@@ -177,10 +177,10 @@ Tapir 安裝程式、各 client 設定檔位置、macOS、DXF 選用套件與疑
 | `apply_table_worksheet` | **write** | 依確認過的預覽建立工作圖表格 | `excel-to-legend` |
 | `read_dxf_layers` | read | 本機 DXF 的圖層、實體數量與單位 | `dwg-column-import`, `dwg-beam-import` |
 | `read_dxf_columns` | read | DXF 圖層中的柱外框、尺寸、旋轉與柱號 | `dwg-column-import` |
-| `read_dxf_beams` | read | DXF 圖層中的梁軸線 | `dwg-beam-import` |
+| `read_dxf_beams` | read | DXF 圖層中的梁軸線；雙線可配成中心線與梁寬，梁號可對尺寸表 | `dwg-beam-import` |
 | `preview_create_columns` | read | 預覽建立柱 | `dwg-column-import` |
 | `apply_create_columns` | **write** | 依確認過的預覽建立柱，讀回斷面、高度與位置核對 | `dwg-column-import` |
-| `preview_create_beams` | read | 預覽建立梁 | `dwg-beam-import` |
+| `preview_create_beams` | read | 預覽建立梁，列出每種梁號的尺寸與支數 | `dwg-beam-import` |
 | `apply_create_beams` | **write** | 依確認過的預覽建立梁，讀回斷面與軸線核對 | `dwg-beam-import` |
 | `preview_command_batch` | visual | 批次寫入試跑：Archicad 執行後還原，列出舊值、新值與回應 | `guarded-batch-write` |
 | `apply_command_batch` | **write** | 依確認過的預覽以單一復原步驟寫入並讀回，刪除需明確核准 | `guarded-batch-write` |

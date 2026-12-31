@@ -274,7 +274,7 @@ def scenario(report, name):
 
 
 def assert_matches(row):
-    if row["id"] == "read_dxf_columns" and find_spec("ezdxf") is None:  # an optional package, not installed in CI
+    if row["id"].startswith("read_dxf_") and find_spec("ezdxf") is None:  # an optional package, not installed in CI
         assert row["status"] == SKIPPED and "ezdxf" in row["reason"], row
     else:
         assert row["status"] == MATCH, row

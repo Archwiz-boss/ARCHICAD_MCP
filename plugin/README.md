@@ -27,7 +27,7 @@ See the [privacy notice](https://mcp.archwiz.net/privacy.html) for details.
 
 ## Test coverage
 
-On Archicad 28 for Windows, 44 of 75 tools passed live testing, 9 ran with output values still to be checked, and 22 need retesting. Coverage for Archicad 25, 26, 27 and 29 and for macOS is limited to offline tests. This plugin was trial-installed in Claude Code on Windows without connecting to Archicad. It has not been tried in Cowork or on macOS.
+On Archicad 28 for Windows, 41 of 75 tools passed live testing, 9 ran with output values still to be checked, and 25 need retesting. Coverage for Archicad 25, 26, 27 and 29 and for macOS is limited to offline tests. This plugin was trial-installed in Claude Code on Windows without connecting to Archicad. It has not been tried in Cowork or on macOS.
 
 ## License, attribution and support
 
@@ -43,4 +43,4 @@ Archwiz Bridge 是供 Archicad 使用的開源工作流程外掛，內含 75 支
 
 使用前請開啟 Archicad 專案，安裝 Tapir 3.0.0 以上版本（立面板需 3.2.0 以上）、`uv` 與 Python 3.12 至 3.14。外掛不會自動下載 Python。連不上伺服器時，先執行 `uv --version` 確認 `uv` 已安裝。Claude Code 與 Cowork 可啟動本機 MCP 伺服器，一般 Claude 聊天無法使用這些本機工具。首次啟動需要時由 `uv` 從 PyPI 下載鎖定套件。伺服器預設只連本機 Archicad，沒有遙測。代理伺服器、`--host`、DXF 字型快取與資料流向請見 [隱私權說明](https://mcp.archwiz.net/privacy.html)。
 
-Archicad 28（Windows）實機測試有 44 支通過，9 支可以執行但數值未核對，22 支待重測。Archicad 25、26、27、29 與 macOS 只有離線測試。這個外掛已在 Windows 的 Claude Code 離線試裝（未連 Archicad）；Cowork 與 macOS 尚未試裝。
+Archicad 28（Windows）實機測試有 41 支通過，9 支可以執行但數值未核對，25 支待重測。Archicad 25、26、27、29 與 macOS 只有離線測試。這個外掛已在 Windows 的 Claude Code 離線試裝（未連 Archicad）；Cowork 與 macOS 尚未試裝。
