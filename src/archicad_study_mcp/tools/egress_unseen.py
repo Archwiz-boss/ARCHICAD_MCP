@@ -6,6 +6,7 @@ Method and limits: domain/walking-distance-archicad.md."""
 
 from __future__ import annotations
 
+import heapq
 import math
 from collections import Counter
 from typing import Callable, Iterable
@@ -15,9 +16,10 @@ from archicad_study_mcp.tools.egress_routes import Line, _in_the_way, _within
 from archicad_study_mcp.tools.egress_space import Sight, Space, distance, inside
 from archicad_study_mcp.tools.openings import keyword_hit
 
-DEEP = 0.02  # a route that gets no further than this past a wall line or into a wall only touches it
-ON_IT = 0.002  # the same for where a route starts: closer than this it starts on the wall line, on neither side
-CLEAR = DEEP / 2  # a route is taken this far clear of the corners it turns at: a wall often starts there or runs by
+ASIDE = 0.02  # a route only brushes a wall if people get past the wall no further than this from the route
+GRID = ASIDE / 8  # the way past is looked for in steps of this size
+ON_IT = 0.002  # a point this near the face of a wall is on the wall, on neither side of it
+CLEAR = 0.001  # a route is taken this far clear of the corners it turns at: a wall often starts there or runs by
 SNAP = 0.05  # a wall that ends this near the edge of the floor ends at it
 CHANGE = 0.05  # a wall between two routes counts if it makes the repeated length this much shorter
 THIN = 1.0  # a wall known by its 3D box only is taken as a line along it if the box is no wider than this
@@ -46,6 +48,7 @@ class UnseenWall:
         self.line, self.ring = line, ring
         self.openings: list[Opening] = []
         self.origin = (0.0, 0.0)
+        self.plugs: list = []  # gaps between the ends of the wall and the edge of the floor, too narrow to count
         self._doors = doors  # reads the doors that are part of the wall itself; asked only if a route meets it
 
     @property
@@ -65,6 +68,7 @@ class UnseenWall:
             self.line = points
             pieces = list(zip(points, points[1:]))
         self.pieces = [(a, b) for a, b in pieces if math.dist(a, b) > 1e-6]
+        self._sides()
         xs, ys = [x for p in self.pieces for x, _ in p], [y for p in self.pieces for _, y in p]
         self.bounds = min(xs), min(ys), max(xs), max(ys)
         self.bulge = max(distance(p, self.line[0], self.line[-1]) for p in self.line) if self.kind == "curved_wall" else 0
@@ -101,33 +105,111 @@ class UnseenWall:
         placed on the chord."""
         return 2 * self.bulge + self.thickness + way.width
 
-    def stops(self, route: Line, cuts: list) -> bool:
-        """Whether a route that crosses the pieces at these distances from its start goes through the wall anywhere but
-        at a doorway."""
-        def deepest(low: float, high: float) -> tuple:
-            places = [low, (low + high) / 2, high, *(s for s in route.at if low < s < high)]
-            return max((self.off(p), p) for p in map(route.point, places))
-
-        cuts = [0.0, *sorted(cuts), route.length]
-        while len(cuts) > 2:  # where it only gets to the wall, or a hair past it, it does not cross it
-            shallow = next((n for n, (low, high) in enumerate(zip(cuts, cuts[1:])) if deepest(low, high)[0] <= (DEEP if n else ON_IT)), None)
-            if shallow is None:
-                break
-            del cuts[max(shallow, 1):min(shallow + 2, len(cuts) - 1)]
+    def _sides(self) -> None:
+        """Closed walks along the faces, each with the open side on the left: once round the wall. Along a line that is
+        out on one side and back on the other; one that closes on itself has an inside and an outside."""
+        points = [self.pieces[0][0], *(b for _, b in self.pieces)]
         if self.ring:
-            parts = [part for part in zip(cuts, cuts[1:]) if inside(*deepest(*part)[1], self.ring)]
+            turn = sum(a[0] * b[1] - b[0] * a[1] for a, b in self.pieces)
+            walks = [points if turn < 0 else points[::-1]]
+        elif len(points) > 3 and math.dist(points[0], points[-1]) < SNAP:
+            walks = [points, points[::-1]]
         else:
-            parts = [(s, s) for s in cuts[1:-1]]
-        if not parts:
-            return False
+            walks = [points + points[-2::-1]]
+        self.walks = [Line(walk) for walk in walks]
+        self.starts = [0.0]
+        for a, b in self.pieces:
+            self.starts.append(self.starts[-1] + math.dist(a, b))
+
+    def faces(self, piece: int, at: tuple, leftwards: bool) -> list:
+        """Where a route that crosses a piece at a point meets the faces: (walk, how far along it), for a line first the
+        side it comes from, then the other. leftwards: it gets to the left of the piece."""
+        along, whole = self.starts[piece] + math.dist(self.pieces[piece][0], at), self.starts[-1]
+        if self.ring:
+            forward = self.walks[0].points[0] == self.pieces[0][0] and self.walks[0].points[1] == self.pieces[0][1]
+            return [(0, along if forward else whole - along)]
+        left, right = ((0, along), (1, whole - along)) if len(self.walks) == 2 else ((0, along), (0, 2 * whole - along))
+        return [right, left] if leftwards else [left, right]
+
+    def corner(self, at: tuple) -> tuple:
+        """The place on the faces of a corner or an end of the wall. A route through the gap there (plugs) meets it."""
+        n, p = min(((n, p) for n, piece in enumerate(self.pieces) for p in piece), key=lambda item: math.dist(item[1], at))
+        return self.faces(n, p, True)[0]
+
+    def way_past(self, route: Line, one: tuple, two: tuple) -> float | None:
+        """The length of the walk along the faces from where a route first meets the wall to where it leaves it, each
+        given as (distance along the route, walk, distance along that), if it stays within ASIDE of the route. How
+        thick the wall is makes no difference: from the middle of a wall the walk leads round one of its ends."""
+        (t0, walk, s0), (t1, other, s1) = one, two
+        if walk != other:
+            return None
+        line = self.walks[walk]
+        for on in (1, -1):
+            size = (on * (s1 - s0)) % line.length
+            corners = sorted((d, p) for p, s in zip(line.points[:-1], line.at)
+                             if 1e-9 < (d := (on * (s - s0)) % line.length) < size - 1e-9)
+            stops, near = [(0.0, route.point(t0)), *corners, (size, route.point(t1))], True
+            for (d0, p), (d1, q) in zip(stops, stops[1:]):
+                steps = max(1, math.ceil((d1 - d0) / ASIDE))
+                near = all(min(distance((p[0] + (q[0] - p[0]) * n / steps, p[1] + (q[1] - p[1]) * n / steps), a, b)
+                               for a, b in route.segments) <= ASIDE for n in range(1, steps + 1))
+                if not near:
+                    break
+            if near:
+                return size
+        return None
+
+    def stops(self, route: Line, met: list, free: Callable) -> bool:
+        """Whether a route that meets the faces at these places goes through the wall anywhere but at a doorway.
+        free(t0, t1, size): whether people get from one place on the route to another close beside it, by a way of about
+        this length."""
+        met = [(t, *face) for t, faces in sorted(met, key=lambda item: item[0]) for face in faces]
+        entries = range(0, len(met), 2)
+
+        def clear(t: float, to: float) -> float:
+            """A place on the route from t towards the next one where it meets the wall, clear of the wall if possible."""
+            best, most, step = t, -1.0, GRID / 4
+            while most < 2 * GRID and step < abs(to - t):
+                s = t + math.copysign(step, to - t)
+                if (off := self.off(route.point(s))) > most:
+                    best, most = s, off
+                step *= 1.5
+            return best if most > 0 else (t + to) / 2
+
+        def past(k: int, j: int, size: float) -> bool:
+            return free(clear(met[k][0], met[k - 1][0] if k else 0.0),
+                        clear(met[j][0], met[j + 1][0] if j + 1 < len(met) else route.length), size)
+
+        doors = set()  # the entry of every passage through a doorway
         for way in self.ways():
-            at = [route.at[n] + t * math.dist(a, b) for n, (a, b) in enumerate(route.segments)
-                  if (t := _meets(a, b, *way.line)) is not None]
-            for s in at:
-                part = min(parts, key=lambda part: max(part[0] - s, s - part[1]), default=None)
-                if part and max(part[0] - s, s - part[1]) <= self.near(way):
-                    parts.remove(part)
-        return bool(parts)
+            for n, (a, b) in enumerate(route.segments):
+                t = _meets(a, b, *way.line)
+                through = t is not None
+                if not through:  # close by its side: the way beside the route decides
+                    if (t := _brushes(a, b, *way.line)) is None:
+                        continue
+                at = route.at[n] + t * math.dist(a, b)
+
+                def off(k: int) -> float:
+                    return max(met[k][0] - at, at - (met[k + 1][0] if k + 1 < len(met) else route.length))
+
+                k = min((k for k in entries if k not in doors), key=off, default=None)
+                if k is not None and off(k) <= self.near(way) and (
+                        through or k + 1 < len(met) and past(k, k + 1, max(0.0, off(k)) + ASIDE)):
+                    doors.add(k)
+        reached = {0}
+        for k in entries:
+            if k not in reached:
+                continue
+            if k in doors:
+                reached.add(k + 2)
+            for j in reversed(range(k + 1, len(met), 2)):  # the furthest first: that settles it
+                if len(met) in reached:
+                    return False
+                if j + 1 not in reached and (size := self.way_past(route, met[k], met[j])) is not None and \
+                        past(k, j, size):
+                    reached.add(j + 1)
+        return not any(k >= len(met) for k in reached)
 
 
 def _named(wall: UnseenWall) -> dict:
@@ -146,6 +228,18 @@ def _meets(p: tuple, q: tuple, a: tuple, b: tuple) -> float | None:
     dx, dy, ex, ey = q[0] - p[0], q[1] - p[1], b[0] - a[0], b[1] - a[1]
     turn = dx * ey - dy * ex
     return max(0.0, min(1.0, ((a[0] - p[0]) * ey - (a[1] - p[1]) * ex) / turn)) if turn else None
+
+
+def _brushes(p: tuple, q: tuple, a: tuple, b: tuple) -> float | None:
+    """Where on p-q (as a fraction) it is nearest to a-b, which it does not cross, if that is within ASIDE."""
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    found = [(distance(p, a, b), 0.0), (distance(q, a, b), 1.0)]
+    for end in (a, b):
+        t = ((end[0] - p[0]) * dx + (end[1] - p[1]) * dy) / ((dx * dx + dy * dy) or 1.0)
+        if 0 < t < 1:
+            found.append((math.dist(end, (p[0] + dx * t, p[1] + dy * t)), t))
+    off, t = min(found)
+    return t if off <= ASIDE else None
 
 
 def _clear_of_corners(points: list) -> list:
@@ -170,6 +264,7 @@ class Unseen:
             wall.move(origin)
         self.origin = origin
         self.points: Counter = Counter()  # number of a wall -> the start points given up for it
+        self.edges: Sight | None = None  # what bounds the walkable floor
         self.barriers: list = []  # (number of a wall, its pieces that can stand between two routes)
         self.sight: Sight | None = None
         self._met: dict = {}
@@ -196,8 +291,11 @@ class Unseen:
         return None
 
     def holds(self, x: float, y: float) -> bool:
-        """Whether a point lies inside the body of a polygonal wall."""
-        return any(wall.ring and inside(x, y, wall.ring) for wall in self.placed)
+        """Whether a point lies in or on one of the walls."""
+        p = (x, y)
+        return any(wall.bounds[0] - ON_IT <= x <= wall.bounds[2] + ON_IT and
+                   wall.bounds[1] - ON_IT <= y <= wall.bounds[3] + ON_IT and
+                   (bool(wall.ring) and inside(x, y, wall.ring) or wall.off(p) <= ON_IT) for wall in self.placed)
 
     def met_by(self, line: Line, end: tuple | None = None) -> set:
         """The numbers of the walls a route goes through other than at a doorway. end: a point past its last one."""
@@ -210,12 +308,54 @@ class Unseen:
                 found = self._crossings(segment)
             elif (found := self._met.get(segment)) is None:
                 found = self._met[segment] = self._crossings(segment)
-            for number, t in found:
-                cuts.setdefault(number, []).append(route.at[n] + t * (route.at[n + 1] - route.at[n]))
-        return {number for number, at in cuts.items() if self.placed[number].stops(route, at)}
+            for number, t, faces in found:
+                cuts.setdefault(number, []).append((route.at[n] + t * (route.at[n + 1] - route.at[n]), faces))
+        return {number for number, met in cuts.items()
+                if self.placed[number].stops(route, met, lambda *way: self._way_beside(route, *way))}
+
+    def _way_beside(self, route: Line, s0: float, s1: float, size: float) -> bool:
+        """Whether a way leads from one place on a route to another within ASIDE of it that crosses no wall and no edge of
+        the floor. Looked for on a small grid; every step is checked, so no wall is too thin for it."""
+        p, q = route.point(s0), route.point(s1)
+        first, last = max(0.0, s0 - size - ASIDE), min(route.length, s1 + size + ASIDE)
+        part = [route.point(first), *(c for c, s in zip(route.points, route.at) if first < s < last), route.point(last)]
+        part = list(zip(part, part[1:]))
+        x0, x1 = min(p[0] for ab in part for p in ab) - ASIDE, max(p[0] for ab in part for p in ab) + ASIDE
+        y0, y1 = min(p[1] for ab in part for p in ab) - ASIDE, max(p[1] for ab in part for p in ab) + ASIDE
+        solid = [((x, y), (x + ex, y + ey)) for x, y, ex, ey in self.edges.around(x0, y0, x1, y1)] if self.edges else []
+        for wall in self.placed:
+            solid += [(a, b) for a, b in [*wall.less_doorways(wall.pieces), *wall.plugs]
+                      if min(a[0], b[0]) <= x1 and max(a[0], b[0]) >= x0 and min(a[1], b[1]) <= y1 and
+                      max(a[1], b[1]) >= y0]
+
+        def step(a: tuple, b: tuple) -> bool:
+            return all(_meets(a, b, c, d) is None for c, d in solid)
+
+        # The grid is turned a little, so that its points do not lie in line with the walls.
+        across, up = GRID * math.cos(0.3), GRID * math.sin(0.3)
+
+        def node(i: int, j: int) -> tuple:
+            return p[0] + i * across - j * up, p[1] + i * up + j * across
+
+        seen, todo = {(0, 0)}, [(math.dist(p, q), 0, 0)]
+        while todo:
+            _, i, j = heapq.heappop(todo)
+            here = node(i, j)
+            if math.dist(here, q) <= 1.5 * GRID and step(here, q):
+                return True
+            for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                other = i + di, j + dj
+                if other in seen:
+                    continue
+                there = node(*other)
+                if min(distance(there, a, b) for a, b in part) <= ASIDE and step(here, there):
+                    seen.add(other)
+                    heapq.heappush(todo, (math.dist(there, q), *other))
+        return False
 
     def close_to(self, space: Space) -> None:
         """Walls that stop a hair short of the edge of the floor are carried on to it."""
+        self.edges = space.outline
         for wall in self.placed:
             points = list(wall.ring or wall.line)
             for n in range(len(points)) if wall.ring else (0, len(points) - 1):
@@ -223,22 +363,33 @@ class Unseen:
                 near = [(distance((x, y), (ax, ay), (ax + ex, ay + ey)), ax, ay, ex, ey) for ax, ay, ex, ey in
                         space.outline.around(x - SNAP, y - SNAP, x + SNAP, y + SNAP)]
                 size, ax, ay, ex, ey = min(near, default=(math.inf,) * 5)
-                if not 1e-3 < size < SNAP:
+                if not 1e-9 < size < SNAP:
                     continue
                 t = max(0.0, min(1.0, ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey)))
                 edge = ax + ex * t, ay + ey * t
-                if space.free((x + edge[0]) / 2, (y + edge[1]) / 2):
-                    points[n] = edge
+                middle = (x + edge[0]) / 2, (y + edge[1]) / 2
+                if size < CLEAR:  # it does end there: the outline is drawn a hair outside the zones
+                    wall.plugs.append(((x, y), edge))
+                elif not space.free(*middle):
+                    continue
+                elif wall.ring and (inside(*middle, wall.ring) or wall.off(middle) < 1e-6):
+                    points[n] = edge  # the wall runs on past the edge: only what is on the floor counts
+                else:
+                    wall.plugs.append(((x, y), edge))
             wall.place(points)
 
     def _crossings(self, segment: tuple) -> list:
         (px, py), (qx, qy) = p, q = segment
         out = []
         for number, wall in enumerate(self.placed):
+            out += [(number, t, [wall.corner(a)] * 2) for a, b in wall.plugs if (t := _meets(p, q, a, b)) is not None]
             x0, y0, x1, y1 = wall.bounds
             if max(px, qx) < x0 or min(px, qx) > x1 or max(py, qy) < y0 or min(py, qy) > y1:
                 continue
-            out += [(number, t) for a, b in wall.pieces if (t := _meets(p, q, a, b)) is not None]
+            for n, (a, b) in enumerate(wall.pieces):
+                if (t := _meets(p, q, a, b)) is not None:
+                    at = px + (qx - px) * t, py + (qy - py) * t
+                    out.append((number, t, wall.faces(n, at, _side(q, a, b))))
         return out
 
     def stand_between(self, cells: Iterable, reach: float) -> None:

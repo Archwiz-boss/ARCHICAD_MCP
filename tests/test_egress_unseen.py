@@ -56,6 +56,116 @@ def test_a_wall_across_the_corridor_leaves_no_length(kind):
     assert any("unseen_walls.in_the_way" in w for w in out["warnings"])
 
 
+THICKNESSES = [0.005, 0.01, 0.02, 0.03, 0.039, 0.04, 0.05, 0.15]
+
+
+def body(p, *points):
+    """A polygonal wall with this outline."""
+    guid = p.wall(*points[0], *points[1])
+    p.m.elements[guid]["details"].update(geometryType="Polygonal", begThickness=0.0,
+                                         polygonOutline=[{"x": x, "y": y} for x, y in points])
+    return guid
+
+
+def slab(x0, y0, x1, y1, t):
+    """The outline of a wall of thickness t on the right of a line."""
+    size = math.dist((x0, y0), (x1, y1))
+    nx, ny = (y1 - y0) / size * t, (x0 - x1) / size * t
+    return (x0, y0), (x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1, y1)
+
+
+def shut(out, guid, zone="走廊"):
+    """No start point of the zone has a length, and the wall is named."""
+    r = repeated(out, zone)
+    return r["status"] == "undetermined" and r["points_with_two_stairs"] == 0 and \
+        [w["guid"] for w in r["unseen_walls_in_the_way"]] == [guid] and "max_repeated_m" not in str(r)
+
+
+@pytest.mark.parametrize("t", THICKNESSES)
+def test_how_thick_a_wall_across_the_corridor_is_does_not_matter(t):
+    p = corridor_plan()
+    guid = body(p, (0, 0), (t, 0), (t, 2), (0, 2))
+    out = p.run()
+    assert shut(out, guid) and any("unseen_walls.in_the_way" in w for w in out["warnings"])
+
+
+@pytest.mark.parametrize("t", THICKNESSES)
+@pytest.mark.parametrize("shape", ["slanted", "bent", "short"])
+def test_thin_walls_of_other_shapes_across_the_corridor(shape, t):
+    p = corridor_plan()
+    if shape == "slanted":  # its ends run on past the edges of the corridor
+        guid = body(p, *slab(-1.1, -0.1, 1.1, 2.1, t))
+    elif shape == "bent":  # up to the middle, 1.5 m along it, then up to the other edge
+        guid = body(p, (0, 0), (t, 0), (t, 1), (1.5 + t, 1), (1.5 + t, 2), (1.5, 2), (1.5, 1 + t), (0, 1 + t))
+    else:  # 1 cm short of both edges
+        guid = body(p, (0, 0.01), (t, 0.01), (t, 1.99), (0, 1.99))
+    out = p.run()
+    if shape == "bent":  # start points between the two arms reach both stairs through one arm each
+        assert repeated(out, "走廊")["points_with_two_stairs"] == 0
+    assert shut(out, guid)
+
+
+@pytest.mark.parametrize("t", THICKNESSES)
+def test_a_thin_wall_1_cm_short_of_the_corner_a_path_turns_at(t):
+    """A room opens onto the corridor over its whole width; the wall stands in the opening, 1 cm short of its corners,
+    round which paths to either stair turn."""
+    p = corridor_plan()
+    p.zone("房間", -1, -8, 1, 0)
+    guid = body(p, (-0.99, 0), (0.99, 0), (0.99, -t), (-0.99, -t))
+    out = p.run()
+    assert shut(out, guid, "房間") and repeated(out, "走廊")["status"] == "computed"
+
+
+@pytest.mark.parametrize("t", THICKNESSES)
+def test_a_path_through_the_door_of_a_thin_wall_counts(t):
+    p = Plan()
+    p.zone("西段", -10, 0, 0, 2)
+    p.zone("東段", t, 0, 10, 2) if t > 0.01 else p.zone("東段", 0.02, 0, 10, 2)
+    p.zone("西梯間", -13, 0, -10.2, 2)
+    p.zone("東梯間", 10.2, 0, 13, 2)
+    p.door("D-W", p.wall(-10.1, 0, -10.1, 2), 1.0, "西段", "西梯間")
+    p.door("D-E", p.wall(10.1, 0, 10.1, 2), 1.0, "東段", "東梯間")
+    p.door("D-M", body(p, (0, 0), (0, 2), (t, 2), (t, 0)), 1.0, "西段", "東段")
+    out = p.run()
+    for zone in ("西段", "東段"):
+        assert repeated(out, zone)["status"] == "computed", repeated(out, zone)
+        assert pair(out, zone)["max_repeated_m"] == pytest.approx(2.35, abs=0.02)
+    assert of_story(out)["in_the_way"] == []
+
+
+@pytest.mark.parametrize("t", THICKNESSES)
+def test_a_path_that_only_brushes_the_corner_of_a_wall_counts(t):
+    """In the L-shaped hall paths turn at the inner corner (4, 4). A wall reaches 1 cm past it into the hall."""
+    p = l_shape()
+    body(p, (3.99, 3.99), (3.99, 3.99 + t), (8, 3.99 + t), (8, 3.99))
+    out = p.run()
+    r, plain = repeated(out, "大廳"), repeated(l_shape().run(), "大廳")
+    assert r["status"] == "computed" and r["least_repeated_pair"] == plain["least_repeated_pair"]
+    assert of_story(out)["in_the_way"] == []
+
+
+@pytest.mark.parametrize("t", THICKNESSES)
+def test_a_thin_wall_between_the_two_paths_counts_too(t):
+    p = two_lanes()
+    guid = body(p, (4, 1.5), (4, 1.5 + t), (12, 1.5 + t), (12, 1.5))
+    r = repeated(p.run(cell_m=0.5), "大廳")
+    assert r["status"] == "undetermined" and [w["guid"] for w in r["unseen_walls_in_the_way"]] == [guid]
+
+
+@pytest.mark.parametrize("t", THICKNESSES)
+def test_start_points_against_the_face_of_a_thin_wall(t):
+    """Start points lie at x = 0.125 and so on. Those 5 mm from the wall reach only the stair on their side; those on its
+    face are counted as inside it."""
+    p = corridor_plan()
+    guid = body(p, (0.13, 0), (0.13 + t, 0), (0.13 + t, 2), (0.13, 2))
+    out = p.run()
+    assert shut(out, guid) and "points_inside_walls" not in repeated(out, "走廊")
+    p = corridor_plan()
+    body(p, (0.125, 0), (0.125 + t, 0), (0.125 + t, 2), (0.125, 2))
+    r = repeated(p.run(), "走廊")
+    assert r["status"] == "undetermined" and r["points_inside_walls"] == 8
+
+
 def l_shape():
     """A hall whose path to the north stair turns at the inner corner (4, 4)."""
     p = Plan()
