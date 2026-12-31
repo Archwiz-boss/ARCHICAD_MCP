@@ -1,0 +1,188 @@
+"""Placing views keeps the fixed grid and skips the cells that drawings already on the layout block."""
+
+import pytest
+
+from archicad_study_mcp.archicad.common import ArchicadDataError
+from archicad_study_mcp.tools import sheets
+from fake_archicad import FakeArchicad, g
+
+LAYOUT, OTHER = g(500), g(501)
+
+
+@pytest.fixture
+def m():
+    """An open floor plan and a layout that is not in front: its drawings give details only when asked for."""
+    m = FakeArchicad()
+    m.header_only_elsewhere = True
+    m.add_story(0, "1F")
+    lay = m.add_nav("LayoutBook", "LayoutItem", "平面圖", "A-1")
+    m.databases[lay["navigatorItemId"]["guid"]] = LAYOUT
+    m.views = {n: m.add_nav("PublicViewMap", "StoryItem", f"{n}F", str(n))["navigatorItemId"]["guid"] for n in (1, 2, 3)}
+    return m
+
+
+def draw(m, n, x0, y0, x1, y1, database=LAYOUT, **details):
+    m.add_element(g(n), "Drawing", 0, {"bounds": {"xMin": x0, "yMin": y0, "xMax": x1, "yMax": y1}} | details)
+    m.elements[g(n)]["database"] = database
+
+
+def preview(m, views=("1", "2"), **kw):
+    """Cells of 0.3 x 0.2 with the lower-left corner of the grid at (0, 0), two columns."""
+    kw = {"origin_x_m": 0.0, "origin_y_m": 0.0, "rows": 2} | kw
+    return sheets.preview_place_views_impl(m, 1, "A-1", list(views), **kw)
+
+
+def apply(m, p):
+    return sheets.apply_place_views_impl(m, 1, p["plan_token"])
+
+
+def cells(p):
+    return {r["view"]: r["cell"] for r in p["plan"]}
+
+
+def test_a_blocked_cell_is_skipped_and_named(m):
+    draw(m, 600, 0.05, 0.25, 0.2, 0.35, customName="索引圖")  # inside the first cell, upper left
+    p = preview(m)
+    assert cells(p) == {"1 1F": [0, 1], "2 2F": [1, 0]} and p["unplaced"] == []
+    (skip,) = p["skipped_cells"]
+    assert skip["cell"] == [0, 0] and skip["position_m"] == {"x": 0.0, "y": 0.2}
+    assert skip["blocked_by"] == [{"drawing_guid": g(600), "name": "索引圖", "bounds_m": {
+        "xMin": 0.05, "yMin": 0.25, "xMax": 0.2, "yMax": 0.35}}]
+    assert p["drawings_already_on_layout"] == 1 and not m.writes and m.window == "FloorPlan"
+    out = apply(m, p)
+    assert out["success"] and out["overlaps"] == []
+    sent = m.writes[0]["CreateDrawings"]["drawingsData"]
+    assert [d["position"] for d in sent] == [{"x": 0.3, "y": 0.2}, {"x": 0.0, "y": 0.0}]
+
+
+def test_an_empty_layout_keeps_the_grid(m):
+    draw(m, 600, 0, 0, 1, 1, database=OTHER)  # another layout
+    p = preview(m, ("1", "2", "3"), rows=None)
+    assert cells(p) == {"1 1F": [0, 0], "2 2F": [0, 1], "3 3F": [1, 0]} and p["grid"]["rows"] == 2
+    assert p["skipped_cells"] == p["unplaced"] == p["already_on_layout"] == p["warnings"] == []
+
+
+@pytest.mark.parametrize("dx, dy, blocked", [
+    (0.009, 0.0, True), (0.010, 0.0, False),     # beside the grid: 10 mm between columns
+    (0.0, 0.014, True), (0.0, 0.015, False),     # above the grid: 15 mm between rows
+    (0.009, 0.014, True), (0.009, 0.015, False), (0.010, 0.014, False),  # off the corner: one gap is enough
+])
+def test_the_upstream_gaps_are_kept(m, dx, dy, blocked):
+    x0 = 0.3 + dx if dx else 0.1
+    y0 = 0.2 + dy if dy else 0.05
+    draw(m, 600, x0, y0, x0 + 0.1, y0 + 0.1)
+    p = preview(m, ("1",), columns=1, rows=1)
+    assert bool(p["skipped_cells"]) is blocked and bool(p["plan"]) is not blocked
+
+
+def test_the_gaps_can_be_set(m):
+    draw(m, 600, 0.305, 0.0, 0.4, 0.1)
+    one = {"columns": 1, "rows": 1}
+    assert preview(m, ("1",), **one)["plan"] == []
+    assert preview(m, ("1",), column_gap_m=0.005, **one)["plan"]
+    assert preview(m, ("1",), column_gap_m=0, row_gap_m=0, **one)["grid"]["gaps_m"] == {"row": 0, "column": 0}
+
+
+def test_views_without_a_free_cell_are_listed_and_not_stacked(m):
+    draw(m, 600, 0.05, 0.05, 0.2, 0.1)
+    p = preview(m, ("1", "2"), rows=None)  # one row of two cells, the first one blocked
+    assert cells(p) == {"1 1F": [0, 1]}
+    assert p["unplaced"] == [{"view": "2 2F", "navigator_guid": m.views[2], "reason": "no free cell left"}]
+    assert "no free cell" in p["warnings"][0]
+    out = apply(m, p)
+    assert [c["view"] for c in out["created"]] == ["1 1F"] and out["unplaced"] == p["unplaced"]
+    assert "not placed" in out["note"] and len(m.writes) == 1
+
+
+def test_nothing_is_written_when_every_cell_is_blocked(m):
+    draw(m, 600, 0, 0, 1, 1)
+    p = preview(m)
+    assert p["plan"] == [] and len(p["skipped_cells"]) == 4 and len(p["unplaced"]) == 2
+    with pytest.raises(ArchicadDataError, match="plan is empty"):
+        apply(m, p)
+    assert not m.writes
+
+
+def unopened(m):
+    m.unopened = {LAYOUT}
+
+
+def no_confirmation(m):
+    real = m._t_GetElementsByType
+    m._t_GetElementsByType = lambda p: {k: v for k, v in real(p).items() if k != "executionResultForDatabases"}
+
+
+def no_bounds(m):
+    del m.elements[g(600)]["details"]["bounds"]
+
+
+def not_a_number(m):
+    m.elements[g(600)]["details"]["bounds"]["xMax"] = float("nan")
+
+
+def read_error(m):
+    m._t_GetDetailsOfElements = lambda p: {"detailsOfElements": [{"error": {"code": -1, "message": "x"}} for _ in p["elements"]]}
+
+
+UNREADABLE = [unopened, no_confirmation, no_bounds, not_a_number, read_error]
+
+
+@pytest.mark.parametrize("change", UNREADABLE)
+def test_unreadable_drawings_give_no_token(m, change):
+    draw(m, 600, 2.0, 2.0, 2.1, 2.1)
+    change(m)
+    with pytest.raises(ArchicadDataError, match="free cells are unknown.*Open the layout"):
+        preview(m)
+
+
+@pytest.mark.parametrize("change", UNREADABLE)
+def test_drawings_that_became_unreadable_are_refused(m, change):
+    draw(m, 600, 2.0, 2.0, 2.1, 2.1)
+    p = preview(m)
+    change(m)
+    with pytest.raises(ArchicadDataError, match="free cells are unknown"):
+        apply(m, p)
+    assert not m.writes
+
+
+def test_a_drawing_added_in_a_cell_after_the_preview_is_refused(m):
+    p = preview(m)
+    draw(m, 600, 0.35, 0.25, 0.4, 0.3)
+    for match in ("drawings on the layout changed", "plan_token"):
+        with pytest.raises(ArchicadDataError, match=match):
+            apply(m, p)
+    assert not m.writes
+
+
+def test_a_drawing_added_outside_the_cells_does_not_matter(m):
+    p = preview(m)
+    draw(m, 600, 2.0, 2.0, 2.1, 2.1)
+    out = apply(m, p)
+    assert out["success"] and out["drawings_already_on_layout"] == 1
+
+
+def test_a_view_already_on_the_layout_is_pointed_out(m):
+    draw(m, 600, 2.0, 2.0, 2.1, 2.1, sourceNavigatorItemId={"guid": m.views[2].upper()})
+    draw(m, 601, 3.0, 2.0, 3.1, 2.1)
+    p = preview(m)
+    assert p["already_on_layout"] == [{"view": "2 2F", "drawing_guids": [g(600)]}]
+    assert "already on this layout" in p["warnings"][0] and "which view 1 of the drawings" in p["warnings"][1]
+
+
+def test_the_same_view_added_after_the_preview_is_refused(m):
+    p = preview(m)
+    draw(m, 600, 2.0, 2.0, 2.1, 2.1, sourceNavigatorItemId={"guid": m.views[1]})
+    with pytest.raises(ArchicadDataError, match="plan_token"):
+        apply(m, p)
+    assert not m.writes
+
+
+def test_a_blocking_drawing_without_a_name_gets_the_one_of_its_view(m):
+    draw(m, 600, 0.05, 0.25, 0.2, 0.35, sourceNavigatorItemId={"guid": m.views[3]})
+    assert preview(m)["skipped_cells"][0]["blocked_by"][0]["name"] == "3 3F"
+
+
+@pytest.mark.parametrize("bad", [{"rows": 0}, {"row_gap_m": -0.01}, {"column_gap_m": float("nan")}, {"rows": 501}])
+def test_bad_grid_settings_are_refused(m, bad):
+    with pytest.raises(ArchicadDataError, match="rows|gap"):
+        preview(m, **bad)

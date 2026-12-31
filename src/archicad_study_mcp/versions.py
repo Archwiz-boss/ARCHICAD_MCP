@@ -44,7 +44,6 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "read_dxf_beams", "check_wall_orientation", "get_green_material_info",
                      "count_openings_by_zone", "get_stories", "list_properties", "get_element_table",
                      "highlight_elements_by_value", "clear_highlight", "get_zone_takeoff",
-                     "preview_place_views",
                      "preview_wall_thickness_dimensions",
                      "get_curtain_wall_panels"), "passed"),
     # live_tests read-only run of 2026-12-30 (commit 8ccb8b0, Tapir 3.2.0) matched the known answers.
@@ -54,7 +53,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("preview_zone_heights", "apply_zone_heights", "preview_layer_visibility", "apply_layer_visibility", "preview_create_columns",
                      "apply_create_columns", "preview_create_beams", "apply_create_beams", "preview_curtain_panel_pattern", "apply_curtain_panel_pattern",
                      "apply_wall_thickness_dimensions", "preview_facade_panels",
-                     "apply_facade_panels", "apply_place_views"), "passed"),
+                     "apply_facade_panels"), "passed"),
     # Rerun after their path fix (commit a1e8397, Tapir 3.2.0).
     **dict.fromkeys(("get_layout_book", "list_views"), "passed"),
     **dict.fromkeys(("get_version_support", "get_model_summary", "find_tall_walls",
@@ -84,6 +83,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("preview_text_edits", "apply_text_edits"), "retest"),
     # Numbered by position in plan by default; the one live section says nothing about the order.
     **dict.fromkeys(("preview_wall_sections", "apply_wall_sections"), "retest"),
+    # They now read the drawings already on the layout and skip the cells those block; live so far: an empty layout.
+    **dict.fromkeys(("preview_place_views", "apply_place_views"), "retest"),
     # Only closed rectangles are columns now; the live runs before had no open or slanted outlines.
     "read_dxf_columns": "retest",
     # Rewritten after their live run: alignment, slab filter, samples along the beam. Offline tests only since then.

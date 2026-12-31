@@ -33,7 +33,10 @@ VIEW_TYPES = {"StoryItem", "SectionItem", "ElevationItem", "InteriorElevationIte
               "ListItem", "TextListItem", "TocItem"}
 MAX_ITEMS = 200
 WRITE_BATCH = 50
+MAX_CELLS = 1000
 OVERLAP_TOL = 1e-4  # paper metres; touching edges are not an overlap
+# Spacing between drawings recorded upstream (auto-sheet-layout.md, to be verified by the user): rows 15 mm, columns 10 mm
+ROW_GAP_M, COLUMN_GAP_M = 0.015, 0.01
 DIMENSION_TOL = 1e-5  # metres (0.01 mm); GetDimensionData gives metres, not rounded to the displayed decimals
 NAMED_WALLS = 10  # walls named in the note of an apply; the lists hold more
 FEW_WALLS = "which was tried on only a few walls in Archicad and is not used as a check"
@@ -124,45 +127,128 @@ def list_views_impl(gw: ArchicadGateway, port: int, map: str = "view", keyword: 
 
 # ---------------------------------------------------------------- place views on a layout
 
+def _bounds_of(row: dict) -> dict | None:
+    """Extent of a drawing on its layout, in paper metres. (GetDrawingContentBoxes answers in model coordinates.)"""
+    b = (row.get("details") or {}).get("bounds")
+    if not isinstance(b, dict):
+        return None
+    box = {k: b.get(k) for k in ("xMin", "yMin", "xMax", "yMax")}
+    if any(type(v) not in (int, float) or not math.isfinite(v) for v in box.values()):
+        return None
+    return box if box["xMin"] <= box["xMax"] and box["yMin"] <= box["yMax"] else None
+
+
+def _drawing_rows(gw, port, guids: list[str]) -> list[dict]:
+    """Details of drawings, whichever window is in front: a layout that is not in front answers only when asked to
+    read from other databases."""
+    out: list[dict] = []
+    for part in ac.chunks(guids):
+        res = gw.tapir(port, "GetDetailsOfElements", {"elements": [ac.eid(g) for g in part], "readFromOtherDatabases": True,
+                                                      "fields": ["type", "details"]})
+        rows = res.get("detailsOfElements") or []
+        if res.get("cancelled") or len(rows) != len(part):
+            raise ac.ArchicadDataError("GetDetailsOfElements was cancelled or returned a list not aligned with the input.")
+        out.extend(rows)
+    return out
+
+
+def _existing_drawings(gw, port, label: str, database: str) -> list[dict]:
+    """The drawings on a layout with their extents. An unread drawing is never taken for free space: refuse instead."""
+    advice = "Nothing was changed. Open the layout once in Archicad, go back to the floor plan and preview again."
+    res = gw.tapir(port, "GetElementsByType", {"elementType": "Drawing", "databases": [{"databaseId": {"guid": database}}]})
+    status = res.get("executionResultForDatabases") or []
+    if res.get("cancelled") or len(status) != 1 or not status[0].get("success"):
+        why = (ac.error_text(status[0]) if status else None) or "it did not confirm the layout"
+        raise ac.ArchicadDataError(f"Archicad could not list the drawings on layout '{label}' ({why}), so free cells are "
+                                   f"unknown. {advice}")
+    first: dict[str, str] = {}
+    for guid in map(ac.guid_of, res.get("elements") or []):
+        if guid:
+            first.setdefault(guid.lower(), guid)
+    guids = list(first.values())
+    out, unread = [], []
+    for guid, row in zip(guids, _drawing_rows(gw, port, guids)):
+        details, box = row.get("details") or {}, _bounds_of(row)
+        if box is None:
+            unread.append(guid)
+            continue
+        source = details.get("sourceNavigatorItemId")
+        out.append({"guid": guid, "bounds": box, "name": details.get("customName") or None,
+                    "source": source.get("guid") if isinstance(source, dict) else None})
+    if unread:
+        raise ac.ArchicadDataError(f"The extent of {len(unread)} of {len(guids)} drawings on layout '{label}' could not be "
+                                   f"read ({', '.join(unread[:SHOWN_IDENTIFIERS])}), so free cells are unknown. {advice}")
+    return out
+
+
+def _blocks(cell: dict, box: dict, row_gap_m: float, column_gap_m: float) -> bool:
+    """Whether a drawing overlaps a cell or is closer to it than both gaps, as upstream spaces its drawings."""
+    return (min(cell["xMax"], box["xMax"]) - max(cell["xMin"], box["xMin"]) > OVERLAP_TOL - column_gap_m
+            and min(cell["yMax"], box["yMax"]) - max(cell["yMin"], box["yMin"]) > OVERLAP_TOL - row_gap_m)
+
+
 def build_place_views_plan(gw, port, layout: str, views: list[str], columns: int = 2, cell_width_m: float = 0.3,
                            cell_height_m: float = 0.2, origin_x_m: float = 0.02, origin_y_m: float = 0.02,
-                           view_map: str = "view", scale: float | None = None) -> dict:
+                           view_map: str = "view", scale: float | None = None, rows: int | None = None,
+                           row_gap_m: float = ROW_GAP_M, column_gap_m: float = COLUMN_GAP_M) -> tuple[dict, list[dict]]:
+    """The plan, and the drawings that are on the layout now."""
     if not views:
         raise PreviewInputError("Give at least one view.")
     if len(views) > MAX_ITEMS:
         raise PreviewInputError(f"At most {MAX_ITEMS} views per call.")
     if columns < 1 or cell_width_m <= 0 or cell_height_m <= 0:
         raise PreviewInputError("columns must be >= 1 and cell sizes > 0.")
+    if not all(map(math.isfinite, (cell_width_m, cell_height_m, origin_x_m, origin_y_m, row_gap_m, column_gap_m))):
+        raise PreviewInputError("Cell sizes, origin and gaps must be finite numbers.")
     if scale is not None and scale <= 0:
         raise PreviewInputError("scale must be > 0, or left out to keep the size of the source view.")
+    if rows is not None and rows < 1:
+        raise PreviewInputError("rows must be >= 1, or left out for just enough rows for the views.")
+    if row_gap_m < 0 or column_gap_m < 0:
+        raise PreviewInputError("row_gap_m and column_gap_m must be >= 0.")
+    rows = rows or math.ceil(len(views) / columns)
+    if rows * columns > MAX_CELLS:
+        raise PreviewInputError(f"At most {MAX_CELLS} cells (rows x columns).")
     lay = _resolve(_flatten(_tree(gw, port, "layout")), layout, {"LayoutItem"}, "Layout")
     vitems = _flatten(_tree(gw, port, view_map))
-    rows = math.ceil(len(views) / columns)
-    plan = []
-    for n, ref in enumerate(views):
-        v = _resolve(vitems, ref, VIEW_TYPES, "View")
-        r, c = divmod(n, columns)
-        plan.append({"view": _label(v), "navigator_guid": v["guid"], "cell": [r, c],
-                     "position_m": {"x": origin_x_m + c * cell_width_m,
-                                    "y": origin_y_m + (rows - 1 - r) * cell_height_m}})
+    found = [_resolve(vitems, ref, VIEW_TYPES, "View") for ref in views]
     db = gw.tapir(port, "GetDatabaseIdFromNavigatorItemId",
                   {"navigatorItemIds": [{"navigatorItemId": {"guid": lay["guid"]}}]}).get("databases") or []
     db_guid = ((db[0] if db else {}).get("databaseId") or {}).get("guid")
     if not db_guid:
         raise ac.ArchicadDataError(f"No database found for layout '{_label(lay)}'.")
+    existing = _existing_drawings(gw, port, _label(lay), db_guid)
+    labels = {v["guid"].lower(): _label(v) for v in vitems if v["guid"]}
+
+    def shown(e: dict) -> dict:
+        name = e["name"] or labels.get((e["source"] or "").lower())
+        return {"drawing_guid": e["guid"], "name": name, "bounds_m": e["bounds"]}
+
+    plan, skipped, waiting = [], [], list(found)
+    for r, c in (divmod(n, columns) for n in range(rows * columns)):
+        if not waiting:
+            break
+        x, y = origin_x_m + c * cell_width_m, origin_y_m + (rows - 1 - r) * cell_height_m
+        cell = {"xMin": x, "yMin": y, "xMax": x + cell_width_m, "yMax": y + cell_height_m}
+        blocking = [e for e in existing if _blocks(cell, e["bounds"], row_gap_m, column_gap_m)]
+        if blocking:
+            skipped.append({"cell": [r, c], "position_m": {"x": x, "y": y}, "blocked_by": [shown(e) for e in blocking]})
+            continue
+        v = waiting.pop(0)
+        plan.append({"view": _label(v), "navigator_guid": v["guid"], "cell": [r, c], "position_m": {"x": x, "y": y}})
+    again = []
+    for v in {v["guid"].lower(): v for v in found}.values():
+        same = [e["guid"] for e in existing if (e["source"] or "").lower() == v["guid"].lower()]
+        if same:
+            again.append({"view": _label(v), "drawing_guids": same})
     token = plan_token("views", lay["guid"], db_guid, [(p["navigator_guid"], p["position_m"]) for p in plan], scale)
     return {"layout": {"label": _label(lay), "guid": lay["guid"], "database_guid": db_guid}, "plan": plan,
-            "grid": {"columns": columns, "rows": rows, "cell_m": [cell_width_m, cell_height_m]}, "scale": scale,
-            "plan_token": token}
-
-
-def _bounds(gw, port, guids: list[str]) -> list[dict | None]:
-    """Extent of each drawing on its layout, in paper metres. (GetDrawingContentBoxes answers in model coordinates.)"""
-    out = []
-    for row in ac.details_of(gw, port, guids, ["type", "details"]):
-        b = (row.get("details") or {}).get("bounds")
-        out.append(b if isinstance(b, dict) and {"xMin", "yMin", "xMax", "yMax"} <= set(b) else None)
-    return out
+            "skipped_cells": skipped,
+            "unplaced": [{"view": _label(v), "navigator_guid": v["guid"], "reason": "no free cell left"} for v in waiting],
+            "already_on_layout": again,
+            "grid": {"columns": columns, "rows": rows, "cell_m": [cell_width_m, cell_height_m],
+                     "gaps_m": {"row": row_gap_m, "column": column_gap_m}}, "scale": scale,
+            "plan_token": token}, existing
 
 
 def _overlaps(named: list[tuple[str, dict | None]], new: int) -> list[list[str]]:
@@ -178,24 +264,45 @@ def _overlaps(named: list[tuple[str, dict | None]], new: int) -> list[list[str]]
 
 
 def preview_place_views_impl(gw, port, layout, views, columns=2, cell_width_m=0.3, cell_height_m=0.2,
-                             origin_x_m=0.02, origin_y_m=0.02, view_map="view", scale: float | None = None) -> dict:
+                             origin_x_m=0.02, origin_y_m=0.02, view_map="view", scale: float | None = None,
+                             rows: int | None = None, row_gap_m=ROW_GAP_M, column_gap_m=COLUMN_GAP_M) -> dict:
     project = project_identity(gw, port)
-    inputs = (layout, views, columns, cell_width_m, cell_height_m, origin_x_m, origin_y_m, view_map, scale)
-    p = build_place_views_plan(gw, port, *inputs)
+    inputs = (layout, views, columns, cell_width_m, cell_height_m, origin_x_m, origin_y_m, view_map, scale, rows,
+              row_gap_m, column_gap_m)
+    p, existing = build_place_views_plan(gw, port, *inputs)
     token = issue_preview(gw, port, project, "place_views", inputs, p)
-    return p | {"plan_token": token, "preview_only": True,
-                "note": ("Computed from the navigator; nothing changed (CreateDrawings has no dryRun). Positions are "
+    no_source = sum(e["source"] is None for e in existing)
+    warnings = []
+    if p["unplaced"]:
+        warnings.append(f"{len(p['unplaced'])} views have no free cell and will not be placed. They are not stacked and no "
+                        "layout is added: ask the user for more rows, another grid or another layout.")
+    if p["already_on_layout"]:
+        warnings.append(f"{len(p['already_on_layout'])} of the views are already on this layout; placing them adds a second "
+                        "drawing. Ask the user whether that is wanted.")
+    if no_source:
+        warnings.append(f"Archicad does not say which view {no_source} of the drawings on the layout show, so whether they "
+                        "repeat a view is unknown.")
+    return p | {"plan_token": token, "preview_only": True, "drawings_already_on_layout": len(existing),
+                "warnings": warnings,
+                "note": ("Computed from the navigator and the drawings on the layout; nothing changed (CreateDrawings has no dryRun). Positions are "
                          "the lower-left corners of the drawings on the layout, in paper metres. Drawing sizes are "
-                         "only known after placing: overlaps are checked after apply. Placing a view that is "
-                         "already on the layout adds a second drawing.") + SINGLE_USE_NOTE}
+                         "only known after placing: overlaps are checked after apply. A cell that a drawing on the "
+                         "layout overlaps, or is closer to than the gaps, is skipped (skipped_cells). Only drawings "
+                         "are checked, not the title block or the edge of the sheet.") + SINGLE_USE_NOTE}
 
 
 def apply_place_views_impl(gw, port, plan_token_: str) -> dict:
     with apply_preview(gw, port, plan_token_, "place_views") as run:
-        p = build_place_views_plan(gw, port, *run.inputs)
+        p, existing = build_place_views_plan(gw, port, *run.inputs)
+        if p["skipped_cells"] != run.previewed()["skipped_cells"]:
+            raise ac.ArchicadDataError("The drawings on the layout changed after the preview, and the cells they block with "
+                                       "them. The plan_token is no longer valid and nothing was written. Check the model "
+                                       "for previous changes, then preview again and ask for confirmation.")
+        if not p["plan"]:
+            raise ac.ArchicadDataError("The plan is empty: drawings on the layout block every cell. Nothing was created.")
         window = ac.current_window(gw, port)
         story = gw.tapir(port, "GetStories", {}).get("actStory") if window == "FloorPlan" else None
-        before = ac.elements_by_type(gw, port, "Drawing", database=p["layout"]["database_guid"])
+        before = [e["guid"] for e in existing]
         run.consume(p, writes=len(p["plan"]))
         created, failed, wrote = [], [], []
         for part in ac.chunks(p["plan"], WRITE_BATCH):
@@ -216,9 +323,10 @@ def apply_place_views_impl(gw, port, plan_token_: str) -> dict:
                 run.answered(gid)
                 wrote.append(outcome(x, gid))
                 (created.append((r, gid)) if gid else failed.append({"view": r["view"], "error": ac.error_text(x)}))
-        boxes = _bounds(gw, port, [gid for _, gid in created] + before)
+        read = _drawing_rows(gw, port, [gid for _, gid in created] + before)
+        boxes = [_bounds_of(row) for row in read]
         mismatched = []
-        for (r, gid), row in zip(created, ac.details_of(gw, port, [gid for _, gid in created], ["type"])):
+        for (r, gid), row in zip(created, read):
             if "error" in row or row.get("type") != "Drawing":
                 mismatched.append({"view": r["view"], "guid": gid, "read_back": row.get("type") or "missing"})
         now = ac.restore_window(gw, port, window, story)  # placing drawings leaves the layout in front
@@ -226,12 +334,13 @@ def apply_place_views_impl(gw, port, plan_token_: str) -> dict:
         unread = [n for n, b in zip(names, boxes) if b is None]
         return with_preview_result({"layout": p["layout"]["label"], "attempted": len(p["plan"]),
                 "created": [{"view": r["view"], "drawing_guid": gid} for r, gid in created],
-                "write_failed": failed, "read_back_mismatch": mismatched,
+                "write_failed": failed, "read_back_mismatch": mismatched, "unplaced": p["unplaced"],
                 "overlaps": _overlaps(list(zip(names, boxes)), len(created)),
                 "window_in_front": now, "drawings_already_on_layout": len(before), "size_unreadable": unread,
                 "success": not failed and not mismatched,
                 "note": undo_note(wrote, WRITE_BATCH, "drawings") +
-                " Overlaps are judged from the bounds of the drawings on the layout, including those that were there "
+                (f" {len(p['unplaced'])} views of the preview had no free cell and were not placed." if p["unplaced"]
+                 else "") + " Overlaps are judged from the bounds of the drawings on the layout, including those that were there "
                 "before. If window_in_front is a layout, ask the user to bring the floor plan forward before the next "
                 "model query."})
 
@@ -728,17 +837,21 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
 
     def preview_place_views(port: int, layout: str, views: list[str], columns: int = 2, cell_width_m: float = 0.3,
                             cell_height_m: float = 0.2, origin_x_m: float = 0.02, origin_y_m: float = 0.02,
-                            view_map: str = "view", scale: float | None = None) -> dict:
+                            view_map: str = "view", scale: float | None = None, rows: int | None = None,
+                            row_gap_m: float = ROW_GAP_M, column_gap_m: float = COLUMN_GAP_M) -> dict:
         """Preview placing views on one layout in a grid (row by row from the top-left), with cell sizes and origin
         in paper metres. layout and views are labels from get_layout_book / list_views. scale is relative
-        to the source view. Nothing changes."""
+        to the source view. Cells that a drawing already on the layout blocks (overlapping, or closer than row_gap_m
+        and column_gap_m) are skipped. rows fixes the number of rows; left out, there are just enough for the views, so a
+        skipped cell leaves a view in unplaced. Nothing changes."""
         return preview_place_views_impl(gateway_provider(), port, layout, views, columns, cell_width_m,
-                                        cell_height_m, origin_x_m, origin_y_m, view_map, scale)
+                                        cell_height_m, origin_x_m, origin_y_m, view_map, scale, rows, row_gap_m,
+                                        column_gap_m)
 
     def apply_place_views(port: int, plan_token: str) -> dict:
         """Apply the preview from preview_place_views using its single-use plan_token and the same port.
-        Call only after the user confirmed that preview. Refuses if the navigator changed; reads the drawings back
-        and reports overlapping drawings."""
+        Call only after the user confirmed that preview. Refuses if the navigator changed or if drawings on the
+        layout now block other cells; reads the drawings back and reports overlapping drawings."""
         return apply_place_views_impl(gateway_provider(), port, plan_token)
 
     def preview_wall_sections(port: int, story: str, mode: str = "parallel", name_prefix: str = "WS-",

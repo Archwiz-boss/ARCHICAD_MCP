@@ -109,7 +109,7 @@ def test_place_views_preview_apply(model):
     assert out["success"] and len(out["created"]) == 3 and out["overlaps"] == []
     data = model.writes[0]["CreateDrawings"]["drawingsData"]
     assert {d["layoutDatabaseId"]["guid"] for d in data} == {g(500)}
-    p2 = sheets.preview_place_views_impl(*args, columns=2, cell_width_m=0.1)
+    p2 = sheets.preview_place_views_impl(*args, columns=2, cell_width_m=0.1, origin_x_m=1.0)
     out2 = sheets.apply_place_views_impl(*args[:2], p2["plan_token"])
     assert out2["overlaps"]  # fake boxes are 0.25 wide
     # Apply takes the token only, so other settings cannot be sent with it; a used token is refused.

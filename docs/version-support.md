@@ -65,20 +65,20 @@
 - 之後（2026-12-31）停車位檢查的無障礙車位長度改為單獨的門檻，`check_parking_spaces` 改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 - 之後（2026-12-31）`get_exterior_openings_by_zone` 加上依開啟方式套用自然排煙係數的選項，改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 - 之後（2026-12-31）剖面批次建立改為預設照平面位置編號，`preview_wall_sections`、`apply_wall_sections` 改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
+- 之後（2026-12-31）視圖放上圖紙改為先讀圖紙上原有的圖、跳過會重疊的格子，`preview_place_views`、`apply_place_views` 改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 
 第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 測過第十輪的 2 支、第十一輪的 14 支（其中牆厚標註 2 支在第十二輪重測），第十三、十四輪的抽測，以及第十五輪的案例。抽測與第十五輪只確認下面列出的情境，不等於每支工具都在 3.2.0 完整重測。
 
-### 通過（42 支）
+### 通過（40 支）
 
 讀取結果與已知答案一致，或寫入後讀回正確：
 
-`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_beams`、`check_wall_orientation`、`get_green_material_info`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`、`preview_place_views`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`、`check_zone_area_definitions`、`check_detectors_by_zone`、`list_building_materials`、`get_attribute_folders`、`get_classification_tree`、`get_grids`、`preview_zone_heights`、`apply_zone_heights`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`apply_place_views`、`get_layout_book`、`list_views`
+`list_archicad_instances`、`find_elements`、`list_layers`、`get_wall_takeoff`、`check_collisions`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_beams`、`check_wall_orientation`、`get_green_material_info`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`highlight_elements_by_value`、`clear_highlight`、`get_zone_takeoff`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`、`check_zone_area_definitions`、`check_detectors_by_zone`、`list_building_materials`、`get_attribute_folders`、`get_classification_tree`、`get_grids`、`preview_zone_heights`、`apply_zone_heights`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`get_layout_book`、`list_views`
 
 有些情境沒有測到：
 
-- 第十五輪的寫入案例每支只測一組小型案例（1 到 8 個元件或值），沒有測復原、超過一批、寫入中斷與讀回失敗。下列套用工具只測了「同一份預覽不能再用」，沒有「預覽後模型改變要拒絕」這一步：`apply_place_views`、`apply_wall_thickness_dimensions`、`apply_create_columns`、`apply_create_beams`、`apply_facade_panels`（軸線的套用當時也一樣，現列待重測）。
+- 第十五輪的寫入案例每支只測一組小型案例（1 到 8 個元件或值），沒有測復原、超過一批、寫入中斷與讀回失敗。下列套用工具只測了「同一份預覽不能再用」，沒有「預覽後模型改變要拒絕」這一步：`apply_wall_thickness_dimensions`、`apply_create_columns`、`apply_create_beams`、`apply_facade_panels`（軸線與放置視圖的套用當時也一樣，現列待重測）。
 - `apply_curtain_panel_pattern`：面板類別只用讀回值核對，畫面上分不出兩種類別。只測單段直線的帷幕牆，沒有測手動改過的框料、多段或弧形帷幕牆，以及預覽就該擋下的情況。Tapir 3.2.0 改過的框料保留方式沒有另外核對。
-- `preview_place_views`、`apply_place_views`：實測的是 e5ff509。之後導覽樹的讀法改過（a1e8397），這 2 支只用圖紙與視圖的 ID 和名稱，判斷結果不受影響，沒有在實機重跑。
 - `get_layout_book`、`list_views`：只測一個子集、一張圖紙與一層視圖資料夾。視圖對應表的最上層除了專案資料夾還有其他項目時，路徑仍保留專案名稱，這個情況只有離線測試。
 - `check_zone_area_definitions`：只比兩個自訂面積屬性（5 個 Zone，1 個不一致）；內建面積的扣除規則與單位切換沒有測。
 - `check_detectors_by_zone`：一個矩形 Zone、兩個探測器、一個出風口；弧邊或有洞的 Zone、熱連結沒有測。
@@ -120,7 +120,14 @@
 - `get_library_part_usage`：只核對已放置的物件；未使用的圖庫元件沒有核對。
 - `get_zone_contents`：只有一個 Zone 的一道牆，預期值也由同一個官方 API 讀出；家具、燈具等沒有核對。
 
-### 待重測（24 支）
+### 待重測（26 支）
+
+**視圖放上圖紙（2 支）。** `preview_place_views`、`apply_place_views`：第十五輪（commit e5ff509、Tapir 3.2.0）把一個視圖放到空圖紙，左下角相符。之後改為預覽時讀圖紙上原有圖面的範圍，格子和它重疊或間距不足就跳到下一格；格子用完時列出沒放的視圖；讀不到範圍就不發憑證；預覽後多了會擋到格子的圖面就拒絕。只有離線測試。還沒在實機測過：
+
+- 平面圖在最前面、圖紙沒有開啟時，能不能讀到圖紙上圖面的範圍（用 readFromOtherDatabases），以及從沒開過的圖紙讀不讀得到。
+- 圖面的範圍（bounds）是否包含圖面標題。
+- sourceNavigatorItemId 能不能認出圖紙上已有的同一個視圖。
+- 圖紙上有圖時的跳格。實機測試腳本的案例用空圖紙，只測到沒有圖面時的結果。
 
 **剖面批次建立（2 支）。** `preview_wall_sections`、`apply_wall_sections`：第十五輪（commit e5ff509、Tapir 3.2.0）建過一道剖面，名稱讀回相符。讀回只核對剖面名稱，位置與高度範圍另在畫面上看過一次；放到圖紙上的圖面高度沒有變小，原因未查。之後改了編號順序：預設照牆參考線中點由左到右、再由上到下，X 相差不超過容差（column_tolerance_m，預設 0.5 m，本專案提出、待使用者核對）的牆算同一欄；垂直模式同一道牆的開口也照這個方向；原本依 Element ID 的排法改為選項。只有離線測試。還沒在實機測過：
 
