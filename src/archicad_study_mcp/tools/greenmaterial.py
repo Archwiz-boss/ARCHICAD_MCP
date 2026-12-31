@@ -348,14 +348,16 @@ def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today
             groups.setdefault((id(found), *entry.items()), (found, entry, []))[2].append(guid)
     for found, entry, on in groups.values():
         found.append(entry | {"elements": len(on), "guids": on[:SHOWN_ELEMENTS]})
-    unparsed = []
+    unparsed, unparsed_targets = [], {}
     for key, guids in unparsed_groups.items():
         slot, cert, text, source = key
         approval = plan_token("gm-unparsed", key, sorted(guids), today.isoformat())
+        unparsed_targets[approval] = guids
         unparsed.append({"slot": slot, "cert_no": cert, "valid_until": text, "source": source,
                          "approval_id": approval, "elements": len(guids), "guids": guids[:SHOWN_ELEMENTS],
                          "guids_omitted": max(0, len(guids) - SHOWN_ELEMENTS)})
-    return {"expired_licences": expired, "unparsed_validity": unparsed, "unknown_validity": unknown,
+    return {"expired_licences": expired, "unparsed_validity": unparsed, "unparsed_targets": unparsed_targets,
+            "unknown_validity": unknown,
             "validity_read": read}
 
 
@@ -603,7 +605,7 @@ def preview_green_material_write_impl(gw, port, element_guids, certified=None, r
     items = p.pop("items")
     cleared = p.pop("cleared")
     replacements = p.pop("replacements")
-    del p["definitions"], p["validity_read"]
+    del p["definitions"], p["validity_read"], p["unparsed_targets"]
     by_field: dict[tuple[str, str], int] = defaultdict(int)
     for _, name in cleared:
         slot, field = name.removeprefix(PREFIX).split("_", 1)
@@ -683,9 +685,16 @@ def apply_green_material_write_impl(gw, port, plan_token_: str, *, allow_expired
             if not matches:
                 mismatched.append({"guid": g, "property_guid": pg, "expected": v, "read_back": got}
                                   | ({"error": cell["error"]} if "error" in cell else {}))
+        unconfirmed = {row["guid"] for row in failed + mismatched}
+        written_unparsed = []
+        for entry in p["unparsed_validity"]:
+            confirmed = len(set(p["unparsed_targets"][entry["approval_id"]]) - unconfirmed)
+            if confirmed:
+                written_unparsed.append({k: entry[k] for k in ("slot", "cert_no", "valid_until")} | {"elements": confirmed})
         return with_preview_result({"attempted": len(p["items"]), "written": len(p["items"]) - len(failed), "write_failed": failed[:50], "read_back_mismatch": mismatched[:50],
                 "skipped_not_editable": p["skipped_not_editable"],
                 "written_with_expired_licence": p["expired_licences"] if allow_expired else [],
+                "written_with_unparsed_validity": written_unparsed,
                 "success": not failed and not mismatched,
                 "note": (f"To revert, check Archicad's Undo menu for '{REPLACEMENT_UNDO}'."
                          if p["replacements"] else undo_note((outcome(x, x.get("success")) for x in res), ac.BATCH, "values"))})

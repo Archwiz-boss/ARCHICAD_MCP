@@ -238,6 +238,23 @@ def test_unparsed_input_date_groups_by_certificate_already_on_the_elements(model
         ("GBM-OLD", [g(1)]), ("GBM-OTHER", [g(2)])]
 
 
+def test_apply_reports_approved_unparsed_groups_confirmed_by_readback(model, monkeypatch):
+    out = preview(model, {"Mat1": {"ValidUntil": "next year"}}, (1, 2))
+    assert "unparsed_targets" not in out
+    write = model._t_SetPropertyValuesOfElements
+
+    def leave_second_date_unchanged(params):
+        result = write(params)
+        model.elements[g(2)]["props"][UNTIL] = PAST
+        return result
+
+    monkeypatch.setattr(model, "_t_SetPropertyValuesOfElements", leave_second_date_unchanged)
+    result = apply(model, out, approved_unparsed_validity=[out["unparsed_validity"][0]["approval_id"]])
+    assert result["written_with_unparsed_validity"] == [
+        {"slot": "Mat1", "cert_no": "GBM-OLD", "valid_until": "next year", "elements": 1}]
+    assert not result["success"]
+
+
 def test_unparsed_approval_does_not_approve_expired_dates(model):
     model.elements[g(2)]["props"][UNTIL] = "next year"
     out = preview(model, {"Mat1": {"Name": "Board"}}, (1, 2))
