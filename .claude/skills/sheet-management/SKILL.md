@@ -19,8 +19,9 @@ Method: `domain/layout-book-archicad.md`.
 1. `archicad-connect` → `port`.
 2. `get_layout_book(port)`. Present layouts grouped by subset as "ID name".
 3. Report `duplicate_numbers` and `unnumbered` separately; duplicates need the user's decision, unnumbered layouts are usually covers.
-4. When the user wants views for placement: `list_views(port, map="view", keyword)`; use `map="project"` only when the view is not saved in the View Map.
-5. Hand over to `viewport-arrangement` with the exact labels returned.
+4. To find views that are on no layout: `check_issue_readiness(port, exclude_view_keywords=[...])`; views in `not_determined` are not known to be unplaced.
+5. When the user wants views for placement: `list_views(port, map="view", keyword)`; use `map="project"` only when the view is not saved in the View Map.
+6. Hand over to `viewport-arrangement` with the exact labels returned.
 
 ## Never
 

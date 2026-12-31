@@ -39,7 +39,7 @@ license: MIT
 * [smoke-detector-check](smoke-detector-check/SKILL.md) - Detector counts and spacing per zone, pending data
 * [tall-partition-index](tall-partition-index/SKILL.md) - Walls above a height threshold and their zones
 * [finish-schedule-governance](finish-schedule-governance/SKILL.md) - Finish code audit and guarded remap
-* [qa-review](qa-review/SKILL.md) - Overview plus selected checks, findings list
+* [qa-review](qa-review/SKILL.md) - Quick pre-issue check by default, general or detailed on request
 
 # Attributes and library
 

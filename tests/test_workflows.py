@@ -1,7 +1,7 @@
 import pytest
 
 from archicad_study_mcp.archicad.common import ArchicadDataError
-from archicad_study_mcp.tools import consistency, query, stories, visual, walls, zones
+from archicad_study_mcp.tools import consistency, query, readiness, stories, visual, walls, zones
 from fake_archicad import FakeArchicad, g
 
 NUM = g(9001)
@@ -160,6 +160,15 @@ def test_duplicate_marks(model):
     assert out["by_type"]["Window"]["duplicates"] == []
 
 
+def test_duplicate_marks_default_to_different_types(model):
+    _openings(model, [(20, "D1", "F1", 0.9, 2.1), (21, "D1", "F1", 0.9, 2.1),
+                      (22, "D2", "F1", 0.9, 2.1), (23, "D2", "F1", 1.0, 2.1)])
+    out = consistency.check_duplicate_marks_impl(model, 1, ["Door"])
+    assert (out["judgement"], out["judgement_defaulted"]) == ("types", True)
+    assert [d["mark"] for d in out["by_type"]["Door"]["duplicates"]] == ["D2"]
+    assert consistency.check_duplicate_marks_impl(model, 1, ["Door"], judgement="types")["judgement_defaulted"] is False
+
+
 def _openings(model, rows, etype="Door"):
     """rows: (GUID number, mark, library part, width, height)."""
     for n, mark, libpart, width, height in rows:
@@ -206,7 +215,7 @@ def test_a_type_that_cannot_be_read_is_not_taken_for_another_type_or_the_same(mo
                                                                "type_unreadable": True}
 
 
-@pytest.mark.parametrize("judgement, types", [(None, None), ("type", None), ("types", ["Wall"])])
+@pytest.mark.parametrize("judgement, types", [("type", None), ("types", ["Wall"]), (None, ["Wall"])])
 def test_duplicate_marks_needs_a_reading_that_fits(model, judgement, types):
     with pytest.raises(ArchicadDataError, match="types"):
         consistency.check_duplicate_marks_impl(model, 1, types, judgement=judgement)
@@ -217,3 +226,218 @@ def test_duplicate_marks_needs_a_reading_that_fits(model, judgement, types):
     assert [r["guid"] for r in out["inconsistent"]] == [g(1)]
     assert out["consistent"] == 1
     assert {r["guid"] for r in out["unreadable"]} == {g(3), g(4), g(5)}
+
+
+# ---- checks before issuing drawings
+
+
+def _drawing(model, n, database, link, source=None, path=None):
+    details = {"linkType": link} if link else {}
+    if source:
+        details["sourceNavigatorItemId"] = {"guid": source["navigatorItemId"]["guid"]}
+    if path:
+        details["linkPath"] = path
+    model.add_element(g(n), "Drawing", 0, details)
+    model.elements[g(n)]["database"] = database
+
+
+def _views_and_a_layout(model):
+    lay = model.add_nav("LayoutBook", "LayoutItem", "平面圖", "A-1")
+    model.databases[lay["navigatorItemId"]["guid"]] = g(500)
+    return [model.add_nav("PublicViewMap", "StoryItem", name, str(i))
+            for i, name in enumerate(("一層平面", "二層平面", "工作用平面"), 1)]
+
+
+def test_issue_readiness_lists_zones_without_name_or_number(model):
+    for i, (name, number) in enumerate((("客廳", "101"), ("", "102"), ("臥室", " "), (None, "104"), ("書房", "201")), 1):
+        model.elements[g(i)]["details"]["name"] = name
+        model.elements[g(i)]["props"]["num"] = number  # what the fake reports as numberStr
+    zones = readiness.check_issue_readiness_impl(model, 1)["zones"]
+    assert zones["count"] == 5 and zones["unreadable"] == [g(4)]
+    assert [z["guid"] for z in zones["missing_name"]] == [g(2)]
+    assert [z["guid"] for z in zones["missing_number"]] == [g(3)]
+
+
+def test_issue_readiness_lists_views_on_no_layout_and_keeps_external_drawings_apart(model):
+    first, second, third = _views_and_a_layout(model)
+    _drawing(model, 600, g(500), "InternalView", first)
+    _drawing(model, 601, g(500), "ExternalView", second, "Fixtures/folder/other.pln")
+    _drawing(model, 602, g(500), "PDF", path="C:\\folder\\detail.pdf")
+    views = readiness.check_issue_readiness_impl(model, 1, ["工作用"])["views"]
+    assert views["on_layouts"] == 1 and views["not_determined"] == []
+    assert [v["view"] for v in views["not_on_layouts"]] == ["2 二層平面"]
+    assert [v["view"] for v in views["excluded"]] == ["3 工作用平面"]
+    assert [(d["link_type"], d["file"]) for d in views["external_drawings"]] \
+        == [("ExternalView", "other.pln"), ("PDF", "detail.pdf")]
+
+
+@pytest.mark.parametrize("case", ["no link", "layout not opened"])
+def test_issue_readiness_does_not_call_a_view_unplaced_when_a_source_is_unreadable(model, case):
+    first, _, _ = _views_and_a_layout(model)
+    _drawing(model, 600, g(500), "InternalView", first)
+    if case == "no link":
+        _drawing(model, 601, g(500), None)
+    else:
+        model.unopened = {g(500)}
+    views = readiness.check_issue_readiness_impl(model, 1)["views"]
+    assert views["not_on_layouts"] == []
+    assert len(views["not_determined"]) == (2 if case == "no link" else 3)
+    assert views["drawings_with_unknown_source"] if case == "no link" else views["unread_layouts"]
+
+
+# ---- partly exterior walls and outdoor zones
+
+
+def _straight_wall_room(model, zones):
+    """A 10 m wall along y = 0 and zones given as (name, x0, x1, side), side +1 above the wall and -1 below."""
+    model.add_element(g(50), "Wall", 0, {"geometryType": "Straight", "arcAngle": 0.0, "begThickness": 0.2,
+                                         "begCoordinate": {"x": 0, "y": 0}, "endCoordinate": {"x": 10, "y": 0}})
+    for n, (name, x0, x1, side) in enumerate(zones, 60):
+        low, high = sorted((0.0, side * 3.0))
+        outline = [{"x": x, "y": y} for x, y in ((x0, low), (x1, low), (x1, high), (x0, high))]
+        model.add_element(g(n), "Zone", 0, {"name": name, "polygonOutline": outline})
+        model.relations[g(n)] = {"zoneRelations": {"wallParts": [
+            {"elementId": {"guid": g(50)}, "begDistance": x0, "endDistance": x1}]}}
+
+
+def test_a_long_wall_that_faces_outside_along_part_is_listed_apart(model):
+    _straight_wall_room(model, [("客廳", 0, 10, 1), ("臥室", 0, 6, -1)])
+    out = walls.check_wall_orientation_impl(model, 1, "1F")
+    [part] = out["partly_exterior_candidates"]
+    assert (part["guid"], part["exterior_length_m"], part["exterior_ratio"]) == (g(50), 4.0, 0.4)
+    assert g(50) not in out["interior_candidates"] + out["exterior_candidates"]
+
+
+def test_the_gap_of_a_partition_does_not_make_a_wall_partly_exterior(model):
+    _straight_wall_room(model, [("客廳", 0, 10, 1), ("臥室", 0, 4.9, -1), ("書房", 5.1, 10, -1)])
+    out = walls.check_wall_orientation_impl(model, 1, "1F")
+    assert g(50) in out["interior_candidates"] and out["partly_exterior_candidates"] == []
+
+
+def test_the_exterior_part_is_unknown_without_distances(model):
+    _straight_wall_room(model, [("客廳", 0, 10, 1), ("臥室", 0, 10, -1)])
+    for rel in model.relations.values():
+        for wp in rel["zoneRelations"]["wallParts"]:
+            del wp["begDistance"], wp["endDistance"]
+    out = walls.check_wall_orientation_impl(model, 1, "1F")
+    assert out["exterior_part_not_determined"] == [{"guid": g(50), "exterior_part": "無法判斷"}]
+
+
+@pytest.mark.parametrize("name", ["前陽台", "陽臺", "露台", "屋頂露臺"])
+def test_a_balcony_zone_is_outdoors(model, name):
+    _straight_wall_room(model, [("客廳", 0, 10, 1), (name, 0, 10, -1)])
+    out = walls.check_wall_orientation_impl(model, 1, "1F")
+    assert out["exterior_candidates"] == [g(50)] and [z["guid"] for z in out["outdoor_zones"]] == [g(61)]
+    out = walls.check_wall_orientation_impl(model, 1, "1F", outdoor_zone_keywords=[])
+    assert out["interior_candidates"] == [g(50)] and out["outdoor_zones"] == []
+
+
+def test_a_wall_of_a_balcony_alone_is_neither_interior_nor_without_zones(model):
+    _straight_wall_room(model, [("陽台", 0, 10, -1)])
+    out = walls.check_wall_orientation_impl(model, 1, "1F")
+    assert out["only_outdoor_zones"] == [g(50)]
+    assert g(50) not in out["exterior_candidates"] + out["no_zone_boundary"]
+
+
+@pytest.mark.parametrize("sources, not_placed, not_determined, warned", [
+    (("elsewhere",), 0, 3, True),  # no source matches: the two kinds of GUID may differ
+    (("first", "elsewhere"), 2, 0, True),
+    ((), 3, 0, False),  # no drawing at all
+])
+def test_issue_readiness_when_drawing_sources_are_not_in_the_view_map(model, sources, not_placed, not_determined,
+                                                                      warned):
+    first, _, _ = _views_and_a_layout(model)
+    known = {"first": first, "elsewhere": {"navigatorItemId": {"guid": g(700)}}}
+    for n, source in enumerate(sources, 600):
+        _drawing(model, n, g(500), "InternalView", known[source])
+    views = readiness.check_issue_readiness_impl(model, 1)["views"]
+    assert (len(views["not_on_layouts"]), len(views["not_determined"])) == (not_placed, not_determined)
+    assert bool(views["warnings"]) is warned
+    assert views["drawings_of_other_items"] == sources.count("elsewhere")
+
+
+@pytest.mark.parametrize("child_count", [1, None])
+@pytest.mark.parametrize("where", ["subset", "book"])
+def test_issue_readiness_does_not_call_a_view_unplaced_when_a_layout_branch_is_not_read(model, where, child_count):
+    first, _, _ = _views_and_a_layout(model)
+    _drawing(model, 600, g(500), "InternalView", first)
+    node = model.add_nav("LayoutBook", "SubSetItem", "立面圖") if where == "subset" else model.project_item("LayoutBook")
+    node["childCount"] = len(node.get("children") or []) + child_count if child_count else None
+    if child_count is None:  # Archicad could not count them, and none came
+        node.pop("children", None)
+    views = readiness.check_issue_readiness_impl(model, 1)["views"]
+    assert views["not_on_layouts"] == [] and len(views["not_determined"]) >= 2
+    [warning] = views["warnings"]
+    assert (node["name"] or "layout book") in warning
+
+
+def test_issue_readiness_judges_an_empty_subset_as_usual(model):
+    _views_and_a_layout(model)
+    model.add_nav("LayoutBook", "SubSetItem", "空子集")
+    views = readiness.check_issue_readiness_impl(model, 1)["views"]
+    assert len(views["not_on_layouts"]) == 3 and views["warnings"] == []
+
+
+def test_issue_readiness_warns_when_a_view_map_folder_is_not_read(model):
+    _views_and_a_layout(model)
+    model.add_nav("PublicViewMap", "FolderItem", "剖面資料夾")["childCount"] = 2
+    views = readiness.check_issue_readiness_impl(model, 1)["views"]
+    assert len(views["not_on_layouts"]) == 3 and "剖面資料夾" in views["warnings"][0]
+
+
+@pytest.mark.parametrize("answer", [{}, {"elements": [{}]}])
+def test_issue_readiness_does_not_take_a_missing_drawing_list_for_none(model, answer):
+    _views_and_a_layout(model)
+    real = model._t_GetElementsByType
+    model._t_GetElementsByType = lambda p: (answer | {"executionResultForDatabases": [{"success": True}]}
+                                            if p["elementType"] == "Drawing" else real(p))
+    views = readiness.check_issue_readiness_impl(model, 1)["views"]
+    assert views["not_on_layouts"] == [] and views["unread_layouts"]
+
+
+@pytest.mark.parametrize("missing", ["begDistance", "endDistance"])
+@pytest.mark.parametrize("zone", [61, 62])
+def test_a_missing_end_of_a_wall_part_is_not_taken_for_zero(model, missing, zone):
+    _straight_wall_room(model, [("客廳", 0, 10, 1), ("臥室", 4, 10, -1)])
+    part = model.relations[g(zone - 1 if zone == 61 else 61)]["zoneRelations"]["wallParts"][0]
+    del part[missing]
+    out = walls.check_wall_orientation_impl(model, 1, "1F")
+    assert [w["guid"] for w in out["exterior_part_not_determined"]] == [g(50)]
+    assert out["partly_exterior_candidates"] == []
+
+
+def test_wall_check_names_what_it_could_not_read(model):
+    _straight_wall_room(model, [("客廳", 0, 10, 1), ("臥室", 0, 10, -1)])
+    del model.elements[g(61)]["details"]["name"]
+    model.relations[g(60)]["zoneRelations"]["wallParts"].append({"begDistance": 0, "endDistance": 1})
+    out = walls.check_wall_orientation_impl(model, 1, "1F")
+    assert g(61) in out["zones_name_unreadable"] and out["wall_parts_without_element"] == 1
+
+
+@pytest.mark.parametrize("judgement", [""])
+def test_an_empty_judgement_is_refused_like_any_other_value(model, judgement):
+    with pytest.raises(ArchicadDataError, match='"types"'):
+        consistency.check_duplicate_marks_impl(model, 1, ["Door"], judgement=judgement)
+
+
+def test_a_mark_value_that_is_not_there_is_unreadable_not_empty(model):
+    _openings(model, [(20, "D1", "F1", 0.9, 2.1)])
+    real = model._t_GetPropertyValuesOfElements
+    def no_value(p):
+        out = real(p)
+        for row in out["propertyValuesForElements"]:
+            row["propertyValues"] = [{"propertyValue": {}} for _ in row["propertyValues"]]
+        return out
+    model._t_GetPropertyValuesOfElements = no_value
+    door = consistency.check_duplicate_marks_impl(model, 1, ["Door"])["by_type"]["Door"]
+    assert door["unreadable"] == [g(20)] and door["empty_mark"] == []
+
+
+def test_issue_readiness_counts_a_view_placed_twice_once(model):
+    first, _, _ = _views_and_a_layout(model)
+    master = model.add_nav("LayoutBook", "MasterLayoutItem", "母圖")
+    model.databases[master["navigatorItemId"]["guid"]] = g(501)
+    _drawing(model, 600, g(500), "InternalView", first)
+    _drawing(model, 601, g(501), "InternalView", first)
+    views = readiness.check_issue_readiness_impl(model, 1)["views"]
+    assert views["on_layouts"] == 1 and len(views["not_on_layouts"]) == 2

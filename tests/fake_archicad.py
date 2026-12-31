@@ -91,6 +91,7 @@ class FakeArchicad:
         self.value_requests: list[dict] = []  # GetPropertyValuesOfElements parameters, without the elements
         self.failing: set[str] = set()  # commands that fail as a whole
         self.project_location = "Fixtures/Test.pln"
+        self.teamwork = False
         self.tapir_version = "3.2.0"
         self.composites: dict[str, list[tuple[str, float]]] = {}  # composite guid -> (skin type, thickness), outside in
         self.dimension_values: dict[str, float] = {}  # wall guid -> value its dimensions show instead of the real one
@@ -137,7 +138,7 @@ class FakeArchicad:
         return {} if self.tapir_version is None else {"version": self.tapir_version}
 
     def _t_GetProjectInfo(self, p):
-        return {"isUntitled": not self.project_location, "isTeamwork": False} | (
+        return {"isUntitled": not self.project_location, "isTeamwork": self.teamwork} | (
             {"projectLocation": self.project_location, "projectPath": self.project_location,
              "projectName": self.project_location.rsplit("/", 1)[-1]} if self.project_location else {})
 
@@ -610,7 +611,16 @@ class FakeArchicad:
     def _t_GetNavigatorItemTree(self, p):
         name = self.project_location.rsplit("/", 1)[-1].rsplit(".", 1)[0]
         self.project_item(p["navigatorMapId"])["name"] = name
-        return {"navigatorItemTree": self.trees[p["navigatorMapId"]]}
+        tree = self.trees[p["navigatorMapId"]]
+        return {"navigatorItemTree": self._counted(tree) if p.get("includeChildCount") else tree}
+
+    def _counted(self, node):
+        """As Tapir: childCount on every item, and "children" only when there is something in it. A node that sets
+        its own childCount stands for one whose children could not be read."""
+        children = [{"navigatorItem": self._counted(c["navigatorItem"])} for c in node.get("children") or []]
+        out = {k: v for k, v in node.items() if k != "children"}
+        out.setdefault("childCount", len(children))
+        return out | ({"children": children} if children else {})
 
     def _t_GetDatabaseIdFromNavigatorItemId(self, p):
         out = []
@@ -631,7 +641,7 @@ class FakeArchicad:
         self.window = "Layout"  # Archicad leaves the layout in front
         for d in p["drawingsData"]:
             pos = d["position"]
-            r = self._created("Drawing", {"position": pos, "bounds": {
+            r = self._created("Drawing", {"position": pos, "sourceNavigatorItemId": d["navigatorItemId"], "bounds": {
                 "xMin": pos["x"], "yMin": pos["y"], "xMax": pos["x"] + 0.25, "yMax": pos["y"] + 0.15}})
             if not self.silently_drop_writes:
                 self.elements[r["elementId"]["guid"]]["database"] = d["layoutDatabaseId"]["guid"]

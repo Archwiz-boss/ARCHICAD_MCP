@@ -207,6 +207,15 @@
           "tools.write_previews.apply_preview": "943bd222fff5e432",
           "tools.write_previews.project_identity": "48a3aa09ee1ee569",
           "tools.write_previews.with_preview_result": "b2cf82a9c155618c"
+        },
+        "no_behaviour_change": {
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "changed": {
+            "tools.write_previews.project_identity": "5358caad46f559bd"
+          },
+          "added": {
+            "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
+          }
         }
       },
       "apply_create_columns": {
@@ -268,6 +277,15 @@
           "tools.write_previews.apply_preview": "943bd222fff5e432",
           "tools.write_previews.project_identity": "48a3aa09ee1ee569",
           "tools.write_previews.with_preview_result": "b2cf82a9c155618c"
+        },
+        "no_behaviour_change": {
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "changed": {
+            "tools.write_previews.project_identity": "5358caad46f559bd"
+          },
+          "added": {
+            "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
+          }
         }
       },
       "apply_create_grids": {
@@ -367,6 +385,15 @@
           "tools.write_previews.apply_preview": "943bd222fff5e432",
           "tools.write_previews.project_identity": "48a3aa09ee1ee569",
           "tools.write_previews.with_preview_result": "b2cf82a9c155618c"
+        },
+        "no_behaviour_change": {
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "changed": {
+            "tools.write_previews.project_identity": "5358caad46f559bd"
+          },
+          "added": {
+            "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
+          }
         }
       },
       "apply_facade_panels": {
@@ -416,6 +443,15 @@
           "versions.FACADE_MIN_TAPIR_VERSION": "98b97af45427b97f",
           "versions.TapirVersionError": "a49ba1973df73bca",
           "versions.require_facade_tapir": "3b1e78a8d87ff518"
+        },
+        "no_behaviour_change": {
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "changed": {
+            "tools.write_previews.project_identity": "5358caad46f559bd"
+          },
+          "added": {
+            "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
+          }
         }
       },
       "apply_finish_code_remap": {
@@ -587,6 +623,15 @@
           "tools.write_previews.apply_preview": "943bd222fff5e432",
           "tools.write_previews.project_identity": "48a3aa09ee1ee569",
           "tools.write_previews.with_preview_result": "b2cf82a9c155618c"
+        },
+        "no_behaviour_change": {
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "changed": {
+            "tools.write_previews.project_identity": "5358caad46f559bd"
+          },
+          "added": {
+            "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
+          }
         }
       },
       "apply_place_views": {
@@ -643,13 +688,15 @@
           "tools.write_previews.with_preview_result": "b2cf82a9c155618c"
         },
         "no_behaviour_change": {
-          "reason": "Tested live at e5ff509. Later (a1e8397), _tree replaces the navigator item named after the project with its children: these tools resolve a layout or a view by its ID and name among LayoutItem and view types, which that item is not, and the other items keep their order.",
+          "reason": "Tested live at e5ff509. Later (a1e8397), _tree replaces the navigator item named after the project with its children: these tools resolve a layout or a view by its ID and name among LayoutItem and view types, which that item is not, and the other items keep their order. project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
           "changed": {
-            "tools.sheets._tree": "3f5efd57eb8b7009"
+            "tools.sheets._tree": "3f5efd57eb8b7009",
+            "tools.write_previews.project_identity": "5358caad46f559bd"
           },
           "added": {
             "tools.sheets.PROJECT_ITEM_TYPES": "2497e3489d3ba700",
-            "tools.sheets._without_project_item": "0c77821d4199b2fd"
+            "tools.sheets._without_project_item": "0c77821d4199b2fd",
+            "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
           }
         }
       },
@@ -814,13 +861,15 @@
           "tools.write_previews.with_preview_result": "b2cf82a9c155618c"
         },
         "no_behaviour_change": {
-          "reason": "Tested live at e5ff509. Later (a1e8397), _tree replaces the navigator item named after the project with its children: these tools collect only the names of the section items in the Project Map, which that item is not, so the names found are the same.",
+          "reason": "Tested live at e5ff509. Later (a1e8397), _tree replaces the navigator item named after the project with its children: these tools collect only the names of the section items in the Project Map, which that item is not, so the names found are the same. project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
           "changed": {
-            "tools.sheets._tree": "3f5efd57eb8b7009"
+            "tools.sheets._tree": "3f5efd57eb8b7009",
+            "tools.write_previews.project_identity": "5358caad46f559bd"
           },
           "added": {
             "tools.sheets.PROJECT_ITEM_TYPES": "2497e3489d3ba700",
-            "tools.sheets._without_project_item": "0c77821d4199b2fd"
+            "tools.sheets._without_project_item": "0c77821d4199b2fd",
+            "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
           }
         }
       },
@@ -894,6 +943,15 @@
           "tools.write_previews.apply_preview": "943bd222fff5e432",
           "tools.write_previews.project_identity": "48a3aa09ee1ee569",
           "tools.write_previews.with_preview_result": "b2cf82a9c155618c"
+        },
+        "no_behaviour_change": {
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "changed": {
+            "tools.write_previews.project_identity": "5358caad46f559bd"
+          },
+          "added": {
+            "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
+          }
         }
       },
       "apply_zone_heights": {
@@ -958,6 +1016,15 @@
           "tools.write_previews.apply_preview": "943bd222fff5e432",
           "tools.write_previews.project_identity": "48a3aa09ee1ee569",
           "tools.write_previews.with_preview_result": "b2cf82a9c155618c"
+        },
+        "no_behaviour_change": {
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "changed": {
+            "tools.write_previews.project_identity": "5358caad46f559bd"
+          },
+          "added": {
+            "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
+          }
         }
       },
       "apply_zone_numbering": {
@@ -2137,6 +2204,15 @@
           "tools.write_previews._dedicated_previews": "eb412b31403f54d3",
           "tools.write_previews.issue_preview": "3bc21cd7eb8be6f1",
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
+        },
+        "no_behaviour_change": {
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "changed": {
+            "tools.write_previews.project_identity": "5358caad46f559bd"
+          },
+          "added": {
+            "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
+          }
         }
       },
       "preview_create_columns": {
@@ -2177,6 +2253,15 @@
           "tools.write_previews._dedicated_previews": "eb412b31403f54d3",
           "tools.write_previews.issue_preview": "3bc21cd7eb8be6f1",
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
+        },
+        "no_behaviour_change": {
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "changed": {
+            "tools.write_previews.project_identity": "5358caad46f559bd"
+          },
+          "added": {
+            "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
+          }
         }
       },
       "preview_create_grids": {
@@ -2246,6 +2331,15 @@
           "tools.write_previews._dedicated_previews": "eb412b31403f54d3",
           "tools.write_previews.issue_preview": "3bc21cd7eb8be6f1",
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
+        },
+        "no_behaviour_change": {
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "changed": {
+            "tools.write_previews.project_identity": "5358caad46f559bd"
+          },
+          "added": {
+            "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
+          }
         }
       },
       "preview_facade_panels": {
@@ -2281,6 +2375,15 @@
           "versions.FACADE_MIN_TAPIR_VERSION": "98b97af45427b97f",
           "versions.TapirVersionError": "a49ba1973df73bca",
           "versions.require_facade_tapir": "3b1e78a8d87ff518"
+        },
+        "no_behaviour_change": {
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "changed": {
+            "tools.write_previews.project_identity": "5358caad46f559bd"
+          },
+          "added": {
+            "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
+          }
         }
       },
       "preview_finish_code_remap": {
@@ -2417,6 +2520,15 @@
           "tools.write_previews._dedicated_previews": "eb412b31403f54d3",
           "tools.write_previews.issue_preview": "3bc21cd7eb8be6f1",
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
+        },
+        "no_behaviour_change": {
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "changed": {
+            "tools.write_previews.project_identity": "5358caad46f559bd"
+          },
+          "added": {
+            "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
+          }
         }
       },
       "preview_place_views": {
@@ -2444,13 +2556,15 @@
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
         },
         "no_behaviour_change": {
-          "reason": "Tested live at e5ff509. Later (a1e8397), _tree replaces the navigator item named after the project with its children: these tools resolve a layout or a view by its ID and name among LayoutItem and view types, which that item is not, and the other items keep their order.",
+          "reason": "Tested live at e5ff509. Later (a1e8397), _tree replaces the navigator item named after the project with its children: these tools resolve a layout or a view by its ID and name among LayoutItem and view types, which that item is not, and the other items keep their order. project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
           "changed": {
-            "tools.sheets._tree": "3f5efd57eb8b7009"
+            "tools.sheets._tree": "3f5efd57eb8b7009",
+            "tools.write_previews.project_identity": "5358caad46f559bd"
           },
           "added": {
             "tools.sheets.PROJECT_ITEM_TYPES": "2497e3489d3ba700",
-            "tools.sheets._without_project_item": "0c77821d4199b2fd"
+            "tools.sheets._without_project_item": "0c77821d4199b2fd",
+            "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
           }
         }
       },
@@ -2562,13 +2676,15 @@
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
         },
         "no_behaviour_change": {
-          "reason": "Tested live at e5ff509. Later (a1e8397), _tree replaces the navigator item named after the project with its children: these tools collect only the names of the section items in the Project Map, which that item is not, so the names found are the same.",
+          "reason": "Tested live at e5ff509. Later (a1e8397), _tree replaces the navigator item named after the project with its children: these tools collect only the names of the section items in the Project Map, which that item is not, so the names found are the same. project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
           "changed": {
-            "tools.sheets._tree": "3f5efd57eb8b7009"
+            "tools.sheets._tree": "3f5efd57eb8b7009",
+            "tools.write_previews.project_identity": "5358caad46f559bd"
           },
           "added": {
             "tools.sheets.PROJECT_ITEM_TYPES": "2497e3489d3ba700",
-            "tools.sheets._without_project_item": "0c77821d4199b2fd"
+            "tools.sheets._without_project_item": "0c77821d4199b2fd",
+            "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
           }
         }
       },
@@ -2623,6 +2739,15 @@
           "tools.write_previews._dedicated_previews": "eb412b31403f54d3",
           "tools.write_previews.issue_preview": "3bc21cd7eb8be6f1",
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
+        },
+        "no_behaviour_change": {
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "changed": {
+            "tools.write_previews.project_identity": "5358caad46f559bd"
+          },
+          "added": {
+            "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
+          }
         }
       },
       "preview_zone_heights": {
@@ -2672,6 +2797,15 @@
           "tools.write_previews._dedicated_previews": "eb412b31403f54d3",
           "tools.write_previews.issue_preview": "3bc21cd7eb8be6f1",
           "tools.write_previews.project_identity": "48a3aa09ee1ee569"
+        },
+        "no_behaviour_change": {
+          "reason": "project_identity additionally remembers whether the project is a Teamwork project, so that the registration layer can add teamwork_warning to write previews there. What is read, planned, written and checked is unchanged, and so is every solo project result.",
+          "changed": {
+            "tools.write_previews.project_identity": "5358caad46f559bd"
+          },
+          "added": {
+            "tools.write_previews._in_teamwork": "cc642f3a63838bf5"
+          }
         }
       },
       "preview_zone_numbering": {

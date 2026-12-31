@@ -23,7 +23,7 @@
 
 Archwiz Bridge 是供 Graphisoft® Archicad® 軟體使用的開源 MCP 伺服器，讓 AI 在 Archicad 裡完成具體的建築工作流。本專案是 [BIM_MCP_study](https://github.com/shuotao/REVIT_MCP_study) 的 Archicad 對應版：同樣用「domain SOP + skill + 具名工具」三層，把建築師的作業方法交給 AI 執行。
 
-> **狀態：0.20.0，所有批次完成，Archicad 28 部分工具通過實機測試。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（加上批次寫入閘門與官方 API 補充工具，共 75 支工具）已完成。Archicad 28（Windows）有 41 支通過，8 支可以執行但數值未核對，26 支待重測。待重測的是：綠建材查詢（日期解析變更，只有離線測試）；高牆索引（`find_tall_walls`），改了排除房間的處理，只有離線測試；隔間牆算量（`get_wall_takeoff`），加了超過相鄰 Zone 頂部的清單，並扣除別層始位的宿主門窗，只有離線測試；逐區算量（`get_zone_takeoff`），加了各室淨高，只有離線測試；外部開口（`get_exterior_openings_by_zone`），加上依開啟方式套用自然排煙係數的選項，只有離線測試；工作圖表格（預覽與套用），實機上文字低一格，已改為指定文字錨點，修正後只有離線測試；批次寫入（`preview_command_batch`、`apply_command_batch`），改了套用方式與新元件樓層規則後，實機案例因比對腳本出錯沒有跑到套用；步行距離（`check_walking_distance`），實機案例只有一扇門，沒有測到阻斷未指定的單側外門；粉刷代碼（`check_finish_codes`、`preview_finish_code_remap`、`apply_finish_code_remap`），改了 `+` 串接、含空白代碼的拆解與改號方式，只有離線測試；建立軸線（`preview_create_grids`、`apply_create_grids`），預設字母改為略過 I、O 並在 Z 之後接 AA，只有離線測試；門窗編號重複（`check_duplicate_marks`），改了編號正規化與判定方式，只有離線測試；Zone 重新編號（預覽與套用），指定自訂號碼屬性時誤讀內建號碼，已改為讀實際寫入的屬性，修正後只有離線測試；綠建材寫入（預覽與套用），沒給效期或把判定日期設在過去時沒有擋下過期標章，已修正，修正後只有離線測試；文字批次修改（預覽與套用），沒給樓層時會處理圖冊或工作圖的文字，已改為只處理模型文字，修正後只有離線測試；讀 DXF 柱外框（`read_dxf_columns`），沒有封閉或不是直角的四點折線會當成矩形柱，已改為不認，修正後只有離線測試；梁頂對齊樓板（`preview_beam_slab_alignment`、`apply_beam_slab_alignment`），實測後改寫了對齊方式、結構樓板篩選與取樣，只有離線測試；停車位檢查（`check_parking_spaces`），無障礙車位的長度改用自己的預設值 6.0 m（原本和一般車位共用 5.5 m），只有離線測試。寫入工具的套用只交連接埠與預覽憑證（`plan_token`），上列待重測以外的已用 Tapir 3.2.0 重測通過，每支只測一組小型案例，這次沒有測復原。牆厚標註（預覽與套用）在複合牆上標到的是核心厚度，不是總厚；預覽會標出複合牆與預期的標註值，套用後讀回數字核對，數字不同或無法核對都不算成功，已用 Tapir 3.2.0 重測通過，其中讀回數字不同與讀取失敗的處理只有離線測試。2026-12-30 重測的案例用 Tapir 3.2.0；其他工具的完整實測多用 Tapir 3.0.0，3.2.0 只抽測過。Archicad 25、26、27、29 與 macOS 只跑過離線測試。逐支結果見 [docs/version-support.md](docs/version-support.md)。
+> **狀態：0.20.0，所有批次完成，Archicad 28 部分工具通過實機測試。** 第一批 6 個、第二批 15 個、第三批與評估項 20 個工作流（加上批次寫入閘門與官方 API 補充工具，共 76 支工具）已完成。Archicad 28（Windows）有 36 支通過，8 支可以執行但數值未核對，32 支待重測。待重測的是：綠建材查詢（日期解析變更，只有離線測試）；內外牆候選（`check_wall_orientation`），改為陽台、露台視為室外，並另列部分是外牆的牆，只有離線測試；出圖前缺漏檢查（`check_issue_readiness`），新增的工具，只有離線測試；高牆索引（`find_tall_walls`），改了排除房間的處理，只有離線測試；隔間牆算量（`get_wall_takeoff`），加了超過相鄰 Zone 頂部的清單，並扣除別層始位的宿主門窗，只有離線測試；逐區算量（`get_zone_takeoff`），加了各室淨高，只有離線測試；外部開口（`get_exterior_openings_by_zone`），加上依開啟方式套用自然排煙係數的選項，只有離線測試；工作圖表格（預覽與套用），實機上文字低一格，已改為指定文字錨點，修正後只有離線測試；批次寫入（`preview_command_batch`、`apply_command_batch`），改了套用方式與新元件樓層規則後，實機案例因比對腳本出錯沒有跑到套用；步行距離（`check_walking_distance`），實機案例只有一扇門，沒有測到阻斷未指定的單側外門；粉刷代碼（`check_finish_codes`、`preview_finish_code_remap`、`apply_finish_code_remap`），改了 `+` 串接、含空白代碼的拆解與改號方式，只有離線測試；建立軸線（`preview_create_grids`、`apply_create_grids`），預設字母改為略過 I、O 並在 Z 之後接 AA，只有離線測試；門窗編號重複（`check_duplicate_marks`），改了編號正規化與判定方式（現在預設同號不同類型才算），只有離線測試；Zone 重新編號（預覽與套用），指定自訂號碼屬性時誤讀內建號碼，已改為讀實際寫入的屬性，修正後只有離線測試；綠建材寫入（預覽與套用），沒給效期或把判定日期設在過去時沒有擋下過期標章，已修正，修正後只有離線測試；文字批次修改（預覽與套用），沒給樓層時會處理圖冊或工作圖的文字，已改為只處理模型文字，修正後只有離線測試；讀 DXF 柱外框（`read_dxf_columns`），沒有封閉或不是直角的四點折線會當成矩形柱，已改為不認，修正後只有離線測試；梁頂對齊樓板（`preview_beam_slab_alignment`、`apply_beam_slab_alignment`），實測後改寫了對齊方式、結構樓板篩選與取樣，只有離線測試；停車位檢查（`check_parking_spaces`），無障礙車位的長度改用自己的預設值 6.0 m（原本和一般車位共用 5.5 m），只有離線測試；視圖放上圖紙（`preview_place_views`、`apply_place_views`），改為預覽時讀圖紙上原有的圖並跳過會重疊的格子，只有離線測試；剖面批次建立（`preview_wall_sections`、`apply_wall_sections`），編號改為預設照平面位置由左到右、由上到下，只有離線測試。寫入工具的套用只交連接埠與預覽憑證（`plan_token`），上列待重測以外的已用 Tapir 3.2.0 重測通過，每支只測一組小型案例，這次沒有測復原。牆厚標註（預覽與套用）在複合牆上標到的是核心厚度，不是總厚；預覽會標出複合牆與預期的標註值，套用後讀回數字核對，數字不同或無法核對都不算成功，已用 Tapir 3.2.0 重測通過，其中讀回數字不同與讀取失敗的處理只有離線測試。2026-12-30 重測的案例用 Tapir 3.2.0；其他工具的完整實測多用 Tapir 3.0.0，3.2.0 只抽測過。Archicad 25、26、27、29 與 macOS 只跑過離線測試。逐支結果見 [docs/version-support.md](docs/version-support.md)。
 
 ## 架構
 
@@ -121,10 +121,10 @@ Tapir 安裝程式、各 client 設定檔位置、macOS、DXF 選用套件與疑
 | `get_stories` | read | 樓層清單與命名解析、報表順序 | `floor-level-ordering` |
 | `preview_zone_numbering` | read | Zone 重新編號預覽（Tapir dryRun，不改模型） | `zone-numbering` |
 | `apply_zone_numbering` | **write** | 依確認過的預覽寫入，逐筆檢查並讀回核對 | `zone-numbering` |
-| `check_wall_orientation` | read | 依 Zone 邊界判定內牆／外牆候選 | `wall-orientation-check` |
+| `check_wall_orientation` | read | 依 Zone 邊界判定內牆／外牆／部分是外牆的候選，陽台、露台視為室外 | `wall-orientation-check` |
 | `highlight_elements_by_value` | visual | 依屬性值暫時高亮，回傳圖例 | `element-coloring` |
 | `clear_highlight` | visual | 清除高亮 | `element-coloring` |
-| `check_duplicate_marks` | read | 門窗編號重複（判定方式要先選：同號不同類型，或同號多個元件） | `model-consistency-checks` |
+| `check_duplicate_marks` | read | 門窗編號重複（預設：同號用在不同類型才算；也可改成同號多個元件就算） | `model-consistency-checks` |
 | `check_zone_area_definitions` | read | Zone 兩種面積定義不一致 | `model-consistency-checks` |
 | `check_collisions` | read | 兩組元件的碰撞配對，依嚴重度排序，排除熱連結 | `detect-clashes` |
 | `count_openings_by_zone` | read | 依兩側 Zone 統計門窗，套用排除規則與分組 | `threshold-opening-takeoff` |
@@ -138,9 +138,9 @@ Tapir 安裝程式、各 client 設定檔位置、macOS、DXF 選用套件與疑
 | `apply_text_edits` | **write** | 依確認過的預覽修改文字，讀回文字與位置核對；圖冊頁與工作圖另核對格式 | `text-note-batch` |
 | `get_layout_book` | read | 圖冊子集、圖紙與母圖，重複與缺漏圖號 | `sheet-management` |
 | `list_views` | read | 視圖對應表或專案對應表的視圖清單 | `sheet-management`、`viewport-arrangement` |
-| `preview_place_views` | read | 預覽視圖在圖紙上的格狀排列 | `viewport-arrangement` |
+| `preview_place_views` | read | 預覽視圖在圖紙上的格狀排列，跳過被原有的圖擋住的格子 | `viewport-arrangement` |
 | `apply_place_views` | **write** | 依確認過的預覽建立圖面，讀回並檢查重疊（含圖紙上原有的圖） | `viewport-arrangement` |
-| `preview_wall_sections` | read | 預覽有開口牆的平行或垂直剖面與命名 | `wall-section-batch` |
+| `preview_wall_sections` | read | 預覽有開口牆的平行或垂直剖面與命名，編號由左到右、由上到下 | `wall-section-batch` |
 | `apply_wall_sections` | **write** | 依確認過的預覽建立剖面，到專案對應表核對 | `wall-section-batch` |
 | `preview_wall_thickness_dimensions` | read | 預覽每道直牆的牆厚尺寸位置 | `auto-dimension` |
 | `apply_wall_thickness_dimensions` | **write** | 依確認過的預覽建立牆厚尺寸並讀回 | `auto-dimension` |
@@ -150,6 +150,7 @@ Tapir 安裝程式、各 client 設定檔位置、macOS、DXF 選用套件與疑
 | `preview_finish_code_remap` | read | 粉刷代碼改號預覽（Tapir dryRun） | `finish-schedule-governance` |
 | `apply_finish_code_remap` | **write** | 依確認過的預覽改代碼並讀回 | `finish-schedule-governance` |
 | `get_model_summary` | read | 依類型、樓層、圖層的元件數量概況 | `qa-review` |
+| `check_issue_readiness` | read | 出圖前缺漏：沒有名稱或編號的房間、沒放上圖紙的視圖 | `qa-review`、`sheet-management` |
 | `get_library_part_usage` | read | 已放置的圖庫元件與數量、已載入但未使用的元件 | `family-inventory-cleanup` |
 | `get_unused_attributes` | read | 各類屬性的總數、使用數與未使用清單 | `family-inventory-cleanup` |
 | `list_building_materials` | read | 建築材料的編號、剖切材質與填充、優先序、物理性質 | `batch-material` |
