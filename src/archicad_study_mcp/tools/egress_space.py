@@ -747,7 +747,7 @@ class Space:
             on = [n for n in lines.around(mid[0] - TOL, mid[1] - TOL, mid[0] + TOL, mid[1] + TOL)
                   if distance(mid, gaps[n][0], gaps[n][1]) <= 2 * TOL
                   and max(distance(points[a], *gaps[n][:2]), distance(points[b], *gaps[n][:2])) <= 2 * TOL]
-            if on and division.face[a, b] != division.face[b, a]:
+            if on:
                 gap = gaps[min(on, key=lambda n: gaps[n][2])]
                 pieces.append((self._beside_a_doorway(*gap[:2]), gap[2], a, b))
         index = Index([(points[a], points[b]) for a, b in division.pieces])
@@ -765,10 +765,13 @@ class Space:
                 f = parent[f]
             return f
 
-        out = []
+        # A gap of hardly more than TOL can vanish in the division, its two ends taken as one point: it stays closed.
+        out = [gap for gap in gaps if gap[2] <= 3 * TOL]
         for _, size, a, b in sorted(pieces, key=lambda piece: (piece[0], -round(piece[1], 6), points[piece[2]],
                                                                points[piece[3]])):
             one, two = find(division.face[a, b]), find(division.face[b, a])
+            if size <= 3 * TOL:
+                continue
             if one != two and not (wide[one] and wide[two]):
                 parent[one] = two
                 wide[two] = wide[one] or wide[two]

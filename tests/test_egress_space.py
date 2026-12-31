@@ -113,6 +113,13 @@ def test_a_slit_past_the_end_of_a_wall_is_closed(gap):
     assert not closed(space, at((5, 6.5)), at((7, 6.5)))
 
 
+@pytest.mark.parametrize("gap", [2e-5, 6e-5, 7.5e-5, 9e-5, 1.1e-4, 1.9e-4, 2.5e-4, 3.5e-4, 1e-3])
+def test_a_hair_between_a_wall_and_the_edge_of_the_zone_is_closed(gap):
+    for degrees in (0, 27):
+        space, at = build({"hall": [rect(0, 0, 12, 7)]}, [(6, gap, 6, 7, W, 0.0)], [], degrees)
+        assert closed(space, at((5, 0)), at((7, 0))) or not space.outline.sees(at((5, 0)), at((7, 0)))
+
+
 def test_the_clear_width_can_be_changed():
     walls = [(6, 0.5, 6, 6, W, 0.0)]
     hall = {"hall": [rect(0, 0, 12, 7)]}
