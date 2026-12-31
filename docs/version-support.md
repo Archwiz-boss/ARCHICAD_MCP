@@ -76,7 +76,7 @@
 
 有些情境沒有測到：
 
-- 第十五輪的寫入案例每支只測一組小型案例（1 到 8 個元件或值），沒有測復原、超過一批、寫入中斷與讀回失敗。下列套用工具只測了「同一份預覽不能再用」，沒有「預覽後模型改變要拒絕」這一步：`apply_place_views`、`apply_wall_thickness_dimensions`、`apply_create_columns`、`apply_facade_panels`（軸線與梁的套用當時也一樣，現列待重測）。
+- 第十五輪的寫入案例每支只測一組小型案例（1 到 8 個元件或值），沒有測復原、超過一批、寫入中斷與讀回失敗。下列套用工具只測了「同一份預覽不能再用」，沒有「預覽後模型改變要拒絕」這一步：`apply_place_views`、`apply_wall_thickness_dimensions`、`apply_facade_panels`（軸線與柱梁的套用當時也一樣，現列待重測）。
 - `apply_curtain_panel_pattern`：面板類別只用讀回值核對，畫面上分不出兩種類別。只測單段直線的帷幕牆，沒有測手動改過的框料、多段或弧形帷幕牆，以及預覽就該擋下的情況。Tapir 3.2.0 改過的框料保留方式沒有另外核對。
 - `apply_wall_sections`：讀回只核對剖面名稱，位置與高度範圍另在畫面上看過一次。放到圖紙上的圖面高度沒有變小，原因未查。
 - `preview_wall_sections`、`apply_wall_sections`、`preview_place_views`、`apply_place_views`：實測的是 e5ff509。之後導覽樹的讀法改過（a1e8397），這 4 支只用剖面名稱、圖紙與視圖的 ID 和名稱，判斷結果不受影響，沒有在實機重跑。
