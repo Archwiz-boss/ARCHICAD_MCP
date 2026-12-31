@@ -77,6 +77,51 @@ def test_parking_counts_and_minimums(model):
     assert out["groups"] == {"accessible": 1, "standard": 2}
 
 
+def add_space(model, n, x, y, lib="無障礙停車位"):
+    model.add_element(g(n), "Object", -1, {"libPart": {"name": lib}, "dimensions": {"x": x, "y": y, "z": 0}},
+                      eid=f"P{n}")
+
+
+def below_minimum(model, **kwargs):
+    out = review.check_parking_spaces_impl(model, 1, story="B1F", **kwargs)
+    return out, {s["id"]: s for s in out["below_minimum"]}
+
+
+def test_parking_accessible_length_has_its_own_default(model):
+    add_space(model, 40, 3.5, 5.5)                      # long enough for a standard space only
+    add_space(model, 41, 6.0, 3.5)                      # exactly the accessible minimums, drawn sideways
+    out, below = below_minimum(model)
+    assert below["P40"]["required"] == {"width_m": 3.5, "length_m": 6.0}
+    assert "P41" not in below and "P1" not in below     # P1: standard 2.5 x 5.5 stays enough
+    assert out["rules"]["accessible_min_length_m"] == 6.0 and out["rules"]["min_length_m"] == 5.5
+    assert "804.1" in out["rules"]["thresholds"]["accessible"]["length_source"]
+    assert "第 60 條" in out["rules"]["thresholds"]["standard"]["length_source"]
+
+
+def test_parking_standard_length_does_not_apply_to_accessible(model):
+    add_space(model, 40, 3.5, 5.5)
+    out, below = below_minimum(model, min_length_m=5.0)
+    assert below["P40"]["required"]["length_m"] == 6.0
+    assert out["rules"]["thresholds"]["standard"]["length_source"] == "given in this call"
+    assert "804.1" in out["rules"]["thresholds"]["accessible"]["length_source"]
+
+
+def test_parking_given_accessible_values_win(model):
+    add_space(model, 40, 3.5, 5.5)
+    out, below = below_minimum(model, accessible_min_length_m=5.5, accessible_min_width_m=3.3)
+    assert "P40" not in below and "P3" not in below
+    assert out["rules"]["thresholds"]["accessible"] == {
+        "min_width_m": 3.3, "width_source": "given in this call",
+        "min_length_m": 5.5, "length_source": "given in this call"}
+
+
+@pytest.mark.parametrize("unmeasured", [None, float("nan"), float("inf")])
+def test_parking_unmeasured_length_is_listed_apart(model, unmeasured):
+    add_space(model, 40, 3.5, unmeasured)
+    out, below = below_minimum(model)
+    assert [s["id"] for s in out["size_unknown"]] == ["P40"] and "P40" not in below
+
+
 @pytest.mark.parametrize("bad_height", [float("nan"), float("inf")])
 def test_exterior_openings_non_finite_height_is_missing(model, bad_height):
     model.add_element(g(40), "Window", 0,

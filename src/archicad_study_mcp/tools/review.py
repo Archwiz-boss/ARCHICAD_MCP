@@ -182,10 +182,22 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
 
 def check_parking_spaces_impl(gw: ArchicadGateway, port: int, story: str | int | None = None,
                               libpart_keywords: list[str] | None = None,
-                              min_width_m: float = 2.5, min_length_m: float = 5.5,
+                              min_width_m: float | None = None, min_length_m: float | None = None,
                               accessible_keywords: list[str] | None = None,
-                              accessible_min_width_m: float = 3.5,
-                              group_property: str | None = None) -> dict:
+                              accessible_min_width_m: float | None = None,
+                              group_property: str | None = None,
+                              accessible_min_length_m: float | None = None) -> dict:
+    standard_source = "default (建築技術規則建築設計施工編第 60 條)"
+    accessible_source = "default (建築物無障礙設施設計規範 804.1)"
+
+    def threshold(given, default, source):
+        return (default, source) if given is None else (given, "given in this call")
+
+    min_width_m, width_from = threshold(min_width_m, 2.5, standard_source)
+    min_length_m, length_from = threshold(min_length_m, 5.5, standard_source)
+    accessible_min_width_m, acc_width_from = threshold(accessible_min_width_m, 3.5, accessible_source)
+    # Never inherits min_length_m: the accessible length is longer than the standard one.
+    accessible_min_length_m, acc_length_from = threshold(accessible_min_length_m, 6.0, accessible_source)
     lib_kw = list(libpart_keywords or ["停車", "車位", "parking"])
     acc_kw = list(accessible_keywords or ["無障礙", "accessible", "disabled"])
     st = resolve_story(gw, port, story) if story is not None else None
@@ -203,9 +215,9 @@ def check_parking_spaces_impl(gw: ArchicadGateway, port: int, story: str | int |
         if not keyword_hit(lib, lib_kw):
             continue
         dim = d.get("dimensions") or {}
-        a, b = dim.get("x"), dim.get("y")
-        width = min(a, b) if isinstance(a, (int, float)) and isinstance(b, (int, float)) else None
-        length = max(a, b) if width is not None else None
+        a, b = ac.plain_number(dim.get("x")), ac.plain_number(dim.get("y"))
+        width = None if a is None or b is None else min(a, b)
+        length = None if width is None else max(a, b)
         spaces.append({"guid": gid, "id": row.get("id"), "libpart": lib, "floor_index": row.get("floorIndex"),
                        "width_m": width, "length_m": length, "hotlinked": bool(row.get("hotlinkId")),
                        "accessible": bool(keyword_hit(lib, acc_kw))})
@@ -229,14 +241,22 @@ def check_parking_spaces_impl(gw: ArchicadGateway, port: int, story: str | int |
         need_w = accessible_min_width_m if s["accessible"] else min_width_m
         if s["width_m"] is None:
             no_size.append(s)
-        elif s["width_m"] + 1e-6 < need_w or s["length_m"] + 1e-6 < min_length_m:
-            undersized.append(s | {"required": {"width_m": need_w, "length_m": min_length_m}})
+            continue
+        need_l = accessible_min_length_m if s["accessible"] else min_length_m
+        if s["width_m"] + 1e-6 < need_w or s["length_m"] + 1e-6 < need_l:
+            undersized.append(s | {"required": {"width_m": need_w, "length_m": need_l}})
 
     return {
         "story": {"index": idx, "name": st.get("name")} if st else None,
         "status": STATUS,
         "rules": {"libpart_keywords": lib_kw, "accessible_keywords": acc_kw, "min_width_m": min_width_m,
                   "min_length_m": min_length_m, "accessible_min_width_m": accessible_min_width_m,
+                  "accessible_min_length_m": accessible_min_length_m,
+                  "thresholds": {
+                      "standard": {"min_width_m": min_width_m, "width_source": width_from,
+                                   "min_length_m": min_length_m, "length_source": length_from},
+                      "accessible": {"min_width_m": accessible_min_width_m, "width_source": acc_width_from,
+                                     "min_length_m": accessible_min_length_m, "length_source": acc_length_from}},
                   "group_by": prop["ref"] if prop else "accessible/standard"},
         "warnings": ac.unreadable_warning(prop_vals.values(), "parking spaces", prop["ref"] if prop else "",
                                           "They are in the group '(unreadable)', apart from '(empty)'."),
@@ -270,14 +290,18 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                                                   required_ratio, band_below_top_m)
 
     def check_parking_spaces(port: int, story: str | None = None, libpart_keywords: list[str] | None = None,
-                             min_width_m: float = 2.5, min_length_m: float = 5.5,
-                             accessible_keywords: list[str] | None = None, accessible_min_width_m: float = 3.5,
-                             group_property: str | None = None) -> dict:
-        """Count parking-space objects (library part name keywords) by group and list those below the given
-        minimum width/length, with accessible spaces checked against their own width. Read-only; pending
-        design-review data, not a compliance verdict."""
+                             min_width_m: float | None = None, min_length_m: float | None = None,
+                             accessible_keywords: list[str] | None = None,
+                             accessible_min_width_m: float | None = None, group_property: str | None = None,
+                             accessible_min_length_m: float | None = None) -> dict:
+        """Count parking-space objects (library part name keywords) by group and list those below the minimum
+        width/length. Standard spaces default to 2.5 x 5.5 m; accessible spaces (library part name keywords) have
+        their own minimums, default 3.5 x 6.0 m, and do not take min_width_m or min_length_m. rules.thresholds
+        states each value used and where it came from. Read-only; pending design-review data, not a compliance
+        verdict."""
         return check_parking_spaces_impl(gateway_provider(), port, story, libpart_keywords, min_width_m,
-                                         min_length_m, accessible_keywords, accessible_min_width_m, group_property)
+                                         min_length_m, accessible_keywords, accessible_min_width_m, group_property,
+                                         accessible_min_length_m)
 
     return add_tools(server, [(get_exterior_openings_by_zone, "Get Exterior Openings by Zone"),
                               (check_parking_spaces, "Check Parking Spaces")])

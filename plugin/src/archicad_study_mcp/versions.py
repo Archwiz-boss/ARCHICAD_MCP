@@ -54,11 +54,13 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "apply_facade_panels", "apply_place_views"), "passed"),
     # Rerun after their path fix (commit a1e8397, Tapir 3.2.0).
     **dict.fromkeys(("get_layout_book", "list_views"), "passed"),
-    **dict.fromkeys(("get_version_support", "get_model_summary", "check_parking_spaces", "find_tall_walls",
+    **dict.fromkeys(("get_version_support", "get_model_summary", "find_tall_walls",
                      "get_unused_attributes", "get_mep_preference_tables", "get_profile_preview",
                      "find_ifc_structural_candidates", "get_library_part_usage", "get_zone_contents"), "ran"),
     # Only designated exits count since its last live round; the one live case has a single door.
     "check_walking_distance": "retest",
+    # Accessible spaces now have their own minimum length; offline-tested only.
+    "check_parking_spaces": "retest",
     # The table texts were one row low live; the batch case stopped before apply.
     **dict.fromkeys(("preview_table_worksheet", "apply_table_worksheet", "preview_command_batch",
                      "apply_command_batch"), "retest"),
