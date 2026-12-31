@@ -6,17 +6,25 @@ sources:
   - id: domain-wall-thickness-dimension-archicad
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/wall-thickness-dimension-archicad.md
     title: "Archwiz Bridge domain/wall-thickness-dimension-archicad.md"
+  - id: domain-room-clear-dimension-archicad
+    resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/room-clear-dimension-archicad.md
+    title: "Archwiz Bridge domain/room-clear-dimension-archicad.md"
 name: auto-dimension
-description: Adds only wall-thickness dimensions to straight Archicad walls. Writes after preview and confirmation. 觸發條件：自動標註、牆厚標註、批次標尺寸、auto dimension、wall thickness dimension。
+description: Adds wall-thickness or room clear-size dimensions in Archicad. Writes after preview and confirmation. 觸發條件：自動標註、牆厚標註、房間淨寬、淨深標註、批次標尺寸、auto dimension、wall thickness dimension。
 ---
 
-# Auto dimension - wall thickness (Archicad)
+# Auto dimension (Archicad)
 
-Method: `domain/wall-thickness-dimension-archicad.md`. Wall thickness only. Reply style: `domain/reply-style-archicad.md`.
+Methods: `domain/wall-thickness-dimension-archicad.md` for wall thickness, `domain/room-clear-dimension-archicad.md` for the clear width and depth of rooms. Reply style: `domain/reply-style-archicad.md`.
 
-## Steps
+## Which one
 
-1. `archicad-connect` → `port`; resolve the story. Ask what is missing (story, walls, position, favorite) once.
+1. `archicad-connect` → `port`; resolve the story.
+2. Wall thickness: section Wall thickness, which previews with `preview_wall_thickness_dimensions`. Clear width or depth of rooms or corridors: section Room clear width and depth, which previews with `preview_room_clear_dimensions`. Ask only if the request fits both.
+
+## Wall thickness
+
+1. Ask what is missing (story, walls, position, favorite) once.
 2. `preview_wall_thickness_dimensions(port, story, wall_guids, position_ratio, favorite_name)` (`favorite_name` if the user named one). Brief preview: story, number of walls, position, favorite, `skipped` by reason, the composite walls with `expected_basis` `core_thickness` by name (their dimensions show the core thickness, not the total), and how many have an unknown expected value, with the reasons in `expected_unknown_reason` (they will end as created but not checked). Per wall `thickness_m` and `expected_value_m` on 「看明細」.
 3. Trial first: preview `wall_guids=[one GUID]`, apply after confirmation, ask the user to check position and value in Archicad.
 4. Preview the full batch and ask for explicit confirmation. Repeating adds a second dimension per wall, the trial wall included: leave it out with `wall_guids` or say so. Say that duplicates added after the preview are not refused; ask for a model check afterwards (`domain/write-preview-archicad.md` section 重複套用不會被擋).
@@ -29,9 +37,30 @@ Method: `domain/wall-thickness-dimension-archicad.md`. Wall thickness only. Repl
    When a list was cut, give its `_total` and `_omitted`.
    Relay `note`: Undo presses (every 50 walls are one undo step, so one Undo takes back only the last batch, earlier dimensions stay) and warnings (`domain/write-preview-archicad.md` 分批寫入與復原).
 
+## Room clear width and depth
+
+Offline-tested only: say so before the first apply. No 3D view is needed.
+
+1. Ask both in one question:
+   - Which face: the finish face or the structural face. The user chooses every time; there is no default.
+   - On which layers the thin plaster or tile walls are. It differs per project, so never guess or propose a layer name. Check the answer with `list_layers`.
+   Already answered for the same project: reuse it and say so in one sentence.
+2. If the user names no layer, go on without `finish_layers` and say that thin finish walls may not be recognised.
+3. Trial first: `preview_room_clear_dimensions(port, story, face, finish_layers, zone_guids=[one GUID], favorite_name)`. Show the clear size in each direction, the two walls or columns, the `exceptions` and the `skipped` directions with reasons, then ask for confirmation. After confirmation: `apply_room_clear_dimensions(port, plan_token)`; ask the user to look at it in Archicad.
+4. Preview the whole story (without `zone_guids`; rooms already dimensioned are skipped). Brief preview: number of Zones and dimensions, all `exceptions`, and which Zones or directions are not dimensioned and why. Lists stop at 60 rows: give `_total` and `_omitted`, and say that apply writes all of them.
+5. L-shaped rooms are skipped. Ask for points inside the room if the user wants them, and pass `measure_points={zone_guid: [{"x": ..., "y": ...}]}`.
+6. After confirmation only: `apply_room_clear_dimensions(port, plan_token)`, with only those two arguments. If refused or interrupted, read `domain/write-preview-archicad.md`.
+7. Report `status`, then:
+   - `mismatch`: list `value_mismatch` and `not_sent`. The dimensions made so far are in the model. Do not apply again before the user decided.
+   - `unverified`: say "created, not checked" for `value_not_checked` and ask for a check by hand; `write_failed` lists what Archicad refused.
+   Relay the Undo presses in `note`.
+
+Which direction is the width and which the depth is for the user to say. Whether a width is enough for a code is not judged.
+
 ## Never
 
-- Offer room clear-width or grid chain dimensions; they are not implemented.
+- Offer grid chain dimensions; they are not implemented.
+- Choose the face or a finish layer for the user.
 - Apply without a preview the user saw.
 - Say that all values were checked unless `verification` is `checked`.
 

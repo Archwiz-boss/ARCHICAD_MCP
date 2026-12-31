@@ -3,6 +3,7 @@
 只記條目的新增、刪除與改名；修改內容不用記（看 git 紀錄）。舊紀錄保留。
 
 ## 2026-12-31
+* **Creation**: 房間淨寬、淨深標註（`room-clear-dimension-archicad.md`）：從牆厚標註分出的新方法，只有離線測試。
 * **Creation**: 回覆與提問的共通寫法（`reply-style-archicad.md`）：本專案主人的決定，上游沒有這份。
 
 ## 2026-12-30

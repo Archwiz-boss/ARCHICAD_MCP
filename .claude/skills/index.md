@@ -86,7 +86,7 @@ license: MIT
 * [sheet-management](sheet-management/SKILL.md) - Layout Book inventory, sheet number checks, view lists
 * [viewport-arrangement](viewport-arrangement/SKILL.md) - Place views on a layout in a grid with overlap check
 * [wall-section-batch](wall-section-batch/SKILL.md) - Sections per wall or per opening with name checks
-* [auto-dimension](auto-dimension/SKILL.md) - Associative wall-thickness dimensions in batch
+* [auto-dimension](auto-dimension/SKILL.md) - Associative wall-thickness dimensions, and clear width and depth of rooms
 
 # Takeoff
 
