@@ -50,7 +50,7 @@ def test_the_existing_date_is_judged_when_the_write_has_none(model):
 
 
 @pytest.mark.parametrize("data", [{"Name": "Only the name"}, {"CertNo": "GBM-OLD", "ValidUntil": None},
-                                  {"CertNo": "GBM-NEW", "ValidUntil": " "}])
+                                  {"CertNo": "GBM-OLD", "ValidUntil": " "}])
 def test_any_licence_data_without_a_date_is_judged(model, data):
     out = preview(model, {"Mat1": data})
     assert [e["valid_until"] for e in out["expired_licences"]] == [PAST]
@@ -128,6 +128,13 @@ def test_emptying_an_expired_date_is_still_refused(model):
     with pytest.raises(ArchicadDataError, match="Expired"):
         apply(model, out)
     assert not model.writes
+
+
+def test_replacement_with_explicitly_empty_date_ignores_the_previous_certificates_expiry(model):
+    out = preview(model, {"Mat1": {"CertNo": "GBM-NEW", "ValidUntil": ""}})
+    assert not out["expired_licences"]
+    assert [row["reason"] for row in out["unknown_validity"]] == ["erased"]
+    assert apply(model, out)["success"]
 
 
 @pytest.mark.parametrize("held, old", [(FUTURE, "GBM-OLD"), ("someday", "GBM-OLD"), (FUTURE, ""), (FUTURE, None)])

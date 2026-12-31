@@ -75,7 +75,7 @@ Archicad 自訂屬性必須指定適用的分類，這要依專案的分類系�
 | 沒給，元件上是同一張證號（或這次沒給證號） | 每個元件上既有的 `ValidUntil`，逐元件判定 | 同上，並標 `source: element` 與是哪些元件 |
 | 沒給，且換成不同的非空證號 | 該格既有效期隨換證清空 | 列 `unknown_validity`，原因 `erased`；已無值時按空值處理 |
 | 沒給，首次填入證號 | 保留既有資料，但無法由原有日期證明新證有效 | 已過期列 `expired_licences`，讀不懂列 `unparsed_validity`，其餘列 `unknown_validity` |
-| 給空白 | 寫完就沒有效期 | 既有效期已過期照樣列 `expired_licences`；否則列 `unknown_validity`，原因 `erased`（這次清掉的） |
+| 給空白 | 寫完就沒有效期 | 換證時列 `unknown_validity`（`erased`）。未換證時，既有效期已過期仍列 `expired_licences` |
 | 兩邊都沒有 | 無法判定 | 列 `unknown_validity`，原因 `empty`（沒填）或 `not_available`（沒有這個屬性） |
 
 - `unknown_validity` 是**效期不明**的標章：寫入後沒有效期，或留著的效期屬於別張標章。`element_valid_until`、`element_cert_no` 是元件上原有的效期與證號。

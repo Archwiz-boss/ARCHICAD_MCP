@@ -301,7 +301,9 @@ def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today
             end = parse_valid_until(text)
             number = (data["CertNo"] or None) if "CertNo" in data else old_number
             why = {"valid_until": text, "source": "element"}
-            if (guid, f"{PREFIX}{slot}_ValidUntil") in cleared:
+            replaces_number = not _blank(old_number) and not _blank(number) and not _same_number(number, old_number)
+            erases_replaced_date = replaces_number and "ValidUntil" in data and not _blank(text)
+            if (guid, f"{PREFIX}{slot}_ValidUntil") in cleared or erases_replaced_date:
                 found, why = unknown, {"reason": "erased", "element_valid_until": text}
             elif _blank(text):
                 found, why = unknown, {"reason": "not_available" if cell.get("not_available") else "empty"}
