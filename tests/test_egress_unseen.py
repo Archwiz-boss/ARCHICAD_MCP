@@ -1,0 +1,284 @@
+"""Curved, polygonal and curtain walls in the repeated walking distance: they do not block, so no length is given where a
+path, or the line between two paths, meets one. Offline tests."""
+
+import math
+
+import pytest
+
+from test_egress_repeated import Plan, corridor_plan, pair, repeated
+
+KINDS = ["curved_wall", "polygonal_wall", "curtain_wall"]
+
+
+def unseen(p, kind, *points, angle=0.25):
+    """One of the three kinds of wall along some points (only a curtain wall takes more than two). The body of a
+    polygonal wall, 0.2 m thick, lies on the right of the line; a curved wall bulges to the right."""
+    (x0, y0), (x1, y1) = points[0], points[-1]
+    guid = p.wall(x0, y0, x1, y1)
+    details = p.m.elements[guid]["details"]
+    if kind == "curved_wall":
+        details["arcAngle"] = angle
+    elif kind == "polygonal_wall":
+        size = math.dist((x0, y0), (x1, y1))
+        nx, ny = (y1 - y0) / size * 0.2, (x0 - x1) / size * 0.2
+        details.update(geometryType="Polygonal", begThickness=0.0, polygonOutline=[
+            {"x": x, "y": y} for x, y in ((x0, y0), (x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1, y1))])
+    else:
+        p.m.elements[guid].update(type="CurtainWall", details={"referenceLine": [{"x": x, "y": y} for x, y in points]})
+    return guid
+
+
+def door_panel(p, wall, a, b, z=0.0, name="玻璃門"):
+    """A panel of a curtain wall between two points in plan."""
+    panel = p.guid()
+    p.m.add_element(panel, "CurtainWallPanel", 0, {"className": name, "isHidden": False, "polygonCoordinates": [
+        {"x": x, "y": y, "z": h} for (x, y), h in ((a, z), (b, z), (b, z + 2.1), (a, z + 2.1))]})
+    p.m.elements[wall].setdefault("panels", []).append(panel)
+
+
+def of_story(out):
+    return out["repeated_distance"]["unseen_walls"]
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_wall_across_the_corridor_leaves_no_length(kind):
+    p = corridor_plan()
+    guid = unseen(p, kind, (0, 0), (0, 2))
+    out = p.run()
+    r = repeated(out, "走廊")
+    assert r["status"] == out["repeated_distance"]["status"] == "undetermined" and "max_repeated_m" not in str(r)
+    assert r["points_not_determined"] == r["sample_points"] and r["points_with_two_stairs"] == 0
+    (wall,) = r["unseen_walls_in_the_way"]
+    assert (wall["guid"], wall["kind"], wall["points"]) == (guid, kind, r["sample_points"])
+    assert of_story(out)["in_the_way"] == r["unseen_walls_in_the_way"] and of_story(out)["not_included"]["count"] == 0
+    assert "unseen_walls_in_the_way" in r["reason"] and "not a pass" in r["reason"]
+    assert out["repeated_distance"]["zones_with_points_not_determined"] == ["走廊"]
+    assert any("unseen_walls.in_the_way" in w for w in out["warnings"])
+
+
+def l_shape():
+    """A hall whose path to the north stair turns at the inner corner (4, 4)."""
+    p = Plan()
+    p.zone("大廳", 0, 0, 12, 4)
+    p.m.elements[p.zones["大廳"]]["details"]["polygonOutline"] = [
+        {"x": x, "y": y} for x, y in ((0, 0), (12, 0), (12, 4), (4, 4), (4, 12), (0, 12))]
+    p.zone("東梯間", 12.2, 0, 15, 4)
+    p.zone("北梯間", 0, 12.2, 4, 15)
+    p.door("D-E", p.wall(12.1, 0, 12.1, 4), 2.0, "大廳", "東梯間")
+    p.door("D-N", p.wall(0, 12.1, 4, 12.1), 2.0, "大廳", "北梯間")
+    return p
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_walls_round_the_building_change_nothing(kind):
+    p = l_shape()
+    if kind == "curtain_wall":
+        unseen(p, kind, (0, 12), (0, 0), (12, 0))
+        unseen(p, kind, (12, 4), (4, 4), (4, 12))
+    else:
+        for a, b in (((0, 12), (0, 0)), ((0, 0), (12, 0)), ((12, 4), (4, 4)), ((4, 4), (4, 12))):
+            unseen(p, kind, a, b)
+    out = p.run()
+    assert repeated(out, "大廳") == repeated(l_shape().run(), "大廳") and repeated(out, "大廳")["status"] == "computed"
+    assert of_story(out)["in_the_way"] == [] and not any("unseen_walls" in w for w in out["warnings"])
+
+
+def test_the_box_shows_to_which_side_an_outer_wall_bulges():
+    """The angle alone would have the wall bulge into the corridor."""
+    p = corridor_plan()
+    guid = unseen(p, "curved_wall", (-10, 0), (10, 0), angle=-0.6)
+    p.m.boxes3d = {}
+    assert repeated(p.run(), "走廊")["status"] != "computed"
+    p.m.boxes3d[guid] = {"xMin": -10, "xMax": 10, "yMin": -1.6, "yMax": 0, "zMin": 0, "zMax": 3}
+    assert repeated(p.run(), "走廊") == repeated(corridor_plan().run(), "走廊")
+
+
+def halved(kind):
+    """The corridor in two zones and a wall with a door between them."""
+    p = Plan()
+    p.zone("西段", -10, 0, -0.1, 2)
+    p.zone("東段", 0.2, 0, 10, 2)
+    p.zone("西梯間", -13, 0, -10.2, 2)
+    p.zone("東梯間", 10.2, 0, 13, 2)
+    p.door("D-W", p.wall(-10.1, 0, -10.1, 2), 1.0, "西段", "西梯間")
+    p.door("D-E", p.wall(10.1, 0, 10.1, 2), 1.0, "東段", "東梯間")
+    wall = p.wall(0, 0, 0, 2) if kind == "straight" else unseen(p, kind, (0, 0), (0, 2), angle=0.05)
+    p.door("D-M", wall, 1.0, "西段", "東段")
+    return p
+
+
+@pytest.mark.parametrize("kind", ["curved_wall", "polygonal_wall"])
+def test_a_path_through_the_door_of_such_a_wall_counts(kind):
+    out, straight = halved(kind).run(), halved("straight").run()
+    for zone in ("西段", "東段"):
+        assert repeated(out, zone)["status"] == "computed" and "unseen_walls_in_the_way" not in repeated(out, zone)
+        assert pair(out, zone)["max_repeated_m"] == pytest.approx(pair(straight, zone)["max_repeated_m"], abs=0.1)
+    assert of_story(out)["in_the_way"] == []
+
+
+@pytest.mark.parametrize("panel, passes", [({}, True), ({"name": "Door 90"}, True), ({"name": "Main"}, False),
+                                           ({"z": 2.4}, False)])
+def test_a_path_through_the_door_panel_of_a_curtain_wall_counts(panel, passes):
+    """Its doors are panels. One zone on both sides, so paths take no notice of the wall: those beside the door meet
+    the glass."""
+    p = corridor_plan()
+    guid = unseen(p, "curtain_wall", (0, 0), (0, 2))
+    door_panel(p, guid, (0.05, 0.55), (0.05, 1.45), **panel)
+    out = p.run()
+    r = repeated(out, "走廊")
+    if not passes:
+        assert r["status"] == "undetermined" and of_story(out)["doors_in_curtain_walls"] == []
+        return
+    assert r["status"] == "incomplete" and pair(out, "走廊")["max_repeated_m"] == pytest.approx(2.35, abs=0.01)
+    # The lines y = 0.125, 0.375, 1.625 and 1.875 of the eight run beside the door, which is 0.55 to 1.45.
+    assert r["points_not_determined"] == r["points_with_two_stairs"] == 320
+    (door,) = of_story(out)["doors_in_curtain_walls"]
+    assert (door["guid"], door["x"], door["y"], door["width_m"]) == (guid, 0.05, 1.0, 0.9)
+
+
+@pytest.mark.parametrize("off", [0.01, -0.01])
+def test_a_start_point_next_to_the_wall_is_on_one_side_of_it(off):
+    p = corridor_plan()
+    unseen(p, "curtain_wall", (0.125 + off, 0), (0.125 + off, 2))
+    r = repeated(p.run(), "走廊")
+    assert r["points_not_determined"] == r["sample_points"]
+
+
+def test_a_second_crossing_beside_the_door_is_not_excused():
+    """Through the door panel at y = 1 and back through the glass of the return of the same wall."""
+    p = corridor_plan()
+    guid = unseen(p, "curtain_wall", (0, 0), (0, 2), (3, 2), (3, 0))
+    door_panel(p, guid, (0, 0.55), (0, 1.45))
+    r = repeated(p.run(), "走廊")
+    assert r["status"] == "undetermined" and r["unseen_walls_in_the_way"][0]["points"] == r["sample_points"]
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_wall_elsewhere_leaves_the_other_zones_alone(kind):
+    def plan():
+        p = corridor_plan()
+        p.zone("房間", -3, 2.2, 3, 6)
+        p.door("D-R", p.wall(-3, 2.1, 3, 2.1), 3.0, "房間", "走廊")
+        return p
+
+    p = plan()
+    guid = unseen(p, kind, (-3, 4), (3, 4))
+    out, before = p.run(), plan().run()
+    assert repeated(out, "走廊") == repeated(before, "走廊") and repeated(out, "走廊")["status"] == "computed"
+    r = repeated(out, "房間")
+    assert r["status"] == out["repeated_distance"]["status"] == "incomplete"
+    behind = sum(y > 4 for y in (2.375 + 0.25 * n for n in range(15))) * 24
+    assert abs(r["points_not_determined"] - behind) <= 24 and pair(out, "房間")["start_point"]["y"] < 4.1
+    assert [w["guid"] for w in r["unseen_walls_in_the_way"]] == [guid]
+
+
+def two_lanes(kind=None):
+    """A hall with both stairs at the east end, one behind the other: a wall between the two paths, met by neither."""
+    p = Plan()
+    p.zone("大廳", 0, 0, 12, 3)
+    p.zone("甲梯間", 12.2, 0, 15, 1.4)
+    p.zone("乙梯間", 12.2, 1.6, 15, 3)
+    p.wall(12.2, 1.5, 15, 1.5)
+    east = p.wall(12.1, 0, 12.1, 3)
+    p.door("D-A", east, 0.6, "大廳", "甲梯間")
+    p.door("D-B", east, 2.4, "大廳", "乙梯間")
+    if kind == "straight":
+        p.wall(4, 1.5, 12, 1.5)
+    elif kind:
+        p.guids = [unseen(p, kind, (4, 1.5), (12, 1.5), angle=0.02)]
+    return p
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_wall_between_the_two_paths_counts_too(kind):
+    """Start points in line with the wall reach either stair without going through it, but the wall decides how much of
+    the two paths is repeated."""
+    r = repeated(two_lanes(kind).run(), "大廳")
+    alone = pair(two_lanes("straight").run(), "大廳")["max_repeated_m"]
+    assert pair(two_lanes().run(), "大廳")["max_repeated_m"] > alone + 5
+    assert r["status"] == "undetermined" and r["points_not_determined"] == r["sample_points"]
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_wall_on_the_open_edge_of_a_stair_counts(kind):
+    """The stair zone touches the corridor, so the path ends on the wall without crossing it."""
+    p = Plan()
+    p.zone("走廊", -10, 0, 10, 2)
+    p.zone("西梯間", -13, 0, -10.2, 2)
+    p.zone("東梯間", 10, 0, 13, 2)
+    p.door("D-W", p.wall(-10.1, 0, -10.1, 2), 1.0, "走廊", "西梯間")
+    assert repeated(p.run(), "走廊")["status"] == "computed"
+    unseen(p, kind, (10, 0), (10, 2), angle=0.05)
+    r = repeated(p.run(), "走廊")
+    assert r["status"] == "undetermined" and r["points_not_determined"] == r["sample_points"]
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("gap", [0, 0.03])
+def test_a_wall_that_fills_an_opening_is_met_at_its_very_end(kind, gap):
+    """Out of the room paths turn at the corners (-1, 0) and (1, 0) of the opening, where the wall ends."""
+    p = corridor_plan()
+    p.zone("房間", -1, -8, 1, 0)
+    unseen(p, kind, (-1 + gap, 0), (1 - gap, 0), angle=0.05)
+    out = p.run()
+    assert repeated(out, "走廊")["status"] == "computed"
+    r = repeated(out, "房間")
+    assert r["status"] == "undetermined" and r["points_not_determined"] == r["sample_points"]
+
+
+def test_the_way_to_the_only_stair_counts_too():
+    p = corridor_plan()
+    unseen(p, "curtain_wall", (0, 0), (0, 2))
+    p.m.elements[p.zones["西梯間"]]["details"]["name"] = "倉庫"
+    r = repeated(p.run(), "走廊")
+    assert r["status"] == "undetermined" and r["points_with_one_stair"] == 320 == r["points_not_determined"]
+
+
+def test_a_third_stair_behind_such_a_wall_counts_only_where_it_is_paired():
+    """The zones meet, so paths go through the curtain wall between them. To the south stair it is 26 m or more."""
+    p = corridor_plan()
+    p.zone("後場", -1, -26, 1, 0)
+    unseen(p, "curtain_wall", (-1, 0), (1, 0))
+    p.zone("南梯間", -1, -29, 1, -26.2)
+    p.door("D-S", p.wall(-1, -26.1, 1, -26.1), 1.0, "後場", "南梯間")
+    out = p.run()
+    assert repeated(out, "走廊")["status"] == "computed" and pair(out, "走廊", "nearest_pair")["max_repeated_m"] < 2.4
+    assert repeated(out, "後場")["points_not_determined"] == repeated(out, "後場")["sample_points"]
+    near = p.run(limit_m=21)
+    assert repeated(near, "走廊")["status"] == "computed" and of_story(near)["in_the_way"]
+
+
+def test_points_in_the_body_of_a_polygonal_wall_are_left_out():
+    p = corridor_plan()
+    guid = unseen(p, "polygonal_wall", (-10, 0.3), (10, 0.3))
+    out = p.run()
+    assert repeated(out, "走廊")["points_inside_walls"] == 80 and guid
+
+
+@pytest.mark.parametrize("kind", ["polygonal_wall", "curtain_wall"])
+def test_a_wall_whose_position_cannot_be_read_is_listed(kind):
+    p = corridor_plan()
+    guid = unseen(p, kind, (0, 0), (0, 2))
+    p.m.elements[guid]["details"].pop("polygonOutline", None)
+    p.m.elements[guid]["details"].pop("referenceLine", None)
+    p.m.boxes3d = {}
+    out = p.run()
+    unread = of_story(out)["not_included"]
+    assert unread["count"] == 1 and [(w["guid"], w["kind"]) for w in unread["walls"]] == [(guid, kind)]
+    assert repeated(out, "走廊")["status"] == "computed" and any("unseen_walls.not_included" in w for w in out["warnings"])
+    # A wide box does not say where in it the wall stands; a thin one does.
+    p.m.boxes3d[guid] = {"xMin": -4, "xMax": 4, "yMin": 0, "yMax": 2, "zMin": 0, "zMax": 3}
+    assert of_story(p.run())["not_included"]["count"] == 1
+    p.m.boxes3d[guid] = {"xMin": -0.1, "xMax": 0.1, "yMin": 0, "yMax": 2, "zMin": 0, "zMax": 3}
+    out = p.run()
+    assert of_story(out)["not_included"]["count"] == 0 and repeated(out, "走廊")["status"] == "undetermined"
+
+
+def test_other_stories_and_the_plain_walking_distance_are_left_alone():
+    p = corridor_plan()
+    before = p.run(repeated_distance=False)
+    guid = unseen(p, "curtain_wall", (0, 0), (0, 2))
+    assert p.run(repeated_distance=False) == before
+    p.m.add_story(1, "2F", 3.0)
+    p.m.elements[guid]["floorIndex"] = 1
+    assert of_story(p.run())["count"] == 0

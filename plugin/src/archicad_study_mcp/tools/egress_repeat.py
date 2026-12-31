@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import heapq
 import math
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Callable
 
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.tools.egress_routes import MAX_WAYS, Bundle, Comparison, Line, Routes, Step, Web
-from archicad_study_mcp.tools.egress_space import Space, SpaceError
+from archicad_study_mcp.tools.egress_space import Space, SpaceError, distance
+from archicad_study_mcp.tools.egress_unseen import BEHIND, CHANGE, Unseen
 
 TIE_CELLS = 0.5  # routes this close in length count as equal: a person may walk either
 SEPARATION_M = 2.0  # project default; the code gives no figure for when two routes count as separate
@@ -56,7 +58,7 @@ class Floor:
     wall_names: list  # {"guid", "id"} of every wall by its number
     grid_path: Callable  # cell -> the cells of its path to the nearest exit on the walking grid, [] without one
     zone_name: Callable  # cell -> label of the zone the walking grid has it in, or None
-    stands_at: Callable  # project x, y -> the kind of wall there that the walking grid does not see, or None
+    unseen: Unseen  # the curved, polygonal and curtain walls, which make_space() leaves out
 
     def middle(self, cell: tuple) -> tuple:
         return ((cell[0] + 0.5) * self.cell_m, (cell[1] + 0.5) * self.cell_m)
@@ -206,6 +208,29 @@ class _Solver:
         self._found: list[dict] = [{} for _ in stairs]
         self._bundles: list[dict] = [{} for _ in stairs]
         self._past_gaps: dict = {}
+        self._shared: dict = {}
+        self.edges = [self._edges(set(s.zones)) for s in stairs]
+        self.compare_unseen: dict = {}  # number of an unseen wall, None for all of them -> Comparison with it in place
+        if floor.unseen.placed:
+            floor.unseen.close_to(space)
+            floor.unseen.stand_between((floor.middle(c) for cells in floor.zone_cells.values() for c in cells),
+                                       self.compare.reach)
+            for number, pieces in floor.unseen.barriers:
+                self.compare_unseen[number] = Comparison(space, self.compare.reach, pieces)
+            if self.compare_unseen:
+                self.compare_unseen[None] = Comparison(space, self.compare.reach,
+                                                       [p for _, pieces in floor.unseen.barriers for p in pieces])
+
+    def _edges(self, zones: set) -> list:
+        """The open edges of a stair, each with the way into the stair."""
+        out = []
+        for a, b in self.space.borders(zones) if zones else []:
+            size = math.dist(a, b)
+            nx, ny = (a[1] - b[1]) / size, (b[0] - a[0]) / size
+            x, y = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+            turn = 1 if zones & self.space.zones_at(x + nx * 0.02, y + ny * 0.02) else -1
+            out.append((a, b, (nx * turn, ny * turn)))
+        return out
 
     def across(self, way) -> tuple:
         """The line of a door or passage, on the reference line of its wall."""
@@ -244,6 +269,9 @@ class _Solver:
     def seen(self, cells) -> list:
         """The cells routes were looked for from."""
         return [c for c in cells if all(c in found for found in self._found)]
+
+    def shortest(self, stair: int, cell: tuple) -> Line:
+        return self._from(stair, cell)[0][0]
 
     def lengths(self, cell: tuple) -> list[tuple]:
         """(walking length in metres, stair) for every stair that can be reached from a cell, the nearest first."""
@@ -296,7 +324,7 @@ class _Solver:
                   for line, side in zip((a, b), sides)]
         return (round(repeated, 6), round(max(lengths), 6), u, v), {
             "repeated": repeated, "at_least": at_least, "pair": (u, v), "sides": sides, "parted": parted,
-            "length": lengths}
+            "length": lengths, "lines": (a, b)}
 
     def value(self, cell: tuple, pairs: list, pick: Callable) -> dict:
         """The pair that pick (min: repeats least; max: of equally near pairs, repeats most) takes of pairs. sure:
@@ -319,6 +347,52 @@ class _Solver:
             return self._metres(longest if rough else min(longest, max(
                 *(self.compare.near_any(a, to_v) for a in to_u), *(self.compare.near_any(b, to_u) for b in to_v))))
         return pick(of(u, v) for u, v in pairs)
+
+    def unseen_on(self, stair: int, line: Line) -> set:
+        """The walls outside the walkable floor (curved, polygonal, curtain walls) that a route to a stair goes
+        through. A route that ends at the open edge of a stair is followed into it: the wall can stand on the edge."""
+        end = next(((line.points[-1][0] + nx * BEHIND, line.points[-1][1] + ny * BEHIND)
+                    for a, b, (nx, ny) in self.edges[stair] if distance(line.points[-1], a, b) < 1e-3), None)
+        return self.floor.unseen.met_by(line, end)
+
+    def _bundles_may_matter(self, cell: tuple, u: int, v: int) -> bool:
+        """Whether any route of two crowded stairs could meet such a wall. What many starts share is kept."""
+        a, b = self._bundle(u, cell), self._bundle(v, cell)
+        first, rest = [], []
+        for bundle in (a, b):
+            steps = bundle.routes.steps()
+            first.append([s.segment for s in bundle.first])
+            rest.append([steps[k].segment for k in bundle.rest])
+        key, matter = (u, a.after, v, b.after), self.floor.unseen.may_matter
+        if key not in self._shared:
+            self._shared[key] = matter(*rest)
+        return self._shared[key] or matter(first[0], first[1] + rest[1]) or matter(rest[0], first[1])
+
+    def unseen_for(self, cell: tuple, pairs: list, pick: Callable) -> set:
+        """The same for the two routes that value() takes, with the walls between them that would change the length."""
+        met: dict = {}  # stair -> for each of the routes to it the walls it goes through
+        for n in {n for pair in pairs for n in pair}:
+            met[n] = [self.unseen_on(n, line) for line in self._from(n, cell)[0]]
+        shut = {n for n, walls in met.items() if all(walls) and not self.crowded(cell, n)}
+        if all(shut & set(pair) for pair in pairs):
+            return set().union(*(walls for n in shut for walls in met[n]))
+        if not any(any(walls) for walls in met.values()) and not any(
+                self._bundles_may_matter(cell, u, v) if self.crowded(cell, u, v) else
+                any(self.floor.unseen.may_part(a, b) for a in self._from(u, cell)[0] for b in self._from(v, cell)[0])
+                for u, v in pairs):
+            return set()
+        found = self.value(cell, pairs, pick)
+        (a, b), (u, v) = found["lines"], found["pair"]
+        walls = self.unseen_on(u, a) | self.unseen_on(v, b)
+        if self.floor.unseen.may_part(a, b):
+            def changed(number: int | None) -> bool:
+                compare = self.compare_unseen[number]
+                without = max(side["repeated"] for side in found["sides"])
+                return without - max(compare.together(*lines)["repeated"] for lines in ((a, b), (b, a))) > CHANGE
+            if changed(None):
+                numbers = [n for n in self.compare_unseen if n is not None]
+                walls |= {n for n in numbers if changed(n)} or set(numbers)
+        return walls
 
     def worst(self, cells: list, pairs: dict, pick: Callable) -> tuple[dict | None, tuple | None, list]:
         """The cell with the longest repeated length, the first one of equals, and the cells that might have a longer
@@ -432,7 +506,8 @@ APART = {
 REMEDY = ("The repeated distance does not go through there although max_walking_m does, so the two figures do not agree. "
           "passages cannot help: a passage has to lie on a straight wall. If people do walk through there, extend the "
           "outline of one zone to meet the other just at that place (zones within 1 cm of each other count as "
-          "connected) and run again, or measure by hand. If nobody can walk there, max_walking_m is too short.")
+          "connected) and run again, or measure by hand; with a curved, polygonal or curtain wall there no length "
+          "is given even then. If nobody can walk there, max_walking_m is too short.")
 GAP_NOTE = ("These gaps are closed because they are narrower than repeat_min_clear_m ({clear:g} m). max_walking_m still "
             "goes through them, so the two figures may not agree. If people do walk through, run again with a smaller "
             "repeat_min_clear_m.")
@@ -474,7 +549,7 @@ def _only_on_grid(floor: Floor, solver: _Solver, cells: list) -> dict:
         (ax, ay), (bx, by) = floor.middle(a), floor.middle(b)
         at = floor.place(((ax + bx) / 2, (ay + by) / 2))
         between = tuple(sorted({name for name in (floor.zone_name(a), floor.zone_name(b)) if name}))
-        kind = "narrow_gap" if solver.gaps_in_the_way(a) else floor.stands_at(at["x"], at["y"]) or \
+        kind = "narrow_gap" if solver.gaps_in_the_way(a) else floor.unseen.kind_at(at["x"], at["y"]) or \
             ("gap_between_zones" if len(between) > 1 else "grid_rounding")
         places.setdefault((kind, between), at)
     listed = [{"kind": kind, **at, "between": list(between), "why": APART[kind]}
@@ -489,13 +564,18 @@ def _zone_row(floor: Floor, solver: _Solver | None, stairs: list, z: str, limit_
               unsure: Callable, ambiguous: bool, reasons: dict, min_clear_m: float) -> dict:
     """The result of one zone. unsure(cell): an exit that is no known stair can be reached from there."""
     every = sorted(floor.zone_cells[z])
-    cells = [c for c in every if solver is None or solver.space.free(*floor.middle(c))]
+    cells = [c for c in every if solver is None or
+             solver.space.free(*floor.middle(c)) and not floor.unseen.holds(*floor.middle(c))]
     within: dict = {}
+    hidden: dict = {}  # cells whose paths meet a wall that the floor leaves out -> the numbers of these walls
     one_over, one_unreached, none_over, none_unreached = [], [], [], []
     for c in cells:
         found = solver.lengths(c) if solver else []
         near = [item for item in found if _within(item[0], limit_m)]
-        if len(near) >= 2:
+        if len(near) < 2 and floor.unseen.placed and (walls := set().union(
+                *(solver.unseen_on(n, solver.shortest(n, c)) for _, n in found[:2 if near else 1]))):
+            hidden[c] = walls
+        elif len(near) >= 2:
             within[c] = near
         elif near and len(found) > 1:
             one_over.append((c, near[0], found[1]))
@@ -511,18 +591,32 @@ def _zone_row(floor: Floor, solver: _Solver | None, stairs: list, z: str, limit_
     if within:
         pairs = {c: sorted(tuple(sorted((u, v))) for i, (_, u) in enumerate(near) for _, v in near[i + 1:])
                  for c, near in within.items()}
+        nearest_pairs = {c: _nearest_pairs(near) for c, near in within.items()}
+        if floor.unseen.placed:
+            for c, near in list(within.items()):
+                walls = solver.unseen_for(c, pairs[c], min)
+                if len(near) > 2:
+                    walls |= solver.unseen_for(c, nearest_pairs[c], max)
+                if walls:
+                    hidden[c] = walls
+                    del within[c]
+    if within:
         least, least_cell, unsure_cells = solver.worst(list(within), pairs, min)
         crowded.update(unsure_cells)
         if any(len(near) > 2 for near in within.values()):
-            nearest, nearest_cell, unsure_cells = solver.worst(
-                list(within), {c: _nearest_pairs(near) for c, near in within.items()}, max)
+            nearest, nearest_cell, unsure_cells = solver.worst(list(within), nearest_pairs, max)
             crowded.update(unsure_cells)
     one, none = len(one_over) + len(one_unreached), len(none_over) + len(none_unreached)
     row: dict = {"status": "computed", "sample_points": len(cells),
                  "points_with_two_stairs": len(within) - len(crowded),
                  "points_with_one_stair": one, "points_with_no_stair": none}
-    if crowded:
-        row["points_not_determined"] = len(crowded)
+    if crowded or hidden:
+        row["points_not_determined"] = len(crowded) + len(hidden)
+    if hidden:
+        count = Counter(n for walls in hidden.values() for n in walls)
+        floor.unseen.points.update(count)
+        row["unseen_walls_in_the_way"] = [floor.unseen.listed(n) | {"points": count[n]} for n in sorted(
+            count, key=lambda n: (-count[n], floor.unseen.placed[n].guid))]
     if len(cells) < len(every):
         row["points_inside_walls"] = len(every) - len(cells)
     if one:
@@ -544,6 +638,8 @@ def _zone_row(floor: Floor, solver: _Solver | None, stairs: list, z: str, limit_
                                                         "checked; this is not a pass.")
     elif within and least is None:
         row["status"], row["reason"] = "undetermined", reasons["crowded"]
+    elif hidden and not within:
+        row["status"], row["reason"] = "undetermined", f"At {len(hidden)} of {len(cells)} points: {reasons['unseen']}"
     elif not within:
         reached = one or none_over
         kind = "undetermined" if any(unsure(c) for c in cells) or (ambiguous and len(stairs) < 2 and reached) else \
@@ -561,6 +657,8 @@ def _zone_row(floor: Floor, solver: _Solver | None, stairs: list, z: str, limit_
             row["status"] = "incomplete"
             more = f" At {len(crowded)} more the repeated length could not be determined: {reasons['crowded']}" \
                 if crowded else ""
+            if hidden:
+                more += f" At {len(hidden)} more: {reasons['unseen']}"
             row["reason"] = (f"Of {len(cells)} sample points, {one} have only one stair and {none} none (within "
                              "limit_m of walking, if given), so the repeated lengths cover the other "
                              f"{len(within) - len(crowded)} points only. This is not a pass for the zone.{more}")
@@ -650,6 +748,9 @@ def repeated_distances(floor: Floor, ways: list, stair_zones: dict[str, str], ex
         "crowded": (f"More than {MAX_WAYS} ways of about equal length lead to a stair, not every pair of them was "
                     "compared, and the longest found differs from the most it could be by more than half a cell. No "
                     "repeated length is given there. This is not a pass."),
+        "unseen": ("the shortest path, or the line that shows whether a wall stands between the two paths, meets a "
+                   "curved, polygonal or curtain wall (unseen_walls_in_the_way). Such walls do not block here, so no "
+                   "length is given. This is not a pass; measure these by hand."),
     }
 
     def unsure(cell: tuple) -> bool:
@@ -664,6 +765,7 @@ def repeated_distances(floor: Floor, ways: list, stair_zones: dict[str, str], ex
                 "walls_by_reference_line": {"count": len(by_line),
                                             "walls": [floor.wall_names[n] for n in by_line[:LISTED]]},
                 "doors_without_a_zone_on_both_sides": space.unreached,
+                "unseen_walls": floor.unseen.report(),
                 "points_with_many_ways": sum(any(solver.crowded(c, n) for n in range(len(stairs)))
                                              for z in zones for c in solver.seen(floor.zone_cells[z])),
                 "note": ("Repeated walking distance to two stairs (建築技術規則建築設計施工編第 95 條第 2 項); whether "

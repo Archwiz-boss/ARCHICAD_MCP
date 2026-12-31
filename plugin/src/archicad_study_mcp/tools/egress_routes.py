@@ -464,8 +464,10 @@ def _seen(p: tuple, q0: tuple, q1: tuple, items: list) -> bool:
 class Comparison:
     """How much of one route lies within reach of another with no wall between."""
 
-    def __init__(self, space: Space, reach: float):
+    def __init__(self, space: Space, reach: float, more_walls: list | None = None):
         self.sight, self.reach = space.outline, reach
+        if more_walls:
+            self.sight = Sight(space.outline.segments + more_walls)
         self._kept: dict = {}  # the far ends of routes are shared by many starts
         self._open: dict = {}  # the same without regard to walls
         self._many: dict = {}  # and near any step of a bundle but the first ones

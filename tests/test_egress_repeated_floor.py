@@ -297,7 +297,8 @@ def test_points_that_only_the_walking_grid_connects_are_counted_with_the_reason(
     outline[:2] = [{"x": -3, "y": 2.1}, {"x": -0.5, "y": 2.1}, {"x": -0.5, "y": 2.0}, {"x": 0.5, "y": 2.0},
                    {"x": 0.5, "y": 2.1}, {"x": 3, "y": 2.1}]
     after = joined.run()
-    assert repeated(after, "房間")["status"] == "computed"
+    # With the wall still standing there no length is given.
+    assert repeated(after, "房間")["status"] == ("computed" if what == "nothing" else "undetermined")
     assert after["repeated_distance"]["zones_joined_without_door"] == [["走廊", "房間"]]
 
 
