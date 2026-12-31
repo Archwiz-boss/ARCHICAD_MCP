@@ -431,3 +431,13 @@ def test_a_mark_value_that_is_not_there_is_unreadable_not_empty(model):
     model._t_GetPropertyValuesOfElements = no_value
     door = consistency.check_duplicate_marks_impl(model, 1, ["Door"])["by_type"]["Door"]
     assert door["unreadable"] == [g(20)] and door["empty_mark"] == []
+
+
+def test_issue_readiness_counts_a_view_placed_twice_once(model):
+    first, _, _ = _views_and_a_layout(model)
+    master = model.add_nav("LayoutBook", "MasterLayoutItem", "母圖")
+    model.databases[master["navigatorItemId"]["guid"]] = g(501)
+    _drawing(model, 600, g(500), "InternalView", first)
+    _drawing(model, 601, g(501), "InternalView", first)
+    views = readiness.check_issue_readiness_impl(model, 1)["views"]
+    assert views["on_layouts"] == 1 and len(views["not_on_layouts"]) == 2
