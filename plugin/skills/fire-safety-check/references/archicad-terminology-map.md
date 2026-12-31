@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "Revit → Archicad 名詞與資料對照"
 status: draft
-generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T00:38:46+08:00" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T13:20:00+08:00" }
 sources:
   - id: bim-terminology-map
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/domain/archicad-terminology-map.md
@@ -13,10 +13,16 @@ sources:
   - id: tapir
     resource: https://github.com/ENZYME-APD/tapir-archicad-automation
     title: "Tapir Add-On for Archicad"
+  - id: law-btr-design
+    resource: https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0070115
+    title: "全國法規資料庫：建築技術規則建築設計施工編"
+  - id: law-cadastral-survey
+    resource: https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060053
+    title: "全國法規資料庫：地籍測量實施規則"
 name: archicad-terminology-map
 description: "Revit 名詞對應到 Archicad 的說法、資料由哪一套系統擁有、數值的單位基準，以及 Zone 面積能用在哪裡。把 Revit 的 Skill 或需求轉成 Archicad 做法、或要讀 Archicad 數值做計算時讀這份。"
 metadata:
-  version: "1.2"
+  version: "1.3"
   created: "2026-12-21"
   updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
@@ -88,7 +94,16 @@ Archicad 的數值有兩種回傳方式：
 
 **建模約定要先定好。** Zone 算總面積還是淨面積、邊界抓牆心還是完成面、含不含柱，都要在建模時統一。Archicad 同時有好幾個像「面積」的屬性（計算面積、被測量的面積、縮小面積…），上游實測同一個 Zone 一個是 `'49.95'`、另一個是 `'53.34'`，一個專案 42 個 Zone 中有 36 個不一致。這些欄位的計算口徑不同，數字不同不一定是建模錯誤；但要用哪一個，必須在建模時就約定好，不要等到做報表才挑。用 `check_zone_area_definitions` 先找出不一致，見 [model-consistency-archicad.md](model-consistency-archicad.md)。
 
-**可以用在：** 初步規劃時大致判斷容積、建蔽率是否明顯超出法規值。
+預設用哪一個面積屬性，每案開工時由使用者指定；指定前先列出兩種面積不一致的 Zone（沒有條文依據，本專案的做法）。
+
+### 現行條文（查詢日期 2026-12-31）
+
+條文是 AI 從官方網站節錄，適用與否由建築師核對。[建築技術規則建築設計施工編第 1 條](https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=D0070115&flno=1)（民國 115 年 2 月 23 日修正）：
+
+- 建蔽率是建築面積占基地面積的比率（第 4 款）。建築面積是建築物外牆中心線或其代替柱中心線以內的最大水平投影面積（第 3 款），不是某一層 Zone 面積的和。
+- 樓地板面積是各層樓地板或其一部分在該區劃中心線以內的水平投影面積，不含第 3 款不計入建築面積的部分（第 5 款）。Zone 的哪個面積屬性等於中心線，取決於該案 Zone 怎麼建。
+
+**可以用在：** 只用來提早發現容積可能超出；沒超出不代表可行。建蔽率另以外牆中心線的建築面積投影檢討，不用 Zone 面積判斷（這個用法沒有條文依據，是本專案的做法）。
 
 **不可以用在：**
 
@@ -100,12 +115,14 @@ Archicad 的數值有兩種回傳方式：
 
 這條規則和使用哪套軟體無關：
 
-1. 面積單線圖的長度取圖面上顯示的長度，以公尺標示，至少三位小數。
+1. 面積單線圖的長度取圖面上顯示的長度，以公尺標示。位數依審查單位指定，沒指定時用 3 位（沒有條文依據，本專案的做法）。
 2. 一個形狀一條計算式，結果為平方公尺。
 3. 每條計算式的結果**各自**四捨五入到小數點後兩位。
 4. 再把各項的顯示值加總。
 
 不可把原值直接加總，結果會和依規範做的面積計算表對不上。SI 數值的高精度在這裡不是優點。
+
+建照面積的位數與捨入，本次沒有查到全國規定。[地籍測量實施規則](https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0060053)的邊長量至公分（第 271 條）、面積 2 位四捨五入（第 276 條）是建物測量登記用，登記以外牆外緣為界（第 273 條），和建照量到中心線不同。
 
 ### 輸出 Zone 面積時必須載明
 
@@ -136,7 +153,8 @@ Archicad 的數值有兩種回傳方式：
 | 屬性層是顯示字串、幾何層是 SI 與弧度，兩層不可混算 | `direct` | 無 | SI 屬性值的角度是度，見第 3 節。 |
 | 上游算量方法以 mm 計算，直接代入公尺值差 1000 倍 | `direct`：已寫在第 3 節 | 無 | |
 | Zone 面積不得作為建照依據、不得直接當容積率或建蔽率結果、不可寫成「符合法規」 | `direct`：已寫在第 4 節 | 無 | |
-| 面積單線圖長度至少三位小數，逐式四捨五入到兩位再加總，避免原值相加 | `discover`：依第 4 節手動計算 | 無 | 兩邊都沒有自動計算的工具。 |
+| 可以用在：「初步規劃階段的量體檢核：大致判斷容積、建蔽率是否明顯超出法規值，作為方案調整的參考。」 | `approximate`：只用來提早發現容積可能超出 | 刻意改（第 4 節，2026-12-31） | 建蔽率按第 1 條第 3、4 款是建築面積的最大水平投影，Zone 加總偏小，照原句看「沒有超出」**偏寬**。 |
+| 面積單線圖長度至少三位小數，逐式四捨五入到兩位再加總，避免原值相加。原文：「以公尺標示，至少三位小數（三或四位，未特別限定上限）」 | `discover`：依第 4 節手動計算 | 刻意改（第 4 節，2026-12-31） | 兩邊都沒有自動計算的工具。位數改為依審查單位指定、沒指定用 3 位；條文沒有這個值。 |
 | 輸出 Zone 面積要載明使用的屬性、建模約定、適用範圍 | `direct`：由回答者載明 | 無 | |
 | 暫時高亮；`wireframe3D` 會把其他元素變成線框、介面裡關不掉、傳空陣列清除；下高亮的流程必須告知清除方式 | `direct`：`wireframe_3d` 預設關，回傳提示 `clear_highlight` | 無 | 本條目沒有寫這段警告。 |
 | 寫入前用 `IsEditable` 篩選；逐筆檢查寫入結果並讀回；掉出篩選的列為略過 | `approximate`：粉刷改碼、綠建材、梁高、Zone 等寫入有篩選；帷幕牆寫入沒有用 `IsEditable` 篩選，只靠指令回傳與讀回 | 原因不明 | 上游另記批次寫入的原子性未知；本專案以批為復原步驟。 |
