@@ -303,3 +303,43 @@ def test_beams_above_the_limit_are_announced_and_can_be_read(read, monkeypatch, 
     assert "skip_beams" not in last["warning"]
     with pytest.raises(ArchicadDataError, match="skip_beams"):
         read(d, double_line=double, skip_beams=-1)
+
+
+def tee(left_end, left_gap, right_gap, right_end):
+    """A beam of 20 m whose upper side is broken by a joining beam, with the width at its four places."""
+    d = Drawing().line((-10000, 0), (10000, 0)).line((-10000, left_end), (-200, left_gap)).line((200, right_gap), (10000, right_end))
+    return d.line((-200, left_gap), (-200, 5000)).line((200, right_gap), (200, 5000))
+
+
+def test_a_beam_that_is_wider_at_the_tee_is_not_joined(read):
+    """Both outer ends are 300 wide, the middle is 366: only the ends of each piece show it."""
+    out = read(tee(300, 366, 366, 300))
+    assert [b["direction"] for b in out["beams"]] == ["y"] and left(out) == {bl.NOT_PARALLEL: 2}
+    assert [sorted(r["drawn_widths"]) for r in out["not_built"][0]["rows"]] == [pytest.approx([0.3, 0.366], abs=1e-5)] * 2
+    gap, = out["one_sided_breaks"]
+    assert gap["widths"] == pytest.approx([0.3, 0.366, 0.366, 0.3], abs=1e-5) and gap["x"] == 0.0
+
+
+@pytest.mark.parametrize("widths, joined", [
+    ((300, 305, 305, 300), True), ((300, 300, 305, 305), True), ((300, 306, 306, 300), False), ((300, 300, 306, 306), False),
+    ((300, 304, 304, 308), False), ((306, 300, 300, 300), False)])
+def test_pieces_are_joined_only_when_all_four_widths_agree(read, widths, joined):
+    out = read(tee(*widths))
+    through = [b for b in out["beams"] if b["direction"] == "x"] + [r for g in out["not_built"] for r in g["rows"] if r.get("direction") == "x"]
+    assert len(through) == (1 if joined else 2)
+    assert any("joined_over" in b for b in through) == joined and len(out["one_sided_breaks"]) == (0 if joined else 1)
+    if joined:
+        assert through[0]["width"] == pytest.approx((min(widths) + max(widths)) / 2000, abs=1e-5)
+
+
+def test_small_steps_at_several_tees_do_not_add_up(read):
+    """300, 304 and 308: each step alone is small enough, all of it is not one width."""
+    d = Drawing().line((0, 0), (15000, 0))
+    for a, b, y in ((0, 5000, 300), (5300, 10000, 304), (10300, 15000, 308)):
+        d.line((a, y), (b, y))
+    for x, y0, y1 in ((5000, 300, 304), (10000, 304, 308)):
+        d.line((x, y0), (x, 4000)).line((x + 300, y1), (x + 300, 4000))
+    out = read(d)
+    assert [b["direction"] for b in out["beams"]] == ["y", "y"] and left(out) == {bl.NOT_PARALLEL: 1}
+    row, = out["not_built"][0]["rows"]
+    assert row["drawn_widths"] == [0.3, 0.3, 0.304, 0.304, 0.308, 0.308]

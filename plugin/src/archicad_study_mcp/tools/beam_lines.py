@@ -295,10 +295,17 @@ def _beam_from(lines, ends, pt, f, outward) -> bool:
                for k in ends.at(pt))
 
 
-def _join_pieces(lines, ends, frames, pairs):
-    """One beam from pieces that share an unbroken side, where a joining beam explains the break in the other side.
+def _end_widths(f, p) -> list[float]:
+    """How wide a pair is where it begins and where it ends."""
+    turn = math.cos((f.slope(p["low"]) + f.slope(p["high"])) / 2)
+    return [turn * abs(f.across(p["high"], u) - f.across(p["low"], u)) for u in (p["lo"], p["hi"])]
 
-    Returns the beams as lists of pieces, and the breaks on one side that nothing explains (the pieces stay apart)."""
+
+def _join_pieces(lines, ends, frames, pairs):
+    """One beam from pieces that share an unbroken side, where a joining beam explains the break in the other side
+    and the width is the same at both ends of both pieces.
+
+    Returns the beams as lists of pieces, and the breaks on one side where the pieces stay apart, with the four widths if these differ."""
     groups, unexplained = _Groups(len(pairs)), []
     for side, other, outward in (("low", "high", 1), ("high", "low", -1)):
         sharing = defaultdict(list)
@@ -308,15 +315,18 @@ def _join_pieces(lines, ends, frames, pairs):
             members.sort(key=lambda n: pairs[n]["lo"])
             for a, b in zip(members, members[1:]):
                 pa, pb = pairs[a], pairs[b]
-                if abs(pa["gap"] - pb["gap"]) > JOIN_M + EPS or pb["lo"] - pa["hi"] > MAX_WIDTH_M + EPS:
+                if pb["lo"] - pa["hi"] > MAX_WIDTH_M + EPS:
                     continue
                 f = frames[pa["frame"]]
+                widths = _end_widths(f, pa) + _end_widths(f, pb)
+                same = max(widths) - min(widths) <= WIDTH_TOL_M + EPS
                 p0, p1 = (f.xy(u, f.across(p[other], u)) for p, u in ((pa, pa["hi"]), (pb, pb["lo"])))
-                if all(_beam_from(lines, ends, pt, f, outward) for pt in (p0, p1)):
+                if same and all(_beam_from(lines, ends, pt, f, outward) for pt in (p0, p1)):
                     groups.join(a, b)
                 else:
                     unexplained.append(_xy(((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2))
-                                       | {"length_m": round(math.dist(p0, p1), 6)})
+                                       | {"length_m": round(math.dist(p0, p1), 6)}
+                                       | ({} if same else {"widths": [round(w, 6) for w in widths]}))
     return [sorted((pairs[n] for n in g), key=lambda p: p["lo"]) for g in groups.sets()], unexplained
 
 
@@ -420,13 +430,12 @@ def find_double_lines(segments, min_width=MIN_WIDTH_M, max_width=MAX_WIDTH_M, mi
             side_ids.append(sorted(x for k in members for x in lines[k]["ids"]))
         ends_at = [f.xy(u, (f.across(p["low"], u) + f.across(p["high"], u)) / 2)
                    for u, p in ((lo, pieces[0]), (hi, pieces[-1]))]
-        turn = pieces[0]["gap"] / abs(f.across(pieces[0]["high"], (pieces[0]["lo"] + pieces[0]["hi"]) / 2)
-                                      - f.across(pieces[0]["low"], (pieces[0]["lo"] + pieces[0]["hi"]) / 2))
-        widths = [turn * abs(f.across(p["high"], u) - f.across(p["low"], u)) for u, p in ((lo, pieces[0]), (hi, pieces[-1]))]
+        widths = [w for p in pieces for w in _end_widths(f, p)]
+        width = pieces[0]["gap"] if len(pieces) == 1 else (min(widths) + max(widths)) / 2
         if [round(v, 6) for v in ends_at[0]] > [round(v, 6) for v in ends_at[1]]:
             ends_at.reverse()
             widths.reverse()
-        row = {"start": _xy(ends_at[0]), "end": _xy(ends_at[1]), "width": round(pieces[0]["gap"], 6),
+        row = {"start": _xy(ends_at[0]), "end": _xy(ends_at[1]), "width": round(width, 6),
                "direction": direction_of(angle_of(*ends_at)), "lines": side_ids}
         if any(p["near_others"] for p in pieces):
             row["nearest_of_several"] = True
