@@ -91,6 +91,7 @@ class FakeArchicad:
         self.value_requests: list[dict] = []  # GetPropertyValuesOfElements parameters, without the elements
         self.failing: set[str] = set()  # commands that fail as a whole
         self.project_location = "Fixtures/Test.pln"
+        self.teamwork = False
         self.tapir_version = "3.2.0"
         self.composites: dict[str, list[tuple[str, float]]] = {}  # composite guid -> (skin type, thickness), outside in
         self.dimension_values: dict[str, float] = {}  # wall guid -> value its dimensions show instead of the real one
@@ -137,7 +138,7 @@ class FakeArchicad:
         return {} if self.tapir_version is None else {"version": self.tapir_version}
 
     def _t_GetProjectInfo(self, p):
-        return {"isUntitled": not self.project_location, "isTeamwork": False} | (
+        return {"isUntitled": not self.project_location, "isTeamwork": self.teamwork} | (
             {"projectLocation": self.project_location, "projectPath": self.project_location,
              "projectName": self.project_location.rsplit("/", 1)[-1]} if self.project_location else {})
 
