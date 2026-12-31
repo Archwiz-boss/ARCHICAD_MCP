@@ -17,8 +17,14 @@ def rect(x1, y1, x2, y2):
     return [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]
 
 
-def no_archicad():
-    raise AssertionError("Archicad must not be touched when only coordinates are given")
+class NoArchicad:
+    def tapir(self, *args):
+        raise AssertionError("Archicad must not be touched when only coordinates are given")
+
+    official = tapir
+
+
+no_archicad = NoArchicad()
 
 
 ANSWERS = {"volume_control": True, "method_15": "both", "ratio": 1.5, "roads_confirmed": True}
@@ -27,14 +33,14 @@ SOUTH = {"name": "S", "points": rect(-10, -8, 30, 0), "legal_width": 8}
 PART = {"name": "A", "points": rect(5, 4, 15, 14), "height_m": 36}
 
 
-def check(site=SITE, roads=(SOUTH,), parts=(PART,), provider=no_archicad, **kw):
-    return tool.check_height_ratio_impl(provider, site, list(roads), list(parts), **(ANSWERS | kw))
+def check(site=SITE, roads=(SOUTH,), parts=(PART,), provider=no_archicad, port=None, **kw):
+    return tool.check_height_ratio_impl(provider, port, site, list(roads), list(parts), **(ANSWERS | kw))
 
 
 # ------------------------------------------------------------ questions first
 
 def test_first_call_only_returns_the_roads_to_confirm():
-    out = tool.check_height_ratio_impl(no_archicad, SITE, [SOUTH | {"legal_width": None}], [PART])
+    out = tool.check_height_ratio_impl(no_archicad, None, SITE, [SOUTH | {"legal_width": None}], [PART])
     assert out["status"] == "needs_input" and out["checked"] is False and "parts" not in out and "art164" not in out
     asked = " ".join(out["questions"])
     assert "volume_control" in asked and "method_15" in asked and "roads_confirmed" in asked
@@ -94,10 +100,10 @@ def drawing():
 def test_shapes_by_guid_and_mixed_with_points():
     m = drawing()
     out = check({"guid": g(1)}, [{"name": "S", "guid": g(2), "legal_width": 8}],
-                [{"name": "A", "guid": g(3), "height_m": 36}], provider=lambda: m, port=1)
+                [{"name": "A", "guid": g(3), "height_m": 36}], provider=m, port=1)
     assert out["art164"]["shadow"][0]["As"] == 60 and [r["type"] for r in out["read_from_archicad"]] == [
         "Zone", "Hatch", "Slab"]
-    mixed = check(SITE, [{"name": "S", "frontage": {"guid": g(4)}, "legal_width": 8}], [PART], provider=lambda: m,
+    mixed = check(SITE, [{"name": "S", "frontage": {"guid": g(4)}, "legal_width": 8}], [PART], provider=m,
                   port=1)
     assert mixed["art164"]["shadow"][0]["As"] == 60
 
@@ -105,11 +111,11 @@ def test_shapes_by_guid_and_mixed_with_points():
 def test_unreadable_shapes_are_reported_not_skipped():
     m = drawing()
     with pytest.raises(ArchicadDataError, match="could not be read"):
-        check({"guid": g(99)}, provider=lambda: m, port=1)
+        check({"guid": g(99)}, provider=m, port=1)
     with pytest.raises(hr.HeightRatioError, match="not closed"):
-        check({"guid": g(4)}, provider=lambda: m, port=1)
+        check({"guid": g(4)}, provider=m, port=1)
     with pytest.raises(ArchicadDataError, match="gave no outline"):
-        check({"guid": g(5)}, provider=lambda: m, port=1)
+        check({"guid": g(5)}, provider=m, port=1)
     with pytest.raises(hr.HeightRatioError, match="needs a connected Archicad"):
         check({"guid": g(1)})
     with pytest.raises(hr.HeightRatioError, match="three points"):
@@ -124,7 +130,7 @@ def test_arcs_and_holes_of_a_fill():
                                          "holes": [{"coordinates": [{"x": x, "y": y} for x, y in rect(-1, 2, 1, 4)],
                                                     "arcs": []}]})
     out = check({"guid": g(1)}, [{"name": "S", "frontage": [[-10, 0], [10, 0]], "legal_width": 8}], [],
-                provider=lambda: m, port=1)
+                provider=m, port=1)
     # half disc 50 pi = 157.08 less the 2 x 2 hole; chords within 1 mm of the arc: at most 31.4 m x 1 mm short
     assert 50 * math.pi - 4 - 0.035 < out["site_area"] <= 50 * math.pi - 4
 

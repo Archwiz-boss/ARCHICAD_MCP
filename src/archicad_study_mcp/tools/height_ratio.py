@@ -68,17 +68,17 @@ def _area_rings(shape: dict, what: str, sagitta: float) -> list[list]:
 class _Reader:
     """Reads shapes from Archicad on first use, so a call with coordinates only never touches a connection."""
 
-    def __init__(self, gateway_provider: Callable[[], ArchicadGateway], port: int | None, sagitta: float):
-        self.provider, self.port, self.sagitta = gateway_provider, port, sagitta
+    def __init__(self, gw: ArchicadGateway | None, port: int | None, sagitta: float):
+        self.gw, self.port, self.sagitta = gw, port, sagitta
         self.read: list[dict] = []
 
     def details(self, guid: Any, what: str) -> tuple[str, dict]:
         if not isinstance(guid, str) or not guid.strip():
             raise core.HeightRatioError(f"{what}: guid must be an element GUID.")
-        if self.port is None:
+        if self.port is None or self.gw is None:
             raise core.HeightRatioError(f"{what} is given by GUID, which needs a connected Archicad: pass port, or "
                                         "give its points instead.")
-        row = ac.details_of(self.provider(), self.port, [guid], ["details"])[0]
+        row = ac.details_of(self.gw, self.port, [guid], ["details"])[0]
         if "error" in row or not isinstance(row.get("details"), dict):
             raise ArchicadDataError(f"{what}: element {guid} could not be read ({ac.error_text(row) or 'no details'}). "
                                     "It is not treated as absent: fix the GUID or give its points.")
@@ -143,8 +143,21 @@ QUESTIONS = {
 }
 
 
-def check_height_ratio_impl(gateway_provider: Callable[[], ArchicadGateway], site: dict, roads: list[dict],
-                            parts: list[dict] | None = None, port: int | None = None,
+class _Lazy:
+    """The gateway, fetched only when a shape is read by GUID."""
+
+    def __init__(self, provider: Callable[[], ArchicadGateway]):
+        self._provider = provider
+
+    def tapir(self, port: int, command: str, parameters: dict | None = None) -> dict:
+        return self._provider().tapir(port, command, parameters)
+
+    def official(self, port: int, command: str, parameters: dict | None = None) -> dict:
+        return self._provider().official(port, command, parameters)
+
+
+def check_height_ratio_impl(gw: ArchicadGateway | None, port: int | None, site: dict, roads: list[dict],
+                            parts: list[dict] | None = None,
                             volume_control: bool | None = None, method_15: str | None = None,
                             ratio: float | None = None, ground_level_m: float | None = None,
                             roads_confirmed: bool = False, centre_depth_m: float = 10.0,
@@ -157,7 +170,7 @@ def check_height_ratio_impl(gateway_provider: Callable[[], ArchicadGateway], sit
     for name, value in (("centre_depth_m", centre_depth_m), ("gap_m", gap_m), ("arc_sagitta_m", arc_sagitta_m)):
         if not (isinstance(value, (int, float)) and math.isfinite(value) and value > 0):
             raise core.HeightRatioError(f"{name} must be a positive number of metres.")
-    reader = _Reader(gateway_provider, port, arc_sagitta_m)
+    reader = _Reader(gw, port, arc_sagitta_m)
     site_rings = reader.area(site, "The site")
     ox, oy = site_rings[0][0]
 
@@ -247,7 +260,7 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         true and volume_control and method_15 are given. Do not guess those answers: ask the user.
         centre_depth_m is 10 in 第 16 條; 臺北市土管第 13 條 uses 11 (site up to 500 m2) or 12.
         """
-        return check_height_ratio_impl(gateway_provider, site, roads, parts, port, volume_control, method_15, ratio,
+        return check_height_ratio_impl(_Lazy(gateway_provider), port, site, roads, parts, volume_control, method_15, ratio,
                                        ground_level_m, roads_confirmed, centre_depth_m, centre_band_scope, road_order,
                                        length_basis, gap_m, chamfer_max_m, arc_sagitta_m)
 
