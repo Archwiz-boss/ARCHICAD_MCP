@@ -43,7 +43,7 @@ claude plugin validate . --profile directory --strict
 | 3 | 已完成 | 維護者 | 依「填寫 server.json」填好網址與雜湊。 |
 | 4 | 已完成 | 擁有者 | 把以上變更合併到 `main`。 |
 | 5 | 待做 | 擁有者 | 在 repo 設定開啟 Private vulnerability reporting，`SECURITY.md` 的回報連結才有用。 |
-| 6 | 已完成 | 擁有者或維護者 | 在真正的 AI 用戶端安裝第 2 步留下的 `.mcpb`，確認能啟動並列出 76 支工具。要在建立 Release 之前做，發現問題還能重做。 |
+| 6 | 已完成 | 擁有者或維護者 | 在真正的 AI 用戶端安裝第 2 步留下的 `.mcpb`，確認能啟動並列出 78 支工具。要在建立 Release 之前做，發現問題還能重做。 |
 | 7 | 已完成 | 擁有者 | 在合併後的 `main` 建立標籤（名稱見下方）與 GitHub Release，上傳第 2 步留下的 `.mcpb`。上傳後不要替換檔案，要改就出新版本。實際日期若和 `CHANGELOG.md` 不同，先改 `CHANGELOG.md`；合併到 `main` 後知識站會自動重新產生並部署。 |
 | 8 | 已完成 | 維護者 | 從 Release 下載剛上傳的檔案，核對網址打得開、雜湊和 `server.json` 相同。 |
 | 9 | 已完成 | 擁有者 | 依官方文件用 DNS 方式完成 `archwiz.net` 的網域驗證與登入。TXT 紀錄放在網域本身，不是子網域，之後要保留。金鑰由擁有者保管，不進 repo。 |

@@ -79,6 +79,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     "check_wall_orientation": "retest",
     # Layout database errors and unreadable navigator branches are reported separately; offline-tested only.
     "check_issue_readiness": "retest",
+    # New tools; offline-tested only. The faces 10 and 20, column corners and following a moved wall are unconfirmed.
+    **dict.fromkeys(("preview_room_clear_dimensions", "apply_room_clear_dimensions"), "retest"),
     # Old numbers and conflicts now come from the property that is written; live so far: the built-in one only.
     **dict.fromkeys(("preview_zone_numbering", "apply_zone_numbering"), "retest"),
     # Licences written without ValidUntil are judged by the date on the element, and as_of may not be in the past.

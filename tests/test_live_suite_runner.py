@@ -95,7 +95,7 @@ class LiveFixture(FakeArchicad):
                 top = self.stories[element["floorIndex"]]["level"] + element["details"]["level"]
                 rows.append({"boundingBox3D": {"xMin": 21, "xMax": 27, "yMin": 11.85, "yMax": 12.15,
                                                "zMin": top - 0.6, "zMax": top}})
-            elif element["type"] == "Wall":
+            elif element["type"] == "Wall" and guid not in self.boxes3d:
                 bottom = self.stories[element["floorIndex"]]["level"] + element["details"]["bottomOffset"]
                 rows.append({"boundingBox3D": {"xMin": 0, "xMax": 1, "yMin": 0, "yMax": 1, "zMin": bottom,
                                                "zMax": bottom + element["details"]["height"]}})
@@ -208,6 +208,16 @@ def add_write_fixtures(ac):
                                       "polygonOutline": box(0, 0, 10, 4)}, props={g(110): "1.0", g(111): "1.0"})
     ac.add_element(g(31), "Wall", 2, straight((-0.2, 0), (-0.2, 4)), eid="MCP-LIVE-WW")
     ac.add_element(g(33), "Wall", 2, straight((10.2, 0), (10.2, 4)), eid="MCP-LIVE-WE")
+    for n, x, face in [(31, -0.2, 0.0), (33, 10.0, 10.0)]:  # the reference line is on the side away from the Zone
+        ac.elements[g(n)]["details"]["referenceLineLocation"] = "Outside"
+        ac.elements[g(n)]["faces"] = {10: (-0.2 if n == 31 else 10.2, 0.0), 20: (face, 0.0)}
+        ac.boxes3d[g(n)] = {"xMin": x, "xMax": x + 0.2, "yMin": 0, "yMax": 4, "zMin": 6, "zMax": 9}
+    for n, x in [(37, 5.2), (38, 8.8)]:
+        ac.add_element(g(n), "Column", 1, {"origin": pt(x, 7.5), "width": 0.4, "depth": 0.4, "height": 3.0,
+                                           "bottomOffset": 0.0, "circleBased": False, "isSlanted": False},
+                       eid=f"MCP-LIVE-RC{n - 36}")
+        ac.elements[g(n)]["snaps"] = [(x + dx, 7.5 + dy) for dx, dy in ((-.2, -.2), (.2, -.2), (.2, .2), (-.2, .2))]
+        ac.boxes3d[g(n)] = {"xMin": x - 0.2, "xMax": x + 0.2, "yMin": 7.3, "yMax": 7.7, "zMin": 3, "zMax": 6}
     # The west door's name is inside the east door's: only the east one can be picked out by its whole name.
     for n, wall, libpart, offset, eid in [(32, 31, "Door 28", 1.5, "MCP-LIVE-EXIT"),
                                           (34, 33, "Double Door 28", 3.0, "MCP-LIVE-EXT")]:
@@ -287,7 +297,8 @@ def add_write_fixtures(ac):
 WRITE_COMMANDS = {"SetDetailsOfElements", "ModifyZones", "ModifyTexts", "ModifyBeams", "ModifyLayers", "ModifyCurtainWalls",
                   "SetPropertyValuesOfElements", "ExecuteCommands", "CreateWorksheets", "CreateLineElements",
                   "CreateTexts", "CreateColumns", "CreateBeams", "CreateGridElements", "CreateMorphs",
-                  "CreateDrawings", "CreateSections", "CreateWallThicknessDimensions", "ChangeWindow"}
+                  "CreateDrawings", "CreateSections", "CreateWallThicknessDimensions",
+                  "CreateAssociativeDimensions", "ChangeWindow"}
 
 
 def run_fake(ac, pids=lambda: [99], **kwargs):

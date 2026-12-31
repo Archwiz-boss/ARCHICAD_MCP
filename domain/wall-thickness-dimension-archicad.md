@@ -18,7 +18,7 @@ metadata:
   updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  related: [wall-section-batch-archicad.md, write-preview-archicad.md]
+  related: [room-clear-dimension-archicad.md, wall-section-batch-archicad.md, write-preview-archicad.md]
   tags: [dimension, 尺寸, 標註, 牆厚, wall, batch]
 ---
 
@@ -26,7 +26,7 @@ metadata:
 
 ## 範圍與對照
 
-Revit 版的自動標註含射線、外框、整批牆段等方法。Archicad 這一版先做最穩定的一種：Tapir `CreateWallThicknessDimensions` 建立的**關聯式牆厚尺寸**，牆改厚度時尺寸跟著變。房間淨寬、軸線串接尺寸留待之後。
+Revit 版的自動標註含射線、外框、整批牆段等方法。Archicad 這一版先做最穩定的一種：Tapir `CreateWallThicknessDimensions` 建立的**關聯式牆厚尺寸**，牆改厚度時尺寸跟著變。房間淨寬、淨深另見 [房間淨寬、淨深標註](room-clear-dimension-archicad.md)；軸線串接尺寸留待之後。
 
 ## 方法
 
@@ -103,17 +103,17 @@ Archicad 28、Tapir 3.2.0 實測：
 
 ## 上游方法對照
 
-上游沒有牆厚標註的對應方法。`auto-dimension-workflow.md` 做的是「房間淨尺寸」的射線標註，不是牆厚。下表照該檔原文（2026-12-31 讀取，上游提交 `031580c`）列出它的步驟，以及本專案目前做到哪裡。本專案的現況依程式整理，屬離線比對，沒有在 Archicad 重測。
+上游沒有牆厚標註的對應方法。`auto-dimension-workflow.md` 做的是「房間淨尺寸」的射線標註，不是牆厚。下表照該檔原文（2026-12-31 讀取，上游提交 `031580c`）列出它的步驟，以及本專案目前做到哪裡。房間淨尺寸的部分由 [房間淨寬、淨深標註](room-clear-dimension-archicad.md) 處理，逐步對照寫在該檔。本專案的現況依程式整理，屬離線比對，沒有在 Archicad 重測。
 
 「本專案現況」的用語：`direct` 可直接做到；`approximate` 用近似的方式做，差異寫在說明；`discover` 要先探索模型或由使用者提供資料；`unsupported` 目前做不到。「差異的原因」只分四種：軟體不同、刻意改、還沒做、原因不明；沒有差異寫「無」。
 
 | 上游（Revit）的步驟 | 本專案（Archicad）現況 | 差異的原因 | 說明 |
 |---|---|---|---|
-| 核心目標：為機電（MEP）提供精確的空間淨尺寸（Net Clearance） | `unsupported` | 還沒做 | 本檔「範圍與對照」記載：房間淨寬、軸線串接尺寸留待之後。 |
-| 適用場景：機電淨空間檢討、走廊寬度檢查（忽略裝飾材，直接標結構或完成面淨寬）、避難通道有效寬度 | `unsupported` | 還沒做 | |
-| 取得房間中心點，向 X、Y 正負方向發射射線，偵測牆、柱的 reference，建立兩軸尺寸 | `unsupported` | 還沒做 | |
+| 核心目標：為機電（MEP）提供精確的空間淨尺寸（Net Clearance） | `approximate`（另一份） | 刻意改 | 見房間淨寬、淨深標註；只有離線測試。軸線串接尺寸留待之後。 |
+| 適用場景：機電淨空間檢討、走廊寬度檢查（忽略裝飾材，直接標結構或完成面淨寬）、避難通道有效寬度 | `discover`（另一份） | 刻意改 | 標完成面或結構面每次由使用者選；工具只標尺寸，不判定寬度是否足夠。 |
+| 取得房間中心點，向 X、Y 正負方向發射射線，偵測牆、柱的 reference，建立兩軸尺寸 | `approximate`（另一份） | 軟體不同 | 起點用 Zone 形心，用平面輪廓計算。 |
 | 限制 1：`ReferenceIntersector` 要在 3D 視圖運作，尺寸標註要建在平面視圖 | `direct` 套用前切到該樓層平面圖建立標註；不需要 3D 視圖 | 軟體不同 | `ReferenceIntersector` 是 Revit API。本專案由牆的參考線算出參考點與方向，交給 Tapir `CreateWallThicknessDimensions`。 |
-| 限制 2：房間中間有柱子會標到柱子（通常正是機電要的淨空） | `unsupported` | 還沒做 | 只標牆厚，不涉及遮擋。 |
-| 限制 3：L 型或複雜房間射線打不到牆時，改多點射線或退回邊界盒法 | `unsupported` | 還沒做 | |
+| 限制 2：房間中間有柱子會標到柱子（通常正是機電要的淨空） | `direct`（另一份） | 無 | |
+| 限制 3：L 型或複雜房間射線打不到牆時，改多點射線或退回邊界盒法 | `approximate`（另一份） | 刻意改 | 由使用者給量測點；不做邊界盒法。 |
 | （同一上游 skill `auto-dimension` 的 Wall-Batch：`per_wall` 牆長、`overall_bbox`、`chained`；本檔 `sources` 沒列） | `unsupported` | 還沒做 | |
 | （上游沒有）每道直牆一個關聯式牆厚尺寸 | `direct` | 刻意改 | 出處：本檔「範圍與對照」（先做最穩定的一種）。弧牆、熱連結牆與非 `Straight` 幾何（含梯形牆）列為 skipped。`position_ratio`、尺寸最愛、預期值與讀回核對、每 50 道一批，都是本專案自己的做法。 |
