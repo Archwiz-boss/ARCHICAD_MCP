@@ -169,6 +169,7 @@ def add_write_fixtures(ac):
     ac.add_property(g(123), "MCP-LIVE", "Wall Finish")
     ac.add_property(g(125), "GreenMaterial", "GreenMaterial_Mat1_CertNo")
     ac.add_property(g(126), "GreenMaterial", "GreenMaterial_Mat1_ValidUntil")
+    ac.add_property(g(127), "GreenMaterial", "GreenMaterial_Mat1_TVOC", value_type="Real")
     gm_query_fields = [f"GreenMaterial_{slot}_{field}" for slot in SLOTS for field in SUMMARY_FIELDS
                        if (slot, field) not in {("Mat1", "CertNo"), ("Mat1", "ValidUntil")}]
     gm_empty = {}
@@ -215,7 +216,7 @@ def add_write_fixtures(ac):
                                       "height": 2.1, "centerOffset": 3.0}, eid="MCP-LIVE-SW-DOOR")
     ac.add_element(g(62), "Wall", 3, straight((0, 24), (6, 24)), eid="MCP-LIVE-DIM", props={g(122): "False"})
     ac.add_element(g(63), "Wall", 3, straight((0, 28), (4, 28)), eid="MCP-LIVE-FW",
-                   props=gm_empty | {g(122): "False", g(125): "MCP-LIVE-GBM", g(126): "2020-01-01"})
+                   props=gm_empty | {g(122): "False", g(125): "MCP-LIVE-GBM", g(126): "民國109年1月1日", g(127): "0.05"})
 
     ac.panel_class_names = {1: "Glass", 2: "Solid"}
     panels = []
@@ -278,6 +279,12 @@ def test_every_retest_and_unverified_tool_has_a_case():
     live = LIVE_TOOLS[28]
     covered = {tool for case in ALL_CASES for tool in case.tools}
     assert {name for name, result in live.items() if result in ("retest", "ran")} <= covered
+
+
+def test_green_query_live_case_checks_the_original_date_text(model):
+    model.elements[g(63)]["props"][g(126)] = "2020-01-01"
+    row = scenario(run_fake(model), "get_green_material_info")
+    assert row["status"] == MISMATCH
 
 
 def test_wrong_project_name_stops_even_if_directory_has_marker(model):

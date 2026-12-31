@@ -80,10 +80,11 @@ def walk_result(worst: float, over: float | None, farthest: tuple, exits: dict, 
 SCENARIOS = (
     Scenario("get_green_material_info",
              "牆 MCP-LIVE-FW 的 Mat1 證號為 MCP-LIVE-GBM，ValidUntil 填「民國109年1月1日」。"
-             "其餘槽未填，查詢用的綠建材屬性已設置。跑寫入案例前須恢復原效期文字。",
+             "其餘槽未填，查詢用的綠建材屬性已設置。",
              {"as_of": "2020-01-02"},
              "民國 109 年 1 月 1 日是 2020 年 1 月 1 日，早於判定日。",
-             {"elements_checked": 1, "with_data": 1, "expired": ["MCP-LIVE-GBM"], "unparsed_validity": []},
+             {"elements_checked": 1, "with_data": 1, "expired": ["MCP-LIVE-GBM"], "unparsed_validity": [],
+              "certificates": [{"cert_no": "MCP-LIVE-GBM", "valid_until": "民國109年1月1日"}]},
              adapter="green_material_wall"),
     Scenario("read_dxf_columns", "不讀 Archicad，讀 live_tests/columns.dxf；要安裝 ezdxf（uv run --extra dxf）。",
              {"path": "columns.dxf", "layer": "MCP-LIVE-COL"},

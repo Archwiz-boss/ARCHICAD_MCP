@@ -22,7 +22,7 @@
 | 梁頂對齊結構樓板 | `apply_beam_slab_alignment_flush`、`apply_beam_slab_alignment_named_slab`、`preview_beam_slab_alignment`、`preview_beam_slab_alignment:no_choice` | 新增 |
 | PR 40 | `check_walking_distance`（原案例）、`get_model_summary` | 測試模型多一道牆與一扇門，預期值跟著改 |
 | Zone 號碼屬性修正 | `apply_zone_numbering_property` | 新增：用自訂屬性 `MCP-LIVE/Finish` 編號，接在裝修代碼案例之後 |
-| 綠建材效期修正 | `reject_green_past_as_of`、`reject_green_existing_expired` | 新增；後者需要的兩個自訂屬性沒有時記「沒測」 |
+| 綠建材效期與換證 | `get_green_material_info`、`reject_green_past_as_of`、`reject_green_existing_expired`、`reject_green_unparsed`、`apply_green_material_replacement` | 查詢比對效期原文；換證讀回效期與 TVOC 為未定義。缺自訂屬性時記「沒測」。 |
 | 文字修改範圍修正 | `apply_text_edits`、`apply_text_edits_all_stories` | 預覽多比對視窗與範圍；新增不給樓層的案例，接在原案例之後 |
 | DXF 柱外框修正 | `read_dxf_columns` | 新增；讀 `live_tests/columns.dxf`，不讀模型。沒有安裝 ezdxf 就記「沒測」 |
 
@@ -186,7 +186,7 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | --- | --- | --- |
 | 牆 `MCP-LIVE-SW` | (0,20)→(6,20) | 牆上一扇門：中心距起點 3.0、寬 0.9、高 2.1 |
 | 牆 `MCP-LIVE-DIM` | (0,24)→(6,24) | 沒有牆厚標註；`GreenMaterial_Certified` = 否 |
-| 牆 `MCP-LIVE-FW` | (0,28)→(4,28) | `GreenMaterial_Mat1_CertNo` = `MCP-LIVE-GBM`、`GreenMaterial_Mat1_ValidUntil` = `2020-01-01` |
+| 牆 `MCP-LIVE-FW` | (0,28)→(4,28) | `GreenMaterial_Mat1_CertNo` = `MCP-LIVE-GBM`、`GreenMaterial_Mat1_ValidUntil` = `民國109年1月1日`、`GreenMaterial_Mat1_TVOC` = `0.05`；其他 Mat1 欄位未填 |
 | 帷幕牆 `MCP-LIVE-CW` | (0,32)→(4,32)，單段直線、高 2 | 直立（90°）、參考線偏移 0.25（面板在參考線南側，y = 31.75）；分格 1 × 1、圖樣從起點開始；面板類別 1、2 都存在（名稱不要是純數字），8 片都是類別 1，沒有合併或刪除 |
 
 這一層沒有柱、梁、軸線、Morph，也沒有 Element ID 為 `MCP-LIVE-BW` 的牆；(10,12)–(14,12) 附近留空，批次建牆案例會用到。牆工具的預設圖層要顯示、不鎖定。沒有名稱以 `MCP-LIVE-S` 開頭的剖面。
@@ -217,7 +217,7 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | 位置 | 要補的項目 | 用到的案例 |
 | --- | --- | --- |
 | 自訂屬性 | 文字屬性 `MCP-LIVE/Wall Finish`（用於 Zone），填 `MCP-LIVE-02` 的 ZA、ZB、ZC | `check_finish_codes`、`apply_finish_code_remap_joined` |
-| 自訂屬性 | 文字屬性 `GreenMaterial_Mat1_CertNo`、`GreenMaterial_Mat1_ValidUntil`（用於牆），填 `MCP-LIVE-04` 的牆 `MCP-LIVE-FW` | `reject_green_existing_expired` |
+| 自訂屬性 | 文字屬性 `GreenMaterial_Mat1_CertNo`、`GreenMaterial_Mat1_ValidUntil` 與數字屬性 `GreenMaterial_Mat1_TVOC` 用於牆，填在 `MCP-LIVE-FW`。查詢另需 `GreenMaterial_Certified` 及各槽的名稱、證號、類別與效期屬性。 | 綠建材效期與換證案例 |
 | `MCP-LIVE-01` | 牆 `MCP-LIVE-W2` 上的四扇窗 | `check_duplicate_marks`、`check_duplicate_marks:elements` |
 | `MCP-LIVE-02` | 三支梁 `MCP-LIVE-BEAM-FLUSH`、`MCP-LIVE-BEAM-STEP`、`MCP-LIVE-BEAM-ARC`；原有的 `MCP-LIVE-BEAM` 確認參考線偏移 0 | 梁頂對齊樓板的案例 |
 | `MCP-LIVE-03` | 七片樓板 `MCP-LIVE-FIN-1`、`MCP-LIVE-SF-N`、`MCP-LIVE-SF-S`、`MCP-LIVE-FIN-2`、`MCP-LIVE-SS-N`、`MCP-LIVE-SS-S`、`MCP-LIVE-SA`；原有的 `MCP-LIVE-SLAB` 設為承重 | 梁頂對齊樓板的案例 |
