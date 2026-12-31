@@ -228,8 +228,8 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                                   for g, (kind, key) in designated.items() if g not in typed],
         "reminders": [
             "The factors are a project decision, not law: the regulations give no factor.",
-            "The zone top stands in for the ceiling. This is an assumption; with a lower real ceiling the band sits "
-            "too high and the result may be wrong.",
+            "The zone top stands in for the ceiling. Under this assumption, a lower actual ceiling would make the height "
+            "band move down, and openings currently outside it may enter the band.",
             "Areas are nominal width × height inside the band, times the factor; they are not measured openable areas.",
             "The status stays pending: no pass or fail. Curtain wall panels and skylights are not included.",
         ],
@@ -358,9 +358,14 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         type_classification_system, read through type_value_map {value: type} when given; else words in the library
         part name. Types: casement, sliding, awning, louver, fixed. operation_factors {type: 0-1} overrides the owner's
         factors (a project decision, not law). Unknown types (doors not designated, folding or combined windows,
-        unclear names) get null: show unknown_openings to the user and never guess. A zone with any unknown has null
-        effective_area_m2 and ratio; effective_area_known_part_m2 is only a part. required_effective_ratio (for
-        example 0.02) flags effective_below_required; required_ratio stays on the whole openings."""
+        unclear names) keep a null type and factor and stay in unknown_openings. A numeric zero band_area_m2 gives
+        zero effective area even for an unknown type. The zone-top-as-ceiling assumption sets the height band.
+        A lower actual ceiling moves the band down and may bring those openings into it. The zone's effective_area_m2
+        and effective_ratio are null if any band area is missing or any unknown type has nonzero band area.
+        unknown_openings_count includes all unknown types. unknown_openings_affecting_effective_area_count counts
+        unknown types with nonzero or missing band area. While the zone total is null, effective_area_known_part_m2
+        reports any computable portion. required_effective_ratio (for example 0.02) flags effective_below_required;
+        required_ratio stays on the whole openings."""
         return get_exterior_openings_by_zone_impl(gateway_provider(), port, story, exclude_zone_keywords,
                                                   required_ratio, band_below_top_m, apply_operation_factors,
                                                   opening_types, type_property, type_classification_system,

@@ -118,6 +118,37 @@ def test_nothing_known_is_not_zero(model):
     assert zone["unknown_openings_count"] == 5
 
 
+def test_unknown_door_outside_band_does_not_block_effective_area(model):
+    add_opening(model, 30, "推開門", 1.0, "DOOR", etype="Door", sill=0.0, height=2.1)
+    out, zone, rows = factors_on(model, required_effective_ratio=0.02)
+    door = rows["DOOR"]
+    assert door["band_area_m2"] == 0 and door["effective_area_m2"] == 0
+    assert door["operation_type"] is None and door["factor"] is None
+    assert zone["unknown_openings_count"] == 1 and zone["unknown_openings_affecting_effective_area_count"] == 0
+    assert zone["unknown_openings"][0]["id"] == "DOOR"
+    assert "outside the height band" in zone["unknown_openings"][0]["reason"]
+    assert zone["effective_area_m2"] == pytest.approx(2.2)
+    assert zone["effective_ratio"] == pytest.approx(2.2 / 40)
+    assert zone["effective_below_required"] is False
+    assert zone["effective_area_is_complete"] is True and zone["effective_area_missing_because"] == []
+    assert any("assumption" in r and "move down" in r for r in out["smoke_exhaust_factors"]["reminders"])
+
+
+@pytest.mark.parametrize("height", [2.200000000000001, None])
+def test_unknown_opening_with_nonzero_or_missing_band_still_blocks_total(model, height):
+    add_opening(model, 30, "Window", 1.0, "UNKNOWN", sill=0.0, height=height)
+    add_opening(model, 31, "Window", 1.0, "OUTSIDE", sill=0.0, height=2.1)
+    _, zone, rows = factors_on(model, required_effective_ratio=0.02)
+    band = rows["UNKNOWN"]["band_area_m2"]
+    if height is None:
+        assert band is None
+    else:
+        assert 0 < band < 1e-12
+    assert rows["UNKNOWN"]["effective_area_m2"] is None
+    assert zone["unknown_openings_count"] == 2 and zone["unknown_openings_affecting_effective_area_count"] == 1
+    assert zone["effective_area_m2"] is None and zone["effective_below_required"] is None
+
+
 def test_zone_without_openings_has_zero(model):
     for n, _, _ in WINDOWS.values():
         del model.elements[g(n)]
@@ -333,7 +364,7 @@ ADDED_ROW = {"operation_type", "operation_type_label", "factor", "factor_basis",
              "unknown_reason", "effective_area_m2"}
 ADDED_ZONE = {"effective_area_m2", "effective_area_is_complete", "effective_area_known_part_m2",
               "effective_area_missing_because", "effective_ratio", "unknown_openings_count", "unknown_openings",
-              "effective_below_required"}
+              "unknown_openings_affecting_effective_area_count", "effective_below_required"}
 
 
 def test_the_option_only_adds_fields(model):

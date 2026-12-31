@@ -287,25 +287,33 @@ def add_effective(zone: dict, typed: dict[str, Typed], required_ratio: float | N
     """Add to one zone record of get_exterior_openings_by_zone the type of every opening and the effective area in the
     height band. The sum and the ratio of the zone stay empty while any part of them is unknown."""
     unknown, parts, band_missing = [], [], 0
+    unknown_affecting_area = 0
     for row in zone["openings"]:
         t = typed[row["guid"]]
         band = row.get("band_area_m2")
         effective = None if band is None or t.factor is None else band * t.factor
+        reason = t.reason
+        if t.factor is None:
+            if band == 0:
+                effective = 0.0
+                reason = f"{reason}. This opening is outside the height band and does not affect effective area."
+            else:
+                unknown_affecting_area += 1
         row |= {"operation_type": t.kind, "operation_type_label": label(t.kind), "factor": t.factor,
                 "factor_basis": t.basis, "matched": list(t.matched), "basis_value": t.value,
-                "unknown_reason": t.reason, "effective_area_m2": effective}
+                "unknown_reason": reason, "effective_area_m2": effective}
         band_missing += band is None
         if effective is not None:
             parts.append(effective)
         if t.factor is None:
             unknown.append({"guid": row["guid"], "id": row.get("id"), "type": row.get("type"),
-                            "libpart": row.get("libpart"), "band_area_m2": band, "reason": t.reason})
+                            "libpart": row.get("libpart"), "band_area_m2": band, "reason": reason})
     top_read = zone.get("zone_top_m") is not None
     why = []
     if not top_read:
         why.append("the zone top was not read")
-    if unknown:
-        why.append(f"{len(unknown)} openings have no known operation type")
+    if unknown_affecting_area:
+        why.append(f"{unknown_affecting_area} openings have no known operation type and may affect effective area")
     if band_missing:
         why.append(f"{band_missing} openings have no band area")
     known = sum(parts) if top_read and (parts or not zone["openings"]) else None
@@ -314,7 +322,8 @@ def add_effective(zone: dict, typed: dict[str, Typed], required_ratio: float | N
     zone |= {"effective_area_m2": total, "effective_area_is_complete": not why,
              "effective_area_known_part_m2": known, "effective_area_missing_because": why,
              "effective_ratio": total / area if area and total is not None else None,
-             "unknown_openings_count": len(unknown), "unknown_openings": unknown}
+             "unknown_openings_count": len(unknown), "unknown_openings": unknown,
+             "unknown_openings_affecting_effective_area_count": unknown_affecting_area}
     if required_ratio is not None:
         ratio = zone["effective_ratio"]
         zone["effective_below_required"] = None if ratio is None else ratio < required_ratio
