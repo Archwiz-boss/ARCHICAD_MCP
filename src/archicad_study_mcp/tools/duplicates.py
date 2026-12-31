@@ -1,5 +1,5 @@
 """Elements that already are where a create tool wants to build, and rows of one batch at the same place.
-Method: domain/write-preview-archicad.md, section 重複的元件.
+Method: domain/write-preview-archicad.md, section 同位置的重複元件.
 
 A tool describes its rows and the elements it read as Shape objects. compare() decides which rows are built, listing()
 gives what the preview says about it. A row at an occupied place is only built with its approval_id, which the user can

@@ -66,24 +66,25 @@
 - 之後（2026-12-31）`get_exterior_openings_by_zone` 加上依開啟方式套用自然排煙係數的選項，改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 - 之後（2026-12-31）剖面批次建立改為預設照平面位置編號，`preview_wall_sections`、`apply_wall_sections` 改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 - 之後（2026-12-31）視圖放上圖紙改為先讀圖紙上原有的圖、跳過會重疊的格子，`preview_place_views`、`apply_place_views` 改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
+- 之後（2026-12-31）建立軸線與立面板改為同位置已有元件時預設不建，立面板的 2 支改回待重測，軸線的 2 支維持待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 
 第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 測過第十輪的 2 支、第十一輪的 14 支（其中牆厚標註 2 支在第十二輪重測），第十三、十四輪的抽測，以及第十五輪的案例。抽測與第十五輪只確認下面列出的情境，不等於每支工具都在 3.2.0 完整重測。
 
-### 通過（36 支）
+### 通過（34 支）
 
 讀取結果與已知答案一致，或寫入後讀回正確：
 
-`list_archicad_instances`、`find_elements`、`list_layers`、`check_collisions`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_beams`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`highlight_elements_by_value`、`clear_highlight`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`、`check_zone_area_definitions`、`check_detectors_by_zone`、`list_building_materials`、`get_attribute_folders`、`get_classification_tree`、`get_grids`、`preview_zone_heights`、`apply_zone_heights`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`apply_wall_thickness_dimensions`、`preview_facade_panels`、`apply_facade_panels`、`get_layout_book`、`list_views`
+`list_archicad_instances`、`find_elements`、`list_layers`、`check_collisions`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_beams`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`highlight_elements_by_value`、`clear_highlight`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`、`check_zone_area_definitions`、`check_detectors_by_zone`、`list_building_materials`、`get_attribute_folders`、`get_classification_tree`、`get_grids`、`preview_zone_heights`、`apply_zone_heights`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`apply_wall_thickness_dimensions`、`get_layout_book`、`list_views`
 
 有些情境沒有測到：
 
-- 第十五輪的寫入案例每支只測一組小型案例（1 到 8 個元件或值），沒有測復原、超過一批、寫入中斷與讀回失敗。下列套用工具只測了「同一份預覽不能再用」，沒有「預覽後模型改變要拒絕」這一步：`apply_wall_thickness_dimensions`、`apply_create_columns`、`apply_create_beams`、`apply_facade_panels`（軸線與放置視圖的套用當時也一樣，現列待重測）。
+- 第十五輪的寫入案例每支只測一組小型案例（1 到 8 個元件或值），沒有測復原、超過一批、寫入中斷與讀回失敗。下列套用工具只測了「同一份預覽不能再用」，沒有「預覽後模型改變要拒絕」這一步：`apply_wall_thickness_dimensions`、`apply_create_columns`、`apply_create_beams`（軸線、立面板與放置視圖的套用當時也一樣，現列待重測）。
 - `apply_curtain_panel_pattern`：面板類別只用讀回值核對，畫面上分不出兩種類別。只測單段直線的帷幕牆，沒有測手動改過的框料、多段或弧形帷幕牆，以及預覽就該擋下的情況。Tapir 3.2.0 改過的框料保留方式沒有另外核對。
 - `get_layout_book`、`list_views`：只測一個子集、一張圖紙與一層視圖資料夾。視圖對應表的最上層除了專案資料夾還有其他項目時，路徑仍保留專案名稱，這個情況只有離線測試。
 - `check_zone_area_definitions`：只比兩個自訂面積屬性（5 個 Zone，1 個不一致）；內建面積的扣除規則與單位切換沒有測。
 - `check_detectors_by_zone`：一個矩形 Zone、兩個探測器、一個出風口；弧邊或有洞的 Zone、熱連結沒有測。
 - `list_building_materials`：只用關鍵字核對一筆。`get_attribute_folders`：只測圖層的兩層資料夾。`get_classification_tree`：只測兩層兩個項目。`get_grids`：只測一條直線軸線。
-- `preview_create_columns`、`preview_create_beams`、`preview_facade_panels`：超過 60 筆清單的總數與尺寸數量只看預覽，套用只用小型案例。
+- `preview_create_columns`、`preview_create_beams`（立面板的預覽當時也一樣，現列待重測）：超過 60 筆清單的總數與尺寸數量只看預覽，套用只用小型案例。
 - 依類型列出元件的工具，需要平面圖或 3D 視窗在前景；前景是其他視窗時會停止並提示。
 - `get_curtain_wall_panels`：只測單段直線的帷幕牆，沒有測多段或弧形帷幕牆。
 - 逐區算量：用關鍵字排除重疊 Zone 中的一個，只用模擬名稱測過。真實模型裡每一對的兩個 Zone 名稱相同，關鍵字無法只排除其中一個，要先在 Archicad 改名或刪除。真實樓層的結果沒有逐一核對。
@@ -118,7 +119,7 @@
 - `get_library_part_usage`：只核對已放置的物件；未使用的圖庫元件沒有核對。
 - `get_zone_contents`：只有一個 Zone 的一道牆，預期值也由同一個官方 API 讀出；家具、燈具等沒有核對。
 
-### 待重測（32 支）
+### 待重測（34 支）
 
 **出圖前缺漏檢查（1 支）。** `check_issue_readiness`：2026-12-31 新增，列出沒有名稱或編號的 Zone，以及沒放上圖紙的視圖。只有離線測試。圖面來源的欄位依 Tapir 3.0.0 與 3.2.0 的原始碼判斷，沒有在實機讀過；從沒開過的圖紙讀不讀得到也沒有實測。
 
@@ -146,7 +147,16 @@
 
 **粉刷代碼（3 支）。** `check_finish_codes`、`preview_finish_code_remap`、`apply_finish_code_remap`：通過之後改了代碼拆解與改號方式：`+` 串接視為多個代碼；字首與數字之間的一個空白算同一個代碼；改號改為每個代碼只換一次（原本連續遞補或互換的對照表會寫錯值）。只有離線測試。本頁先前各輪這 3 支的結果是舊做法。
 
-**建立軸線（2 支）。** `preview_create_grids`、`apply_create_grids`：通過之後改了橫向軸線的預設字母：略過 I、O，超過 Z 接 AA。只有離線測試。本頁先前各輪這 2 支的結果是舊編法。
+**建立軸線（2 支）。** `preview_create_grids`、`apply_create_grids`：通過之後改了橫向軸線的預設字母：略過 I、O，超過 Z 接 AA。後來再改兩處：同位置已有軸線的預設不建；沒指定樓層時改用預覽當下顯示的樓層，寫入時明確送出樓層，套用時顯示的樓層不同就拒絕。只有離線測試。本頁先前各輪這 2 支的結果是舊做法。還沒在實機測過：
+
+- 隱藏圖層上的軸線會不會列出來（依 Tapir 3.2.0 原始碼會）。
+- 讀回的端點誤差是否小於 5 mm 的容差。
+
+**立面板（2 支）。** `preview_facade_panels`、`apply_facade_panels`：第十五輪（commit e5ff509、Tapir 3.2.0）通過，建立的位置與尺寸相符。之後改為先讀現有的造型，同位置的預設不建。只有離線測試。還沒在實機測過：
+
+- 造型的頂點、原點與方向讀回後換算的位置，是否和建立時相同（欄位依 Tapir 3.2.0 原始碼）。
+- 隱藏圖層上的造型讀不讀得到頂點。
+- 造型很多的專案要花多久。
 
 **門窗編號重複（1 支）。** `check_duplicate_marks`：通過之後改了比對方式：比對前做 NFKC、移除空白、轉大寫，回傳另列原始編號；判定方式可指定（同號不同類型，或同號多個元件），預設為同號不同類型。只有離線測試。本頁先前各輪這支的結果是舊做法。
 

@@ -432,6 +432,8 @@ class FakeArchicad:
     @staticmethod
     def morph_details(d):
         """As GetDetailsOfElements reads a box back: its placement and a body with corners local to it."""
+        if "size" not in d:
+            return d
         w, h = d["size"], (0.0, 1.0)
         axes = {k: d.get(k, {c: float(c == k[0]) for c in "xyz"}) for k in ("xAxis", "yAxis", "zAxis")}
         return {"origin": d["basePoint"], "body": {"vertices": [
