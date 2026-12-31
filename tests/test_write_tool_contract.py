@@ -351,6 +351,54 @@ def test_token_is_used_up_by_the_first_apply(tool, monkeypatch):
     run.refused(match="plan_token is used", **dict.fromkeys(CONSENT.get(tool, ()), True))
 
 
+@EVERY_WRITE_TOOL
+def test_preview_in_teamwork_warns_and_changes_nothing_else(tool, monkeypatch):
+    solo = Run(tool, monkeypatch)
+    assert "teamwork" not in json.dumps(solo.preview).lower()
+    build = CASES[tool]
+
+    def in_teamwork():
+        case = build()
+        case.gw.teamwork = True
+        return case
+
+    monkeypatch.setitem(CASES, tool, in_teamwork)
+    run = Run(tool, monkeypatch)
+    assert next(iter(run.preview)) == "teamwork_warning"  # first, so that a long plan cannot hide it
+    assert run.preview.pop("teamwork_warning") == write_previews.TEAMWORK_WARNING
+    assert run.asked == solo.asked
+    assert run.preview | {"plan_token": None} == solo.preview | {"plan_token": None}
+    # The warning does not stop the write or loosen it: the same token rules apply.
+    out = run.apply(**dict.fromkeys(CONSENT.get(tool, ()), True))
+    assert out["success"] is True and "teamwork_warning" not in out
+    assert run.case.written(run.sent, run.gw) == run.case.planned(run.preview)
+    run.refused(match="plan_token is used")
+
+
+@pytest.mark.parametrize("teamwork", [True, False])
+def test_preview_without_a_token_warns_in_teamwork_too(teamwork):
+    gw = beam_slab_alignment().gw
+    gw.teamwork = teamwork
+    out = call(gw, "preview_beam_slab_alignment", {"port": 1, "story": "1F"})
+    assert out["plan_token"] is None and out["needs_choice"]
+    assert out.get("teamwork_warning") == (write_previews.TEAMWORK_WARNING if teamwork else None)
+
+
+def test_warning_follows_the_project_of_each_preview():
+    case = zone_heights()
+    for teamwork in (True, False, True):
+        case.gw.teamwork = teamwork
+        out = call(case.gw, "preview_zone_heights", {"port": 1} | case.args)
+        assert ("teamwork_warning" in out) is teamwork
+
+
+def test_warning_says_what_the_user_has_to_know():
+    text = write_previews.TEAMWORK_WARNING
+    for part in ("not been tested live in a Teamwork project", "reserved by someone else, or not reserved",
+                 "make sure the elements to change are reserved", "before sending", "tell the user"):
+        assert part in text
+
+
 def no_preview(run, monkeypatch):
     run.token = "0" * 32
 
