@@ -66,6 +66,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     # Accessible spaces now have their own minimum length; offline-tested only.
     "check_parking_spaces": "retest",
     # The table texts were one row low live; the batch case stopped before apply.
+    # Batch preview also needs a live retest of its warning when rollback cannot be verified.
     **dict.fromkeys(("preview_table_worksheet", "apply_table_worksheet", "preview_command_batch",
                      "apply_command_batch"), "retest"),
     # Finish codes joined by "+" or written with a space, and one-pass renaming, are offline-tested only.
