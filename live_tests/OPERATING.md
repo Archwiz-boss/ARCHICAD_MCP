@@ -32,12 +32,13 @@
 | 文字修改指定頁面 | `apply_text_edits_layout`、`apply_text_edits_two_layouts`、`apply_text_edits_worksheet`、`apply_text_edits_layout_wrapped`、`apply_text_edits_layout_move` | 新增；模型要補兩張圖紙與一張工作圖，見「舊模型副本要補的項目」 |
 | 房間淨寬、淨深標註 | `apply_room_clear_dimensions`、`apply_room_clear_dimensions_columns` | 新增；`MCP-LIVE-02` 要補兩支柱，見「舊模型副本要補的項目」 |
 | DXF 柱外框修正 | `read_dxf_columns` | 新增；讀 `live_tests/columns.dxf`，不讀模型。沒有安裝 ezdxf 就記「沒測」 |
+| DXF 雙線梁與梁號 | `read_dxf_beams`、`preview_create_beams:marks` | 新增；前者讀 `live_tests/beams.dxf`，不讀模型，沒有安裝 ezdxf 就記「沒測」；後者只預覽 |
 
 本目錄另有離線測試（`tests/fake_archicad.py` 的假 gateway）。本文的數值是依測試模型手算的預期值，不是實機讀回值。
 
 ## 執行方式
 
-從 repo 根目錄執行。`read_dxf_columns` 的案例要有 ezdxf，把下面的 `uv run` 改成 `uv run --extra dxf` 才會跑到。`--list` 不連 Archicad，列出每個案例的代號、工具與前置條件。`--tool` 後面接工具名稱，可以重複指定；選到預覽或套用名稱，會選到所有用到它的案例。拒絕不存在樓層的 `reject_batch_unknown_story` 只用到預覽，`--tool apply_command_batch` 選不到，要加 `--tool preview_command_batch`。
+從 repo 根目錄執行。`read_dxf_columns`、`read_dxf_beams` 的案例要有 ezdxf，把下面的 `uv run` 改成 `uv run --extra dxf` 才會跑到。`--list` 不連 Archicad，列出每個案例的代號、工具與前置條件。`--tool` 後面接工具名稱，可以重複指定；選到預覽或套用名稱，會選到所有用到它的案例。拒絕不存在樓層的 `reject_batch_unknown_story` 只用到預覽，`--tool apply_command_batch` 選不到，要加 `--tool preview_command_batch`。
 
 ```powershell
 uv run python -m live_tests --list
@@ -46,7 +47,7 @@ uv run python -m live_tests --write
 uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_edits
 ```
 
-不加 `--write` 只跑唯讀案例，包含三個只預覽、不套用的長清單案例、一個只預覽的軸線字母案例，和兩個只預覽的梁頂對齊樓板案例。
+不加 `--write` 只跑唯讀案例，包含三個只預覽、不套用的長清單案例、一個只預覽的逐支斷面梁案例、一個只預覽的軸線字母案例，和兩個只預覽的梁頂對齊樓板案例。
 
 ## 安全閘門
 
@@ -286,7 +287,7 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | `MCP-LIVE-03` | 兩扇窗 `MCP-LIVE-SF1`、`MCP-LIVE-SF2`（含兩個自訂窗圖庫元件），Zone 301 的高度、底部偏移與樓板厚度照上面設定 | `get_exterior_openings_by_zone` 的三個案例、`check_duplicate_marks` |
 | `MCP-LIVE-04` | Zone 401、402、牆 `MCP-LIVE-BALWALL`、窗 `MCP-LIVE-BALWIN` | `get_exterior_openings_by_zone:balcony`；整個模型的計數也用到（`get_model_summary`、`check_zone_area_definitions`、`check_duplicate_marks`） |
 
-新的自訂屬性要對元件使用的分類開放。`read_dxf_columns` 的案例不用補模型，只要有 ezdxf（見「執行方式」）。
+新的自訂屬性要對元件使用的分類開放。`read_dxf_columns`、`read_dxf_beams` 的案例不用補模型，只要有 ezdxf（見「執行方式」）。
 
 ### 模型的建置現況
 

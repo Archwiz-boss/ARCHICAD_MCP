@@ -68,24 +68,25 @@
 - 之後（2026-12-31）視圖放上圖紙改為先讀圖紙上原有的圖、跳過會重疊的格子，`preview_place_views`、`apply_place_views` 改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 - 之後（2026-12-31）建立軸線與立面板改為同位置已有元件時預設不建，立面板的 2 支改回待重測，軸線的 2 支維持待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 - 之後（2026-12-31）新增房間淨寬、淨深標註 2 支，待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
+- 之後（2026-12-31）讀 DXF 梁加上雙線配對、梁號與尺寸表的選項，建梁改為每支可帶自己的斷面與梁號，3 支改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 
 第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 測過第十輪的 2 支、第十一輪的 14 支（其中牆厚標註 2 支在第十二輪重測），第十三、十四輪的抽測，以及第十五輪的案例。抽測與第十五輪只確認下面列出的情境，不等於每支工具都在 3.2.0 完整重測。
 
-### 通過（34 支）
+### 通過（29 支）
 
 讀取結果與已知答案一致，或寫入後讀回正確：
 
-`list_archicad_instances`、`find_elements`、`list_layers`、`check_collisions`、`check_green_material_schema`、`read_dxf_layers`、`read_dxf_beams`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`highlight_elements_by_value`、`clear_highlight`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`、`check_zone_area_definitions`、`check_detectors_by_zone`、`list_building_materials`、`get_attribute_folders`、`get_classification_tree`、`get_grids`、`preview_zone_heights`、`apply_zone_heights`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_create_columns`、`apply_create_columns`、`preview_create_beams`、`apply_create_beams`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`apply_wall_thickness_dimensions`、`get_layout_book`、`list_views`
+`list_archicad_instances`、`find_elements`、`list_layers`、`check_collisions`、`check_green_material_schema`、`read_dxf_layers`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`highlight_elements_by_value`、`clear_highlight`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`、`check_zone_area_definitions`、`check_detectors_by_zone`、`list_building_materials`、`get_attribute_folders`、`get_classification_tree`、`get_grids`、`preview_zone_heights`、`apply_zone_heights`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`apply_wall_thickness_dimensions`、`get_layout_book`、`list_views`
 
 有些情境沒有測到：
 
-- 第十五輪的寫入案例每支只測一組小型案例（1 到 8 個元件或值），沒有測復原、超過一批、寫入中斷與讀回失敗。下列套用工具只測了「同一份預覽不能再用」，沒有「預覽後模型改變要拒絕」這一步：`apply_wall_thickness_dimensions`、`apply_create_columns`、`apply_create_beams`（軸線、立面板與放置視圖的套用當時也一樣，現列待重測）。
+- 第十五輪的寫入案例每支只測一組小型案例（1 到 8 個元件或值），沒有測復原、超過一批、寫入中斷與讀回失敗。下列套用工具只測了「同一份預覽不能再用」，沒有「預覽後模型改變要拒絕」這一步：`apply_wall_thickness_dimensions`（軸線、柱、梁、立面板與放置視圖的套用當時也一樣，現列待重測）。
 - `apply_curtain_panel_pattern`：面板類別只用讀回值核對，畫面上分不出兩種類別。只測單段直線的帷幕牆，沒有測手動改過的框料、多段或弧形帷幕牆，以及預覽就該擋下的情況。Tapir 3.2.0 改過的框料保留方式沒有另外核對。
 - `get_layout_book`、`list_views`：只測一個子集、一張圖紙與一層視圖資料夾。視圖對應表的最上層除了專案資料夾還有其他項目時，路徑仍保留專案名稱，這個情況只有離線測試。
 - `check_zone_area_definitions`：只比兩個自訂面積屬性（5 個 Zone，1 個不一致）；內建面積的扣除規則與單位切換沒有測。
 - `check_detectors_by_zone`：一個矩形 Zone、兩個探測器、一個出風口；弧邊或有洞的 Zone、熱連結沒有測。
 - `list_building_materials`：只用關鍵字核對一筆。`get_attribute_folders`：只測圖層的兩層資料夾。`get_classification_tree`：只測兩層兩個項目。`get_grids`：只測一條直線軸線。
-- `preview_create_columns`、`preview_create_beams`（立面板的預覽當時也一樣，現列待重測）：超過 60 筆清單的總數與尺寸數量只看預覽，套用只用小型案例。
+- 建柱、建梁與立面板的預覽（現列待重測）：超過 60 筆清單的總數與尺寸數量只看預覽，套用只用小型案例。
 - 依類型列出元件的工具，需要平面圖或 3D 視窗在前景；前景是其他視窗時會停止並提示。
 - `get_curtain_wall_panels`：只測單段直線的帷幕牆，沒有測多段或弧形帷幕牆。
 - 逐區算量：用關鍵字排除重疊 Zone 中的一個，只用模擬名稱測過。真實模型裡每一對的兩個 Zone 名稱相同，關鍵字無法只排除其中一個，要先在 Archicad 改名或刪除。真實樓層的結果沒有逐一核對。
@@ -120,7 +121,7 @@
 - `get_library_part_usage`：只核對已放置的物件；未使用的圖庫元件沒有核對。
 - `get_zone_contents`：只有一個 Zone 的一道牆，預期值也由同一個官方 API 讀出；家具、燈具等沒有核對。
 
-### 待重測（36 支）
+### 待重測（41 支）
 
 **房間淨寬、淨深標註（2 支）。** `preview_room_clear_dimensions`、`apply_room_clear_dimensions`：2026-12-31 新增，只有離線測試。實機測試腳本有牆面與柱面兩個案例，還沒跑過。還沒確認：
 
@@ -182,9 +183,15 @@
 - 復原次數。
 - 模型文字取代內容後，縮排、定位點與局部格式是否如原始碼所示被改掉。
 
-**DXF 柱外框（1 支）。** `read_dxf_columns`：先前實測的圖都是封閉的矩形與圓，結果相符。之後修正一個錯誤：沒有封閉的四點折線、梯形與平行四邊形也會當成矩形柱。已改為要封閉、四個角都接近直角、對邊等長，不符的列出原因與數量。修正後只有離線測試。這支只讀 DXF 檔，不讀模型；實機測試腳本已加上案例，還沒跑過。
+**DXF 柱外框（1 支）。** `read_dxf_columns`：先前實測的圖都是封閉的矩形與圓，結果相符。之後修正一個錯誤：沒有封閉的四點折線、梯形與平行四邊形也會當成矩形柱。已改為要封閉、四個角都接近直角、對邊等長，不符的列出原因與數量。修正後只有離線測試。這支只讀 DXF 檔，不讀模型；實機測試腳本已加上案例，還沒跑過。之後再加上邊長小於 100 mm 或大於 3000 mm 的另外列出，只有離線測試。
 
+**建柱（2 支）。** `preview_create_columns`、`apply_create_columns`：先前實測的位置、斷面、高度與樓層相符（第十五輪，commit e5ff509，一支柱；另在 8ccb8b0 預覽 61 支）。之後加上數值檢查，尺寸、座標、角度、高度與對位不是有限的數就拒絕，尺寸要大於 0；正常輸入的寫入內容不變。只有離線測試。
 
+**DXF 雙線梁與梁號（3 支）。** `read_dxf_beams`、`preview_create_beams`、`apply_create_beams`：先前實測的是單線讀法，以及整批一個斷面的建立（第十五輪，commit e5ff509，一支梁；另在 8ccb8b0 預覽 61 支），結果相符。之後加上下列各項，都只有離線測試，用程式產生的 DXF 核對手算值，沒有用真實圖面試過：
+
+- 讀圖：雙線配對、不建梁的線分類列出、梁號對尺寸表；沒開選項時輸出和改版前相同，只多了疑似雙線的警告。兩端寬差超過 5 mm、梁號可能屬於另一支、文字格式看不懂的梁號、圖層沒有梁號、超過 2,000 支沒有回傳的，都會列出或警告。
+- 建立：每支梁帶自己的寬、高與梁號，整批的寬高改為可以不給；預覽列出每種梁號的尺寸與支數，清單裡有讀圖時不建的梁會先提醒，不是有限數或尺寸不大於 0 的拒絕。寫入與讀回核對的方式沒有改，梁號（Element ID）沒有讀回核對。
+- 實機測試腳本已加上一個讀圖案例與一個只預覽的案例，還沒跑過。
 
 **工作圖表格（2 支）。** `preview_table_worksheet`、`apply_table_worksheet`：第十五輪（commit e5ff509、Tapir 3.2.0）套用後工作圖、線與文字的數量和內容相符，但畫面上文字低一格：座標是按文字左下算的，送出時沒有指定錨點，實際用了文字工具預設的左上。已改為每個文字指定左下錨點、不旋轉，套用後讀回錨點、座標與角度比對；修正後只有離線測試。
 
@@ -217,7 +224,7 @@
 
 **步行距離（1 支）。**
 
-- `check_walking_distance`：行為已改為只認指定出口，不再把只有一側有 Zone 的門一律視為出口；改為可依門的 GUID 或 Element ID 逐扇指定出口門並驗證同層與唯一性，未指定的單側外門於計算期間阻斷並另列候選清單，且結果會標明出口認定依據。第十五輪（commit 8ccb8b0、Tapir 3.2.0）用一個 Zone、一道牆、一扇指定的出口門核對，最遠距離 11.18 m 與超過上限 1.18 m 都和手算相同。模型只有一扇門，沒有測到阻斷未指定的單側外門、列出候選門、用門名關鍵字或 GUID 指定出口，所以改掉的行為仍算沒有實機核對。先前實測未涵蓋的情境也仍未實測：前後兩層牆各有一扇門、逐一以量測工具核對距離，以及 Zone 只有一部分走不到時的拆分顯示。之後新增的重複步行距離（第 95 條第 2 項）只有離線測試，沒有實機核對。
+- `check_walking_distance`：行為已改為只認指定出口，不再把只有一側有 Zone 的門一律視為出口；改為可依門的 GUID 或 Element ID 逐扇指定出口門並驗證同層與唯一性，未指定的單側外門於計算期間阻斷並另列候選清單，且結果會標明出口認定依據。第十五輪（commit 8ccb8b0、Tapir 3.2.0）用一個 Zone、一道牆、一扇指定的出口門核對，最遠距離 11.18 m 與超過上限 1.18 m 都和手算相同。模型只有一扇門，沒有測到阻斷未指定的單側外門、列出候選門、用門名關鍵字或 GUID 指定出口，所以改掉的行為仍算沒有實機核對。先前實測未涵蓋的情境也仍未實測：前後兩層牆各有一扇門、逐一以量測工具核對距離，以及 Zone 只有一部分走不到時的拆分顯示。之後新增的重複步行距離（第 95 條第 2 項）只有離線測試，沒有實機核對。之後又改了四處中斷方式與警告文字（帷幕牆查詢失敗時照列最遠步行距離、不給重複步行距離；擋在前面的牆上有未指定的門時改指那扇門；Zone 外框超出牆線時寫明原因；門前多道牆一次列出），距離與重複長度的算法沒有改，只有離線測試，維持待重測。
 
 **停車位檢查（1 支）。** `check_parking_spaces`：先前在實機放 6 個車位補測，分組、數量與寬長不足都和手算相同，另一次核對過 1 個車位，熱連結與讀不到尺寸的車位沒有測到，當時列為數值未核對。之後修正一個錯誤：無障礙車位的長度和一般車位共用 5.5 m。已改為無障礙車位用自己的長度參數（預設 6.0 m），結果寫出各類門檻與出處；不是有限數值的尺寸列為讀不到。修正後只有離線測試。實機測試腳本的案例沒有無障礙車位。
 

@@ -120,6 +120,14 @@ def test_skipped_shapes_say_where_they_are(read):
     assert row["count"] == 7 and row["at"] == [{"x": float(n), "y": 0.0} for n in range(5)]
 
 
+@pytest.mark.parametrize("w, d, unusual", [(100, 3000, 0), (99, 600, 1), (600, 3001, 1), (600, 600, 0)])
+def test_unusual_sizes_are_shown_and_kept(read, w, d, unusual):
+    out = read(LwPolyline([(0, 0), (w, 0), (w, d), (0, d)], closed=True))
+    assert out["count"] == 1 and (out["columns"][0]["width"], out["columns"][0]["depth"]) == (w / 1000, d / 1000)
+    assert out.get("unusual_sizes", []) == out["columns"] * unusual
+    assert out.get("unusual_size_count", 0) == unusual and ("warning" in out) is bool(unusual)
+
+
 def test_only_the_rectangle_is_created_as_a_column(read):
     out = read(LwPolyline([*RECT, RECT[0]]), LwPolyline([(x + 5000, y) for x, y in RECT]),
                LwPolyline([(0, 0), (800, 0), (600, 500), (200, 500)], closed=True))

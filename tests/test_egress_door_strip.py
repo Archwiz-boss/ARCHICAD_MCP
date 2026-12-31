@@ -271,3 +271,63 @@ def test_boxes_that_do_not_match_the_walls_asked_for_are_all_unread(change):
     row, out = room(model)
     assert row["max_walking_m"] is None
     assert "Assumption" in " ".join(out["warnings"])
+
+
+def layered_exit(outer_relations=("房間",)):
+    """Two layers, each with a door at the same place, and the outer one alone designated as the exit. The inner door
+    has a zone on one side only."""
+    zones = {"房間": (0, 0.2, 8, 6)}
+    return build(walls=[(0, 0.1, 8, 0.1, 0.2)], zones=zones,
+                 doors=((0, 4.0, outer_relations, 0.9), (1, 4.0, ("房間",), 0.9)))
+
+
+@pytest.mark.parametrize("cell_m", [0.25, 0.5])
+@pytest.mark.parametrize("outer", [("房間",), ()])
+def test_an_undesignated_door_in_front_is_not_called_a_wall_with_no_opening(cell_m, outer):
+    model = layered_exit(outer)
+    row, _ = room(model, cell_m=cell_m, exit_doors=["D0"])
+    text = row["warning"]
+    assert row["max_walking_m"] is None and "with no opening" not in text
+    assert "not designated as an exit" in text and f"id=D1 guid={g(5)}" in text and "passages" in text
+    row, _ = room(model, cell_m=cell_m, exit_doors=["D0"], passages=[{"x": 4.0, "y": 0.1, "width_m": 0.9}])
+    assert row["max_walking_m"] is not None
+
+
+def test_a_door_elsewhere_in_the_wall_in_front_leaves_it_a_wall_with_no_opening():
+    zones = {"房間": (0, 0.2, 8, 6)}
+    model = build(walls=[(0, 0.1, 8, 0.1, 0.2)], zones=zones,
+                  doors=((0, 4.0, ("房間",), 0.9), (1, 1.0, ("房間",), 0.9)))
+    row, _ = room(model, exit_doors=["D0"])
+    assert "with no opening" in row["warning"] and "not designated" not in row["warning"]
+
+
+@pytest.mark.parametrize("cell_m", [0.1, 0.25, 0.5])
+@pytest.mark.parametrize("walls", [((0, 0.025, 8, 0.025, 0.05), (0, 0.075, 8, 0.075, 0.05)),
+                                   ((0, 0.05, 8, 0.05, 0.1), (0, 0.25, 8, 0.25, 0.1))])
+def test_all_walls_in_front_of_a_door_are_named_at_once(cell_m, walls):
+    face = max(y + t / 2 for _, y, _, _, t in walls)
+    model = build(walls=walls, zones={"房間": (0, face, 8, 6), "安全梯": (0, -2.2, 8, -0.2)})
+    row, _ = room(model, cell_m=cell_m)
+    assert row["max_walking_m"] is None
+    assert g(4) in row["warning"] and g(5) in row["warning"] and g(3) not in row["warning"]
+    passages = [{"x": 4.0, "y": y, "width_m": 0.9} for _, y, _, _, _ in walls]
+    row, _ = room(model, cell_m=cell_m, passages=passages)
+    assert row["max_walking_m"] is not None
+
+
+@pytest.mark.parametrize("cell_m, over", [(0.25, 0.2), (0.5, 0.3), (0.1, 0.25)])
+def test_an_outline_that_runs_past_a_wall_line_is_named_as_the_reason(cell_m, over):
+    """The room's outline goes a little past the middle of its far wall: the cells out there cannot be reached."""
+    wall = [(0, 6.0, 8, 6.0, 0.2)]
+    row, _ = room(build(walls=wall, zones={"房間": (0, 0, 8, 6 + over), "安全梯": (0, -2.2, 8, -0.2)}), cell_m=cell_m)
+    text = row["warning"]
+    assert row["max_walking_m"] is None and "check doors" not in text
+    assert g(4) in text and "zone outline" in text and "wall face" in text
+    fine = build(walls=wall, zones={"房間": (0, 0, 8, 5.9), "安全梯": (0, -2.2, 8, -0.2)})
+    assert room(fine, cell_m=cell_m)[0]["max_walking_m"] is not None
+
+
+def test_a_room_cut_in_two_by_a_wall_is_not_blamed_on_its_outline():
+    model = build(walls=[(0, 3.0, 8, 3.0, 0.2)])
+    row, _ = room(model)
+    assert row["max_walking_m"] is None and "zone outline" not in row["warning"]
