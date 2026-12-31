@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 from collections import Counter
 from types import SimpleNamespace as NS
 from typing import Callable
@@ -313,41 +314,106 @@ def _beam_texts(doc, layer_x, layer_y, sc) -> list[dict]:
         if not layer:
             continue
         for e in doc.modelspace().query(f'TEXT MTEXT[layer=="{layer}"]'):
-            angle = (getattr(e.dxf, "rotation", 0.0) if e.dxftype() == "TEXT" else e.get_rotation()) or 0.0
-            centre, *others = [(x * sc, y * sc) for x, y in _text_centres(e, angle)]
-            out.append({"text": e.plain_text(), "x": centre[0], "y": centre[1], "others": others, "angle": angle % 180.0,
-                        "axes": axes})
+            angle = _text_angle(e)
+            x, y = _text_anchor(e)
+            out.append({"text": e.plain_text(), "x": x * sc, "y": y * sc, "angle": angle % 180.0, "axes": axes,
+                        "area": [(x * sc, y * sc) for x, y in _text_centres(e, angle)]})
     return out
 
 
-CHAR_WIDTH = 0.9  # of the text height, about that of the CAD fonts; the real font is not known
-CHAR_WIDTH_RANGE = (0.6, 1.2)
+# The drawing does not tell how wide a text is: that depends on the font of the program that shows it. No letter of the
+# fonts measured was wider than 2.7 times the height of a capital (Chinese signs: 1.5).
+MAX_CHAR_WIDTH = 3.0
+_BETWEEN_POINTS = (3, 5)  # halign of a TEXT drawn between two points
+
+
+def _text_anchor(e) -> tuple[float, float]:
+    """The point the drawing gives for a text."""
+    p = e.dxf.insert
+    if e.dxftype() == "TEXT" and (h := getattr(e.dxf, "halign", 0)) | getattr(e.dxf, "valign", 0):
+        q = e.dxf.align_point
+        return ((p.x + q.x) / 2, (p.y + q.y) / 2) if h in _BETWEEN_POINTS else (q.x, q.y)
+    return p.x, p.y
+
+
+def _text_angle(e) -> float:
+    if e.dxftype() != "TEXT":
+        return e.get_rotation() or 0.0
+    if getattr(e.dxf, "halign", 0) in _BETWEEN_POINTS:
+        p, q = e.dxf.insert, e.dxf.align_point
+        if math.dist((p.x, p.y), (q.x, q.y)) > 0:
+            return math.degrees(math.atan2(q.y - p.y, q.x - p.x))
+    return getattr(e.dxf, "rotation", 0.0) or 0.0
+
+
+def _format_factor(raw: str, code: str, start: float) -> float:
+    """The largest value an MTEXT format code (height, width, spacing) can reach within the text."""
+    largest = times = 1.0
+    absolute = start
+    for value, relative in re.findall(rf"\\{code}(\d*\.?\d+)(x?)", raw):
+        if relative:
+            times *= max(1.0, float(value))
+        else:
+            absolute = max(absolute, float(value))
+    return max(largest, times) * absolute
 
 
 def _text_centres(e, angle: float) -> list[tuple[float, float]]:
-    """The middle of what a text covers, then the same for narrow and for wide letters."""
+    """The corners of the area in which the centre of a text lies, whatever its font.
+
+    Along the text: from the given point (letters without width) to half the greatest length. Across it: within its height."""
     lines = e.plain_text().split("\n")
     chars = max(len(line.strip()) for line in lines)
+    before = max(len(line) - len(line.lstrip()) for line in lines)
+    after = max(len(line) - len(line.rstrip()) for line in lines)
+    style = _text_style(e)
+    slant = abs(getattr(style, "oblique", 0.0) or 0.0)
     if e.dxftype() == "TEXT":
-        p, height, h, v = e.dxf.insert, e.dxf.height, getattr(e.dxf, "halign", 0), getattr(e.dxf, "valign", 0)
-        chars *= getattr(e.dxf, "width", 1.0)
-        if h in (3, 5):  # drawn between two points
-            q = e.dxf.align_point
-            p, right = NS(x=(p.x + q.x) / 2, y=(p.y + q.y) / 2), 0.0
-        else:
-            p = e.dxf.align_point if h or v else p
-            right = {0: 0.5, 2: -0.5}.get(h, 0.0)
-        up = 0.0 if h == 4 else {2: 0.0, 3: -0.5}.get(v, 0.5) * height
+        height, h, v = e.dxf.height, getattr(e.dxf, "halign", 0), getattr(e.dxf, "valign", 0)
+        char = MAX_CHAR_WIDTH * height * abs(getattr(e.dxf, "width", 1.0))
+        side = {0: 1, 2: -1}.get(h, 0)
+        up = 0 if h == 4 else {2: 0, 3: -1}.get(v, 1)
+        tall, column, moved = height, 0.0, bool(getattr(e.dxf, "text_generation_flag", 0) & 6)
+        slant = max(slant, abs(getattr(e.dxf, "oblique", 0.0) or 0.0))
+        if h in _BETWEEN_POINTS:
+            char = 0.0
     else:
-        p, height, at = e.dxf.insert, e.dxf.char_height, getattr(e.dxf, "attachment_point", 1) - 1
-        right = (0.5, 0.0, -0.5)[at % 3]
-        up = (-0.5, 0.0, 0.5)[at // 3] * height * (1 + 5 / 3 * (len(lines) - 1))
+        raw = getattr(e, "text", None) or ""
+        height = _format_factor(raw, "H", e.dxf.char_height)
+        width = _format_factor(raw, "W", abs(getattr(style, "width", 1.0) or 1.0)) * _format_factor(raw, "T", 1.0)
+        char = MAX_CHAR_WIDTH * height * width
+        slant = max([slant, *(abs(float(q)) for q in re.findall(r"\\Q(-?\d*\.?\d+)", raw))])
+        at, column = getattr(e.dxf, "attachment_point", 1) - 1, getattr(e.dxf, "width", 0.0) or 0.0
+        side, up = (1, 0, -1)[at % 3], (-1, 0, 1)[at // 3]
+        rows = len(lines)
+        if column > 0:  # longer lines are broken at spaces and between Chinese signs
+            rows = sum(max(1, sum(1 if w.isascii() else len(w) for w in line.split())) if len(line) * char > column else 1
+                       for line in lines)
+        tall = height * (1 + 5 / 3 * max(1.0, getattr(e.dxf, "line_spacing_factor", 1.0) or 1.0) * (rows - 1))
+        moved = "\\p" in raw  # paragraphs with their own alignment or indent
+        indent = sum(abs(float(x)) for p in re.findall(r"\\p([^;]*);", raw) for x in re.findall(r"-?\d*\.?\d+", p))
+        column = max(column, 2 * chars * char) + indent * height if moved else 0.0
+    # Letters do not fill their boxes evenly, and slanting letters lean over.
+    loose = 0.1 * height + tall * math.tan(math.radians(min(slant, 85.0)))
+    long = (chars / 2 + max(before, after)) * char
+    u0, u1 = {1: (0.0, long), -1: (-long, 0.0), 0: (-abs(before - after) / 2 * char, abs(before - after) / 2 * char)}[side]
+    middle = tall / 2 if len(lines) > 1 and not all(line.strip() for line in lines) else height / 4
+    v0, v1 = {1: (0.0, tall), -1: (-tall, 0.0), 0: (-middle, middle)}[up]
+    if moved:
+        u0, u1, v0, v1 = -max(long, column), max(long, column), -tall, tall
+    if (getattr(style, "flags", 0) or 0) & 4:  # letters below each other
+        u0, u1, v0, v1 = -long - height, long + height, -tall - long, tall + long
     c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
-    out = []
-    for wide in (CHAR_WIDTH, *CHAR_WIDTH_RANGE):
-        along = right * chars * wide * height
-        out.append((p.x + along * c - up * s, p.y + along * s + up * c))
-    return out
+    x, y = _text_anchor(e)
+    return [(x + u * c - v * s, y + u * s + v * c) for u, v in
+            ((u0 - loose, v0), (u1 + loose, v0), (u1 + loose, v1), (u0 - loose, v1))]
+
+
+def _text_style(e):
+    """The settings of the text style, or None where the drawing has no such style."""
+    styles = getattr(getattr(e, "doc", None), "styles", None)
+    name = getattr(e.dxf, "style", "Standard")
+    return styles.get(name).dxf if styles is not None and styles.has_entry(name) else None
 
 
 def _add_marks(out: dict, texts: list[dict], table: dict | None) -> None:

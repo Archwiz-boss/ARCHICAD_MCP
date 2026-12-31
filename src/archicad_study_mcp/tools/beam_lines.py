@@ -21,6 +21,7 @@ CORNER_COS = 0.05
 MARK_REACH_M = 1.5  # X and Y beams: mark to axis
 MARK_REACH_DIAGONAL_M = 0.5  # other beams: the same, plus half the width
 UNSURE_RATIO = 2.0  # a beam up to this many times as far as the nearest may be meant too
+AREA_STEP_M = 0.01  # how finely the place of a text is told apart; what is closer stays open
 WIDTH_TOL_M = 0.005  # set by the project owner; upstream uses 6 mm
 EPS = 1e-6
 
@@ -521,59 +522,116 @@ def _mark_of(text, table) -> str | None:
     return code if _CODE.match(code) or (table and code in table["exact"]) else None
 
 
-def assign_marks(beams, texts, table) -> dict:
-    """Give each text to the nearest beam of its direction, then each beam the size of its one mark. A text that is
-    nearly as close to a second beam names neither.
+class _Near:
+    """Which beams a mark can mean, for a text whose centre lies somewhere in an area.
 
-    texts are {text, x, y, others, angle, axes}: x, y is the middle of the text, others where it is with narrower or
-    wider letters; axes is "x" or "y" when the layer holds the marks of one direction, "xy" when
-    it holds both; then the text runs along its beam. Returns the ready beams, not_built {reason: rows}, the texts that
-    no beam got and those that may belong to more than one."""
+    No points are picked and trusted. The distance to a beam changes by at most r when the point moves by r. So at() with
+    slack r, taken in the middle of a piece of the area, names every beam that any point of that piece can mean, when r
+    reaches to its corners. Pieces that this leaves open are halved down to AREA_STEP_M; there every beam it names stays."""
+
+    def __init__(self, axes, kinds, reaches, text, fits):
+        """fits holds, for every beam, whether the mark is written for its direction."""
+        self.axes, self.reaches, (o, a, _, b) = axes, reaches, text["area"]
+        self.middle = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        self.sides = (((a[0] - o[0]) / 2, (a[1] - o[1]) / 2), ((b[0] - o[0]) / 2, (b[1] - o[1]) / 2))
+        far = max(reaches, default=0.0) + sum(math.hypot(*s) for s in self.sides) + JOIN_M
+        x, y = self.middle
+        local = [n for n, (p, q) in enumerate(axes)
+                 if (p[0] >= x - far or q[0] >= x - far) and (p[0] <= x + far or q[0] <= x + far)
+                 and (p[1] >= y - far or q[1] >= y - far) and (p[1] <= y + far or q[1] <= y + far)
+                 and _point_to_segment(self.middle, p, q) <= far]
+        self.fits, self.others = [n for n in local if fits[n]], [n for n in local if not fits[n]]
+        self.slanting = [n for n in local if kinds[n] == "diagonal"]
+        # Horizontal is also how texts are written that show no direction, so a nearer beam across it leaves it open.
+        self.across = text["axes"] == "xy" and any(fits) and _angle_gap(text["angle"], 0.0) <= EPS
+
+    def at(self, pt, r=0.0) -> tuple[set[int], str | None]:
+        """The beams that a point within r of this one can mean, and why there may be none."""
+        d = {n: _point_to_segment(pt, *self.axes[n]) for n in {*self.fits, *self.others, *self.slanting}}
+
+        def near(among, nearest):
+            limit = max(UNSURE_RATIO * nearest, nearest + JOIN_M) + EPS
+            return {n for n in among if d[n] - r <= limit and d[n] - r < self.reaches[n]}
+
+        first, none = min((d[n] for n in self.fits), default=math.inf), None
+        other = min((d[n] for n in self.others), default=math.inf) if self.across else math.inf
+        if other - r < first + r - JOIN_M:
+            none = "a beam of another direction is nearer"
+            if other + r < first - r - JOIN_M:  # wherever in this piece the point is
+                return set(), none
+        nearest = [n for n in self.fits if d[n] <= first + 2 * r]
+        found = near(self.fits, first + r) if any(d[n] - r < self.reaches[n] for n in nearest) else set()
+        if not nearest or any(d[n] + r >= self.reaches[n] for n in nearest):
+            # The nearest one may be out of reach: a slanting beam may be meant, or none.
+            sure = min((d[n] + r for n in self.slanting if d[n] + r < self.reaches[n]), default=math.inf)
+            found |= near(self.slanting, sure)
+            if sure == math.inf:
+                none = none or "no beam of its direction in reach"
+        return found, none
+
+    def beams(self) -> tuple[set[int], str | None]:
+        """Every beam the text can mean, and a reason if it can also mean none."""
+        found, none = set(), None
+        todo = [(self.middle, *self.sides)]
+        while todo:
+            c, a, b = todo.pop()
+            here, nothing = self.at(c)
+            found |= here
+            none = none or nothing
+            r = max(math.hypot(a[0] + b[0], a[1] + b[1]), math.hypot(a[0] - b[0], a[1] - b[1]))
+            here, nothing = self.at(c, r)
+            if here <= found and (none or not nothing):
+                continue
+            if r <= AREA_STEP_M:
+                found |= here
+                none = none or nothing
+                continue
+            if math.hypot(*a) < math.hypot(*b):
+                a, b = b, a
+            half = (a[0] / 2, a[1] / 2)
+            todo += [((c[0] + s * half[0], c[1] + s * half[1]), half, b) for s in (-1, 1)]
+        return found, none
+
+
+def _written_for(text, angles, kinds) -> list[bool]:
+    """For every beam, whether a mark of this layer and direction can be its own."""
+    along = [_angle_gap(text["angle"], a) <= AXIS_DEG + EPS for a in angles]
+    return along if text["axes"] == "xy" else [k == text["axes"] or (k == "diagonal" and a) for k, a in zip(kinds, along)]
+
+
+def assign_marks(beams, texts, table) -> dict:
+    """Give each text to the one beam it can mean, then each beam the size of its one mark. A text that can mean another
+    beam too, or none, names no beam.
+
+    texts are {text, x, y, area, angle, axes}: x, y is the point the drawing gives, area the corners of the parallelogram
+    its centre lies in; axes is "x" or "y" when the layer holds the marks of one direction, "xy" when it holds both; then
+    the text runs along its beam. Returns the ready beams, not_built {reason: rows}, the texts that no beam got and
+    those that stay open, each with the beams it can mean."""
     axes = [((b["start"]["x"], b["start"]["y"]), (b["end"]["x"], b["end"]["y"])) for b in beams]
     angles = [angle_of(*a) for a in axes]
-    kinds = [direction_of(a) for a in angles]
+    kinds, fits = [direction_of(a) for a in angles], {}
+    # To the axis, not to its middle: a mark may stand anywhere along a long beam.
+    reaches = [b.get("width", 0.0) / 2 + MARK_REACH_DIAGONAL_M if k == "diagonal" else MARK_REACH_M
+               for b, k in zip(beams, kinds)]
     sure, maybe = defaultdict(set), defaultdict(set)
     unused, unsure, ignored = [], [], Counter()
-
-    def in_reach(n, distance):
-        """Distances are to the axis, not to its middle: a mark may stand anywhere along a long beam."""
-        if kinds[n] == "diagonal":
-            return distance < beams[n].get("width", 0.0) / 2 + MARK_REACH_DIAGONAL_M
-        return distance < MARK_REACH_M
-
-    def beams_for(t, pt) -> tuple[list[int], str | None]:
-        """The beams this mark may name, or why there is none."""
-        near = sorted((_point_to_segment(pt, *a), n) for n, a in enumerate(axes))
-        along = [_angle_gap(t["angle"], a) <= AXIS_DEG + EPS for a in angles]
-        if t["axes"] == "xy":
-            fits = [(d, n) for d, n in near if along[n]]
-        else:
-            fits = [(d, n) for d, n in near if kinds[n] == t["axes"] or (kinds[n] == "diagonal" and along[n])]
-        # Horizontal is also how texts are written that show no direction, so a nearer beam across it leaves it open.
-        if t["axes"] == "xy" and fits and _angle_gap(t["angle"], 0.0) <= EPS and near[0][0] < fits[0][0] - JOIN_M:
-            return [], "a beam of another direction is nearer"
-        if not fits or not in_reach(fits[0][1], fits[0][0]):
-            fits = [(d, n) for d, n in near if kinds[n] == "diagonal" and in_reach(n, d)]
-            if not fits:
-                return [], "no beam of its direction in reach"
-        limit = max(UNSURE_RATIO * fits[0][0], fits[0][0] + JOIN_M) + EPS
-        return [n for d, n in fits if d <= limit and in_reach(n, d)], None
-
     for t in texts:
-        mark, pt = _mark_of(t["text"], table), (t["x"], t["y"])
+        mark = _mark_of(t["text"], table)
         if mark is None:
             ignored[t["text"].strip()] += 1
             continue
-        found, reason = beams_for(t, pt)
-        # The width of the letters is estimated: where it changes the beam, every beam it may mean stays open.
-        found = sorted(set(found).union(*(beams_for(t, other)[0] for other in t.get("others", ()))))
-        place = {"mark": mark, "x": round(pt[0], 6), "y": round(pt[1], 6)}
+        way = (t["angle"], t["axes"])
+        if way not in fits:
+            fits[way] = _written_for(t, angles, kinds)
+        found, none = _Near(axes, kinds, reaches, t, fits[way]).beams()
+        place = {"mark": mark, "x": round(t["x"], 6), "y": round(t["y"], 6)}
         if not found:
-            unused.append(place | {"reason": reason})
-        elif len(found) == 1:
-            sure[found[0]].add(mark)
+            unused.append(place | {"reason": none})
+        elif len(found) == 1 and not none:
+            sure[found.pop()].add(mark)
         else:
-            unsure.append(place)
+            unsure.append(place | {"beams": [{"beam": n + 1} | {k: beams[n][k] for k in ("start", "end", "width") if k in beams[n]}
+                                             for n in sorted(found)]})
             for n in found:
                 maybe[n].add(mark)
 
@@ -582,7 +640,7 @@ def assign_marks(beams, texts, table) -> dict:
         marks = sorted(sure[n] | maybe[n])
         if len(marks) != 1 or not sure[n]:
             reason = TWO_MARKS if len(sure[n]) > 1 else UNSURE_MARK if marks else NO_MARK
-            not_built[reason].append(b | ({"marks": marks} if marks else {}))
+            not_built[reason].append(({"beam": n + 1} if maybe[n] else {}) | b | ({"marks": marks} if marks else {}))
             continue
         b = b | {"id": marks[0]}
         if table:

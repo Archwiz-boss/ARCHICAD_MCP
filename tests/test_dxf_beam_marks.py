@@ -1,5 +1,8 @@
 """Beam marks on the drawing and the size table the user gives. Drawings are in millimetres."""
 
+import math
+import random
+
 import pytest
 
 from archicad_study_mcp.archicad.common import ArchicadDataError
@@ -219,29 +222,104 @@ def test_a_mark_between_the_end_of_a_long_beam_and_a_short_one(read):
 
 
 RIGHT_END = [{"align": (2, 0)}, {"align": (2, 2)}, {"mtext": True, "align": 3}, {"mtext": True, "align": 6}]
+LEFT_END = [{"align": (0, 0)}, {"align": (0, 2)}, {"mtext": True, "align": 1}, {"mtext": True, "align": 4}]
+LONG = [{"mark": "B1234", "width_m": 0.3, "height_m": 0.6}]
 
 
-@pytest.mark.parametrize("how", RIGHT_END)
+def in_a_row(turn=0):
+    """Two beams in one line, from -4 to 0 and from 0.1 to 4.1 m."""
+    return Drawing(turn=turn).beam(-4000, -150, 0, 150).beam(100, -150, 4100, 150)
+
+
 @pytest.mark.parametrize("turn", [0, 90, 180, 270])
-def test_a_text_belongs_to_the_beam_it_stands_at_not_to_its_anchor(read, how, turn):
-    """The anchor is past the end of the first beam, at the second one; the letters stand along the first."""
-    d = Drawing(turn=turn).beam(-4000, -150, 0, 150).beam(100, -150, 4100, 150).text("B1234", (155, 0), height=240, **how)
-    out = read(d, size_table=[{"mark": "B1234", "width_m": 0.3, "height_m": 0.6}])
-    b, = out["beams"]
-    assert max(abs(b[e][a]) for e in ("start", "end") for a in "xy") == 4.0  # the second beam ends at 4.1
-    assert left(out) == {bl.NO_MARK: 1}
+@pytest.mark.parametrize("how, sure_at, open_at", [(h, -600, 155) for h in RIGHT_END] + [(h, 700, -55) for h in LEFT_END])
+def test_a_text_may_reach_from_its_anchor_to_another_beam(read, how, sure_at, open_at, turn):
+    """How far depends on the font, which the drawing does not tell. Towards the other side it never reaches."""
+    out = read(in_a_row(turn).text("B1234", (sure_at, 0), height=240, **how), size_table=LONG)
+    assert out["count"] == 1 and left(out) == {bl.NO_MARK: 1} and out["unsure_marks"] == []
+    outer = max(abs(out["beams"][0][e][a]) for e in ("start", "end") for a in "xy")
+    assert outer == (4.0 if sure_at < 0 else 4.1)
+    out = read(in_a_row(turn).text("B1234", (open_at, 0), height=240, **how), size_table=LONG)
+    assert out["beams"] == [] and left(out) == {bl.UNSURE_MARK: 2}
+
+
+def test_an_open_mark_names_the_beams_it_can_mean(read):
+    out = read(in_a_row().text("B1234", (155, 0), height=240, align=(2, 0)).beam(-4000, 5000, 4000, 5300), size_table=LONG)
+    assert out["unsure_marks"] == [{"mark": "B1234", "x": 0.155, "y": 0.0, "beams": [
+        {"beam": 1, "start": {"x": -4.0, "y": 0.0}, "end": {"x": 0.0, "y": 0.0}, "width": 0.3},
+        {"beam": 2, "start": {"x": 0.1, "y": 0.0}, "end": {"x": 4.1, "y": 0.0}, "width": 0.3}]}]
+    rows = {r["beam"]: r for g in out["not_built"] if g["reason"] == bl.UNSURE_MARK for r in g["rows"]}
+    assert rows.keys() == {1, 2} and rows[2]["start"]["x"] == 0.1
+
+
+def test_a_beam_between_the_two_ends_of_the_text_is_not_missed(read):
+    """The nearest and the farthest place of the centre are both far from the short crossing-free beam in the middle."""
+    d = Drawing().beam(-6000, -150, -900, 150).beam(-700, -150, -300, 150).beam(-100, -150, 6000, 150)
+    out = read(d.text("B1234", (0, 0), height=240, align=(2, 2)), size_table=LONG)
+    assert [b["beam"] for b in out["unsure_marks"][0]["beams"]] == [1, 2, 3] and out["beams"] == []
+
+
+def test_a_mark_whose_text_may_leave_the_reach_stays_open(read):
+    """The beam is the only one, but the text may as well stand beyond its end."""
+    out = read(Drawing().beam(0, 0, 4000, 300).text("B1234", (4500, 100), height=600), size_table=LONG)
+    assert out["beams"] == [] and left(out) == {bl.UNSURE_MARK: 1} and len(out["unsure_marks"][0]["beams"]) == 1
 
 
 def test_the_height_of_a_text_counts(read):
     """Anchored at the top, on the axis of the upper beam, the letters hang down to the lower one."""
-    d = Drawing().beam(0, 0, 6000, 300).beam(0, 700, 6000, 1000)
-    assert [b["start"]["y"] for b in read(d.text("B1", (2000, 850), height=700, align=(1, 3)))["beams"]] == []
-    d = Drawing().beam(0, 0, 6000, 300).beam(0, 700, 6000, 1000)
-    assert [b["start"]["y"] for b in read(d.text("B1", (2000, 850), height=1400, align=(1, 3)))["beams"]] == [0.15]
+    for height, beams in ((100, [0.85]), (700, [])):
+        d = Drawing().beam(0, 0, 6000, 300).beam(0, 700, 6000, 1000)
+        assert [b["start"]["y"] for b in read(d.text("B1", (2000, 850), height=height, align=(1, 3)))["beams"]] == beams
 
 
-def test_a_width_that_is_not_known_exactly_leaves_the_mark_open(read):
-    """The length of a text depends on the font. Here it decides which of two beams in a row is the nearer one."""
-    d = Drawing().beam(0, 0, 4000, 300).beam(4100, 0, 8100, 300)
-    out = read(d.text("B1", (3780, 400), height=300))
-    assert out["beams"] == [] and left(out) == {bl.UNSURE_MARK: 2} and out["unsure_mark_count"] == 1
+def area_of(**text):
+    pytest.importorskip("ezdxf")
+    import ezdxf
+    msp = ezdxf.new().modelspace()
+    kind, content, on = text.pop("kind", "TEXT"), text.pop("content", "B1"), text
+    e = msp.add_text(content, dxfattribs=on) if kind == "TEXT" else msp.add_mtext(content, dxfattribs=on)
+    corners = dxf._text_centres(e, dxf._text_angle(e))
+    return [round(f(c[k] for c in corners), 3) for k in (0, 1) for f in (min, max)]
+
+
+def test_the_area_a_text_centre_can_lie_in():
+    """x from, x to, y from, y to. A letter is at most three times as wide as the text is high."""
+    assert area_of(height=1) == [-0.1, 3.1, 0, 1]
+    assert area_of(height=1, width=2) == [-0.1, 6.1, 0, 1]
+    assert area_of(height=1, content="梁號一") == [-0.1, 4.6, 0, 1]
+    assert area_of(height=1, content="B1  ", halign=2, align_point=(0, 0)) == [-9.1, 0.1, 0, 1]
+    assert area_of(height=1, halign=4, align_point=(0, 0)) == [-0.1, 0.1, -0.25, 0.25]
+    assert area_of(height=1, content="B1" * 20, halign=5, align_point=(10, 0)) == [4.9, 5.1, 0, 1]
+    assert area_of(height=1, content="B1" * 20, halign=3, align_point=(0, 10)) == [-1, 0, 4.9, 5.1]
+    m = {"kind": "MTEXT", "char_height": 1}
+    assert area_of(**m, attachment_point=6) == [-3.1, 0.1, -0.25, 0.25]
+    assert area_of(**m, attachment_point=4, content=r"{\W2;B1}") == [-0.1, 6.1, -0.25, 0.25]
+    assert area_of(**m, attachment_point=1, content=r"{\H2x;B1}") == [-0.2, 6.2, -2, 0]
+    assert area_of(**m, attachment_point=1, content="B1 30x60", width=5)[2:] == [-2.667, 0]
+    assert area_of(**m, attachment_point=1, content=r"\pxqr;B1", width=40)[:2] == [-40.1, 40.1]
+    assert area_of(height=1, text_generation_flag=2)[:2] == [-3.1, 3.1]
+
+
+def test_every_beam_that_a_point_of_the_area_means_is_found():
+    """Against many points of the area, each judged on its own."""
+    rng, several = random.Random(5), 0
+    for _ in range(150):
+        axes = []
+        for _ in range(rng.randint(2, 9)):
+            x, y, turn, size = rng.uniform(-3, 3), rng.uniform(-3, 3), math.radians(rng.choice((0, 0, 0, 90, 40))), rng.uniform(0.3, 4)
+            axes.append(((x, y), (x + size * math.cos(turn), y + size * math.sin(turn))))
+        angles = [bl.angle_of(*a) for a in axes]
+        kinds = [bl.direction_of(a) for a in angles]
+        turn, long, high = rng.choice((0, 0, 90, 40)), rng.uniform(0, 3), rng.uniform(0, 0.5)
+        c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+        area = [(u * c - v * s, u * s + v * c) for u, v in ((0, 0), (long, 0), (long, high), (0, high))]
+        text = {"angle": turn, "axes": rng.choice(("x", "xy", "xy")), "area": area}
+        reaches = [0.65 if k == "diagonal" else 1.5 for k in kinds]
+        near = bl._Near(axes, kinds, reaches, text, bl._written_for(text, angles, kinds))
+        found, none = near.beams()
+        for k in range(400):
+            u, v = long * (k % 80) / 79, high * (k // 80) / 4
+            here, nothing = near.at((u * c - v * s, u * s + v * c))
+            assert here <= found and (none or not nothing)
+        several += len(found) > 1
+    assert several > 40
