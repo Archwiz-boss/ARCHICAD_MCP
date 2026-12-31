@@ -327,6 +327,32 @@ def test_the_index_misses_nothing():
     assert any(same.values()) and any(partly.values())
 
 
+@pytest.mark.parametrize("tolerance", [0.05, 1.0, 1.9, 2.02, 3.0, 25.0])
+def test_no_tolerance_is_too_large_for_the_index(tolerance):
+    rng = random.Random(6)
+
+    def shape(ends, guid=None):
+        x, y = rng.uniform(-60, 60), rng.uniform(-60, 60)
+        angle, length = rng.uniform(-math.pi, math.pi), rng.uniform(0.5, 40)
+        return Shape(((x, y), (x + length * math.cos(angle), y + length * math.sin(angle)))[:ends], (), guid)
+
+    for ends, overlap in ((1, lambda *_: False), (2, line_overlap)):
+        there, rows = [shape(ends, g(i)) for i in range(300)], [shape(ends) for _ in range(80)]
+        rows += [Shape(tuple((x + tolerance * 0.999, y) for x, y in s.points)) for s in there[:40]]
+        found = compare(rows, there, tolerance, None, (), overlap=overlap)
+        hits = {n: {o.guid for o in there if distance(r, o) <= tolerance + 1e-9} for n, r in enumerate(rows)}
+        assert {n: h for n, h in hits.items() if h} == {
+            d["row"]: {e["guid"] for e in d["existing"]} for d in found["duplicates"] if d["existing"]}
+        assert {o["row"]: set(o["existing"]) for o in found["overlaps"] if o["existing"]} == {
+            n: part for n in found["build"]
+            if (part := {o.guid for o in there if o.guid not in hits[n] and overlap(rows[n], o, tolerance)})}
+
+
+def test_a_match_two_cells_away_is_found():
+    found = compare([Shape(((-0.01, 0.0),))], [Shape(((2.0, 0.0),), (), g(1))], 2.02, None, ())
+    assert found["build"] == [] and found["duplicates"][0]["existing"][0]["guid"] == g(1)
+
+
 def test_500_lines_against_5000_are_quick():
     there = [Shape(((x, y), (x + 6.0, y)), (), g(i)) for i, (x, y) in
              enumerate((c * 3.0, r * 1.5) for r in range(50) for c in range(100))]

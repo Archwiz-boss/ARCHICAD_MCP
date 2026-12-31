@@ -18,7 +18,7 @@ from archicad_study_mcp.tools.edits import plan_token
 SHOWN_ROWS = 60  # rows a list shows, as in the plans of the create tools
 SHOWN_ELEMENTS = 5  # existing elements shown per row, nearest first
 SAME_SIZE_M = 0.001
-CELL_M = 2.0  # only shapes in neighbouring cells of this size are compared; it does not change the result
+CELL_M = 2.0  # samples of a shape are at most this far apart; only shapes in neighbouring cells are compared
 
 
 @dataclass(frozen=True)
@@ -73,12 +73,15 @@ def compare(rows: list[Shape], existing: list[Shape], tolerance: float, approved
     overlaps: rows that are built and partly cover something. existing must hold only elements of the same kind and
     story; scope (the tool, the story) becomes part of the approval_id. The result belongs in the plan, so that an
     apply is refused when something else is there by then."""
+    # Two shapes that touch have samples half a step along and the tolerance across from each other, so cells of this size
+    # miss nothing, whatever the tolerance.
+    cell_m = max(CELL_M, tolerance + CELL_M / 2)
     cells: dict[tuple[int, int], list[int]] = defaultdict(list)
     shapes = existing + rows
     first = len(existing)
 
     def cells_of(shape: Shape) -> set[tuple[int, int]]:
-        return {(math.floor(x / CELL_M), math.floor(y / CELL_M)) for x, y in samples(shape)}
+        return {(math.floor(x / cell_m), math.floor(y / cell_m)) for x, y in samples(shape)}
 
     for i, shape in enumerate(existing):
         for cell in cells_of(shape):
