@@ -48,6 +48,7 @@ class UnseenWall:
         self.guid, self.name, self.kind, self.thickness, self.box = guid, name, kind, thickness, box
         self.line, self.ring = line, ring
         self.openings: list[Opening] = []
+        self.doors_unread = False  # a panel that may be a door could not be read
         self.origin = (0.0, 0.0)
         self.plugs: list = []  # gaps between the ends of the wall and the edge of the floor, too narrow to count
         self._doors = doors  # reads the doors that are part of the wall itself; asked only if a route meets it
@@ -77,12 +78,54 @@ class UnseenWall:
     def ways(self) -> list[Opening]:
         if self._doors:
             ox, oy = self.origin
-            self.openings += [Opening((x - ox, y - oy), along, width) for (x, y), along, width in self._doors()]
+            found, self.doors_unread = self._doors()
+            self.openings += [Opening((x - ox, y - oy), along, width) for (x, y), along, width in found]
             self._doors = None
         return self.openings
 
     def off(self, p: tuple) -> float:
         return min(distance(p, a, b) for a, b in self.pieces)
+
+    def in_doorway(self, p: tuple) -> bool:
+        """Whether a point in the body of a polygonal wall is in a doorway: within the width of a door (and ASIDE beside
+        it), in the part of the body that the line across the wall there meets nearest to the door."""
+        for way in self.ways():
+            (ux, uy), (x, y) = way.along, way.at
+            s, t = (p[0] - x) * ux + (p[1] - y) * uy, (p[1] - y) * ux - (p[0] - x) * uy
+            if abs(s) > way.width / 2 + ASIDE:
+                continue
+            cuts = []  # where the line across the wall at s meets the faces, as distances from the door line
+            for a, b in self.pieces:
+                (sa, ta), (sb, tb) = (((q[0] - x) * ux + (q[1] - y) * uy - s, (q[1] - y) * ux - (q[0] - x) * uy)
+                                      for q in (a, b))
+                if (sa > 0) != (sb > 0):
+                    cuts.append(ta + (tb - ta) * sa / (sa - sb))
+            cuts.sort()
+            parts = list(zip(cuts[::2], cuts[1::2]))
+            if parts:
+                low, high = min(parts, key=lambda part: max(part[0], -part[1], 0.0))
+                if low - ON_IT <= t <= high + ON_IT and max(low, -high, 0.0) <= self.near(way):
+                    return True
+        return False
+
+    def deep(self, route: Line) -> bool:
+        """Whether a route gets further than ASIDE into the body of a polygonal wall anywhere but in a doorway."""
+        x0, y0, x1, y1 = self.bounds
+        for a, b in route.segments or [(route.points[0], route.points[0])]:
+            if max(a[0], b[0]) < x0 or min(a[0], b[0]) > x1 or max(a[1], b[1]) < y0 or min(a[1], b[1]) > y1:
+                continue
+            size, walked = math.dist(a, b), 0.0
+            while True:
+                share = walked / size if size else 0.0
+                p = a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share
+                off, within = self.off(p), inside(*p, self.ring)
+                if within and off > ASIDE and not self.in_doorway(p):
+                    return True
+                if walked >= size:
+                    break
+                # the depth grows by no more than the way walked, so this much cannot be missed
+                walked = min(size, walked + max(0.001, ASIDE - off if within else ASIDE + off))
+        return False
 
     def less_doorways(self, pieces: list) -> list:
         out = pieces
@@ -314,11 +357,23 @@ class Unseen:
         return {number for number, met in cuts.items()
                 if self.placed[number].stops(route, met, lambda *way: self._way_beside(route, *way))}
 
-    def around(self, line: Line) -> set:
-        """The numbers of the polygonal walls a route stays inside from end to end: it crosses none of their faces, so
-        met_by() finds nothing."""
-        return {n for n, wall in enumerate(self.placed) if wall.ring and inside(*line.points[0], wall.ring)
-                and not any(_meets(a, b, c, d) is not None for a, b in line.segments for c, d in wall.pieces)}
+    def not_clear_of(self, line: Line) -> set:
+        """The numbers of the walls a walking route is not clear of. A polygonal wall has a body: the route goes into it
+        further than ASIDE somewhere that is not a doorway, or goes through it from one side to the other, however thin
+        it is. A route that only starts or ends in the
+        body or on a face, no deeper than that, brushes it."""
+        out = {n for n, wall in enumerate(self.placed) if wall.ring and wall.deep(line)}
+        for n in self.met_by(line) - out:
+            wall = self.placed[n]
+            if wall.ring:
+                points = line.points[:]
+                for end in (0, -1):  # leave out the stretch at either end in or on the body
+                    while points and (inside(*points[end], wall.ring) or wall.off(points[end]) <= ON_IT):
+                        del points[end]
+                if len(points) < len(line.points) and (len(points) < 2 or n not in self.met_by(Line(points))):
+                    continue
+            out.add(n)
+        return out
 
     def _way_beside(self, route: Line, s0: float, s1: float, size: float) -> bool:
         """Whether a way leads from one place on a route to another within ASIDE of it that crosses no wall and no edge of
@@ -525,31 +580,34 @@ def _along_box(box: dict) -> list | None:
     return [(x0, y), (x1, y)] if x1 - x0 >= y1 - y0 else [(x, y0), (x, y1)]
 
 
-def _door_panels(gw, port: int, guid: str) -> list:
+def _door_panels(gw, port: int, guid: str) -> tuple[list, bool]:
     """The doors in a curtain wall as (middle, direction, width): panels that reach down to the floor and whose class
-    has a word for a door in its name. A curtain wall has no Door elements."""
+    has a word for a door in its name. A curtain wall has no Door elements. Also: whether a panel that may be a door
+    could not be read."""
     try:
         subs = gw.tapir(port, "GetSubelementsOfHierarchicalElements", {"elements": [ac.eid(guid)]}).get("subelements")
         panels = [ac.guid_of(p) for p in ((subs or [{}])[0].get("cWallPanels") or [])]
         rows = ac.details_of(gw, port, panels, ["details"]) if panels else []
     except Exception:  # without its panels the wall has no known door: paths through it are given up
-        return []
-    out = []
+        return [], True
+    out, unread = [], False
     for row in rows:
         try:
-            d = row.get("details") or {}
-            points = d.get("polygonCoordinates") or []
-            if d.get("isHidden") or len(points) < 3 or not keyword_hit(d.get("className"), DOOR_WORDS) or \
-                    min(p.get("z", 0.0) for p in points) > 0.5:
+            d = row["details"]
+            if d.get("isHidden") or not keyword_hit(d["className"], DOOR_WORDS):
                 continue
-            a, b = max((((p["x"], p["y"]), (q["x"], q["y"])) for p in points for q in points),
-                       key=lambda pq: math.dist(*pq))
-            if (width := math.dist(a, b)) > 1e-3:
-                out.append((((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), ((b[0] - a[0]) / width, (b[1] - a[1]) / width),
-                            width))
+            points = [tuple(float(p[key]) for key in ("x", "y", "z")) for p in d["polygonCoordinates"]]
+            if len(points) < 3:
+                raise ValueError("no outline")
         except DATA_ERRORS:  # a panel that cannot be read is no door: paths through it are given up
+            unread = True
             continue
-    return out
+        if min(z for _, _, z in points) > 0.5:
+            continue
+        a, b = max(((p[:2], q[:2]) for p in points for q in points), key=lambda pq: math.dist(*pq))
+        if (width := math.dist(a, b)) > 1e-3:
+            out.append((((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), ((b[0] - a[0]) / width, (b[1] - a[1]) / width), width))
+    return out, unread
 
 
 def _usable(points: list | None) -> list | None:

@@ -895,11 +895,17 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
     walking_warnings: list[str] = []
 
     def check_walking_paths(unseen: egress_unseen.Unseen) -> None:
+        if unread := [w for w in unseen.walls if not w.placed]:
+            walking_warnings.append(
+                f"Walking distance: the position of {len(unread)} wall(s) could not be read, so no path was checked "
+                "against them and a distance may be too short: "
+                + "; ".join(f"id={w.name or '(no id)'} guid={w.guid}" for w in unread[:egress_unseen.LISTED])
+                + (" and more." if len(unread) > egress_unseen.LISTED else "."))
         for row in rows:  # longest first
             if not unseen.placed or (far := farthest.get(row["guid"])) is None:
                 continue
             route = egress_routes.Line([((x + 0.5) * cell_m, (y + 0.5) * cell_m) for x, y in [far, *grid_path(far)]])
-            numbers = unseen.met_by(route) | unseen.around(route)
+            numbers = unseen.not_clear_of(route)
             if met := sorted((unseen.listed(n) for n in numbers), key=lambda w: w["guid"]):
                 row["max_walking_through_walls"] = [w["guid"] for w in met]
                 names = "; ".join(f"id={w['id'] or '(no id)'} guid={w['guid']} ({w['kind']})" for w in met)
@@ -907,31 +913,24 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                     f"Zone {row['zone']}: the path of max_walking_m ({row['max_walking_m']} m) goes through {names}. "
                     "Curved, polygonal and curtain walls do not block, so the distance can be too short: measure it by "
                     "hand.")
-        if unread := [w for w in unseen.walls if not w.placed]:
-            walking_warnings.append(
-                f"Walking distance: the position of {len(unread)} wall(s) could not be read, so no path was checked "
-                "against them and a distance may be too short: "
-                + "; ".join(f"id={w.name or '(no id)'} guid={w.guid}" for w in unread[:egress_unseen.LISTED])
-                + (" and more." if len(unread) > egress_unseen.LISTED else "."))
 
-    # The check is an addition: without the repeated distance, whatever goes wrong in it leaves the distances standing.
-    unseen = None
-    if repeated_distance:
-        unseen = walls_not_blocking(None)
-        check_walking_paths(unseen)
-    else:
-        try:
+    # The check is an addition: whatever goes wrong in it, the distances and the repeated distance stand. Only the walls
+    # that the repeated distance needs itself are read as before, outside of this.
+    unseen = walls_not_blocking(None) if repeated_distance else None
+    checked = unseen
+    try:
+        if checked is None:
             failed: list = []
             checked = walls_not_blocking(failed)
             if failed:
                 walking_warnings.append(
                     f"Walking distance: curtain walls were not checked because they could not be read ({failed[0]}), so "
                     "a distance may be too short.")
-            check_walking_paths(checked)
-        except Exception as error:
-            walking_warnings.append(
-                "Walking distance: the paths could not be checked against curved, polygonal or curtain walls "
-                f"({type(error).__name__}: {error}), so a distance may be too short.")
+        check_walking_paths(checked)
+    except Exception as error:
+        walking_warnings.append(
+            "Walking distance: the paths could not be checked against curved, polygonal or curtain walls "
+            f"({type(error).__name__}: {error}), so a distance may be too short.")
     repeated, unseen_warnings = None, []
     if repeated_distance:
         def make_space() -> egress_space.Space:
@@ -964,6 +963,11 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
             or not row["repeated"]["sample_points"]]
         repeated["zones_with_points_not_determined"] = [
             row["zone"] for row in rows if row["repeated"].get("points_not_determined")]
+    if checked and (spoiled := [w for w in checked.walls if w.doors_unread]):  # asked for by either distance
+        walking_warnings.append(
+            "Walking distance: the door data of curtain wall(s) "
+            + "; ".join(f"id={w.name or '(no id)'} guid={w.guid}" for w in spoiled)
+            + " could not be read, so their doorways could not be confirmed.")
     out = {"story": {"index": idx, "name": st.get("name")}, "status": STATUS, "cell_m": cell_m, "limit_m": limit_m,
             "grid_allowance_m": round(allowance, 3),
             "warnings": ac.zone_layer_warnings(gw, port, idx) + overlap_warnings + door_warnings + walking_warnings + unseen_warnings,

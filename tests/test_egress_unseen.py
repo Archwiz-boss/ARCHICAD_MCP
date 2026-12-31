@@ -574,3 +574,103 @@ def test_crossings_found_before_the_walls_are_carried_to_the_floor_are_not_kept(
     assert walls.met_by(route) == set()
     walls.close_to(Space({"大廳": [[(0, 0), (4, 0), (4, 1), (0, 1)]]}, [], [], 0.5, 0.05))
     assert walls.met_by(route) == {0}
+
+
+def tunnel():
+    """A hall that lies in the body of a wall, all of it in front of a door through that wall."""
+    p = Plan()
+    p.zone("大廳", 0, 0, 1, 0.5)
+    p.zone("東梯間", 1.25, 0, 2, 0.5)
+    guid = body(p, (-0.2, -1), (1.22, -1), (1.22, 1.35), (-0.2, 1.35))
+    p.m.elements[guid]["details"].update(begCoordinate={"x": 1.15, "y": -1}, endCoordinate={"x": 1.15, "y": 1.35})
+    p.door("D1", guid, 1.25, "大廳", "東梯間", width=0.9)
+    return p
+
+
+def along_the_face(y):
+    p = one_way_out()  # the way out runs along y = 0.125
+    body(p, (-0.2, y), (9, y), (9, 0.7), (-0.2, 0.7))
+    return p
+
+
+@pytest.mark.parametrize("repeated_too", [False, True])
+def test_a_path_along_the_face_or_in_a_doorway_of_a_polygonal_wall_is_not_mentioned(repeated_too):
+    for p in (along_the_face(0.125), along_the_face(0.11), along_the_face(0.126), tunnel()):
+        out = p.run(repeated_distance=repeated_too)
+        assert through(out) == [] and all("max_walking_through_walls" not in r for r in out["zones"])
+    assert through(along_the_face(0.1).run(repeated_distance=repeated_too))  # 2.5 cm inside the wall
+
+
+@pytest.mark.parametrize("breaking", ["met_by", "not_clear_of"])
+def test_a_walking_check_that_breaks_down_leaves_the_repeated_distance(breaking, monkeypatch):
+    def plan():
+        p = room_between(corridor_plan())
+        unseen(p, "curtain_wall", (-3, 4), (3, 4))
+        return p
+
+    clean = plan().run()
+    # Only the check of the walking distance fails: it is the first to ask, before the walls are carried to the floor.
+    works = getattr(Unseen, breaking)
+
+    def broken(self, *args):
+        if self.edges is None:
+            raise RuntimeError("broken")
+        return works(self, *args)
+
+    monkeypatch.setattr(Unseen, breaking, broken)
+    out = plan().run()
+    assert [r["repeated"] for r in out["zones"]] == [r["repeated"] for r in clean["zones"]]
+    assert out["repeated_distance"] == clean["repeated_distance"]
+    assert len([w for w in out["warnings"] if "could not be checked" in w]) == 1
+
+
+@pytest.mark.parametrize("points, deep, expected", [
+    ([(-1, 0.01), (1, 0.01)], 0.04, False),  # 1 cm inside the face all along
+    ([(-1, 0.025), (1, 0.025)], 0.06, True),
+    ([(0, 0.01), (0, -1)], 0.03, False),  # starts 1 cm inside the wall and leaves it
+    ([(0, -1), (0, 1)], 0.005, True),  # through a wall far thinner than the tolerance
+    ([(0, 0.0), (0, 1)], 0.005, False),  # starts on a face
+    ([(-3, 0.06), (0, 0.06), (1, 0.06)], 0.06, False),  # in through a corner and ends on the far face
+])
+def test_a_route_is_not_clear_of_a_polygonal_wall_deep_in_it_or_through_it(points, deep, expected):
+    ring = [(-2, 0), (2, 0), (2, deep), (-2, deep)]
+    walls = Unseen([UnseenWall("W", "W", "polygonal_wall", ring=ring)], 0.25, (0, 0))
+    assert bool(walls.not_clear_of(Line(points))) == expected
+
+
+def panel_warnings(out):
+    return [w for w in out["warnings"] if "door data" in w]
+
+
+@pytest.mark.parametrize("spoil", [
+    lambda d: d["polygonCoordinates"][0].pop("y"),
+    lambda d: d["polygonCoordinates"][0].pop("z"),
+    lambda d: d.pop("polygonCoordinates"),
+    lambda d: d.pop("className"),
+    lambda d: d.clear(),
+])
+def test_a_door_panel_that_cannot_be_read_is_said(spoil):
+    for repeated_too in (False, True):
+        p = one_way_out()
+        guid = unseen(p, "curtain_wall", (4, -0.2), (4, 0.7))
+        p.m.elements[guid]["id"] = "CW-1"
+        door_panel(p, guid, (4, 0), (4, 0.35))
+        assert panel_warnings(p.run(repeated_distance=repeated_too)) == []
+        spoil(p.m.elements[p.m.elements[guid]["panels"][0]]["details"])
+        (warning,) = panel_warnings(p.run(repeated_distance=repeated_too))
+        assert "CW-1" in warning and guid in warning
+
+
+def test_a_panel_that_is_no_door_needs_no_warning():
+    p = one_way_out()
+    guid = unseen(p, "curtain_wall", (4, -0.2), (4, 0.7))
+    door_panel(p, guid, (4, 0), (4, 0.35), name="Main")
+    del p.m.elements[p.m.elements[guid]["panels"][0]]["details"]["polygonCoordinates"][0]["y"]
+    assert panel_warnings(plain(p)) == []
+
+
+def test_door_panels_that_cannot_be_queried_are_said():
+    p = one_way_out()
+    guid = unseen(p, "curtain_wall", (4, -0.2), (4, 0.7))
+    (warning,) = panel_warnings(plain(failing(p, "GetSubelementsOfHierarchicalElements")))
+    assert guid in warning
