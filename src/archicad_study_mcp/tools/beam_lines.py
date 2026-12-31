@@ -7,7 +7,8 @@ other line lies between them and each is the other's nearest partner. What stays
 from __future__ import annotations
 
 import math
-from collections import defaultdict
+import re
+from collections import Counter, defaultdict
 
 # Values recorded by the upstream method (to be checked by the user), in metres and degrees.
 MIN_WIDTH_M, MAX_WIDTH_M = 0.1, 2.5
@@ -17,6 +18,9 @@ JOIN_M = 0.001  # touching pieces of one line, and equal distances
 AXIS_DEG = 15.0  # a beam within this of the X or Y axis is an X or Y beam
 COLUMN_MAX_M = 3.0  # the largest column side: a closed rectangle up to this may be a column
 CORNER_COS = 0.05
+MARK_REACH_M = 2.5  # X and Y beams: mark to beam centre
+MARK_REACH_DIAGONAL_M = 0.5  # other beams: mark to axis, plus half the width
+UNSURE_RATIO = 2.0  # the next beam is nearer than this many times the distance of the nearest
 WIDTH_TOL_M = 0.005  # set by the project owner; upstream uses 6 mm
 EPS = 1e-6
 
@@ -437,3 +441,119 @@ def find_double_lines(segments, min_width=MIN_WIDTH_M, max_width=MAX_WIDTH_M, mi
         not_built[reason].append(_row(l))
     built.sort(key=lambda r: (r["direction"], r["start"]["y"], r["start"]["x"]))
     return {"beams": built, "not_built": dict(not_built), "one_sided_breaks": breaks}
+
+
+# ---------------------------------------------------------------- marks and the size table
+
+_CODE = re.compile(r"^[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*$")
+_REST = re.compile(r"^其餘\s*(\S+?)\s*開頭$")
+_CODE_END = re.compile(r"[\s(（\[【]")
+
+NO_MARK = "no mark"
+TWO_MARKS = "two different marks"
+NOT_IN_TABLE = "mark not in the size table"
+WIDTH_DIFFERS = "width differs from the size table"
+
+
+def read_size_table(rows) -> dict:
+    """{mark: (width, height)} and the rules for the rest, or a ValueError that names every bad row."""
+    exact, rest, errors = {}, {}, []
+    for n, row in enumerate(rows, start=1):
+        mark = str(row.get("mark") or "").strip()
+        size = (row.get("width_m"), row.get("height_m"))
+        if not mark:
+            errors.append(f"row {n}: no mark")
+            continue
+        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0 for v in size):
+            errors.append(f"row {n} ({mark}): width_m and height_m must be numbers above 0, in metres")
+            continue
+        rule = _REST.match(mark)
+        table, key = (rest, rule.group(1)) if rule else (exact, mark)
+        if table.setdefault(key, size) != size:
+            errors.append(f"row {n} ({mark}): another row gives this mark a different size")
+    if errors:
+        raise ValueError("The size table has errors: " + "; ".join(errors))
+    return {"exact": exact, "rest": rest}
+
+
+def look_up(table, mark):
+    """Size of a mark: the exact mark first (case-sensitive), then the longest rule for the rest."""
+    if mark in table["exact"]:
+        return table["exact"][mark]
+    prefixes = [p for p in table["rest"] if mark.startswith(p)]
+    return table["rest"][max(prefixes, key=len)] if prefixes else None
+
+
+def _mark_of(text, table) -> str | None:
+    text = (text or "").strip()
+    if table and text in table["exact"]:
+        return text
+    code = _CODE_END.split(text, maxsplit=1)[0]
+    return code if _CODE.match(code) or (table and code in table["exact"]) else None
+
+
+def assign_marks(beams, texts, table) -> dict:
+    """Give each text to the nearest beam of its direction, then each beam the size of its one mark.
+
+    texts are {text, x, y, angle, axes}: axes is "x" or "y" when the layer holds the marks of one direction, "xy" when
+    it holds both; then the text runs along its beam. Returns the ready beams, not_built {reason: rows}, the texts that
+    no beam got and the beams whose mark also lies near another beam."""
+    axes = [((b["start"]["x"], b["start"]["y"]), (b["end"]["x"], b["end"]["y"])) for b in beams]
+    angles = [angle_of(*a) for a in axes]
+    kinds = [direction_of(a) for a in angles]
+    got, unused, ignored = defaultdict(list), [], Counter()
+
+    def in_reach(n, pt, distance):
+        if kinds[n] == "diagonal":
+            return distance < beams[n].get("width", 0.0) / 2 + MARK_REACH_DIAGONAL_M
+        (x0, y0), (x1, y1) = axes[n]
+        return math.dist(pt, ((x0 + x1) / 2, (y0 + y1) / 2)) < MARK_REACH_M
+
+    for t in texts:
+        mark, pt = _mark_of(t["text"], table), (t["x"], t["y"])
+        if mark is None:
+            ignored[t["text"].strip()] += 1
+            continue
+        near = sorted((_point_to_segment(pt, *a), n) for n, a in enumerate(axes))
+        along = [_angle_gap(t["angle"], a) <= AXIS_DEG + EPS for a in angles]
+        if t["axes"] == "xy":
+            fits = [(d, n) for d, n in near if along[n]]
+        else:
+            fits = [(d, n) for d, n in near if kinds[n] == t["axes"] or (kinds[n] == "diagonal" and along[n])]
+        reason = None
+        # Horizontal is also how texts are written that show no direction, so a nearer beam across it leaves it open.
+        if t["axes"] == "xy" and fits and _angle_gap(t["angle"], 0.0) <= EPS and near[0][0] < fits[0][0] - JOIN_M:
+            reason = "a beam of another direction is nearer"
+        elif not fits or not in_reach(fits[0][1], pt, fits[0][0]):
+            fits = [(d, n) for d, n in near if kinds[n] == "diagonal" and in_reach(n, pt, d)]
+            if not fits:
+                reason = "no beam of its direction in reach"
+        if reason is None and len(fits) > 1 and fits[1][0] - fits[0][0] <= JOIN_M:
+            reason = "two beams are equally near"
+        if reason:
+            unused.append({"mark": mark, "x": round(pt[0], 6), "y": round(pt[1], 6), "reason": reason})
+            continue
+        got[fits[0][1]].append((mark, len(fits) > 1 and fits[1][0] < UNSURE_RATIO * fits[0][0]))
+
+    ready, not_built, unsure = [], defaultdict(list), []
+    for n, b in enumerate(beams):
+        marks = sorted({m for m, _ in got[n]})
+        if len(marks) != 1:
+            not_built[TWO_MARKS if marks else NO_MARK].append(b | ({"marks": marks} if marks else {}))
+            continue
+        b = b | {"id": marks[0]}
+        if table:
+            size = look_up(table, marks[0])
+            if size is None:
+                not_built[NOT_IN_TABLE].append(b)
+                continue
+            if "width" in b and abs(b["width"] - size[0]) > WIDTH_TOL_M + EPS:
+                drawn = b.pop("width")  # no "width": the user has to choose one before the beam can be created
+                not_built[WIDTH_DIFFERS].append(b | {"drawn_width": drawn, "table_width": size[0], "height": size[1]})
+                continue
+            b = b | {"width": size[0], "height": size[1]}
+        ready.append(b)
+        if any(near_two for _, near_two in got[n]):
+            unsure.append({"id": marks[0], "start": b["start"], "end": b["end"]})
+    return {"beams": ready, "not_built": dict(not_built), "unused_marks": unused, "unsure_marks": unsure,
+            "other_texts": dict(ignored)}

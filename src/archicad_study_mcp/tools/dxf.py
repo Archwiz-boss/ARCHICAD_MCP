@@ -203,16 +203,35 @@ def _double_line_warning(entities, sc: float) -> str | None:
 def read_dxf_beams_impl(path: str, layer: str, unit_scale: float | None = None, min_length_m: float = 0.3,
                         double_line: bool = False, min_width_m: float = beam_lines.MIN_WIDTH_M,
                         max_width_m: float = beam_lines.MAX_WIDTH_M, min_overlap_m: float = beam_lines.MIN_OVERLAP_M,
-                        parallel_tolerance_deg: float = beam_lines.PARALLEL_DEG) -> dict:
+                        parallel_tolerance_deg: float = beam_lines.PARALLEL_DEG, text_layer_x: str | None = None,
+                        text_layer_y: str | None = None, size_table: list[dict] | None = None) -> dict:
     if not 0 < min_width_m < max_width_m or min_overlap_m <= 0 or not 0 < parallel_tolerance_deg <= 18:
         raise ac.ArchicadDataError("Give 0 < min_width_m < max_width_m, min_overlap_m > 0 and a "
                                    "parallel_tolerance_deg above 0 and up to 18.")
+    if size_table and not (text_layer_x or text_layer_y):
+        raise ac.ArchicadDataError("A size_table needs the layer of the beam marks: text_layer_x, text_layer_y or both.")
+    try:
+        table = beam_lines.read_size_table(size_table) if size_table else None
+    except ValueError as exc:
+        raise ac.ArchicadDataError(str(exc)) from exc
     doc, sc0, _ = _open(path)
     sc = _scale(sc0, unit_scale)
+    out = _read_beams(doc, layer, sc, min_length_m, double_line, min_width_m, max_width_m, min_overlap_m,
+                      parallel_tolerance_deg)
+    if text_layer_x or text_layer_y:
+        _add_marks(out, _beam_texts(doc, text_layer_x, text_layer_y, sc), table)
+    out["beams"] = out["beams"][:MAX_ITEMS]
+    if "not_built" in out:
+        out["not_built"] = _listed(out["not_built"])
+    return out
+
+
+def _read_beams(doc, layer, sc, min_length_m, double_line, min_width_m, max_width_m, min_overlap_m, tolerance) -> dict:
+    """The beams of one layer, not cut to MAX_ITEMS yet; not_built is still {reason: rows}."""
     entities = list(doc.modelspace().query(f'*[layer=="{layer}"]'))
     if double_line:
         return _read_double_lines(entities, layer, sc, min_length_m, min_width_m, max_width_m, min_overlap_m,
-                                  parallel_tolerance_deg)
+                                  tolerance)
     segs, skipped = [], Counter()
     for e in entities:
         t = e.dxftype()
@@ -228,7 +247,7 @@ def read_dxf_beams_impl(path: str, layer: str, unit_scale: float | None = None, 
                 segs.append({"start": {"x": round(x0 * sc, 6), "y": round(y0 * sc, 6)},
                              "end": {"x": round(x1 * sc, 6), "y": round(y1 * sc, 6)}})
     warning = _double_line_warning(entities, sc)
-    return {"layer": layer, "metres_per_unit": sc, "beams": segs[:MAX_ITEMS], "count": len(segs),
+    return {"layer": layer, "metres_per_unit": sc, "beams": segs, "count": len(segs),
             "skipped_entities": dict(skipped),
             "note": "Single lines are read as beam axes. Double-line beam outlines need their centrelines drawn first."
             } | ({"warning": warning} if warning else {})
@@ -242,10 +261,10 @@ def _read_double_lines(entities, layer, sc, min_length_m, min_width_m, max_width
     return {"layer": layer, "metres_per_unit": sc, "mode": "double_line",
             "limits": {"min_width_m": min_width_m, "max_width_m": max_width_m, "min_overlap_m": min_overlap_m,
                        "parallel_tolerance_deg": tolerance},
-            "beams": beams[:MAX_ITEMS], "count": len(beams),
+            "beams": beams, "count": len(beams),
             "directions": dict(Counter(b["direction"] for b in beams)),
             "widths": [{"width_m": w, "count": n} for w, n in sorted(Counter(b["width"] for b in beams).items())],
-            "not_built": _listed(found["not_built"]), "one_sided_breaks": found["one_sided_breaks"][:MAX_LISTED],
+            "not_built": found["not_built"], "one_sided_breaks": found["one_sided_breaks"][:MAX_LISTED],
             "one_sided_break_count": len(found["one_sided_breaks"]),
             "skipped_entities": dict(skipped) | ({"polyline arc segments": arcs} if arcs else {}),
             "note": "Two parallel lines are one beam: its centreline and width; lines holds the DXF handles of both "
@@ -254,6 +273,49 @@ def _read_double_lines(entities, layer, sc, min_length_m, min_width_m, max_width
                     "until the user confirms it. If lines could pair with more than one line, ask for the widest beam "
                     "on the drawing and read again with that max_width_m. The limits are recorded by the upstream "
                     "method and to be checked by the user."}
+
+
+def _beam_texts(doc, layer_x, layer_y, sc) -> list[dict]:
+    """Texts of the mark layers with their point, angle and the beam direction their layer stands for."""
+    layers = {layer_x: "xy"} if layer_x == layer_y else {layer_x: "x", layer_y: "y"}
+    out = []
+    for layer, axes in layers.items():
+        if not layer:
+            continue
+        for e in doc.modelspace().query(f'TEXT MTEXT[layer=="{layer}"]'):
+            p = e.dxf.insert
+            if e.dxftype() == "TEXT":
+                aligned = getattr(e.dxf, "halign", 0) or getattr(e.dxf, "valign", 0)
+                p = getattr(e.dxf, "align_point", p) if aligned else p
+                angle = getattr(e.dxf, "rotation", 0.0)
+            else:
+                angle = e.get_rotation()
+            out.append({"text": e.plain_text(), "x": p.x * sc, "y": p.y * sc, "angle": (angle or 0.0) % 180.0, "axes": axes})
+    return out
+
+
+def _add_marks(out: dict, texts: list[dict], table: dict | None) -> None:
+    """Keep only the beams with one mark (and, with a table, its size); list every other beam under not_built."""
+    found = beam_lines.assign_marks(out["beams"], texts, table)
+    if len(texts) == sum(found["other_texts"].values()):
+        raise ac.ArchicadDataError(f"No beam marks on the text layers ({len(texts)} other texts); check text_layer_x and "
+                                   "text_layer_y.")
+    beams = found["beams"]
+    marks = Counter((b["id"], b.get("width"), b.get("height")) for b in beams)
+    out |= {"beams": beams, "count": len(beams), "not_built": out.get("not_built", {}) | found["not_built"],
+            "marks": [{"id": i, "count": n} | {k: v for k, v in (("width_m", w), ("height_m", h)) if v is not None}
+                      for (i, w, h), n in sorted(marks.items(), key=lambda r: tuple(map(str, r[0])))],
+            "unsure_marks": found["unsure_marks"][:MAX_LISTED], "unsure_mark_count": len(found["unsure_marks"]),
+            "unused_marks": found["unused_marks"][:MAX_LISTED], "unused_mark_count": len(found["unused_marks"]),
+            "other_texts": dict(Counter(found["other_texts"]).most_common(SHOWN_PLACES)),
+            "other_text_count": sum(found["other_texts"].values()),
+            "note": out["note"] + (
+                " beams holds only the beams with exactly one mark" + (" and its size from size_table" if table else
+                "; they have no height yet: ask the user for the size table (mark, width_m, height_m) and read again") +
+                ". Every beam without a mark, with two marks, with a mark outside the table or with a drawn width that "
+                f"differs from the table by more than {beam_lines.WIDTH_TOL_M * 1000:g} mm is in not_built; the user "
+                "decides. Tell the user about unsure_marks (the mark is nearly as close to another beam) and "
+                "unused_marks. The depth is never read from the plan.")}
 
 
 # ---------------------------------------------------------------- creation
@@ -484,13 +546,18 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
 
     def read_dxf_beams(path: str, layer: str, unit_scale: float | None = None, min_length_m: float = 0.3,
                        double_line: bool = False, min_width_m: float = 0.1, max_width_m: float = 2.5,
-                       min_overlap_m: float = 0.3, parallel_tolerance_deg: float = 0.5) -> dict:
+                       min_overlap_m: float = 0.3, parallel_tolerance_deg: float = 0.5,
+                       text_layer_x: str | None = None, text_layer_y: str | None = None,
+                       size_table: list[dict] | None = None) -> dict:
         """Beam axes from a DXF layer (lines and polyline segments) in metres. Reads the file only.
 
         double_line=true: beams are drawn as two parallel lines; returns centreline and width of each pair, and lists
-        what is no clear pair in not_built. Without it every line is one beam, with a warning if pairs are likely."""
+        what is no clear pair in not_built. Without it every line is one beam, with a warning if pairs are likely.
+        text_layer_x / text_layer_y: layers with the marks of X and Y beams (the same name twice if they share one).
+        size_table: rows of mark, width_m, height_m given by the user; marks are case-sensitive and "其餘 b開頭" covers
+        the other marks that begin with b. Beams without one clear mark and size are listed in not_built."""
         return read_dxf_beams_impl(path, layer, unit_scale, min_length_m, double_line, min_width_m, max_width_m,
-                                   min_overlap_m, parallel_tolerance_deg)
+                                   min_overlap_m, parallel_tolerance_deg, text_layer_x, text_layer_y, size_table)
 
     def preview_create_columns(port: int, story: str, columns: list[dict], height_m: float, dx_m: float = 0.0,
                                dy_m: float = 0.0, favorite_name: str | None = None,
