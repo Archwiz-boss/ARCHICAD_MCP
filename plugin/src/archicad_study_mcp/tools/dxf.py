@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 import os
 from collections import Counter
+from types import SimpleNamespace as NS
 from typing import Callable
 
 from archicad_study_mcp.archicad import common as ac
@@ -33,6 +34,7 @@ SAME_POINT_M = 0.0003048  # 0.001 ft: closer points are one point
 SIDE_TOL_M = 0.005  # opposite sides may differ by this
 COLUMN_SIDE_M = (0.1, 3.0)  # the method's range of column sides; others are kept, but shown for the user to confirm
 SHOWN_PLACES = 5
+MAX_MARKS_NAMED = 20
 MAX_LISTED = 200  # rows listed per reason; the count is always complete
 
 
@@ -189,18 +191,19 @@ def _straight_segments(entities, sc: float) -> tuple[list[tuple], int]:
 
 
 def _listed(not_built: dict[str, list[dict]]) -> list[dict]:
-    return [{"reason": reason, "count": len(rows), "rows": rows[:MAX_LISTED], "omitted": max(0, len(rows) - MAX_LISTED)}
+    return [{"reason": reason, "count": len(rows), "rows": [r | {"not_built": reason} for r in rows[:MAX_LISTED]], "omitted": max(0, len(rows) - MAX_LISTED)}
             for reason, rows in sorted(not_built.items(), key=lambda r: -len(r[1]))]
 
 
 def _double_line_warning(entities, sc: float) -> str | None:
     found = beam_lines.find_double_lines(_straight_segments(entities, sc)[0])
-    pairs = found["beams"] + [r for reason in (beam_lines.WALL_CORNER, beam_lines.SMALL_RECTANGLE)
+    pairs = found["beams"] + [r for reason in (beam_lines.WALL_CORNER, beam_lines.SMALL_RECTANGLE,
+                                                         beam_lines.NOT_PARALLEL)
                               for r in found["not_built"].get(reason, [])]
     unclear = len(found["not_built"].get(beam_lines.SEVERAL_PARTNERS, []))
     if not pairs and not unclear:
         return None
-    widths = sorted(r["width"] for r in pairs)
+    widths = sorted(w for r in pairs for w in r.get("drawn_widths") or [r["width"]])
     apart = f" {widths[0]:g} to {widths[-1]:g} m apart" if widths else ""
     return (f"This layer looks like beams drawn as two lines: {len(pairs)} pairs of parallel lines{apart}, and {unclear} "
             "more lines with several possible partners. Read as single lines, one such beam becomes two. Ask the user, "
@@ -211,14 +214,17 @@ def read_dxf_beams_impl(path: str, layer: str, unit_scale: float | None = None, 
                         double_line: bool = False, min_width_m: float = beam_lines.MIN_WIDTH_M,
                         max_width_m: float = beam_lines.MAX_WIDTH_M, min_overlap_m: float = beam_lines.MIN_OVERLAP_M,
                         parallel_tolerance_deg: float = beam_lines.PARALLEL_DEG, text_layer_x: str | None = None,
-                        text_layer_y: str | None = None, size_table: list[dict] | None = None) -> dict:
+                        text_layer_y: str | None = None, size_table: list[dict] | None = None,
+                        skip_beams: int = 0) -> dict:
+    if skip_beams < 0:
+        raise ac.ArchicadDataError("skip_beams must be 0 or more.")
     if not 0 < min_width_m < max_width_m or min_overlap_m <= 0 or not 0 < parallel_tolerance_deg <= 18:
         raise ac.ArchicadDataError("Give 0 < min_width_m < max_width_m, min_overlap_m > 0 and a "
                                    "parallel_tolerance_deg above 0 and up to 18.")
     if size_table and not (text_layer_x or text_layer_y):
         raise ac.ArchicadDataError("A size_table needs the layer of the beam marks: text_layer_x, text_layer_y or both.")
     try:
-        table = beam_lines.read_size_table(size_table) if size_table else None
+        table = beam_lines.read_size_table(size_table) if size_table is not None else None
     except ValueError as exc:
         raise ac.ArchicadDataError(str(exc)) from exc
     doc, sc0, _ = _open(path)
@@ -227,10 +233,27 @@ def read_dxf_beams_impl(path: str, layer: str, unit_scale: float | None = None, 
                       parallel_tolerance_deg)
     if text_layer_x or text_layer_y:
         _add_marks(out, _beam_texts(doc, text_layer_x, text_layer_y, sc), table)
-    out["beams"] = out["beams"][:MAX_ITEMS]
+    _return_part(out, skip_beams)
     if "not_built" in out:
         out["not_built"] = _listed(out["not_built"])
     return out
+
+
+def _warn(out: dict, text: str) -> None:
+    out["warning"] = f"{out['warning']} {text}" if out.get("warning") else text
+
+
+def _return_part(out: dict, skip: int) -> None:
+    """Return at most MAX_ITEMS beams, and say how many are missing and how to get them."""
+    total = len(out["beams"])
+    out["beams"] = out["beams"][skip:skip + MAX_ITEMS]
+    returned = len(out["beams"])
+    if returned == total:
+        return
+    out["not_returned"] = total - returned
+    rest = skip + returned < total
+    _warn(out, f"{total} beams in all: {returned} are returned (after skipping {skip}), {total - returned} are not returned."
+          + (f" Read again with skip_beams={skip + returned} for the next ones." if rest else ""))
 
 
 def _read_beams(doc, layer, sc, min_length_m, double_line, min_width_m, max_width_m, min_overlap_m, tolerance) -> dict:
@@ -290,14 +313,40 @@ def _beam_texts(doc, layer_x, layer_y, sc) -> list[dict]:
         if not layer:
             continue
         for e in doc.modelspace().query(f'TEXT MTEXT[layer=="{layer}"]'):
-            p = e.dxf.insert
-            if e.dxftype() == "TEXT":
-                aligned = getattr(e.dxf, "halign", 0) or getattr(e.dxf, "valign", 0)
-                p = getattr(e.dxf, "align_point", p) if aligned else p
-                angle = getattr(e.dxf, "rotation", 0.0)
-            else:
-                angle = e.get_rotation()
-            out.append({"text": e.plain_text(), "x": p.x * sc, "y": p.y * sc, "angle": (angle or 0.0) % 180.0, "axes": axes})
+            angle = (getattr(e.dxf, "rotation", 0.0) if e.dxftype() == "TEXT" else e.get_rotation()) or 0.0
+            centre, *others = [(x * sc, y * sc) for x, y in _text_centres(e, angle)]
+            out.append({"text": e.plain_text(), "x": centre[0], "y": centre[1], "others": others, "angle": angle % 180.0,
+                        "axes": axes})
+    return out
+
+
+CHAR_WIDTH = 0.9  # of the text height, about that of the CAD fonts; the real font is not known
+CHAR_WIDTH_RANGE = (0.6, 1.2)
+
+
+def _text_centres(e, angle: float) -> list[tuple[float, float]]:
+    """The middle of what a text covers, then the same for narrow and for wide letters."""
+    lines = e.plain_text().split("\n")
+    chars = max(len(line.strip()) for line in lines)
+    if e.dxftype() == "TEXT":
+        p, height, h, v = e.dxf.insert, e.dxf.height, getattr(e.dxf, "halign", 0), getattr(e.dxf, "valign", 0)
+        chars *= getattr(e.dxf, "width", 1.0)
+        if h in (3, 5):  # drawn between two points
+            q = e.dxf.align_point
+            p, right = NS(x=(p.x + q.x) / 2, y=(p.y + q.y) / 2), 0.0
+        else:
+            p = e.dxf.align_point if h or v else p
+            right = {0: 0.5, 2: -0.5}.get(h, 0.0)
+        up = 0.0 if h == 4 else {2: 0.0, 3: -0.5}.get(v, 0.5) * height
+    else:
+        p, height, at = e.dxf.insert, e.dxf.char_height, getattr(e.dxf, "attachment_point", 1) - 1
+        right = (0.5, 0.0, -0.5)[at % 3]
+        up = (-0.5, 0.0, 0.5)[at // 3] * height * (1 + 5 / 3 * (len(lines) - 1))
+    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    out = []
+    for wide in (CHAR_WIDTH, *CHAR_WIDTH_RANGE):
+        along = right * chars * wide * height
+        out.append((p.x + along * c - up * s, p.y + along * s + up * c))
     return out
 
 
@@ -305,8 +354,10 @@ def _add_marks(out: dict, texts: list[dict], table: dict | None) -> None:
     """Keep only the beams with one mark (and, with a table, its size); list every other beam under not_built."""
     found = beam_lines.assign_marks(out["beams"], texts, table)
     if len(texts) == sum(found["other_texts"].values()):
-        raise ac.ArchicadDataError(f"No beam marks on the text layers ({len(texts)} other texts); check text_layer_x and "
-                                   "text_layer_y.")
+        _warn(out, f"No beam mark was read on the text layers ({len(texts)} other texts), so no beam is ready; check "
+                   "text_layer_x and text_layer_y.")
+    if table and not table["exact"] and not table["rest"]:
+        _warn(out, "size_table is empty, so no mark has a size.")
     beams = found["beams"]
     marks = Counter((b["id"], b.get("width"), b.get("height")) for b in beams)
     out |= {"beams": beams, "count": len(beams), "not_built": out.get("not_built", {}) | found["not_built"],
@@ -319,10 +370,10 @@ def _add_marks(out: dict, texts: list[dict], table: dict | None) -> None:
             "note": out["note"] + (
                 " beams holds only the beams with exactly one mark" + (" and its size from size_table" if table else
                 "; they have no height yet: ask the user for the size table (mark, width_m, height_m) and read again") +
-                ". Every beam without a mark, with two marks, with a mark outside the table or with a drawn width that "
+                ". Every beam without a mark, with two marks, with a mark that may belong to another beam, with a mark outside the table or with a drawn width that "
                 f"differs from the table by more than {beam_lines.WIDTH_TOL_M * 1000:g} mm is in not_built; the user "
-                "decides. Tell the user about unsure_marks (the mark is nearly as close to another beam) and "
-                "unused_marks. The depth is never read from the plan.")}
+                "decides. Tell the user about unused_marks (no beam got them)."
+                " The depth is never read from the plan.")}
 
 
 # ---------------------------------------------------------------- creation
@@ -354,6 +405,13 @@ def _story_level(gw, port, story) -> tuple[int, float, str | None]:
     return int(st["index"]), float(st.get("level") or 0.0), st.get("name")
 
 
+def _number(value, name: str, positive: bool = False):
+    """The value if it is a finite number (above 0 for a size); anything else gets no plan_token."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or (positive and value <= 0):
+        raise PreviewInputError(f"{name} must be a number{' > 0' if positive else ''}, not {value!r}.")
+    return value
+
+
 def _shift(p, dx, dy):
     return {"x": round(p["x"] + dx, 6), "y": round(p["y"] + dy, 6)}
 
@@ -375,17 +433,19 @@ def _build_columns_plan(gw, port, story, columns: list[dict], height_m: float, d
                                 building_material: str | None = None) -> dict:
     if not columns or len(columns) > MAX_ITEMS:
         raise PreviewInputError(f"Give 1 to {MAX_ITEMS} columns.")
-    if height_m <= 0:
-        raise PreviewInputError("height_m must be > 0.")
+    _number(height_m, "height_m", positive=True)
+    for key, value in (("dx_m", dx_m), ("dy_m", dy_m)):
+        _number(value, key)
     if not building_material and not favorite_name:
         raise PreviewInputError("Name a building_material (from list_building_materials) or a Column favorite. Without "
                                    "one the column takes the tool default, and a profile there ignores width and depth.")
     mat = _material(gw, port, building_material)
     idx, lvl, name = _story_level(gw, port, story)
     plan = []
-    for c in columns:
-        if not (c.get("width") and c.get("depth")):
-            raise PreviewInputError("Every column needs width and depth (metres).")
+    for n, c in enumerate(columns, start=1):
+        for key in ("x", "y", "width", "depth", "angle"):
+            _number(c.get(key, 0.0 if key == "angle" else None),
+                    f"Column {n} ({c.get('label') or c.get('id') or 'no mark'}): {key}", positive=key in ("width", "depth"))
         p = _shift(c, dx_m, dy_m)
         plan.append({"x": p["x"], "y": p["y"], "width": c["width"], "depth": c["depth"], "angle": c.get("angle", 0.0),
                      "round": bool(c.get("round")), "id": c.get("label") or c.get("id")})
@@ -456,18 +516,45 @@ def _beam_differences(want: dict, d: dict) -> dict:
             if (got[k] != v if isinstance(v, str) else _differs(got[k], v))}
 
 
+def _beam_name(n: int, beam: dict) -> str:
+    return f"Beam {n} ({beam.get('id') or 'no mark'})"
+
+
 def _beam_section(n: int, beam: dict, batch: dict) -> dict:
     """Width and height of one beam: its own, else the ones of the batch."""
     out = {}
     for key, default in batch.items():
         value = beam.get(key) if beam.get(key) is not None else default
         if value is None:
-            raise PreviewInputError(f"Beam {n} ({beam.get('id') or 'no mark'}) has no {key}, and no {key}_m is given for "
-                                    "the batch.")
-        if value <= 0:
-            raise PreviewInputError(f"Beam {n} ({beam.get('id') or 'no mark'}): {key} must be > 0.")
-        out[key] = value
+            raise PreviewInputError(f"{_beam_name(n, beam)} has no {key}, and no {key}_m is given for the batch.")
+        out[key] = _number(value, f"{_beam_name(n, beam)}: {key}", positive=True)
     return out
+
+
+def _left_out_before(beams: list[dict], plan: list[dict]) -> str | None:
+    """One message about the beams that come from not_built: why they were left out, and the section they get now."""
+    reasons: dict[str, dict] = {}
+    for b, row in zip(beams, plan):
+        if reason := b.get("not_built"):
+            batch = " and ".join(key for key in ("width", "height") if b.get(key) is None)
+            size = f"{row['width']:g} x {row['height']:g} m" + (f", {batch} from the batch" if batch else "")
+            marks, _ = reasons.setdefault(reason, {}).setdefault(size, ({}, []))
+            if mark := b.get("id") or "/".join(b.get("marks") or []):
+                marks[str(mark)] = None
+            reasons[reason][size][1].append(b)
+    if not reasons:
+        return None
+    parts, total = [], 0
+    for reason, sizes in reasons.items():
+        texts = []
+        for size, (marks, rows) in sizes.items():
+            total += len(rows)
+            names = ", ".join(list(marks)[:MAX_MARKS_NAMED]) + (f" and {len(marks) - MAX_MARKS_NAMED} more marks"
+                                                              if len(marks) > MAX_MARKS_NAMED else "")
+            texts.append(f"{len(rows)}{f' ({names})' if names else ''} as {size}")
+        parts.append(f"{reason}: {', '.join(texts)}")
+    return (f"Tell the user first: {total} of these {len(plan)} beams were not built when the drawing was read, and would "
+            f"be created now. {'; '.join(parts)}.")
 
 
 def _count_marks(plan: list[dict]) -> list[dict]:
@@ -484,8 +571,15 @@ def _build_beams_plan(gw, port, story, beams: list[dict], level_m: float, width_
                               building_material: str | None = None) -> dict:
     if not beams or len(beams) > MAX_ITEMS:
         raise PreviewInputError(f"Give 1 to {MAX_ITEMS} beams.")
-    if any(v is not None and v <= 0 for v in (width_m, height_m)):
-        raise PreviewInputError("Beam width and height must be > 0.")
+    for key, value in (("width_m", width_m), ("height_m", height_m)):
+        if value is not None:
+            _number(value, key, positive=True)
+    for key, value in (("level_m", level_m), ("dx_m", dx_m), ("dy_m", dy_m)):
+        _number(value, key)
+    for n, b in enumerate(beams, start=1):
+        for end in ("start", "end"):
+            for axis in ("x", "y"):
+                _number((b.get(end) or {}).get(axis), f"{_beam_name(n, b)}: {end} {axis}")
     batch = {"width": width_m, "height": height_m}
     mat = _material(gw, port, building_material)
     idx, lvl, name = _story_level(gw, port, story)
@@ -515,7 +609,9 @@ def preview_create_beams_impl(gw, port, story, beams: list[dict], level_m: float
             listing["marks_with_several_sizes"] = several
         omitted_note += (" The mark is written as Element ID. Show the user marks: the count and size of every mark"
                          + (", and that marks_with_several_sizes have more than one size." if several else "."))
-    return plan | listing | {"plan_token": token, "note": plan["note"] + omitted_note + SINGLE_USE_NOTE}
+    warning = _left_out_before(beams, plan["plan"])
+    return ({"warning": warning} if warning else {}) | plan | listing | {
+        "plan_token": token, "note": plan["note"] + omitted_note + SINGLE_USE_NOTE}
 
 
 def apply_create_beams_impl(gw, port, plan_token_: str) -> dict:
@@ -586,16 +682,17 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                        double_line: bool = False, min_width_m: float = 0.1, max_width_m: float = 2.5,
                        min_overlap_m: float = 0.3, parallel_tolerance_deg: float = 0.5,
                        text_layer_x: str | None = None, text_layer_y: str | None = None,
-                       size_table: list[dict] | None = None) -> dict:
+                       size_table: list[dict] | None = None, skip_beams: int = 0) -> dict:
         """Beam axes from a DXF layer (lines and polyline segments) in metres. Reads the file only.
 
         double_line=true: beams are drawn as two parallel lines; returns centreline and width of each pair, and lists
         what is no clear pair in not_built. Without it every line is one beam, with a warning if pairs are likely.
         text_layer_x / text_layer_y: layers with the marks of X and Y beams (the same name twice if they share one).
         size_table: rows of mark, width_m, height_m given by the user; marks are case-sensitive and "其餘 b開頭" covers
-        the other marks that begin with b. Beams without one clear mark and size are listed in not_built."""
+        the other marks that begin with b. Beams without one clear mark and size are listed in not_built.
+        At most 2000 beams are returned; warning says how many are left and which skip_beams reads them."""
         return read_dxf_beams_impl(path, layer, unit_scale, min_length_m, double_line, min_width_m, max_width_m,
-                                   min_overlap_m, parallel_tolerance_deg, text_layer_x, text_layer_y, size_table)
+                                   min_overlap_m, parallel_tolerance_deg, text_layer_x, text_layer_y, size_table, skip_beams)
 
     def preview_create_columns(port: int, story: str, columns: list[dict], height_m: float, dx_m: float = 0.0,
                                dy_m: float = 0.0, favorite_name: str | None = None,

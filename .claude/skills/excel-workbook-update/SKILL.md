@@ -20,5 +20,5 @@ Method: `domain/excel-workbook-update-archicad.md`. Reply style: `domain/reply-s
 2. Inspect the workbook locally: sheet, header row, column addresses, formula columns.
 3. Match model records to rows; list unmatched records and rows instead of guessing; ask open mapping questions once.
 4. Dry-run: file, sheet, old → new per cell (identical ones grouped), formulas in full, unmatched and unread items; never touch formula cells.
-5. After confirmation: back up with a timestamp, write values, mark changed cells, save.
+5. After confirmation: back up with a timestamp, write values only (give the formulas separately), mark changed cells, save. Never add or delete rows; list extra and missing items.
 6. Reopen and read back the written cells and subtotals; report differences and the backup file.
