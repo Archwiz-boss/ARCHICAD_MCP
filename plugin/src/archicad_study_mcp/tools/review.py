@@ -131,7 +131,8 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
     kw = list(exclude_zone_keywords or [])
     per_zone: dict[str, list[dict]] = defaultdict(list)
     interior, no_zone, same_zone = 0, 0, []
-    outdoor_only, used_outdoor = [], {}
+    outdoor_only, used_outdoor, unrelated = [], {}, []
+    zoned_walls = {same(ac.guid_of(wp)) for rel in zrel.values() for wp in (rel or {}).get("wallParts") or []}
     for oid, o in openings.items():
         rel = orel.get(oid) or {}
         sides = [same(s) for s in ((rel.get("fromRoom") or {}).get("guid"), (rel.get("toRoom") or {}).get("guid")) if s]
@@ -140,6 +141,8 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
             len(sides_of[owner]) == 1 and None not in sides_of[owner]))
         if not sides:
             no_zone += 1
+            if owner in zoned_walls:
+                unrelated.append({"guid": oid, "type": o["type"], "id": o["id"], "libpart": o["libpart"]})
             continue
         rooms = [s for s in sides if s not in outdoor]
         beyond = next((outdoor[s] for s in sides if s in outdoor), None)
@@ -251,6 +254,12 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         balcony_warnings.append("Some openings in outdoor_only_openings are related to outdoor zones only although "
                                 "there is a room along their wall. Check whether they belong to a room; they are "
                                 "not counted.")
+    unrelated_note = (f"{len(unrelated)} openings have no zone on either side although their wall has zone records, so "
+                      "their relations may be missing. They are not counted; check them "
+                      "(unrelated_openings_on_zone_walls).")
+    # Without outdoor zones the old fields stay as they were; the field below then carries the reminder.
+    if unrelated and outdoor:
+        balcony_warnings.append(unrelated_note)
     result = {
         "story": {"index": idx, "name": st.get("name")},
         "status": STATUS,
@@ -279,6 +288,8 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                  "(home story level + bottom offset, converted to this story) + sill height. "
                  "Curtain wall panels and skylights are not included."),
     }
+    if unrelated:
+        result["unrelated_openings_on_zone_walls"] = same_zone_report(unrelated, unrelated_note)
     if outdoor:
         result["note"] += (" Zones in outdoor_zones are treated as outdoors, by their number or name only. Balcony "
                            "depth is not measured.")

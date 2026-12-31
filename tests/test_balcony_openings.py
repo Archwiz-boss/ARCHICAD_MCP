@@ -265,3 +265,27 @@ def test_room_to_room_door_stays_interior_when_the_other_wall_part_is_missing():
     p = corridor_plan()
     p.opening(22, 1, "THROUGH", ROOM, ROOM2, etype="Door")
     assert "THROUGH" not in ids(numbered(p.run())["101"])
+
+
+def test_openings_without_any_zone_on_a_zone_wall_are_listed_with_one_reminder():
+    p = balcony_plan()
+    p.opening(22, 1, "LOST", etype="Door")
+    p.opening(23, 1, "LOST2")
+    p.wall(2, (0, 20), (10, 20))
+    p.opening(24, 2, "FREE")               # its wall bounds no zone
+    out = p.run()
+    listed = out["unrelated_openings_on_zone_walls"]
+    assert listed["count"] == 2 and {(o["guid"], o["id"]) for o in listed["openings"]} == {
+        (g(22), "LOST"), (g(23), "LOST2")}
+    reminders = [w for w in out["warnings"] if "unrelated_openings_on_zone_walls" in w]
+    assert len(reminders) == 1 and reminders[0].startswith("2 openings")
+    assert out["openings_without_zone"] == 3
+
+
+def test_the_list_of_unrelated_openings_leaves_old_warnings_alone_without_outdoor_zones():
+    p = balcony_plan()
+    p.opening(22, 1, "LOST")
+    out = p.run(outdoor_zone_keywords=[])
+    assert out["unrelated_openings_on_zone_walls"]["count"] == 1
+    assert not any("unrelated_openings_on_zone_walls" in w for w in out["warnings"])
+    assert "unrelated_openings_on_zone_walls" not in balcony_plan().run()
