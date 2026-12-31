@@ -12,7 +12,7 @@ description: Checks only duplicate Archicad door/window marks and conflicting Zo
 
 # Model consistency checks (Archicad, batch 1)
 
-Method: `domain/model-consistency-archicad.md`. Reply style: `CLAUDE.md` section Reply style.
+Method: `domain/model-consistency-archicad.md`. Read `domain/reply-style-archicad.md` for the reply style.
 
 ## Steps
 

@@ -12,7 +12,7 @@ description: Gathers exterior opening area in a band below Archicad zone tops; p
 
 # Smoke exhaust review data (Archicad)
 
-Method: `domain/exterior-openings-review-archicad.md`, section 高度帶. Reply style: `CLAUDE.md` section Reply style.
+Method: `domain/exterior-openings-review-archicad.md`, section 高度帶. Read `domain/reply-style-archicad.md` for the reply style.
 
 ## Steps
 

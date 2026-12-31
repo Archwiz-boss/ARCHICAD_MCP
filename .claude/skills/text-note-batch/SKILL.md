@@ -12,7 +12,7 @@ description: Edits or moves Archicad texts, also on named layouts or worksheets.
 
 # Batch text edit (Archicad)
 
-Method: `domain/text-batch-edit-archicad.md`. Read it first. Reply style: `CLAUDE.md` section Reply style.
+Method: `domain/text-batch-edit-archicad.md`. Read it first. Read `domain/reply-style-archicad.md` for the reply style.
 
 Model texts are the default. Use the section "Layouts and worksheets" only when the user names the pages.
 

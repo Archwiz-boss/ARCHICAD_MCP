@@ -12,7 +12,7 @@ description: Creates Archicad columns from a DXF layer (save DWG as DXF). Writes
 
 # DXF column import (Archicad)
 
-Method: `domain/dxf-column-beam-import-archicad.md`. To compare a new drawing revision with an existing model, read `domain/structural-dxf-compare-archicad.md`. Reply style: `CLAUDE.md` section Reply style.
+Method: `domain/dxf-column-beam-import-archicad.md`. To compare a new drawing revision with an existing model, read `domain/structural-dxf-compare-archicad.md`. Read `domain/reply-style-archicad.md` for the reply style.
 
 ## Steps
 

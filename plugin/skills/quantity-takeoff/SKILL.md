@@ -12,7 +12,7 @@ description: Computes Archicad zone-based baseboard, wall finish, room table and
 
 # Zone-based quantity takeoff (Archicad)
 
-Method: `references/zone-takeoff-archicad.md`. Reply style: `CLAUDE.md` section Reply style.
+Method: `references/zone-takeoff-archicad.md`. Read `references/reply-style-archicad.md` for the reply style.
 
 ## Steps
 

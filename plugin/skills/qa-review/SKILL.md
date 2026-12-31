@@ -12,7 +12,7 @@ description: Reviews an Archicad model (overview plus user-picked checks) and li
 
 # Model QA review (Archicad)
 
-Method: `references/model-qa-archicad.md`. Reply style: `CLAUDE.md` section Reply style.
+Method: `references/model-qa-archicad.md`. Read `references/reply-style-archicad.md` for the reply style.
 
 ## Steps
 

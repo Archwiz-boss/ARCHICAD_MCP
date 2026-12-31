@@ -15,7 +15,7 @@ description: Gathers Archicad daylight and floor area data for Taiwan code; pend
 
 # Building compliance review data (Archicad)
 
-Methods: `references/exterior-openings-review-archicad.md`; zone area limits in `references/archicad-terminology-map.md` section 4; floor area in `references/floor-area-review-archicad.md`; stairs in `references/stair-review-archicad.md`. Look up article numbers in `references/building-code-lookup-tw.md`; never quote code values from memory. Reply style: `CLAUDE.md` section Reply style.
+Methods: `references/exterior-openings-review-archicad.md`; zone area limits in `references/archicad-terminology-map.md` section 4; floor area in `references/floor-area-review-archicad.md`; stairs in `references/stair-review-archicad.md`. Look up article numbers in `references/building-code-lookup-tw.md`; never quote code values from memory. Read `references/reply-style-archicad.md` for the reply style.
 
 ## Daylight (採光)
 
