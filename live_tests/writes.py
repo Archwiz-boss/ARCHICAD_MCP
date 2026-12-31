@@ -10,7 +10,7 @@ from typing import Callable
 
 from .reader import MissingFixture, Reader
 from .safety import Approval
-from .scenarios import STORY, STORY_2, STORY_4, ZONE
+from .scenarios import STORY, STORY_2, STORY_3, STORY_4, ZONE
 
 UNDO_ONE = "在 Archicad 按一次復原（Ctrl+Z）。"
 
@@ -546,6 +546,60 @@ def prepare_wall_dimensions(read: Reader) -> Plan:
         lambda p: same_ids(guids(p, "plan", key="wall_guid"), [wall]))
 
 
+def room_dimension_state(read: Reader, ids: list[str]):
+    """The dimensions attached to exactly these two elements: value, and where the two ends are, west first."""
+    def state():
+        dims = [guid for guid, _ in read.elements("Dimension", ["type"])]
+        rows = read.tapir("GetDimensionData", {"elements": [element(g) for g in dims]})["dimensionsData"] if dims else []
+        found = []
+        for points in (row.get("witnessPoints") or [] for row in rows):
+            if same_ids(sorted(str(p.get("baseElementId", {}).get("guid")).lower() for p in points),
+                        sorted(i.lower() for i in ids)):
+                found.append({"value_m": points[1]["dimensionValue"],
+                              "ends_x": sorted(p["coordinate"]["x"] for p in points)})
+        return {"dimensions": found}
+    return state
+
+
+def room_dimension_plan(read: Reader, zone: str, story: str, ends: list[str], reference, witness_points) -> Plan:
+    index = read.story(story)[0]
+    return Plan(
+        {"story": story, "face": "finish", "zone_guids": [zone]}, room_dimension_state(read, ends),
+        [switch_story(index), Approval("CreateAssociativeDimensions", {"dimensionsData": [
+            {"referencePoint": reference, "direction": xy(1.0, 0.0), "floorIndex": index,
+             "witnessPoints": witness_points}]})],
+        lambda p: len(p["plan"]) == 1 and same_ids([p["plan"][0][k]["guid"] for k in ("from", "to")], ends))
+
+
+def prepare_room_dimensions(read: Reader) -> Plan:
+    zones = [guid for guid, row in read.elements("Zone") if row["details"].get("name") == "MCP-LIVE-WALK"]
+    require(len(zones) == 1, "需要唯一的 Zone MCP-LIVE-WALK。")
+    walls = [straight_wall(read, name, STORY_3, (x, 0), (x, 4)) for name, x in (("MCP-LIVE-WW", -0.2),
+                                                                                ("MCP-LIVE-WE", 10.2))]
+    points = []
+    for wall in walls:
+        # The reference line is on the far side of the wall, so the room sees the other face: 20 is taken to be the
+        # inside, 10 the outside. This assumption is what the case checks.
+        where = read.detail(wall)["details"].get("referenceLineLocation")
+        require(where in ("Outside", "Inside"), "MCP-LIVE-WW、MCP-LIVE-WE 的參考線要在外側面或內側面上。")
+        points.append(element(wall) | {"line": True, "inIndex": 20 if where == "Outside" else 10})
+    return room_dimension_plan(read, zones[0], STORY_3, walls, xy(5.0, 1.5), points)
+
+
+def prepare_room_dimensions_columns(read: Reader) -> Plan:
+    zone, _ = read.one("Zone", "MCP-LIVE-ZB")
+    columns, points = [], []
+    for name, corner in (("MCP-LIVE-RC1", (5.4, 7.3)), ("MCP-LIVE-RC2", (8.6, 7.3))):
+        guid, _ = read.one("Column", name)
+        snaps = read.tapir("GetSnapPointsOfElements", {"elements": [element(guid)]})["snapPointsOfElements"][0]
+        at = [s["inIndex"] for s in snaps.get("snapPoints") or []
+              if abs(s["coordinate"]["x"] - corner[0]) <= 0.001 and abs(s["coordinate"]["y"] - corner[1]) <= 0.001]
+        require(at, f"{name} 在 {corner} 沒有鎖點，請核對柱的位置與尺寸。")
+        columns.append(guid)
+        points.append(element(guid) | {"line": False, "inIndex": at[0]})
+    return room_dimension_plan(read, zone, STORY_2, columns, xy(7.0, 7.0), points)
+
+
 # -- creation --------------------------------------------------------------
 
 MATERIAL = "MCP-LIVE-MATERIAL"
@@ -968,6 +1022,32 @@ WRITE_CASES = (
                      "skipped": [], "unreadable": 0},
          "before": {"values": []}, "after": {"values": [0.2]}},
         prepare_wall_dimensions, tolerance=0.00001),
+    WriteCase(
+        "apply_room_clear_dimensions", "Zone 301 在兩道牆的內面之間標一道淨寬",
+        "MCP-LIVE-03 有 Zone 301 (0,0)–(10,4) 與牆 MCP-LIVE-WW、MCP-LIVE-WE，都是單一材料直立直牆，厚 0.2、高 3 m，"
+        "參考線在 x = -0.2 與 10.2 的那一面；兩道牆之間還沒有標註，南北兩側沒有牆。",
+        {"story": STORY_3, "face": "finish", "zone_guids": ["MCP-LIVE-WALK"]},
+        "Zone 中心 (5, 2)，標註線在旁邊 0.5 m，經過 (5, 1.5)。兩道牆的內面在 x = -0.2 + 0.2 = 0 與 10.2 - 0.2 = 10，"
+        "淨寬 10.0。若面的編號 10、20 對調，會量到 10.4；若接到核心，單一材料牆讀回一樣，這個案例分不出來。"
+        "南北沒有牆，另一個方向略過。讀回用 GetDimensionData 的值與兩端座標。",
+        UNDO_ONE,
+        {"preview": {"face": "finish", "plan": [{"direction_name": "X", "clear_m": 10.0, "zone_m": 10.0,
+                                                 "reference_point": xy(5.0, 1.5), "direction": xy(1.0, 0.0)}],
+                     "summary": {"zones": 1, "dimensions": 1, "zones_partly": 1}, "skipped": [{"direction": "Y"}]},
+         "before": {"dimensions": []}, "after": {"dimensions": [{"value_m": 10.0, "ends_x": [0.0, 10.0]}]}},
+        prepare_room_dimensions, tolerance=0.00001, stale=True),
+    WriteCase(
+        "apply_room_clear_dimensions", "Zone ZB 在兩支柱的面之間標一道淨寬",
+        "MCP-LIVE-02 的 Zone ZB (5,6)–(9,9) 內有矩形柱 MCP-LIVE-RC1 中心 (5.2, 7.5)、MCP-LIVE-RC2 中心 (8.8, 7.5)，"
+        "都是 0.4 × 0.4、高 3 m、不旋轉、沒有飾面；兩支柱之間還沒有標註。",
+        {"story": STORY_2, "face": "finish", "zone_guids": ["MCP-LIVE-ZB"]},
+        "Zone 中心 (7, 7.5)，標註線經過 (7, 7)。柱面在 x = 5.2 + 0.2 = 5.4 與 8.8 - 0.2 = 8.6，淨寬 3.2；Zone 本身寬 4。"
+        "接在兩支柱靠標註線的角 (5.4, 7.3)、(8.6, 7.3) 的鎖點。這是標註能不能接上柱角的確認。",
+        UNDO_ONE,
+        {"preview": {"plan": [{"direction_name": "X", "clear_m": 3.2, "zone_m": 4.0, "reference_point": xy(7.0, 7.0),
+                               "direction": xy(1.0, 0.0)}], "skipped": [{"direction": "Y"}]},
+         "before": {"dimensions": []}, "after": {"dimensions": [{"value_m": 3.2, "ends_x": [5.4, 8.6]}]}},
+        prepare_room_dimensions_columns, tolerance=0.00001, stale=True, case_id="apply_room_clear_dimensions_columns"),
     WriteCase(
         "apply_create_columns", "MCP-LIVE-04 建一支柱 MCP-LIVE-C1",
         "MCP-LIVE-04 為 index 3、標高 9 m；建材 MCP-LIVE-MATERIAL 存在；沒有 Element ID 為 MCP-LIVE-C1 的柱。",

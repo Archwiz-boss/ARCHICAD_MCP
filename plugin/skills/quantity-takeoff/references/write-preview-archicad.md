@@ -18,7 +18,7 @@ metadata:
   updated: "2026-12-31"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
-  related: [guarded-batch-write-archicad.md, zone-numbering.md, zone-height-batch-archicad.md, text-batch-edit-archicad.md, green-material-properties-archicad.md, wall-thickness-dimension-archicad.md, grid-setout-archicad.md, dxf-column-beam-import-archicad.md, facade-panels-archicad.md, drawing-placement-archicad.md, beam-slab-alignment-archicad.md, curtain-wall-pattern-archicad.md, finish-code-governance-archicad.md, layer-visibility-archicad.md, table-worksheet-archicad.md, wall-section-batch-archicad.md]
+  related: [guarded-batch-write-archicad.md, zone-numbering.md, zone-height-batch-archicad.md, text-batch-edit-archicad.md, green-material-properties-archicad.md, wall-thickness-dimension-archicad.md, room-clear-dimension-archicad.md, grid-setout-archicad.md, dxf-column-beam-import-archicad.md, facade-panels-archicad.md, drawing-placement-archicad.md, beam-slab-alignment-archicad.md, curtain-wall-pattern-archicad.md, finish-code-governance-archicad.md, layer-visibility-archicad.md, table-worksheet-archicad.md, wall-section-batch-archicad.md]
   tags: [寫入, 預覽, plan_token, 憑證, 確認, 中斷, 重複]
 ---
 
@@ -102,7 +102,7 @@ metadata:
 
 ## 重複套用不會被擋
 
-適用還沒有檢查重複的寫入工具：建柱、建梁、牆厚標註、批次寫入的建立指令。視圖放上圖紙不檢查同一視圖是否已經放過，但新加的圖面擋到要用的格子時會拒絕，規則寫在它自己的條目「視圖放上圖紙與排列（Archicad）」。
+適用還沒有檢查重複的寫入工具：建柱、建梁、牆厚標註、批次寫入的建立指令。視圖放上圖紙不檢查同一視圖是否已經放過，但新加的圖面擋到要用的格子時會拒絕，規則寫在它自己的條目「視圖放上圖紙與排列（Archicad）」。房間淨寬標註也是例外：同樣兩個面之間已有相同的標註時會拒絕（只有離線測試），沒有接在牆柱上的標註只能用位置與數值比對。
 
 - 預覽之後、套用之前，若有人在相同位置或同一道牆加入了同樣的東西，工具仍會照預覽套用而不會拒絕，結果會多出重複或重疊的元素。對同一目標預覽兩次並各自套用一次也一樣。
 - **操作提醒**：套用前先告知使用者這項限制；套用後請使用者檢查模型，並說明不要的結果可在 Archicad 用復原退回（分批寫入的工具超過一批時要按多次復原，見上面的「分批寫入與復原」）。
