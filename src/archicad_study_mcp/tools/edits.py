@@ -133,9 +133,9 @@ def apply_zone_heights_impl(gw, port, plan_token_: str) -> dict:
 
 def build_text_plan(gw: ArchicadGateway, port: int, search: str, replace: str | None = None,
                     move_dx_m: float = 0.0, move_dy_m: float = 0.0, story: str | int | None = None,
-                    case_sensitive: bool = False, paragraphs: list | None = None) -> dict:
-    """paragraphs, if given, receives the paragraph count of every text whose content is replaced. It stays out of the
-    plan, so the plan_token does not depend on it."""
+                    case_sensitive: bool = False, paragraphs: list | None = None,
+                    unreadable_memos: list | None = None) -> dict:
+    """Collect paragraph counts and unreadable memo GUIDs for reporting outside the write plan."""
     if not search:
         raise ac.ArchicadDataError("Give the text to search for.")
     if replace is None and not move_dx_m and not move_dy_m:
@@ -164,6 +164,11 @@ def build_text_plan(gw: ArchicadGateway, port: int, search: str, replace: str | 
         if text is None:
             skipped.append({"guid": gid, "reason": "text unreadable"})
             continue
+        # Report Tapir's explicit memo-failure shape. Model reads may also omit paragraph metadata.
+        count = d.get("paragraphCount")
+        if (unreadable_memos is not None and text == "" and type(count) in (int, float) and count == 0
+                and "rawText" not in d and "runs" not in d):
+            unreadable_memos.append(gid)
         if needle not in (text if case_sensitive else text.lower()):
             continue
         item = {"guid": gid, "old_text": text, "old_position": d.get("position")}
@@ -212,6 +217,17 @@ def _format_loss_note(paragraphs: list) -> str:
             "live Archicad. Tell the user before they confirm.")
 
 
+def _report_unreadable_model_memos(result: dict, guids: list[str]) -> dict:
+    if not guids:
+        return result
+    return result | {
+        "unreadable_match_unknown": len(guids),
+        "skipped": result["skipped"] + [{"guid": guid, "reason": "text unreadable", "match_unknown": True} for guid in guids],
+        "note": result["note"] + (f" The content of {len(guids)} model texts could not be read, so it is not known whether "
+                                  "they contain the search text. The user has to look at them in Archicad."),
+    }
+
+
 def _preview_page_texts(gw, port, search, replace, move_dx_m, move_dy_m, story, case_sensitive, layouts,
                         worksheets) -> dict:
     from archicad_study_mcp.tools import page_texts  # it needs sheets, which imports this module
@@ -234,14 +250,14 @@ def preview_text_edits_impl(gw, port, search, replace=None, move_dx_m=0.0, move_
                                    worksheets)
     project = project_identity(gw, port)
     inputs = (search, replace, move_dx_m, move_dy_m, story, case_sensitive)
-    paragraphs = []
-    p = build_text_plan(gw, port, *inputs, paragraphs=paragraphs)
+    paragraphs, unreadable_memos = [], []
+    p = build_text_plan(gw, port, *inputs, paragraphs=paragraphs, unreadable_memos=unreadable_memos)
     token = issue_preview(gw, port, project, "text_edits", inputs, p)
-    return p | {"plan_token": token, "preview_only": True,
+    return _report_unreadable_model_memos(p | {"plan_token": token, "preview_only": True,
                 "note": ("Computed from a read of the model (ModifyTexts has no dryRun); nothing changed. Covers "
                          f"{p['scope']}, read with the {p['window']} window in front; not layouts, worksheets, other "
                          "windows or labels. Tell the user this scope and confirm with them before applying.")
-                + (_format_loss_note(paragraphs) if replace is not None else "") + SINGLE_USE_NOTE}
+                + (_format_loss_note(paragraphs) if replace is not None else "") + SINGLE_USE_NOTE}, unreadable_memos)
 
 
 def apply_text_edits_impl(gw, port, plan_token_: str) -> dict:
@@ -250,7 +266,8 @@ def apply_text_edits_impl(gw, port, plan_token_: str) -> dict:
     with apply_preview(gw, port, plan_token_, "text_edits") as run:
         if "pages" in run.previewed():
             return page_texts.apply(run, gw, port)
-        p = build_text_plan(gw, port, *run.inputs)
+        unreadable_memos = []
+        p = build_text_plan(gw, port, *run.inputs, unreadable_memos=unreadable_memos)
         run.consume(p, writes=len(p["plan"]))
         failed, wrote = [], []
         for part in ac.chunks(p["plan"], WRITE_BATCH):
@@ -283,10 +300,10 @@ def apply_text_edits_impl(gw, port, plan_token_: str) -> dict:
             if bad:
                 mismatched.append({"guid": r["guid"], "fields": bad, "read_back": {"text": d.get("text"),
                                                                                   "position": d.get("position")}})
-        return with_preview_result({
+        return with_preview_result(_report_unreadable_model_memos({
             "attempted": len(ids), "write_failed": failed, "read_back_ok": len(ids) - len(mismatched),
             "read_back_mismatch": mismatched, "skipped": p["skipped"], "success": not failed and not mismatched,
-            "note": undo_note(wrote, WRITE_BATCH, "texts")})
+            "note": undo_note(wrote, WRITE_BATCH, "texts")}, unreadable_memos))
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:

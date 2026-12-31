@@ -73,6 +73,20 @@ def assert_nothing_written(m):
 
 # ---------------------------------------------------------------- without layouts and worksheets
 
+@pytest.mark.parametrize("replace", ["new", None], ids=["replace", "move"])
+def test_model_reports_unreadable_memos_without_changing_writes(m, replace):
+    m.add_text(2, None)
+    m.add_text(3, None, "")
+    m.elements[g(2)]["text_memo_unreadable"] = True
+    out = preview(m, layouts=None, replace=replace, move_dx_m=0.01 if replace is None else 0)
+    assert planned(out) == [g(1)]
+    for result in (out, apply(m, out)):
+        assert result["unreadable_match_unknown"] == 1
+        assert result["skipped"] == [{"guid": g(2), "reason": "text unreadable", "match_unknown": True}]
+        assert "look at them in Archicad" in result["note"]
+    assert [item["elementId"]["guid"] for call in m.named("ModifyTexts") for item in call["textsWithDetails"]] == [g(1)]
+
+
 def test_without_pages_only_model_texts_and_the_old_command(m):
     real = m._t_GetElementsByType
     m._t_GetElementsByType = lambda p: {"elements": [r for r in real(p)["elements"]
