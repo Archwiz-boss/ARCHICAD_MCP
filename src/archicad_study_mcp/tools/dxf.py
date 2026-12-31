@@ -186,6 +186,20 @@ def _listed(not_built: dict[str, list[dict]]) -> list[dict]:
             for reason, rows in sorted(not_built.items(), key=lambda r: -len(r[1]))]
 
 
+def _double_line_warning(entities, sc: float) -> str | None:
+    found = beam_lines.find_double_lines(_straight_segments(entities, sc)[0])
+    pairs = found["beams"] + [r for reason in (beam_lines.WALL_CORNER, beam_lines.SMALL_RECTANGLE)
+                              for r in found["not_built"].get(reason, [])]
+    unclear = len(found["not_built"].get(beam_lines.SEVERAL_PARTNERS, []))
+    if not pairs and not unclear:
+        return None
+    widths = sorted(r["width"] for r in pairs)
+    apart = f" {widths[0]:g} to {widths[-1]:g} m apart" if widths else ""
+    return (f"This layer looks like beams drawn as two lines: {len(pairs)} pairs of parallel lines{apart}, and {unclear} "
+            "more lines with several possible partners. Read as single lines, one such beam becomes two. Ask the user, "
+            "then read again with double_line=true.")
+
+
 def read_dxf_beams_impl(path: str, layer: str, unit_scale: float | None = None, min_length_m: float = 0.3,
                         double_line: bool = False, min_width_m: float = beam_lines.MIN_WIDTH_M,
                         max_width_m: float = beam_lines.MAX_WIDTH_M, min_overlap_m: float = beam_lines.MIN_OVERLAP_M,
@@ -213,10 +227,11 @@ def read_dxf_beams_impl(path: str, layer: str, unit_scale: float | None = None, 
             if math.hypot(x1 - x0, y1 - y0) * sc >= min_length_m:
                 segs.append({"start": {"x": round(x0 * sc, 6), "y": round(y0 * sc, 6)},
                              "end": {"x": round(x1 * sc, 6), "y": round(y1 * sc, 6)}})
+    warning = _double_line_warning(entities, sc)
     return {"layer": layer, "metres_per_unit": sc, "beams": segs[:MAX_ITEMS], "count": len(segs),
             "skipped_entities": dict(skipped),
             "note": "Single lines are read as beam axes. Double-line beam outlines need their centrelines drawn first."
-            }
+            } | ({"warning": warning} if warning else {})
 
 
 def _read_double_lines(entities, layer, sc, min_length_m, min_width_m, max_width_m, min_overlap_m, tolerance) -> dict:
@@ -473,7 +488,7 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         """Beam axes from a DXF layer (lines and polyline segments) in metres. Reads the file only.
 
         double_line=true: beams are drawn as two parallel lines; returns centreline and width of each pair, and lists
-        what is no clear pair in not_built. Without it every line is one beam."""
+        what is no clear pair in not_built. Without it every line is one beam, with a warning if pairs are likely."""
         return read_dxf_beams_impl(path, layer, unit_scale, min_length_m, double_line, min_width_m, max_width_m,
                                    min_overlap_m, parallel_tolerance_deg)
 

@@ -259,3 +259,14 @@ def test_single_lines_read_as_before(read):
         "beams": [{"start": {"x": 0.0, "y": 0.0}, "end": {"x": 6.0, "y": 0.0}},
                   {"start": {"x": 0.0, "y": 4.0}, "end": {"x": 6.0, "y": 4.0}}],
         "note": "Single lines are read as beam axes. Double-line beam outlines need their centrelines drawn first."}
+
+
+def test_single_lines_warn_when_they_look_double(read):
+    out = read(Drawing().beam(0, 0, 6000, 300).beam(0, 4000, 6000, 4400), double_line=False)
+    assert out["count"] == 4 and "2 pairs of parallel lines 0.3 to 0.4 m apart" in out["warning"]
+    assert "double_line=true" in out["warning"]
+
+
+def test_the_warning_counts_lines_with_several_partners(read):
+    out = read(Drawing().beam(0, 0, 6000, 300).line((0, 600), (6000, 600)), double_line=False)
+    assert "0 pairs" in out["warning"] and "3 more lines" in out["warning"]
