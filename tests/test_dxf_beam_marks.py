@@ -110,9 +110,9 @@ def test_horizontal_marks_beside_a_y_beam_are_not_guessed(read):
     assert out["unused_marks"] == [{"mark": "B2", "x": 3.4, "y": 1.5, "reason": "a beam of another direction is nearer"}]
 
 
-@pytest.mark.parametrize("y, ready", [(2640, 1), (2660, 0)])
+@pytest.mark.parametrize("y, ready", [(1640, 1), (1660, 0)])
 def test_the_reach_of_an_x_beam(read, y, ready):
-    """2.5 m from the middle of the beam, which is at y = 150."""
+    """1.5 m from the axis, which is at y = 150."""
     out = read(Drawing().beam(0, 0, 6000, 300).text("B1", (3000, y)))
     assert out["count"] == ready and out["unused_mark_count"] == 1 - ready
 
@@ -183,3 +183,19 @@ def test_a_mark_the_table_names_counts_whatever_it_looks_like(read):
 def test_a_table_with_errors_is_refused(read, rows, message):
     with pytest.raises(ArchicadDataError, match=message):
         read(frame().text("B1", (2800, 400)), size_table=rows)
+
+
+@pytest.mark.parametrize("x", [100, 12000, 21400])
+def test_a_mark_anywhere_along_a_long_beam(read, x):
+    out = read(Drawing().beam(0, 0, 24000, 300).text("B1", (x, 400)))
+    assert got(out) == [("B1", 0.3, 0.6)]
+
+
+def test_a_mark_between_the_end_of_a_long_beam_and_a_short_one(read):
+    """The middle of the long beam is far away, its axis is as near as that of the short beam."""
+    d = Drawing().beam(0, -150, 24000, 150).beam(19000, 500, 24000, 800)
+    out = read(d.text("B1", (21400, 300)), max_width_m=0.32)
+    assert out["beams"] == [] and left(out) == {bl.UNSURE_MARK: 2}
+    near_long = Drawing().beam(0, -150, 24000, 150).beam(19000, 500, 24000, 800).text("B1", (21400, 100))
+    out = read(near_long, max_width_m=0.32)
+    assert [(b["id"], b["end"]["y"]) for b in out["beams"]] == [("B1", 0.0)] and left(out) == {bl.NO_MARK: 1}

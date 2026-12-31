@@ -18,8 +18,8 @@ JOIN_M = 0.001  # touching pieces of one line, and equal distances
 AXIS_DEG = 15.0  # a beam within this of the X or Y axis is an X or Y beam
 COLUMN_MAX_M = 3.0  # the largest column side: a closed rectangle up to this may be a column
 CORNER_COS = 0.05
-MARK_REACH_M = 2.5  # X and Y beams: mark to beam centre
-MARK_REACH_DIAGONAL_M = 0.5  # other beams: mark to axis, plus half the width
+MARK_REACH_M = 1.5  # X and Y beams: mark to axis
+MARK_REACH_DIAGONAL_M = 0.5  # other beams: the same, plus half the width
 UNSURE_RATIO = 2.0  # a beam up to this many times as far as the nearest may be meant too
 WIDTH_TOL_M = 0.005  # set by the project owner; upstream uses 6 mm
 EPS = 1e-6
@@ -517,11 +517,11 @@ def assign_marks(beams, texts, table) -> dict:
     sure, maybe = defaultdict(set), defaultdict(set)
     unused, unsure, ignored = [], [], Counter()
 
-    def in_reach(n, pt, distance):
+    def in_reach(n, distance):
+        """Distances are to the axis, not to its middle: a mark may stand anywhere along a long beam."""
         if kinds[n] == "diagonal":
             return distance < beams[n].get("width", 0.0) / 2 + MARK_REACH_DIAGONAL_M
-        (x0, y0), (x1, y1) = axes[n]
-        return math.dist(pt, ((x0 + x1) / 2, (y0 + y1) / 2)) < MARK_REACH_M
+        return distance < MARK_REACH_M
 
     def beams_for(t, pt) -> tuple[list[int], str | None]:
         """The beams this mark may name, or why there is none."""
@@ -534,12 +534,12 @@ def assign_marks(beams, texts, table) -> dict:
         # Horizontal is also how texts are written that show no direction, so a nearer beam across it leaves it open.
         if t["axes"] == "xy" and fits and _angle_gap(t["angle"], 0.0) <= EPS and near[0][0] < fits[0][0] - JOIN_M:
             return [], "a beam of another direction is nearer"
-        if not fits or not in_reach(fits[0][1], pt, fits[0][0]):
-            fits = [(d, n) for d, n in near if kinds[n] == "diagonal" and in_reach(n, pt, d)]
+        if not fits or not in_reach(fits[0][1], fits[0][0]):
+            fits = [(d, n) for d, n in near if kinds[n] == "diagonal" and in_reach(n, d)]
             if not fits:
                 return [], "no beam of its direction in reach"
         limit = max(UNSURE_RATIO * fits[0][0], fits[0][0] + JOIN_M) + EPS
-        return [n for d, n in fits if d <= limit], None
+        return [n for d, n in fits if d <= limit and in_reach(n, d)], None
 
     for t in texts:
         mark, pt = _mark_of(t["text"], table), (t["x"], t["y"])
