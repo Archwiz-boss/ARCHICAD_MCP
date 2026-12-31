@@ -12,6 +12,7 @@ from typing import Callable
 
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.connection import ArchicadGateway
+from archicad_study_mcp.tools import beam_lines
 from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.write_previews import (
     SINGLE_USE_NOTE, PreviewInputError, apply_preview, issue_preview, project_identity, with_preview_result,
@@ -31,6 +32,7 @@ CORNER_COS = 0.05  # largest cosine of a corner: 2.9 degrees off a right angle
 SAME_POINT_M = 0.0003048  # 0.001 ft: closer points are one point
 SIDE_TOL_M = 0.005  # opposite sides may differ by this
 SHOWN_PLACES = 5
+MAX_LISTED = 200  # rows listed per reason; the count is always complete
 
 
 def _open(path: str):
@@ -159,11 +161,46 @@ def read_dxf_columns_impl(path: str, layer: str, text_layer: str | None = None, 
                     "the drawing. Show the user what was skipped."}
 
 
-def read_dxf_beams_impl(path: str, layer: str, unit_scale: float | None = None, min_length_m: float = 0.3) -> dict:
+def _straight_segments(entities, sc: float) -> tuple[list[tuple], int]:
+    """Every straight piece as (start, end, handle) in metres, with the closing side of closed polylines; arcs counted."""
+    out, arcs = [], 0
+    for e in entities:
+        name, t = getattr(e.dxf, "handle", None), e.dxftype()
+        if t == "LINE":
+            out.append(((e.dxf.start.x * sc, e.dxf.start.y * sc), (e.dxf.end.x * sc, e.dxf.end.y * sc), str(name)))
+        elif t in ("LWPOLYLINE", "POLYLINE"):
+            pts, closed, _ = _outline(e)
+            bulges = ([p[0] for p in e.get_points("b")] if t == "LWPOLYLINE"
+                      else [getattr(v.dxf, "bulge", 0.0) or 0.0 for v in e.vertices])
+            pts = [(x * sc, y * sc) for x, y in pts]
+            for i in range(len(pts) if closed else len(pts) - 1):
+                if abs(bulges[i]) > 1e-9:
+                    arcs += 1
+                else:
+                    out.append((pts[i], pts[(i + 1) % len(pts)], f"{name}#{i + 1}"))
+    return out, arcs
+
+
+def _listed(not_built: dict[str, list[dict]]) -> list[dict]:
+    return [{"reason": reason, "count": len(rows), "rows": rows[:MAX_LISTED], "omitted": max(0, len(rows) - MAX_LISTED)}
+            for reason, rows in sorted(not_built.items(), key=lambda r: -len(r[1]))]
+
+
+def read_dxf_beams_impl(path: str, layer: str, unit_scale: float | None = None, min_length_m: float = 0.3,
+                        double_line: bool = False, min_width_m: float = beam_lines.MIN_WIDTH_M,
+                        max_width_m: float = beam_lines.MAX_WIDTH_M, min_overlap_m: float = beam_lines.MIN_OVERLAP_M,
+                        parallel_tolerance_deg: float = beam_lines.PARALLEL_DEG) -> dict:
+    if not 0 < min_width_m < max_width_m or min_overlap_m <= 0 or not 0 < parallel_tolerance_deg <= 18:
+        raise ac.ArchicadDataError("Give 0 < min_width_m < max_width_m, min_overlap_m > 0 and a "
+                                   "parallel_tolerance_deg above 0 and up to 18.")
     doc, sc0, _ = _open(path)
     sc = _scale(sc0, unit_scale)
+    entities = list(doc.modelspace().query(f'*[layer=="{layer}"]'))
+    if double_line:
+        return _read_double_lines(entities, layer, sc, min_length_m, min_width_m, max_width_m, min_overlap_m,
+                                  parallel_tolerance_deg)
     segs, skipped = [], Counter()
-    for e in doc.modelspace().query(f'*[layer=="{layer}"]'):
+    for e in entities:
         t = e.dxftype()
         if t == "LINE":
             pairs = [((e.dxf.start.x, e.dxf.start.y), (e.dxf.end.x, e.dxf.end.y))]
@@ -178,7 +215,30 @@ def read_dxf_beams_impl(path: str, layer: str, unit_scale: float | None = None, 
                              "end": {"x": round(x1 * sc, 6), "y": round(y1 * sc, 6)}})
     return {"layer": layer, "metres_per_unit": sc, "beams": segs[:MAX_ITEMS], "count": len(segs),
             "skipped_entities": dict(skipped),
-            "note": "Single lines are read as beam axes. Double-line beam outlines need their centrelines drawn first."}
+            "note": "Single lines are read as beam axes. Double-line beam outlines need their centrelines drawn first."
+            }
+
+
+def _read_double_lines(entities, layer, sc, min_length_m, min_width_m, max_width_m, min_overlap_m, tolerance) -> dict:
+    skipped = Counter(e.dxftype() for e in entities if e.dxftype() not in ("LINE", "LWPOLYLINE", "POLYLINE"))
+    segments, arcs = _straight_segments(entities, sc)
+    found = beam_lines.find_double_lines(segments, min_width_m, max_width_m, min_overlap_m, tolerance, min_length_m)
+    beams = found["beams"]
+    return {"layer": layer, "metres_per_unit": sc, "mode": "double_line",
+            "limits": {"min_width_m": min_width_m, "max_width_m": max_width_m, "min_overlap_m": min_overlap_m,
+                       "parallel_tolerance_deg": tolerance},
+            "beams": beams[:MAX_ITEMS], "count": len(beams),
+            "directions": dict(Counter(b["direction"] for b in beams)),
+            "widths": [{"width_m": w, "count": n} for w, n in sorted(Counter(b["width"] for b in beams).items())],
+            "not_built": _listed(found["not_built"]), "one_sided_breaks": found["one_sided_breaks"][:MAX_LISTED],
+            "one_sided_break_count": len(found["one_sided_breaks"]),
+            "skipped_entities": dict(skipped) | ({"polyline arc segments": arcs} if arcs else {}),
+            "note": "Two parallel lines are one beam: its centreline and width; lines holds the DXF handles of both "
+                    "sides. Show the user the widths, every reason in not_built with its count, and one_sided_breaks "
+                    "(one side of a beam is interrupted, the pieces stay separate). Nothing in not_built is a beam "
+                    "until the user confirms it. If lines could pair with more than one line, ask for the widest beam "
+                    "on the drawing and read again with that max_width_m. The limits are recorded by the upstream "
+                    "method and to be checked by the user."}
 
 
 # ---------------------------------------------------------------- creation
@@ -407,9 +467,15 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         columns; skipped_polylines gives reasons and counts. Reads the file only."""
         return read_dxf_columns_impl(path, layer, text_layer, unit_scale, label_radius_m)
 
-    def read_dxf_beams(path: str, layer: str, unit_scale: float | None = None, min_length_m: float = 0.3) -> dict:
-        """Beam axes from a DXF layer (lines and polyline segments) in metres. Reads the file only."""
-        return read_dxf_beams_impl(path, layer, unit_scale, min_length_m)
+    def read_dxf_beams(path: str, layer: str, unit_scale: float | None = None, min_length_m: float = 0.3,
+                       double_line: bool = False, min_width_m: float = 0.1, max_width_m: float = 2.5,
+                       min_overlap_m: float = 0.3, parallel_tolerance_deg: float = 0.5) -> dict:
+        """Beam axes from a DXF layer (lines and polyline segments) in metres. Reads the file only.
+
+        double_line=true: beams are drawn as two parallel lines; returns centreline and width of each pair, and lists
+        what is no clear pair in not_built. Without it every line is one beam."""
+        return read_dxf_beams_impl(path, layer, unit_scale, min_length_m, double_line, min_width_m, max_width_m,
+                                   min_overlap_m, parallel_tolerance_deg)
 
     def preview_create_columns(port: int, story: str, columns: list[dict], height_m: float, dx_m: float = 0.0,
                                dy_m: float = 0.0, favorite_name: str | None = None,
