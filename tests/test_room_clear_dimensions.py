@@ -1,0 +1,415 @@
+"""Clear dimensions of rooms: every room shape, with values worked out by hand from the walls drawn here.
+
+The basic room: Zone 101 from (0, 0) to (4, 3). Structural walls 0.2 m thick stand outside it, thin finish walls 0.02 m
+thick inside it, so the clear size is 4 x 3 to the structure and 3.96 x 2.96 to the finish."""
+
+import math
+
+import pytest
+
+from archicad_study_mcp.archicad.common import ArchicadDataError
+from archicad_study_mcp.tools import room_dimensions as rooms
+from archicad_study_mcp.tools.write_previews import PreviewInputError
+from fake_archicad import FakeArchicad, g
+
+COMMAND = "CreateAssociativeDimensions"
+ZONE = g(1)
+BASE, TILE = 1, 2  # layer indexes
+
+
+def pt(x, y):
+    return {"x": x, "y": y}
+
+
+def add_wall(gw, n, name, beg, end, t, side, ref="Outside", layer=BASE, floor=0, **details):
+    """A wall whose body lies left (+1), right (-1) or on both sides (0) of its reference line."""
+    ln = math.dist(beg, end)
+    nx, ny = -(end[1] - beg[1]) / ln, (end[0] - beg[0]) / ln
+    at = {off: (beg[0] + nx * off, beg[1] + ny * off) for off in ((-t / 2, t / 2) if side == 0 else (0.0, side * t))}
+    off = sorted(at)  # right face, left face
+    outside = {"Outside": 0.0, "Inside": side * t}.get(ref, off[0] if details.get("flipped") else off[1])
+    gw.add_element(g(n), "Wall", floor, {
+        "geometryType": "Straight", "begCoordinate": pt(*beg), "endCoordinate": pt(*end), "begThickness": t,
+        "height": 3.0, "bottomOffset": 0.0, "referenceLineLocation": ref, "offset": 0.0} | details, eid=name)
+    gw.elements[g(n)] |= {"layer": layer, "faces": {
+        10: at[outside], 20: at[next(o for o in off if o != outside)]}}
+    corners = [(p[0] + nx * o, p[1] + ny * o) for p in (beg, end) for o in off]
+    xs, ys = zip(*corners)
+    gw.boxes3d[g(n)] = {"xMin": min(xs), "xMax": max(xs), "yMin": min(ys), "yMax": max(ys)}
+
+
+def add_column(gw, n, name, corners, floor=0, **details):
+    xs, ys = zip(*corners)
+    gw.add_element(g(n), "Column", floor, {
+        "origin": pt(sum(xs) / 4, sum(ys) / 4), "width": 0.4, "depth": 0.4, "height": 3.0, "bottomOffset": 0.0,
+        "circleBased": False, "isSlanted": False, "veneer": {"thickness": 0.0}} | details, eid=name)
+    gw.elements[g(n)] |= {"layer": BASE, "snaps": list(corners)}
+    gw.boxes3d[g(n)] = {"xMin": min(xs), "xMax": max(xs), "yMin": min(ys), "yMax": max(ys)}
+
+
+def square(x, y, half=0.2):
+    return [(x - half, y - half), (x + half, y - half), (x + half, y + half), (x - half, y + half)]
+
+
+def add_zone(gw, guid, number, corners, **details):
+    gw.add_element(guid, "Zone", 0, {"name": "Room", "numberStr": number, "height": 3.0, "bottomOffset": 0.0,
+                                     "polygonOutline": [pt(*c) for c in corners]} | details)
+
+
+def structure(gw):
+    add_wall(gw, 11, "S", (0, 0), (4, 0), 0.2, -1)
+    add_wall(gw, 12, "E", (4, 0), (4, 3), 0.2, -1)
+    add_wall(gw, 13, "N", (4, 3), (0, 3), 0.2, -1)
+    add_wall(gw, 14, "W", (0, 3), (0, 0), 0.2, -1)
+
+
+def finishes(gw):
+    add_wall(gw, 21, "FS", (0, 0), (4, 0), 0.02, 1, layer=TILE)
+    add_wall(gw, 22, "FE", (4, 0), (4, 3), 0.02, 1, layer=TILE)
+    add_wall(gw, 23, "FN", (4, 3), (0, 3), 0.02, 1, layer=TILE)
+    add_wall(gw, 24, "FW", (0, 3), (0, 0), 0.02, 1, layer=TILE)
+
+
+@pytest.fixture
+def gw():
+    m = FakeArchicad()
+    m.boxes3d = {}
+    m.add_story(0, "1F")
+    m.add_story(1, "2F", 3.0)
+    m.layers = [{"attributeId": {"guid": g(500 + i)}, "index": i, "name": name, "isHidden": False}
+                for i, name in ((BASE, "Base"), (TILE, "Example finish"))]
+    m.attributes = {"Layer": [{"attributeId": row["attributeId"], "index": row["index"]} for row in m.layers]}
+    add_zone(m, ZONE, "101", [(0, 0), (4, 0), (4, 3), (0, 3)])
+    structure(m)
+    return m
+
+
+def preview(gw, face="finish", layers=None, **kwargs):
+    return rooms.preview_room_clear_dimensions_impl(gw, 1, "1F", face, layers, **kwargs)
+
+
+def apply(gw, p):
+    return rooms.apply_room_clear_dimensions_impl(gw, 1, p["plan_token"])
+
+
+def sizes(p):
+    return {r["direction_name"]: r["clear_m"] for r in p["plan"]}
+
+
+def reasons(p):
+    return [(s["direction"], s["reason"]) for s in p["skipped"]]
+
+
+# ---- what the user has to choose ------------------------------------------
+
+@pytest.mark.parametrize("face", [None, "", "both"])
+def test_face_is_never_chosen_for_the_user(gw, face):
+    with pytest.raises(PreviewInputError, match="Ask the user which face.*finish_layers"):
+        preview(gw, face)
+
+
+def test_layer_that_does_not_exist_is_refused_and_not_guessed(gw):
+    with pytest.raises(PreviewInputError, match="'finish'.*list_layers"):
+        preview(gw, layers=["finish"])  # only a part of the name
+
+
+# ---- which face -----------------------------------------------------------
+
+def test_finish_and_structure_faces(gw):
+    finishes(gw)
+    finish = preview(gw, "finish", ["Example finish"])
+    assert sizes(finish) == {"X": 3.96, "Y": 2.96}  # 4 - 2 x 0.02, 3 - 2 x 0.02
+    assert [(r["from"]["id"], r["to"]["id"]) for r in finish["plan"]] == [("FW", "FE"), ("FS", "FN")]
+    assert finish["exceptions"][0]["remarks"] == ["the Zone measures 4.000 m here"]
+    behind = preview(gw, "structure", [" example FINISH "])
+    assert sizes(behind) == {"X": 4.0, "Y": 3.0} and behind["exceptions"] == []
+    assert [(r["from"]["id"], r["to"]["id"]) for r in behind["plan"]] == [("W", "E"), ("S", "N")]
+
+
+def test_missing_finish_wall_is_reported_and_still_dimensioned(gw):
+    finishes(gw)
+    del gw.elements[g(22)]
+    p = preview(gw, layers=["Example finish"])
+    assert sizes(p) == {"X": 3.98, "Y": 2.96}  # 4 - 0.02 on the west only
+    assert "no finish wall at this end: the dimension goes to Wall E" in p["exceptions"][0]["remarks"]
+    assert p["summary"]["ends_without_finish_wall"] == 1
+
+
+@pytest.mark.parametrize("face, text", [("finish", "without its finish walls is not noticed"),
+                                        ("structure", "may be a finish face")])
+def test_without_layers_the_first_face_is_taken_and_said_to_be_unidentified(gw, face, text):
+    finishes(gw)
+    p = preview(gw, face)
+    assert sizes(p) == {"X": 3.96, "Y": 2.96} and text in p["note"]
+    assert p["summary"]["ends_without_finish_wall"] is None and p["plan"][0]["from"]["finish"] is None
+
+
+@pytest.mark.parametrize("ref, side, flipped, face", [
+    ("Outside", -1, False, 10), ("Inside", -1, False, 20), ("Center", 0, False, 10), ("Center", 0, True, 20)])
+def test_face_index_follows_the_reference_line(gw, ref, side, flipped, face):
+    """East wall drawn upwards; the room is on its left."""
+    x = 4.0 if side else 4.1  # with the line in the middle the face is still at x = 4
+    add_wall(gw, 12, "E", (x, 0), (x, 3), 0.2, side, ref, flipped=flipped)
+    row = next(r for r in preview(gw)["plan"] if r["direction_name"] == "X")
+    assert row["clear_m"] == 4.0
+    assert row["witness_points"][1] == {"elementId": {"guid": g(12)}, "line": True, "inIndex": face}
+
+
+# ---- shapes ---------------------------------------------------------------
+
+def test_dimension_line_lies_half_a_metre_beside_the_middle(gw):
+    x, y = preview(gw)["plan"]
+    assert (x["reference_point"], x["direction"]) == (pt(2.0, 1.0), pt(1.0, 0.0))
+    assert (y["reference_point"], y["direction"]) == (pt(2.5, 1.5), pt(0.0, 1.0))
+
+
+def test_dimension_line_stays_in_a_narrow_room(gw):
+    add_zone(gw, g(2), "102", [(4.2, 0), (5.0, 0), (5.0, 3), (4.2, 3)])
+    add_wall(gw, 15, "E2", (5.0, 0), (5.0, 3), 0.2, -1)
+    p = preview(gw, zone_guids=[g(2)])
+    assert sizes(p) == {"X": 0.8}  # the walls to the north and south end at x = 4
+    assert p["plan"][0]["reference_point"] == pt(4.6, 1.0)
+
+
+def test_turned_room(gw):
+    """A 5 x 2 room turned by the angle of a 3-4-5 triangle: along (0.8, 0.6) and (-0.6, 0.8)."""
+    def at(a, b):
+        return 20 + 0.8 * a - 0.6 * b, 0.6 * a + 0.8 * b
+    c = [at(0, 0), at(5, 0), at(5, 2), at(0, 2)]
+    add_zone(gw, g(2), "102", c)
+    for n in range(4):
+        add_wall(gw, 31 + n, f"T{n}", c[n], c[(n + 1) % 4], 0.2, -1)
+    p = preview(gw, zone_guids=[g(2)])
+    assert [r["clear_m"] for r in p["plan"]] == pytest.approx([5.0, 2.0])
+    assert [r["direction_name"] for r in p["plan"]] == ["36.87 degrees from X", "126.87 degrees from X"]
+    assert apply(gw, p)["verification"] == "checked"
+
+
+def test_column_in_the_middle_of_the_way(gw):
+    add_column(gw, 41, "C1", square(3.0, 1.5))
+    p = preview(gw)
+    assert sizes(p) == {"X": 2.8, "Y": 3.0}  # to the west side of the column at 3.0 - 0.2
+    end = p["plan"][0]["witness_points"][1]
+    assert end == {"elementId": {"guid": g(41)}, "line": False, "inIndex": 1}  # the corner nearer to the line at y = 1.0
+    assert apply(gw, p)["verification"] == "checked"
+
+
+def test_column_in_a_corner_does_not_make_the_room_l_shaped(gw):
+    add_column(gw, 41, "C1", square(3.8, 2.8))
+    gw.elements[ZONE]["details"]["polygonOutline"] = [
+        pt(*c) for c in [(0, 0), (4, 0), (4, 2.6), (3.6, 2.6), (3.6, 3), (0, 3)]]
+    assert sizes(preview(gw)) == {"X": 4.0, "Y": 3.0}
+
+
+@pytest.mark.parametrize("change, text", [
+    ({"circleBased": True}, "round column"), ({"isSlanted": True}, "slanted column"),
+    ({"veneer": {"thickness": 0.02}}, "veneer")])
+def test_columns_that_cannot_be_dimensioned(gw, change, text):
+    add_column(gw, 41, "C1", square(3.0, 1.5), **change)
+    p = preview(gw)
+    assert sizes(p) == {"Y": 3.0} and reasons(p) == [("X", f"Column C1: {text}" if "veneer" not in text else
+                                                      "Column C1: column with a veneer")]
+
+
+def test_column_whose_snap_points_are_not_its_surface(gw):
+    add_column(gw, 41, "C1", square(3.0, 1.5))
+    gw.elements[g(41)]["snaps"] = square(3.0, 1.5, 0.15)
+    assert "do not match its 3D box" in reasons(preview(gw))[0][1]
+
+
+def test_measuring_point_in_a_column(gw):
+    add_column(gw, 41, "C1", square(2.0, 1.5))
+    p = preview(gw)
+    assert not p["plan"] and reasons(p) == [(None, "the measuring point is inside Column C1")]
+
+
+def l_shape(gw):
+    """Zone 101 becomes an L: (0,0) (4,0) (4,1) (1,1) (1,3) (0,3)."""
+    gw.elements[ZONE]["details"]["polygonOutline"] = [
+        pt(*c) for c in [(0, 0), (4, 0), (4, 1), (1, 1), (1, 3), (0, 3)]]
+    add_wall(gw, 15, "I1", (4, 1), (1, 1), 0.2, -1)
+    add_wall(gw, 16, "I2", (1, 1), (1, 3), 0.2, -1)
+
+
+def test_l_shape_needs_measuring_points(gw):
+    l_shape(gw)
+    p = preview(gw)
+    assert not p["plan"] and "give measure_points" in p["skipped"][0]["reason"]
+    p = preview(gw, measure_points={ZONE: [pt(3, 0.5), pt(0.5, 2.5)]})
+    assert [(r["measure_point"]["x"], r["direction_name"], r["clear_m"]) for r in p["plan"]] == [
+        (3, "X", 4.0), (3, "Y", 1.0), (0.5, "X", 1.0), (0.5, "Y", 3.0)]
+
+
+def test_measuring_points_outside_the_room_or_of_another_zone(gw):
+    assert "not inside the Zone" in preview(gw, measure_points={ZONE: [pt(9, 9)]})["skipped"][0]["reason"]
+    with pytest.raises(PreviewInputError, match="Not a Zone of story"):
+        preview(gw, measure_points={g(77): [pt(1, 1)]})
+
+
+def test_faces_that_are_not_parallel(gw):
+    """The east wall leans by 1 in 300, about 0.19 degrees: within what a Zone may be off, but not parallel."""
+    add_wall(gw, 12, "E", (4, 0), (4.01, 3), 0.2, -1)
+    p = preview(gw)
+    assert sizes(p) == {"Y": 3.0} and reasons(p) == [("X", "Wall W and Wall E: the two faces are not parallel")]
+
+
+def test_oblique_wall(gw):
+    gw.elements[ZONE]["details"]["polygonOutline"] = [pt(*c) for c in [(0, 0), (4, 0), (3, 3), (0, 3)]]
+    add_wall(gw, 12, "E", (4, 0), (3, 3), 0.2, -1)
+    p = preview(gw)
+    assert sizes(p) == {"Y": 3.0} and reasons(p) == [("X", "Wall E: the face is oblique to this direction")]
+
+
+@pytest.mark.parametrize("change, text", [
+    ({"arcAngle": 0.5}, "curved wall"), ({"geometryType": "Trapezoid", "endThickness": 0.3}, "two thicknesses"),
+    ({"profileType": "Slanted"}, "slanted wall"), ({"structureType": "Composite"}, "shows the core"),
+    ({"structureType": "Profile"}, "shows the core"), ({"offset": 0.05}, "reference line"),
+    ({"polygonOutline": [pt(4, 0), pt(4.2, 0), pt(4.2, 3), pt(4, 3)], "geometryType": "Polygonal"}, "polygonal wall")])
+def test_walls_that_cannot_be_dimensioned(gw, change, text):
+    gw.elements[g(12)]["details"] |= change
+    p = preview(gw)
+    assert sizes(p) == {"Y": 3.0}
+    (direction, reason), = reasons(p)
+    assert direction == "X" and reason.startswith("Wall E: ") and text in reason
+
+
+def test_composite_behind_a_finish_wall_does_not_matter(gw):
+    finishes(gw)
+    gw.elements[g(12)]["details"]["structureType"] = "Composite"
+    assert sizes(preview(gw, "finish", ["Example finish"])) == {"X": 3.96, "Y": 2.96}
+    assert sizes(preview(gw, "structure", ["Example finish"])) == {"Y": 3.0}
+
+
+def test_open_side_does_not_run_on_to_the_next_room(gw):
+    del gw.elements[g(12)]
+    add_wall(gw, 15, "Far", (9, 0), (9, 3), 0.2, -1)
+    p = preview(gw)
+    assert sizes(p) == {"Y": 3.0} and reasons(p)[0][0] == "X" and "open side" in reasons(p)[0][1]
+
+
+def test_zone_drawn_to_the_middle_of_the_walls(gw):
+    gw.elements[ZONE]["details"]["polygonOutline"] = [
+        pt(*c) for c in [(-0.1, -0.1), (4.1, -0.1), (4.1, 3.1), (-0.1, 3.1)]]
+    p = preview(gw)
+    assert sizes(p) == {"X": 4.0, "Y": 3.0}  # the walls decide, not the Zone
+    assert [r["zone_m"] for r in p["plan"]] == [4.2, 3.2] and p["summary"]["zone_size_differs"] == 2
+
+
+def test_walls_of_other_stories_and_hidden_walls(gw):
+    gw.elements[g(12)]["floorIndex"] = 1
+    assert "open side" in reasons(preview(gw))[0][1]  # it stands above this room
+    gw.elements[g(12)]["details"] |= {"bottomOffset": -3.0, "height": 6.0}
+    assert reasons(preview(gw)) == [("X", "Wall E: its home story is another one (index 1)")]
+    gw.elements[g(12)]["floorIndex"] = 0
+    gw.elements[g(12)]["details"]["bottomOffset"] = 0.0
+    gw.hidden.add(g(12))
+    p = preview(gw)
+    assert "open side" in reasons(p)[0][1] and p["not_considered"]["hidden_walls_and_columns"] == 1
+
+
+def test_hotlinked_and_low_walls(gw):
+    gw.elements[g(12)]["hotlink"] = g(900)
+    gw.elements[g(11)]["details"]["height"] = 0.9
+    p = preview(gw)
+    assert reasons(p) == [("X", "Wall E: hotlinked")]
+    assert p["exceptions"][0]["remarks"] == ["Wall S covers less than half of the height of the Zone"]
+
+
+# ---- existing dimensions, lists -------------------------------------------
+
+def test_second_preview_skips_what_is_dimensioned(gw):
+    assert apply(gw, preview(gw))["success"]
+    p = preview(gw)
+    assert not p["plan"] and [r for _, r in reasons(p)] == ["already dimensioned between the same two faces"] * 2
+    with pytest.raises(ArchicadDataError, match="plan is empty"):
+        apply(gw, p)
+
+
+def test_dimension_added_after_the_preview_is_refused(gw):
+    first, second = preview(gw), preview(gw)
+    apply(gw, first)
+    with pytest.raises(ArchicadDataError, match="(?i)preview again"):
+        apply(gw, second)
+    assert sum(COMMAND in w for w in gw.writes) == 1
+
+
+def test_two_points_between_the_same_faces_give_one_dimension(gw):
+    p = preview(gw, measure_points={ZONE: [pt(1, 1.5), pt(3, 1.5)]})
+    assert len(p["plan"]) == 2 and all("already dimensioned in this preview" in r for _, r in reasons(p))
+
+
+def many(gw, n):
+    for i in range(1, n):
+        x = 10.0 * i
+        add_zone(gw, g(100 + i), str(101 + i), [(x, 0), (x + 4, 0), (x + 4, 3), (x, 3)])
+        add_wall(gw, 1000 + 4 * i, "S", (x, 0), (x + 4, 0), 0.2, -1)
+        add_wall(gw, 1001 + 4 * i, "E", (x + 4, 0), (x + 4, 3), 0.2, -1)
+        add_wall(gw, 1002 + 4 * i, "N", (x + 4, 3), (x, 3), 0.2, -1)
+        add_wall(gw, 1003 + 4 * i, "W", (x, 3), (x, 0), 0.2, -1)
+
+
+def test_long_plan_is_cut_and_counted_but_written_in_full(gw):
+    many(gw, 31)
+    p = preview(gw)
+    assert (len(p["plan"]), p["plan_total"], p["plan_omitted"]) == (60, 62, 2) and "all 62 dimensions" in p["note"]
+    assert p["summary"]["zones_complete"] == 31
+    out = apply(gw, p)
+    assert out["success"] and len(out["created"]) == 62 and "2 times" in out["note"]  # batches of 50
+    assert [len(w[COMMAND]["dimensionsData"]) for w in gw.writes if COMMAND in w] == [50, 12]
+
+
+# ---- read-back ------------------------------------------------------------
+
+def test_favorite_and_story_are_sent(gw):
+    apply(gw, preview(gw, favorite_name="Rooms"))
+    sent = next(w[COMMAND]["dimensionsData"] for w in gw.writes if COMMAND in w)
+    assert all(d["favoriteName"] == "Rooms" and d["floorIndex"] == 0 for d in sent)
+
+
+def test_swapped_faces_are_found_and_stop_the_rest(gw):
+    """If face 10 turns out to be the inside, every dimension runs over both walls: 4 + 2 x 0.2."""
+    many(gw, 31)
+    for e in gw.elements.values():
+        if "faces" in e:
+            e["faces"] = {10: e["faces"][20], 20: e["faces"][10]}
+    out = apply(gw, preview(gw))
+    assert out["verification"] == "mismatch" and not out["success"]
+    assert len(out["created"]) == 50 and out["not_sent"] == 12 and out["value_mismatch_total"] == 50
+    assert out["value_mismatch"][0]["read_value_m"] == pytest.approx(4.4)
+    assert "12 dimension(s) were not sent" in out["note"] and sum(COMMAND in w for w in gw.writes) == 1
+
+
+def test_right_value_on_the_wrong_faces_is_a_mismatch(gw):
+    p = preview(gw)
+    for n, dx in ((12, 0.2), (14, 0.2)):  # both witness points 0.2 m further east: the distance stays 4
+        x, y = gw.elements[g(n)]["faces"][10]
+        gw.elements[g(n)]["faces"][10] = (x + dx, y)
+    out = apply(gw, p)
+    assert out["value_mismatch"][0]["reason"] == "a witness point is on another face than planned"
+
+
+def test_failed_read_back_is_not_checked(gw):
+    p = preview(gw)
+    gw.failing.add("GetDimensionData")
+    out = apply(gw, p)  # nothing is dimensioned yet, so the plan itself does not need this command
+    assert out["verification"] == "unverified" and out["value_not_checked_total"] == 2 and not out["success"]
+    assert "by hand" in out["note"]
+
+
+def test_refused_dimension_is_listed(gw, monkeypatch):
+    p, create = preview(gw), gw._t_CreateAssociativeDimensions
+
+    def refuse_first(params):
+        return {"elements": [{"error": {"code": -2, "message": "oblique"}}] + create(
+            {"dimensionsData": params["dimensionsData"][1:]})["elements"]}
+
+    monkeypatch.setattr(gw, "_t_CreateAssociativeDimensions", refuse_first)
+    out = apply(gw, p)
+    assert [f["direction"] for f in out["write_failed"]] == ["X"] and out["verification"] == "unverified"
+
+
+def test_dropped_write_is_no_success(gw):
+    p = preview(gw)
+    gw.silently_drop_writes = True
+    out = apply(gw, p)
+    assert not out["success"] and out["values_matched"] == 0
