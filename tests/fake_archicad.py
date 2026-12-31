@@ -631,7 +631,7 @@ class FakeArchicad:
         self.window = "Layout"  # Archicad leaves the layout in front
         for d in p["drawingsData"]:
             pos = d["position"]
-            r = self._created("Drawing", {"position": pos, "bounds": {
+            r = self._created("Drawing", {"position": pos, "sourceNavigatorItemId": d["navigatorItemId"], "bounds": {
                 "xMin": pos["x"], "yMin": pos["y"], "xMax": pos["x"] + 0.25, "yMax": pos["y"] + 0.15}})
             if not self.silently_drop_writes:
                 self.elements[r["elementId"]["guid"]]["database"] = d["layoutDatabaseId"]["guid"]

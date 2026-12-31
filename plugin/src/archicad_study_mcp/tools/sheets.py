@@ -264,20 +264,20 @@ def build_place_views_plan(gw, port, layout: str, views: list[str], columns: int
             "plan_token": token}, existing
 
 
-def _pair_conflicts(named: list[tuple[str, dict | None]], new: int, row_gap_m: float,
-                    column_gap_m: float) -> tuple[list[list[str]], list[list[str]]]:
+def _pair_conflicts(boxes: list[dict | None], new: int, row_gap_m: float,
+                    column_gap_m: float) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
     """Overlapping pairs and pairs that are only too close, each with at least one of the first `new` drawings. The gaps
     count between a new drawing and an older one; the cells alone space the new ones from each other."""
     overlaps, close = [], []
-    for i in range(min(new, len(named))):
-        for j in range(i + 1, len(named)):
-            a, b = named[i][1], named[j][1]
+    for i in range(min(new, len(boxes))):
+        for j in range(i + 1, len(boxes)):
+            a, b = boxes[i], boxes[j]
             if not a or not b:
                 continue
             if _conflict(a, b):
-                overlaps.append([named[i][0], named[j][0]])
+                overlaps.append((i, j))
             elif j >= new and _conflict(a, b, row_gap_m, column_gap_m):
-                close.append([named[i][0], named[j][0]])
+                close.append((i, j))
     return overlaps, close
 
 
@@ -353,28 +353,60 @@ def apply_place_views_impl(gw, port, plan_token_: str) -> dict:
         added = [gid for gid in others if gid.lower() not in known]
         read = _drawing_rows(gw, port, [gid for _, gid in created] + others)
         boxes = [_bounds_of(row) for row in read]
-        mismatched = []
+        mismatched, no_source, lost = [], [], 0
         for (r, gid), row in zip(created, read):
+            source = (row.get("details") or {}).get("sourceNavigatorItemId")
+            source = source.get("guid") if isinstance(source, dict) else None
+            wrong = None
             if "error" in row or row.get("type") != "Drawing":
-                mismatched.append({"view": r["view"], "guid": gid, "read_back": row.get("type") or "missing"})
+                wrong = row.get("type") or "missing"
             elif gid.lower() not in on_layout:
-                mismatched.append({"view": r["view"], "guid": gid, "read_back": "not on the layout"})
+                wrong = "not on the layout"
+            lost += wrong is not None
+            if wrong is None and not source:
+                no_source.append(r["view"])
+            elif wrong is None and source.lower() != r["navigator_guid"].lower():
+                wrong = "shows another view"
+            if wrong:
+                mismatched.append({"view": r["view"], "guid": gid, "read_back": wrong})
         now = ac.restore_window(gw, port, window, story)  # placing drawings leaves the layout in front
         names = [r["view"] for r, _ in created] + [
             f"{'already on the layout' if g.lower() in known else 'added during the apply'}: {g}" for g in others]
         unread = [n for n, b in zip(names, boxes) if b is None]
         gaps = p["grid"]["gaps_m"]
-        overlaps, close = _pair_conflicts(list(zip(names, boxes)), len(created), gaps["row"], gaps["column"])
-        return with_preview_result({"layout": p["layout"]["label"], "attempted": len(p["plan"]),
+        ids = [gid for _, gid in created] + others
+        pairs = _pair_conflicts(boxes, len(created), gaps["row"], gaps["column"])
+        overlaps, close = ([[names[i], names[j]] for i, j in found] for found in pairs)
+        # every drawing somebody has to look at, with the reasons; the older one of a pair is named in the reason
+        reasons: dict[int, list[str]] = {}
+        for n, (r, gid) in enumerate(created):
+            reasons.setdefault(n, []).extend(m["read_back"] for m in mismatched if m["guid"] == gid)
+        for n, box in enumerate(boxes):
+            if box is None:
+                reasons.setdefault(n, []).append("its extent could not be read, so overlaps with it are unknown")
+        for found, what in zip(pairs, ("overlaps", "is closer than the gaps to")):
+            for i, j in found:
+                reasons.setdefault(i, []).append(f"{what} {names[j]}")
+        review = [{"view": created[n][0]["view"] if n < len(created) else None, "drawing_guid": ids[n], "reasons": why}
+                  for n, why in sorted(reasons.items()) if why]
+        asked = len(p["plan"]) + len(p["unplaced"])
+        summary = "; ".join([f"Placed {len(created) - lost} of {asked} views"] + [text for count, text in (
+            (len(p["unplaced"]), f"{len(p['unplaced'])} not placed: no free cell, as the preview showed"),
+            (len(failed), f"{len(failed)} not placed: refused by Archicad"),
+            (lost, f"{lost} answered as placed but not found on the layout"),
+            (len(review), f"{len(review)} drawings need a look, see needs_review"),
+            (not_reread, "the layout could not be read again, so drawings added meanwhile are unknown")) if count]) + "."
+        return with_preview_result({"summary": summary, "layout": p["layout"]["label"], "attempted": len(p["plan"]),
                 "created": [{"view": r["view"], "drawing_guid": gid} for r, gid in created],
                 "write_failed": failed, "read_back_mismatch": mismatched, "unplaced": p["unplaced"],
                 "overlaps": overlaps, "too_close": close,
                 "window_in_front": now, "drawings_already_on_layout": len(before), "added_during_apply": added,
                 "size_unreadable": unread, "layout_not_reread": not_reread,
-                "success": not failed and not mismatched and not not_reread,
+                "source_not_reported": no_source, "needs_review": review,
+                "success": not failed and not review and not not_reread,
                 "note": undo_note(wrote, WRITE_BATCH, "drawings") +
-                (f" {len(p['unplaced'])} views of the preview had no free cell and were not placed." if p["unplaced"]
-                 else "") + " Overlaps are judged from the bounds of the drawings on the layout, including those that were there "
+                " success is true when every drawing of the plan was placed and read back without a finding; unplaced views "
+                "are in summary and do not count against it. Overlaps are judged from the bounds of the drawings on the layout, including those that were there "
                 "before and those added meanwhile. If window_in_front is a layout, ask the user to bring the floor plan forward before the next "
                 "model query."})
 
@@ -885,7 +917,11 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
     def apply_place_views(port: int, plan_token: str) -> dict:
         """Apply the preview from preview_place_views using its single-use plan_token and the same port.
         Call only after the user confirmed that preview. Refuses if the navigator changed or if drawings on the
-        layout now block other cells; reads the drawings back and reports overlapping drawings."""
+        layout now block other cells; reads the whole layout back.
+        success is true only when every drawing of the plan was placed, shows its view, and neither overlaps another
+        drawing nor is too close to one. Views without a free cell do not make it false: start the answer with summary,
+        which says how many were placed and not placed. created lists what was written, needs_review what a person has to
+        look at. Nothing is taken back by itself."""
         return apply_place_views_impl(gateway_provider(), port, plan_token)
 
     def preview_wall_sections(port: int, story: str, mode: str = "parallel", name_prefix: str = "WS-",

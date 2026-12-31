@@ -91,7 +91,7 @@ def test_views_without_a_free_cell_are_listed_and_not_stacked(m):
     assert "no free cell" in p["warnings"][0]
     out = apply(m, p)
     assert [c["view"] for c in out["created"]] == ["1 1F"] and out["unplaced"] == p["unplaced"]
-    assert "not placed" in out["note"] and len(m.writes) == 1
+    assert "not placed" in out["summary"] and len(m.writes) == 1
 
 
 def test_nothing_is_written_when_every_cell_is_blocked(m):
@@ -285,3 +285,84 @@ def test_a_layout_that_cannot_be_listed_after_the_write_is_reported(m):
     m._t_CreateDrawings = close
     out = apply(m, p)
     assert len(out["created"]) == 1 and out["layout_not_reread"] and not out["success"]
+
+
+# ---- what success means
+
+def after_create(m, change):
+    """Change the details of the new drawings before they are read back."""
+    real = m._t_CreateDrawings
+
+    def create(p):
+        out = real(p)
+        for e in out["elements"]:
+            change(m.elements[e["elementId"]["guid"]]["details"])
+        return out
+
+    m._t_CreateDrawings = create
+
+
+def test_success_when_every_planned_drawing_is_placed_and_checked(m):
+    out = apply(m, preview(m))
+    assert next(iter(out)) == "summary" and out["summary"] == "Placed 2 of 2 views."
+    assert out["success"] and out["needs_review"] == []
+
+
+def test_views_without_a_free_cell_are_no_failure_but_are_said_first(m):
+    draw(m, 600, 0.05, 0.05, 0.2, 0.1)
+    out = apply(m, preview(m, rows=None))
+    assert out["success"] and next(iter(out)) == "summary"
+    assert out["summary"] == "Placed 1 of 2 views; 1 not placed: no free cell, as the preview showed."
+
+
+@pytest.mark.parametrize("change, reason", [
+    (lambda d: d.pop("bounds"), "extent could not be read"),
+    (lambda d: d.update(sourceNavigatorItemId={"guid": g(9999)}), "shows another view"),
+    (lambda d: d["bounds"].update(xMax=5.0), "overlaps"),
+])
+def test_a_new_drawing_that_needs_a_look_is_no_success(m, change, reason):
+    draw(m, 600, 4.0, 0.0, 4.5, 1.0)
+    p = preview(m, ("1",))
+    after_create(m, change)
+    out = apply(m, p)
+    (row,) = out["needs_review"]
+    assert not out["success"] and [row["drawing_guid"]] == [c["drawing_guid"] for c in out["created"]]
+    assert row["view"] == "1 1F" and reason in row["reasons"][0] and "1 drawings need a look" in out["summary"]
+
+
+def test_a_new_drawing_too_close_to_another_one_is_no_success(m):
+    draw(m, 600, 0.255, 0.0, 0.4, 0.1)
+    out = apply(m, preview(m, ("1",), columns=1, rows=1, cell_width_m=0.2))
+    assert not out["success"] and "closer than the gaps" in out["needs_review"][0]["reasons"][0]
+
+
+def test_an_older_drawing_that_cannot_be_read_afterwards_is_no_success(m):
+    draw(m, 600, 2.0, 2.0, 2.1, 2.1)
+    p = preview(m, ("1",))
+    when(m, "CreateDrawings", lambda: m.elements[g(600)]["details"].pop("bounds"))
+    out = apply(m, p)
+    assert not out["success"] and [r["drawing_guid"] for r in out["needs_review"]] == [g(600)]
+
+
+def test_a_source_that_is_not_reported_is_said_but_is_no_failure(m):
+    p = preview(m, ("1",))
+    after_create(m, lambda d: d.pop("sourceNavigatorItemId"))
+    out = apply(m, p)
+    assert out["success"] and out["source_not_reported"] == ["1 1F"]
+
+
+def test_refused_and_missing_drawings_are_counted_as_not_placed(m):
+    p, real = preview(m, ("1", "2", "3")), m._t_CreateDrawings
+
+    def create(params):
+        out = real(params)
+        del m.elements[out["elements"][0]["elementId"]["guid"]]
+        gone = out["elements"][1]["elementId"]["guid"]
+        del m.elements[gone]
+        out["elements"][1] = {"error": {"code": -1, "message": "x"}}
+        return out
+
+    m._t_CreateDrawings = create
+    out = apply(m, p)
+    assert not out["success"] and out["summary"].startswith(
+        "Placed 1 of 3 views; 1 not placed: refused by Archicad; 1 answered as placed but not found on the layout")
