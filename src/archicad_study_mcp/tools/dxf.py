@@ -31,6 +31,7 @@ SIZE_TOL = 1e-4
 CORNER_COS = 0.05  # largest cosine of a corner: 2.9 degrees off a right angle
 SAME_POINT_M = 0.0003048  # 0.001 ft: closer points are one point
 SIDE_TOL_M = 0.005  # opposite sides may differ by this
+COLUMN_SIDE_M = (0.1, 3.0)  # the method's range of column sides; others are kept, but shown for the user to confirm
 SHOWN_PLACES = 5
 MAX_LISTED = 200  # rows listed per reason; the count is always complete
 
@@ -150,6 +151,12 @@ def read_dxf_columns_impl(path: str, layer: str, text_layer: str | None = None, 
             c[k] = round(c[k], 6)
         c["angle"] = round(c["angle"], 6)
     sizes = Counter((c["width"], c["depth"]) for c in cols)
+    unusual = [c for c in cols if min(c["width"], c["depth"]) < COLUMN_SIDE_M[0] or max(c["width"], c["depth"]) > COLUMN_SIDE_M[1]]
+    warning = {"unusual_sizes": unusual[:MAX_LISTED], "unusual_size_count": len(unusual),
+               "warning": f"{len(unusual)} columns have a side below {COLUMN_SIDE_M[0] * 1000:g} mm or above "
+                          f"{COLUMN_SIDE_M[1] * 1000:g} mm (unusual_sizes). They are still in columns, not rounded. Ask "
+                          "the user which of them are columns, and check the drawing unit if there are many."
+               } if unusual else {}
     return {"layer": layer, "metres_per_unit": sc, "columns": cols[:MAX_ITEMS], "count": len(cols),
             "sizes": [{"width_m": w, "depth_m": d, "count": n} for (w, d), n in sizes.most_common()],
             "skipped_entities": dict(skipped),
@@ -158,7 +165,7 @@ def read_dxf_columns_impl(path: str, layer: str, text_layer: str | None = None, 
             "note": "Closed rectangular polylines become rectangular columns (centre, sides, rotation); circles become "
                     "round columns. Other shapes are counted in skipped_entities; skipped_polylines gives the reason "
                     f"why a polyline is no rectangle and the first vertex of up to {SHOWN_PLACES} of them, in metres of "
-                    "the drawing. Show the user what was skipped."}
+                    "the drawing. Show the user what was skipped."} | warning
 
 
 def _straight_segments(entities, sc: float) -> tuple[list[tuple], int]:
@@ -571,7 +578,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                          label_radius_m: float = 1.0) -> dict:
         """Columns from a DXF layer: closed rectangular polylines (centre, sides, rotation) and circles, in metres, with
         the nearest label from text_layer and a size summary. Open polylines and shapes without right angles are no
-        columns; skipped_polylines gives reasons and counts. Reads the file only."""
+        columns; skipped_polylines gives reasons and counts, unusual_sizes the columns with a side below 100 mm or above
+        3000 mm for the user to confirm. Reads the file only."""
         return read_dxf_columns_impl(path, layer, text_layer, unit_scale, label_radius_m)
 
     def read_dxf_beams(path: str, layer: str, unit_scale: float | None = None, min_length_m: float = 0.3,
