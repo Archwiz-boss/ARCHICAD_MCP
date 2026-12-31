@@ -179,6 +179,13 @@ SCENARIOS = (
              "周長 28、淨高 2.0。兩扇門高 2.1 各扣 1 × 2.0，兩扇窗窗台 1.0、高 1.2 各扣 1 × 1.0：粉刷 28 × 2 − 6 = 50。",
              {"zones": [{"number": "301", "finish_height_m": 2.0, "wall_finish_m2": 50.0, "baseboard_m": 26.0,
                          "volume_m3": 120.0}]}, 0.001, rows={"zones": ("number", ("301",))}),
+    Scenario("get_wall_takeoff", "MCP-LIVE-01 有兩道直牆，MCP-LIVE-W1 高 7 m、參考線長 6 m、底部偏移 0，是 Zone 101"
+             "（高 3 m、底部偏移 0、樓板厚度 0）的邊界牆；MCP-LIVE-W2 高 3 m。",
+             {"story": STORY},
+             "W1 毛面積 6 × 7 = 42；牆頂 7 m 高過 Zone 101 頂部 3 m，超出 4 m。",
+             {"walls": [{"id": "MCP-LIVE-W1", "length_m": 6.0, "height_m": 7.0, "gross_area_m2": 42.0}],
+              "walls_above_zone_top": {"walls": [{"id": "MCP-LIVE-W1", "zones": [{"above_m": 4.0}]}]}}, 0.001,
+             rows={"walls": ("id", ("MCP-LIVE-W1",))}),
     Scenario("find_tall_walls", "MCP-LIVE-01 有兩道直牆，MCP-LIVE-W1 高 7 m、參考線長 6 m；MCP-LIVE-W2 高 3 m。",
              {"story": STORY, "min_height_m": 6.0, "wall_keywords": ["MCP-LIVE-W"]},
              "依牆高門檻篩選，只有第一道牆達 6 m，參考線端點差 6 m。",

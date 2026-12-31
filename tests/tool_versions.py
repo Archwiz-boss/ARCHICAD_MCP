@@ -11,6 +11,8 @@ from archicad_study_mcp.versions import COMMAND_MIN_ARCHICAD
 SRC = Path(__file__).parents[1] / "src" / "archicad_study_mcp"
 # Called inside a try block that falls back when the command is missing, so it does not limit the tool.
 OPTIONAL: set[str] = set()
+# The same for one function: its caller still works when its commands are missing.
+OPTIONAL_FUNCTIONS = {("takeoff", "_walls_above_zone_tops")}
 
 
 def _functions():
@@ -33,7 +35,7 @@ def derive() -> dict[str, int]:
     funcs, names = _functions()
 
     def reach(key, seen):
-        if key in seen or key not in funcs:
+        if key in seen or key not in funcs or key in OPTIONAL_FUNCTIONS:
             return set()
         seen.add(key)
         mod, out = key[0], set()

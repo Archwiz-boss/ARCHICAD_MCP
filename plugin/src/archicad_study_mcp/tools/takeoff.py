@@ -22,6 +22,7 @@ ROUND_KEYWORDS = ["圓", "round", "circle", "circular", "ø"]
 MAX_ZONES = 1000
 OVERLAP_MIN_M2 = 0.25
 REACH_MIN_M = 0.01
+ABOVE_TOP_MIN_M = 0.001  # float noise only, not a building tolerance
 
 
 def _on_story(gw, port, etype: str, idx: int, fields: list[str],
@@ -505,6 +506,65 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
 
 # ---------------------------------------------------------------- walls
 
+def _walls_above_zone_tops(gw, port, idx: int, walls: list[str], rows: dict[str, dict]) -> tuple[dict, list[str]]:
+    """Walls whose top is above the top of a zone of this story that they bound. A wall that cannot be judged is listed in
+    unjudged, never counted as not above. When the reads fail (Archicad 25 has no zone relations), the lists are null."""
+    try:
+        zone_ids, zone_rows, zone_bad = _on_story(gw, port, "Zone", idx, ["type", "floorIndex", "details"])
+        rel = _relations(gw, port, zone_ids, "zoneRelations")
+        tops = zone_tops(gw, port, zone_ids)
+        same = ac.guid_spelling(walls)
+        bounds: dict[str, list[str]] = defaultdict(list)
+        for z in zone_ids:
+            for wp in (rel.get(z) or {}).get("wallParts") or []:
+                if (w := same(ac.guid_of(wp))) and z not in bounds[w]:
+                    bounds[w].append(z)
+        hidden = ac.zone_layer_warnings(gw, port, idx)
+    except Exception as e:
+        why = f"a read failed ({type(e).__name__}: {e})"
+        return ({"count": None, "walls": None, "unjudged": None, "not_checked": why},
+                [f"Walls above the adjacent zone tops were not checked, because {why}. walls_above_zone_top is null, which "
+                 "does not mean there are none."])
+    above, unjudged = [], []
+    for w in walls:
+        d = rows[w].get("details") or {}
+        base, height = heights.finite_number(d.get("bottomOffset")), heights.finite_number(d.get("height"))
+        head = {"guid": w, "id": rows[w].get("id")}
+        if base is None or height is None:
+            unjudged.append(head | {"reason": "wall base or height missing"})
+            continue
+        if not bounds.get(w):
+            unjudged.append(head | {"reason": "no adjacent zone on this story"})
+            continue
+        higher, unknown = [], []
+        for z in bounds[w]:
+            zd = zone_rows[z].get("details") or {}
+            label = {"guid": z, "zone": f"{zd.get('numberStr') or ''} {zd.get('name') or ''}".strip()}
+            top, why = tops.get(z, (None, "not read"))
+            if top is None:
+                unknown.append(label | {"reason": why})
+            elif base + height - top > ABOVE_TOP_MIN_M:
+                higher.append(label | {"zone_top_m": top, "above_m": base + height - top})
+        if higher:
+            above.append(head | {"wall_top_m": base + height, "zones": higher, "zones_top_unknown": unknown})
+        elif unknown:
+            unjudged.append(head | {"reason": "zone top could not be read", "zones_top_unknown": unknown})
+    warnings = list(hidden)
+    if above:
+        warnings.append(f"{len(above)} walls reach above an adjacent zone top (walls_above_zone_top). Their areas are still "
+                        "the whole wall, with all hosted openings deducted.")
+    if unjudged:
+        warnings.append(f"{len(unjudged)} walls could not be judged against an adjacent zone top "
+                        "(walls_above_zone_top.unjudged); do not treat them as not above.")
+    no_rel = sum(rel.get(z) is None for z in zone_ids)
+    if zone_bad or no_rel:
+        warnings.append(f"{zone_bad} zones could not be read and {no_rel} have no zone relations, so walls above their tops "
+                        "may be missing from walls_above_zone_top.")
+    return ({"count": len(above), "walls": above, "unjudged": unjudged, "not_checked": None,
+             "note": "Wall top = bottom offset + height, compared with the zone top Archicad shows, for the zones of this "
+                     "story that the wall bounds."}, warnings)
+
+
 def get_wall_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
                           filter_property: str | None = None, include_keywords: list[str] | None = None,
                           exclude_keywords: list[str] | None = None, group_property: str | None = None) -> dict:
@@ -594,16 +654,18 @@ def get_wall_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
             gtot["net_area_m2"] += net
 
     read = {r: [vals[r].get(w) for w in walls if not rows[w].get("hotlinkId")] for r in resolved}
+    above, above_warnings = _walls_above_zone_tops(gw, port, idx, kept, rows)
     effect = ("Walls without a readable filter property are in 'skipped' with an include filter, and kept with a warning "
               "otherwise; without a readable group property they are in the group '(unreadable)', apart from '(empty)'.")
     return {
         "story": {"index": idx, "name": st.get("name")},
-        "warnings": [w for r, v in read.items() for w in ac.unreadable_warning(v, "walls", r, effect)],
+        "warnings": [w for r, v in read.items() for w in ac.unreadable_warning(v, "walls", r, effect)] + above_warnings,
         "units": "SI: m, m²; full precision, round only for display",
         "rules": {"filter_property": filter_property, "include_keywords": inc, "exclude_keywords": exc,
                   "group_property": group_property},
         "walls": out_rows,
         "groups": groups,
+        "walls_above_zone_top": above,
         "skipped": skipped,
         "unreadable": {"walls": wall_bad, "openings": opening_bad,
                        "property_values": {r: sum(map(ac.is_unreadable, v)) for r, v in read.items()},
@@ -630,7 +692,9 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                          include_keywords: list[str] | None = None, exclude_keywords: list[str] | None = None,
                          group_property: str | None = None) -> dict:
         """Per-wall takeoff for one story: reference-line length, height, gross area, hosted door/window areas
-        and net area, filtered and grouped by property values (e.g. partition wall composites). Read-only."""
+        and net area, filtered and grouped by property values (e.g. partition wall composites). Areas are always the
+        whole wall; walls_above_zone_top lists walls higher than an adjacent zone top, and those that cannot be judged.
+        Read-only."""
         return get_wall_takeoff_impl(gateway_provider(), port, story, filter_property, include_keywords,
                                      exclude_keywords, group_property)
 

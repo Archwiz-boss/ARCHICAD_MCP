@@ -113,3 +113,48 @@ def test_without_clear_heights_numbers_are_unchanged(model):
     assert z["wall_finish_formula"] == "perimeter_m × height_m − opening areas on boundary"
     assert "deducted_area_m2" not in z["openings_on_boundary"][0]
     assert out["zones_without_clear_height"]["count"] == 2
+
+
+TOP = g(900)
+
+
+def with_tops(m, tops):
+    m.add_property(TOP, "General", "Top elevation to home story", builtin="General_TopElevationToHomeStory")
+    for z, top in tops.items():
+        m.elements[g(z)]["props"][TOP] = top
+
+
+def walls_of(m):
+    return takeoff.get_wall_takeoff_impl(m, 1, "1F")
+
+
+def test_walls_above_the_adjacent_zone_top(model):
+    model.elements[g(1)]["details"]["height"] = 6.0
+    with_tops(model, {30: "3.0", 31: "3.0"})
+    model.add_element(g(2), "Wall", 0, wall(), eid="W2")  # bounds no zone
+    out = walls_of(model)
+    got = out["walls_above_zone_top"]
+    assert got["count"] == 1 and got["walls"][0]["id"] == "W1"
+    assert got["walls"][0]["zones"][0]["above_m"] == pytest.approx(3.0)
+    assert [(u["id"], "no adjacent zone" in u["reason"]) for u in got["unjudged"]] == [("W2", True)]
+    w1 = next(w for w in out["walls"] if w["id"] == "W1")
+    assert w1["gross_area_m2"] == pytest.approx(24) and w1["opening_area_m2"] == pytest.approx(3.3)
+
+
+def test_wall_level_with_the_zone_top_is_not_above(model):
+    with_tops(model, {30: "3.0"})
+    assert walls_of(model)["walls_above_zone_top"] | {"note": ""} == {
+        "count": 0, "walls": [], "unjudged": [], "not_checked": None, "note": ""}
+
+
+def test_unreadable_top_is_not_reported_as_not_above(model):
+    out = walls_of(model)  # the model has no top elevation property
+    got = out["walls_above_zone_top"]
+    assert got["count"] == 0 and got["unjudged"][0]["reason"] == "zone top could not be read"
+    assert any("do not treat them as not above" in w for w in out["warnings"])
+
+
+def test_failed_relations_leave_the_list_null(model):
+    model.failing.add("GetRelationsOfElements")
+    out = walls_of(model)
+    assert out["walls_above_zone_top"]["walls"] is None and out["walls"][0]["net_area_m2"] is not None
