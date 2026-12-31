@@ -10,6 +10,7 @@ from fake_archicad import FakeArchicad, text_details
 from fake_archicad import g as plain_g
 
 from archicad_study_mcp.connection import InstanceInfo
+from archicad_study_mcp.tools.greenmaterial import SLOTS, SUMMARY_FIELDS
 from archicad_study_mcp.tools.registry import TOOL_POLICY
 from archicad_study_mcp.versions import LIVE_TOOLS
 
@@ -188,6 +189,13 @@ def add_write_fixtures(ac):
     ac.add_property(g(123), "MCP-LIVE", "Wall Finish")
     ac.add_property(g(125), "GreenMaterial", "GreenMaterial_Mat1_CertNo")
     ac.add_property(g(126), "GreenMaterial", "GreenMaterial_Mat1_ValidUntil")
+    ac.add_property(g(3999), "GreenMaterial", "GreenMaterial_Mat1_TVOC", value_type="Real")
+    gm_query_fields = [f"GreenMaterial_{slot}_{field}" for slot in SLOTS for field in SUMMARY_FIELDS
+                       if (slot, field) not in {("Mat1", "CertNo"), ("Mat1", "ValidUntil")}]
+    gm_empty = {}
+    for index, name in enumerate(gm_query_fields, start=3000):
+        ac.add_property(g(index), "GreenMaterial", name)
+        gm_empty[g(index)] = None
 
     zones = [("ZA", "901", "F01", box(0, 6, 4, 9)), ("ZB", "902", "F02", box(5, 6, 9, 9)),
              ("ZC", "903", "F01", box(0, 0, 4, 3))]
@@ -218,6 +226,19 @@ def add_write_fixtures(ac):
                        eid=eid, props={g(124): eid})
         ac.relations[g(n)] = {"openingRelations": {"toRoom": {"guid": g(30)}}}
 
+    for n, name, number, outline in [(130, "MCP-LIVE-ROOM", "401", box(40, 0, 46, 4)),
+                                     (131, "MCP-LIVE-陽台", "402", box(40, 4.2, 46, 5.7))]:
+        ac.add_element(g(n), "Zone", 3, {"name": name, "numberStr": number, "height": 3.0, "bottomOffset": 0.0,
+                                         "polygonOutline": outline}, props={g(110): "1.0", g(111): "1.0", g(127): "3.0"})
+    ac.add_element(g(132), "Wall", 3, straight((40, 4), (46, 4)), eid="MCP-LIVE-BALWALL")
+    ac.add_element(g(133), "Window", 3, {"libPart": {"name": "Window"}, "ownerElementId": {"guid": g(132)},
+                                         "width": 2.0, "height": 2.1, "sillHeight": 0.0}, eid="MCP-LIVE-BALWIN",
+                   props={g(124): "MCP-LIVE-BALWIN"})
+    for n in (130, 131):
+        ac.relations[g(n)] = {"zoneRelations": {"wallParts": [
+            {"elementId": {"guid": g(132)}, "begDistance": 0.0, "endDistance": 6.0}]}}
+    ac.relations[g(133)] = {"openingRelations": {"fromRoom": {"guid": g(130)}, "toRoom": {"guid": g(131)}}}
+
     for n, name, y, arc in [(40, "BEAM", 12, 0.0), (42, "BEAM-FLUSH", 22, 0.0), (43, "BEAM-STEP", 32, 0.0),
                             (44, "BEAM-ARC", 40, 1.0)]:
         ac.add_element(g(n), "Beam", 1, {"begCoordinate": pt(21, y), "endCoordinate": pt(27, y), "level": 2.5,
@@ -239,7 +260,7 @@ def add_write_fixtures(ac):
                                       "height": 2.1, "centerOffset": 3.0}, eid="MCP-LIVE-SW-DOOR")
     ac.add_element(g(62), "Wall", 3, straight((0, 24), (6, 24)), eid="MCP-LIVE-DIM", props={g(122): "False"})
     ac.add_element(g(63), "Wall", 3, straight((0, 28), (4, 28)), eid="MCP-LIVE-FW",
-                   props={g(125): "MCP-LIVE-GBM", g(126): "2020-01-01"})
+                   props=gm_empty | {g(122): "False", g(125): "MCP-LIVE-GBM", g(126): "民國109年1月1日", g(3999): "0.05"})
 
     ac.panel_class_names = {1: "Glass", 2: "Solid"}
     panels = []
@@ -302,6 +323,12 @@ def test_every_retest_and_unverified_tool_has_a_case():
     live = LIVE_TOOLS[28]
     covered = {tool for case in ALL_CASES for tool in case.tools}
     assert {name for name, result in live.items() if result in ("retest", "ran")} <= covered
+
+
+def test_green_query_live_case_checks_the_original_date_text(model):
+    model.elements[g(63)]["props"][g(126)] = "2020-01-01"
+    row = scenario(run_fake(model), "get_green_material_info")
+    assert row["status"] == MISMATCH
 
 
 def test_wrong_project_name_stops_even_if_directory_has_marker(model):
@@ -461,7 +488,8 @@ def test_walking_cases_cover_designation_and_refusals(model):
     report = run_fake(model, selected=["check_walking_distance"])
     rows = {case.id: scenario(report, case.id) for case in WALK_CASES}
     assert set(rows) == {"check_walking_distance"} | {f"check_walking_distance:{name}" for name in (
-        "exit_by_guid", "exit_by_keyword", "two_exits", "no_designated_exit", "door_on_other_story", "door_not_found")}
+        "exit_by_guid", "exit_by_keyword", "two_exits", "no_designated_exit", "door_on_other_story", "door_not_found",
+        "repeated_two_stairs", "repeated_not_grouped")}
     assert all(row["status"] == MATCH for row in rows.values()), rows
     saved = json.dumps(report, ensure_ascii=False)
     assert "Door 28" not in saved and g(34) not in saved and g(61) not in saved

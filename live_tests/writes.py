@@ -345,7 +345,8 @@ def prepare_green_material(read: Reader) -> Plan:
         [property_write(rows, prop, True)])
 
 
-GREEN_CERT, GREEN_PAST = "MCP-LIVE-GBM-NEW", "2020-01-01"
+GREEN_CERT, GREEN_PAST = "MCP-LIVE-GBM", "民國109年1月1日"
+GREEN_REPLACEMENT = "MCP-LIVE-GBM-NEW"
 
 
 def prepare_green_expired(read: Reader) -> Plan:
@@ -359,6 +360,42 @@ def prepare_green_expired(read: Reader) -> Plan:
         [property_write(rows, cert, False)],
         lambda p: p.get("skipped_not_editable") == [],
         [property_write(rows, cert, True)])
+
+
+def prepare_green_unparsed(read: Reader) -> Plan:
+    wall = straight_wall(read, "MCP-LIVE-FW", STORY_4, (0, 28), (4, 28))
+    until = read.custom_property("GreenMaterial_Mat1_ValidUntil")
+    invalid = "日期待確認"
+    rows = [(wall, invalid)]
+    return Plan(
+        {"element_guids": [wall], "slots": {"Mat1": {"ValidUntil": invalid}}},
+        lambda: {"valid_until": read.property_texts([wall], until)[0]},
+        [property_write(rows, until, False)],
+        lambda p: len(p.get("unparsed_validity", [])) == 1,
+        [property_write(rows, until, True)])
+
+
+def prepare_green_replacement(read: Reader) -> Plan:
+    wall = straight_wall(read, "MCP-LIVE-FW", STORY_4, (0, 28), (4, 28))
+    cert, until, tvoc = (read.custom_property(f"GreenMaterial_Mat1_{f}") for f in ("CertNo", "ValidUntil", "TVOC"))
+    target = element(wall)
+    writes = {"elementPropertyValues": [
+        target | {"propertyId": {"guid": cert}, "propertyValue": {"value": GREEN_REPLACEMENT}},
+        *[target | {"propertyId": {"guid": prop}, "valueStatus": "UserUndefined"} for prop in (until, tvoc)],
+    ]}
+
+    def state():
+        params = {"elements": [target], "properties": [{"propertyId": {"guid": prop}} for prop in (until, tvoc)]}
+        cells = read.tapir("GetTypedPropertyValuesOfElements", params)["propertyValuesForElements"][0]["propertyValues"]
+        return {"cert_no": read.property_texts([wall], cert)[0],
+                **{name: {"status": cell["propertyValue"]["status"], "value": cell["propertyValue"].get("value"),
+                          "is_default": cell["isDefault"]} for name, cell in zip(("until", "tvoc"), cells, strict=True)}}
+
+    transaction = {"undoName": "Replace green material certificates", "commands": [
+        {"command": "SetPropertyValuesOfElements", "parameters": writes}]}
+    return Plan({"element_guids": [wall], "slots": {"Mat1": {"CertNo": GREEN_REPLACEMENT}}}, state,
+                [Approval("ExecuteCommands", transaction)], lambda p: p.get("cleared_total") == 2,
+                [Approval("SetPropertyValuesOfElements", writes | {"dryRun": True})])
 
 
 # -- layer visibility ------------------------------------------------------
@@ -482,7 +519,7 @@ def prepare_wall_sections(read: Reader) -> Plan:
 
     return Plan(
         {"story": STORY_4, "wall_guids": [wall], "name_prefix": "MCP-LIVE-S", "start_number": 1, "mode": "parallel",
-         "offset_m": 0.5, "margin_m": 0.3, "height_margin_m": 0.5},
+         "offset_m": 0.5, "margin_m": 0.3, "height_margin_m": 0.5, "sort_order": "x_then_y", "column_tolerance_m": 0.5},
         state,
         [switch_story(index), Approval("CreateSections", {"sectionsData": [{
             "startCoordinate": xy(-0.3, 19.3), "endCoordinate": xy(6.3, 19.3), "depth": 1.2, "name": "MCP-LIVE-S01",
@@ -843,6 +880,19 @@ WRITE_CASES = (
          "before": {"certified": "false"}, "after": {"certified": "true"}},
         prepare_green_material, stale=True),
     WriteCase(
+        "apply_green_material_write", "牆 MCP-LIVE-FW 換證並清空效期和 TVOC",
+        "Mat1 證號為 MCP-LIVE-GBM，效期為民國109年1月1日，數字 TVOC 為 0.05，其他 Mat1 欄位未填。",
+        {"slots": {"Mat1": {"CertNo": GREEN_REPLACEMENT}}},
+        "證號換成 MCP-LIVE-GBM-NEW；另用 Tapir 有型別的讀值確認效期與 TVOC 均為 userUndefined。",
+        "在 Archicad 復原 Replace green material certificates 一次。",
+        {"preview": {"cleared_total": 2, "dry_run_failures": []},
+         "before": {"cert_no": GREEN_CERT, "until": {"status": "normal", "value": GREEN_PAST, "is_default": False},
+                    "tvoc": {"status": "normal", "value": 0.05, "is_default": False}},
+         "after": {"cert_no": GREEN_REPLACEMENT,
+                   "until": {"status": "userUndefined", "value": None, "is_default": False},
+                   "tvoc": {"status": "userUndefined", "value": None, "is_default": False}}},
+        prepare_green_replacement, min_tapir=(3, 2, 0), case_id="apply_green_material_replacement"),
+    WriteCase(
         "apply_layer_visibility", "隱藏圖層 MCP-LIVE-HIDE",
         "圖層 MCP-LIVE-HIDE 目前顯示、上面沒有元件，其他圖層名稱不含這個字串。",
         {"hide_keywords": ["MCP-LIVE-HIDE"]},
@@ -870,10 +920,12 @@ WRITE_CASES = (
         "圖紙 MCP-LIVE-LAYOUT 是空的（沒有任何圖面）；視圖 MCP-LIVE-PLAN 存在。",
         {"layout": "LIVE-01 MCP-LIVE-LAYOUT", "views": ["LIVE MCP-LIVE-PLAN"], "columns": 1, "origin_x_m": 0.02,
          "origin_y_m": 0.02, "cell_width_m": 0.3, "cell_height_m": 0.2},
-        "1 欄 1 列，左下角就是指定原點 (0.02, 0.02)。讀回用該圖紙資料庫內 Drawing 的 bounds。",
+        "1 欄 1 列，左下角就是指定原點 (0.02, 0.02)。圖紙是空的，沒有跳過的格子；有圖時的跳格沒有測到。讀回用該圖紙資料庫內 Drawing 的 bounds。",
         "按一次復原。復原後 Archicad 可能停在圖紙視窗，請切回平面圖。",
         {"preview": {"plan": [{"view": "LIVE MCP-LIVE-PLAN", "cell": [0, 0], "position_m": xy(0.02, 0.02)}],
-                     "scale": None, "grid": {"columns": 1, "rows": 1, "cell_m": [0.3, 0.2]}},
+                     "skipped_cells": [], "unplaced": [], "already_on_layout": [], "drawings_already_on_layout": 0,
+                     "scale": None, "grid": {"columns": 1, "rows": 1, "cell_m": [0.3, 0.2],
+                                             "gaps_m": {"row": 0.015, "column": 0.01}}},
          "before": {"drawings": []}, "after": {"drawings": [{"x_min": 0.02, "y_min": 0.02}]}},
         prepare_place_views, tolerance=0.0001),
     WriteCase(
@@ -892,11 +944,13 @@ WRITE_CASES = (
         "MCP-LIVE-04（標高 9 m）有直牆 MCP-LIVE-SW (0,20)–(6,20)，厚 0.2、高 3 m，牆上有一扇門；"
         "沒有名稱以 MCP-LIVE-S 開頭的剖面。",
         {"story": STORY_4, "wall_guids": ["MCP-LIVE-SW"], "name_prefix": "MCP-LIVE-S", "start_number": 1,
-         "mode": "parallel", "offset_m": 0.5, "margin_m": 0.3, "height_margin_m": 0.5},
+         "mode": "parallel", "offset_m": 0.5, "margin_m": 0.3, "height_margin_m": 0.5, "sort_order": "x_then_y",
+         "column_tolerance_m": 0.5},
         "退距 0.5 + 0.2 = 0.7，線從 (-0.3, 19.3) 到 (6.3, 19.3)；深度 0.7 + 0.2 + 0.3 = 1.2；"
-        "範圍 9 − 0.5 = 8.5 到 9 + 3 + 0.5 = 12.5。讀回只核對專案對應表的名稱。",
+        "範圍 9 − 0.5 = 8.5 到 9 + 3 + 0.5 = 12.5。只有一道牆，中點 (3, 20)，第 1 欄；多道牆的先後次序沒有測到。讀回只核對專案對應表的名稱。",
         "按一次復原；其他附加元件可能多加復原步驟，按之前看「編輯」選單的步驟名稱。",
-        {"preview": {"mode": "parallel", "plan": [{"name": "MCP-LIVE-S01", "start": xy(-0.3, 19.3),
+        {"preview": {"mode": "parallel", "sort_order": "x_then_y", "plan": [{
+            "name": "MCP-LIVE-S01", "column": 1, "wall_midpoint": xy(3.0, 20.0), "start": xy(-0.3, 19.3),
                                                    "end": xy(6.3, 19.3), "depth_m": 1.2, "bottom_m": 8.5,
                                                    "top_m": 12.5}],
                      "skipped": [], "name_conflicts": [], "unreadable": 0},
@@ -1007,13 +1061,21 @@ WRITE_CASES = (
 
 # Not a write case: its apply has to be refused, see REJECTIONS.
 GREEN_EXPIRED = WriteCase(
-    "apply_green_material_write", "牆 MCP-LIVE-FW 的證號改為 MCP-LIVE-GBM-NEW，不給效期",
+    "apply_green_material_write", "牆 MCP-LIVE-FW 重填同一張標章證號，不給效期",
     "自訂文字屬性 GreenMaterial_Mat1_CertNo、GreenMaterial_Mat1_ValidUntil 可用於牆；MCP-LIVE-FW 的證號為 "
-    "MCP-LIVE-GBM、效期為 2020-01-01。",
+    "MCP-LIVE-GBM、效期為民國109年1月1日。",
     {"element_guids": ["MCP-LIVE-FW"], "slots": {"Mat1": {"CertNo": GREEN_CERT}}},
-    "這次沒給效期，要看牆上既有的 2020-01-01，已過期。", UNDO_ONE,
+    "沒給效期時沿用牆上既有的民國 109 年 1 月 1 日，已過期。", UNDO_ONE,
     {"preview": {}, "before": {"cert_no": "MCP-LIVE-GBM", "valid_until": GREEN_PAST}, "after": {}},
     prepare_green_expired)
+
+GREEN_UNPARSED = WriteCase(
+    "apply_green_material_write", "牆 MCP-LIVE-FW 預覽填入無法解析的效期",
+    "自訂文字屬性 GreenMaterial_Mat1_ValidUntil 可用於牆，原效期為民國109年1月1日。",
+    {"element_guids": ["MCP-LIVE-FW"], "slots": {"Mat1": {"ValidUntil": "日期待確認"}}},
+    "預覽列一筆讀不懂的效期，未逐筆核准時套用拒絕。", UNDO_ONE,
+    {"preview": {}, "before": {"valid_until": GREEN_PAST}, "after": {}},
+    prepare_green_unparsed)
 
 BY_TOOL = {case.tool: case for case in reversed(WRITE_CASES)}  # the first case of a tool stands for it
 
@@ -1077,10 +1139,13 @@ REJECTIONS = (
         "floorIndex is 99, which is no story of this project"),
     PreviewRejection(
         "reject_green_past_as_of", "preview_green_material_write",
-        {"element_guids": ["MCP-LIVE-DIM"], "certified": True, "as_of": GREEN_PAST},
+        {"element_guids": ["MCP-LIVE-DIM"], "certified": True, "as_of": "2020-01-01"},
         None, "無，不讀任何元件。（在寫入案例之前執行）",
         "寫入用的 as_of 早於今天：預覽應在讀取元件與試跑之前拒絕。", "is before today"),
     Rejection("reject_green_existing_expired", "apply_green_material_write", "apply_green_material_write",
-              "只給證號、沒給效期，牆上既有的效期已過期：沒有核准就套用應拒絕，證號與效期都不變。",
+              "重填同一證號、沒給效期，牆上既有效期已過期。未核准就套用應拒絕，證號與效期都不變。",
               expect="Expired licences", own_case=GREEN_EXPIRED),
+    Rejection("reject_green_unparsed", "apply_green_material_write", "apply_green_material_write",
+              "無法解析的效期沒有逐筆核准，套用應拒絕，牆上效期不變。",
+              expect="Unparsed validity", own_case=GREEN_UNPARSED),
 )

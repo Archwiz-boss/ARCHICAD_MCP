@@ -41,10 +41,8 @@ LiveResult = Literal["passed", "ran", "retest"]
 LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("list_archicad_instances", "find_elements", "list_layers",
                      "check_collisions", "check_green_material_schema", "read_dxf_layers",
-                     "get_green_material_info",
                      "count_openings_by_zone", "get_stories", "list_properties", "get_element_table",
                      "highlight_elements_by_value", "clear_highlight",
-                     "preview_place_views",
                      "preview_wall_thickness_dimensions",
                      "get_curtain_wall_panels"), "passed"),
     # live_tests read-only run of 2026-12-30 (commit 8ccb8b0, Tapir 3.2.0) matched the known answers.
@@ -52,9 +50,9 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "get_attribute_folders", "get_classification_tree", "get_grids"), "passed"),
     # live_tests write run of 2026-12-30 (commit e5ff509, Tapir 3.2.0): preview, apply and read-back matched.
     **dict.fromkeys(("preview_zone_heights", "apply_zone_heights", "preview_layer_visibility", "apply_layer_visibility",
-                     "preview_curtain_panel_pattern", "apply_curtain_panel_pattern", "preview_wall_sections",
-                     "apply_wall_sections", "apply_wall_thickness_dimensions", "preview_facade_panels",
-                     "apply_facade_panels", "apply_place_views"), "passed"),
+                     "preview_curtain_panel_pattern", "apply_curtain_panel_pattern",
+                     "apply_wall_thickness_dimensions", "preview_facade_panels",
+                     "apply_facade_panels"), "passed"),
     # Rerun after their path fix (commit a1e8397, Tapir 3.2.0).
     **dict.fromkeys(("get_layout_book", "list_views"), "passed"),
     **dict.fromkeys(("get_version_support", "get_model_summary",
@@ -82,10 +80,14 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     # Old numbers and conflicts now come from the property that is written; live so far: the built-in one only.
     **dict.fromkeys(("preview_zone_numbering", "apply_zone_numbering"), "retest"),
     # Licences written without ValidUntil are judged by the date on the element, and as_of may not be in the past.
-    **dict.fromkeys(("preview_green_material_write", "apply_green_material_write"), "retest"),
+    **dict.fromkeys(("get_green_material_info", "preview_green_material_write", "apply_green_material_write"), "retest"),
     # Without a story they now cover the model texts of every story instead of the window in front. Named layouts and
     # worksheets are written with another command; offline-tested only.
     **dict.fromkeys(("preview_text_edits", "apply_text_edits"), "retest"),
+    # Numbered by position in plan by default; the one live section says nothing about the order.
+    **dict.fromkeys(("preview_wall_sections", "apply_wall_sections"), "retest"),
+    # They now read the drawings already on the layout and skip the cells those block; live so far: an empty layout.
+    **dict.fromkeys(("preview_place_views", "apply_place_views"), "retest"),
     # Only closed rectangles are columns now; the live runs before had no open or slanted outlines.
     "read_dxf_columns": "retest",
     # It can now pair double lines and read marks; the single-line reading is unchanged. Offline tests only.

@@ -170,21 +170,27 @@ def designations(given: dict[str, str] | None, openings: dict[str, dict]) -> dic
     out: dict[str, tuple[str, str]] = {}
     for key, kind in (given or {}).items():
         _check_type(kind, "opening_types")
-        if ac.GUID_RE.match(key.strip()):
-            hits = [g for g in openings if g.lower() == key.strip().lower()]
-        else:
-            hits = [g for g, o in openings.items() if key and o.get("id") == key]
-        if not hits:
-            raise ac.ArchicadDataError(f"opening_types: no door or window of this story has the GUID or Element ID "
-                                       f"{key!r}. Openings of other stories cannot be designated here.")
-        if len(hits) > 1:
-            listed = "; ".join(f"{g} ({openings[g].get('type')}, {openings[g].get('libpart')})" for g in hits[:20])
-            raise ac.ArchicadDataError(f"opening_types: {len(hits)} openings of this story have the Element ID {key!r}; "
-                                       f"give the GUID instead. Candidates: {listed}")
-        if out.get(hits[0], (kind, key))[0] != kind:
-            raise ac.ArchicadDataError(f"opening_types gives opening {hits[0]} two different types.")
-        out[hits[0]] = (kind, key)
+        hit = opening_of(key, openings, "opening_types")
+        if out.get(hit, (kind, key))[0] != kind:
+            raise ac.ArchicadDataError(f"opening_types gives opening {hit} two different types.")
+        out[hit] = (kind, key)
     return out
+
+
+def opening_of(key: str, openings: dict[str, dict], parameter: str) -> str:
+    """The GUID of the one door or window of the story that key (GUID or Element ID) names; refused otherwise."""
+    if ac.GUID_RE.match(key.strip()):
+        hits = [g for g in openings if g.lower() == key.strip().lower()]
+    else:
+        hits = [g for g, o in openings.items() if key and o.get("id") == key]
+    if not hits:
+        raise ac.ArchicadDataError(f"{parameter}: no door or window of this story has the GUID or Element ID "
+                                   f"{key!r}. Openings of other stories cannot be designated here.")
+    if len(hits) > 1:
+        listed = "; ".join(f"{g} ({openings[g].get('type')}, {openings[g].get('libpart')})" for g in hits[:20])
+        raise ac.ArchicadDataError(f"{parameter}: {len(hits)} openings of this story have the Element ID {key!r}; "
+                                   f"give the GUID instead. Candidates: {listed}")
+    return hits[0]
 
 
 # ---------------------------------------------------------------- property and classification values

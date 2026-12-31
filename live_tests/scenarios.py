@@ -54,7 +54,7 @@ WALK_MODEL = (
 WINDOW_MODEL = (
     "MCP-LIVE-01 的牆 MCP-LIVE-W2 上有四扇窗、同一個內建窗圖庫元件、高 1.0："
     "Element ID MCP-LIVE-D1（寬 1.0）、mcp-live-d 1（小寫、d 與 1 之間一個空白，寬 1.2）、"
-    "兩扇 MCP-LIVE-D2（寬都是 0.8）。整個模型另外只有 MCP-LIVE-03 的兩扇窗 MCP-LIVE-SF1、MCP-LIVE-SF2。"
+    "兩扇 MCP-LIVE-D2（寬都是 0.8）。整個模型另外只有 MCP-LIVE-03 的兩扇窗 MCP-LIVE-SF1、MCP-LIVE-SF2 和 MCP-LIVE-04 的窗 MCP-LIVE-BALWIN。"
 )
 
 SMOKE_MODEL = WALK_MODEL + (
@@ -65,6 +65,14 @@ SMOKE_MODEL = WALK_MODEL + (
 SMOKE_INPUTS = {"story": STORY_3, "band_below_top_m": 1.5}
 SMOKE_ROWS = {"zones": ("number", ("301",)),
               "zones.0.openings": ("id", (EXIT_DOOR, EXT_DOOR, "MCP-LIVE-SF1", "MCP-LIVE-SF2"))}
+
+
+# MCP-LIVE-04: one room with a French window onto a balcony zone.
+BALCONY_MODEL = (
+    "MCP-LIVE-04 另有 Zone 401 MCP-LIVE-ROOM (40,0)–(46,4) 與 Zone 402 MCP-LIVE-陽台 (40,4.2)–(46,5.7)，"
+    "頂部都是本層起 3.0。兩者之間的牆 MCP-LIVE-BALWALL 參考線 (40,4)→(46,4)、厚 0.2、牆體在北側；牆上的窗 "
+    "MCP-LIVE-BALWIN（落地窗）寬 2、高 2.1、窗台高度 0。"
+)
 
 
 def smoke_opening(mark: str, band: float, factor: float | None = None, effective: float | None = None,
@@ -92,7 +100,29 @@ def walk_result(worst: float, over: float | None, farthest: tuple, exits: dict, 
     }
 
 
+# The two doors of MCP-LIVE-03 taken as two stairs, to check the repeated walking distance on the same model.
+STAIR_W, STAIR_E = "MCP-LIVE-STAIR-W", "MCP-LIVE-STAIR-E"
+REPEAT_INPUTS = {"story": STORY_3, "cell_m": 0.25, "limit_m": 10.0, "exit_doors": [EXIT_DOOR, EXT_DOOR],
+                 "repeated_distance": True}
+
+
+def repeat_result(row: dict, summary: dict) -> dict:
+    """Both doors designated, so the walking distance is that of the case with two exits."""
+    result = walk_result(6.14, None, (5.38, 0.12), {EXIT_DOOR: "exit_doors", EXT_DOOR: "exit_doors"})
+    result["zones"][0]["repeated"] = row
+    result["repeated_distance"] = summary
+    return result
+
+
 SCENARIOS = (
+    Scenario("get_green_material_info",
+             "牆 MCP-LIVE-FW 的 Mat1 證號為 MCP-LIVE-GBM，ValidUntil 填「民國109年1月1日」。"
+             "其餘槽未填，查詢用的綠建材屬性已設置。",
+             {"as_of": "2020-01-02"},
+             "民國 109 年 1 月 1 日是 2020 年 1 月 1 日，早於判定日。",
+             {"elements_checked": 1, "with_data": 1, "expired": ["MCP-LIVE-GBM"], "unparsed_validity": [],
+              "certificates": [{"cert_no": "MCP-LIVE-GBM", "valid_until": "民國109年1月1日"}]},
+             adapter="green_material_wall"),
     Scenario("read_dxf_columns", "不讀 Archicad，讀 live_tests/columns.dxf；要安裝 ezdxf（uv run --extra dxf）。",
              {"path": "columns.dxf", "layer": "MCP-LIVE-COL"},
              "單位 mm。五個圖形依序是：封閉矩形 400 × 500、把第一點重複畫在最後的矩形 600 × 800、沒有封閉的四點折線、"
@@ -126,37 +156,37 @@ SCENARIOS = (
               "verification": {"25": "offline", "26": "offline", "27": "offline", "28": "partial-windows",
                                "29": "offline"}},
              adapter="no_gateway"),
-    Scenario("get_model_summary", "完整測試模型：7 道牆、5 個 Zone（其他類型的元件不核對）。", {},
-             "牆：W1、W2、WW、WE、SW、DIM、FW 共 7；Zone：101、ZA、ZB、ZC、301 共 5。帷幕牆是另一種類型。",
-             {"by_type": [{"elementType": "Wall", "count": 7}, {"elementType": "Zone", "count": 5}]},
+    Scenario("get_model_summary", "完整測試模型：8 道牆、7 個 Zone（其他類型的元件不核對）。", {},
+             "牆：W1、W2、WW、WE、SW、DIM、FW、BALWALL 共 8；Zone：101、ZA、ZB、ZC、301、401、402 共 7。帷幕牆是另一種類型。",
+             {"by_type": [{"elementType": "Wall", "count": 8}, {"elementType": "Zone", "count": 7}]},
              rows={"by_type": ("elementType", ("Wall", "Zone"))}),
     Scenario("check_wall_orientation", WALK_MODEL,
              {"story": STORY_3},
              "Zone 301 的西牆與東牆都只有一側有 Zone：沒有部分是外牆、沒有室外 Zone。部分是外牆與陽台要另外建模型，本案例沒有涵蓋。",
              {"partly_exterior_candidates": [], "exterior_part_not_determined": [], "outdoor_zones": [],
               "only_outdoor_zones": [], "no_zone_boundary": []}),
-    Scenario("check_issue_readiness", "完整測試模型：5 個 Zone 都有名稱與編號；視圖與圖面的結果不核對。", {},
-             "事先建立的 5 個 Zone 名稱與編號都有填。視圖有沒有上圖紙另需人工核對。",
-             {"zones": {"count": 5, "missing_name": [], "missing_number": [], "unreadable": []}}),
+    Scenario("check_issue_readiness", "完整測試模型：7 個 Zone 都有名稱與編號；視圖與圖面的結果不核對。", {},
+             "事先建立的 7 個 Zone 名稱與編號都有填。視圖有沒有上圖紙另需人工核對。",
+             {"zones": {"count": 7, "missing_name": [], "missing_number": [], "unreadable": []}}),
     Scenario("check_zone_area_definitions",
              "建立兩個面積型自訂屬性 MCP-LIVE/Area A、Area B 供 Zone 使用，預設值都是 1.0 m²；"
-             "只有 Zone 101 改填 24.0 與 23.5 m²。模型共 5 個 Zone。",
+             "只有 Zone 101 改填 24.0 與 23.5 m²。模型共 7 個 Zone。",
              {"area_property_a": "MCP-LIVE/Area A", "area_property_b": "MCP-LIVE/Area B", "tolerance_m2": 0.01},
-             "其他 4 個 Zone 兩值相同；Zone 101 手算差 0.5 m²，超過 0.01 m²。",
-             {"zones": 5, "consistent": 4, "inconsistent": [{"a_m2": 24.0, "b_m2": 23.5, "diff_m2": 0.5}],
+             "其他 6 個 Zone 兩值相同；Zone 101 手算差 0.5 m²，超過 0.01 m²。",
+             {"zones": 7, "consistent": 6, "inconsistent": [{"a_m2": 24.0, "b_m2": 23.5, "diff_m2": 0.5}],
               "unreadable": []}, 0.0001),
     Scenario("check_duplicate_marks", WINDOW_MODEL,
              {"element_types": ["Window"], "judgement": "types"},
              "正規化後 MCP-LIVE-D1 與 mcp-live-d 1 相同、開口寬不同，是兩種類型；兩扇 MCP-LIVE-D2 尺寸相同，不算重複。",
              {"judgement": "types",
-              "by_type": {"Window": {"elements": 6, "duplicates": [
+              "by_type": {"Window": {"elements": 7, "duplicates": [
                   {"mark": "MCP-LIVE-D1", "original_marks": ["MCP-LIVE-D1", "mcp-live-d 1"], "count": 2,
                    "type_count": 2}], "type_undetermined": [], "empty_mark": [], "unreadable": []}}}),
     Scenario("check_duplicate_marks", WINDOW_MODEL,
              {"element_types": ["Window"], "judgement": "elements"},
              "每個元件一號的讀法：正規化後的兩組各有 2 扇。",
              {"judgement": "elements",
-              "by_type": {"Window": {"elements": 6, "duplicates": [
+              "by_type": {"Window": {"elements": 7, "duplicates": [
                   {"mark": "MCP-LIVE-D1", "original_marks": ["MCP-LIVE-D1", "mcp-live-d 1"], "count": 2},
                   {"mark": "MCP-LIVE-D2", "original_marks": ["MCP-LIVE-D2"], "count": 2}],
                   "empty_mark": [], "unreadable": []}}}, name="elements"),
@@ -196,6 +226,15 @@ SCENARIOS = (
                                       smoke_opening("MCP-LIVE-SF1", 0.7, 0.5, 0.35, "sliding", "libpart_name"),
                                       smoke_opening("MCP-LIVE-SF2", 0.7, 0.0, 0.0, "fixed", "designated")]}]},
              0.00001, rows=SMOKE_ROWS, name="designated"),
+    Scenario("get_exterior_openings_by_zone", BALCONY_MODEL,
+             {"story": STORY_4, "required_ratio": 0.125, "deep_balcony_openings": ["MCP-LIVE-BALWIN"]},
+             "落地窗通陽台，算 Zone 401 的外部開口：2 × 2.1 = 4.2，除以 24 m² = 0.175；指定為深陽台，"
+             "4.2 × 0.7 = 2.94，除以 24 = 0.1225，低於 0.125。陽台 Zone 402 不列為房間。",
+             {"zones": [{"number": "401", "opening_area_m2": 4.2, "ratio": 0.175, "daylight_area_m2": 2.94,
+                         "daylight_ratio": 0.1225, "below_required": True,
+                         "openings": [{"id": "MCP-LIVE-BALWIN", "adjoins_outdoor_zone": {"number": "402"}}]}],
+              "outdoor_zones": [{"number": "402"}], "interior_openings_skipped": 0},
+             0.001, rows={"zones": ("number", ("401",))}, name="balcony"),
     Scenario("get_zone_takeoff", SMOKE_MODEL + "Zone 301 的邊界牆是 WW、WE。",
              {"story": STORY_3, "clear_heights_m": {"301": 2.0}},
              "周長 28、淨高 2.0。兩扇門高 2.1 各扣 1 × 2.0，兩扇窗窗台 1.0、高 1.2 各扣 1 × 1.0：粉刷 28 × 2 − 6 = 50。",
@@ -333,6 +372,36 @@ SCENARIOS = (
              "第一個指定有效、第二個找不到，整個呼叫要失敗，不能略過找不到的門繼續算。",
              {"refused": True, "message": "Exit door 'MCP-LIVE-NO-DOOR' not found on story MCP-LIVE-03 (index 2)."},
              adapter="walking_refused", name="door_not_found"),
+    Scenario("check_walking_distance", WALK_MODEL + "兩扇門以 stair_groups 當成兩座樓梯。",
+             REPEAT_INPUTS | {"stair_groups": [{"name": STAIR_W, "doors": [EXIT_DOOR]},
+                                               {"name": STAIR_E, "doors": [EXT_DOOR]}]},
+             "步行上限 10 m（測試輸入）先篩樓梯。東側（座標約 x < 0.9 到東門）：72 點只有一座在距離內——到東門 "
+             "(10.2, 2.5–3.5) 的直線加 0.354 超過 10 m 的有欄 x=0.125、0.375 各 16 點與 x=0.625 的 5 點，共 37 點；到西門 "
+             "(-0.2, 1.0–2.0) 超過的有 x=9.875、9.625 各 16 點與 x=9.375 的 3 點，共 35 點。其餘 568 點有兩座。"
+             "0.354 是一格的對角線 0.25 × √2，補償起點只取格子中心；用量測工具核對時量到的長度不含它。"
+             "起點 (0.625, 1.375)：西門正對著起點，直走 0.825 到 (-0.2, 1.375)，加 0.354 = 1.18 m。東門直走 9.442 到門框角 "
+             "(10, 2.5)，再 0.2 穿過牆厚到 (10.2, 2.5)，加 0.354 = 9.996，取 10.00 m。兩條往相反方向走，東側的路離開起點 2 m "
+             "後就離西側的路超過 2 m，分開點是起點沿東側的路走 2 m 的 (2.61, 1.61)，重複 2 + 0.354 = 2.35 m；重複上限 5 m"
+             "（步行上限的一半），沒有超過。568 個起點逐一手算，最長都是 2.35 m（兩條路在每個起點的夾角都不小於 90°，離起點 2 m "
+             "就分開），所以取座標最小的一點。要轉彎的起點也一樣，例如 (1.125, 3.625) 往西先走 1.976 到門框角 (0, 2.0)；轉彎後"
+             "還有 0.041 離起點 2 m 以內，但中間隔著門框的牆身，不算重複。",
+             repeat_result({"status": "incomplete", "sample_points": 640, "points_with_two_stairs": 568,
+                            "points_with_one_stair": 72, "points_with_no_stair": 0,
+                            "one_stair_points": {"second_over_limit": {"points": 72}},
+                            "least_repeated_pair": {"status": "computed", "stairs": [STAIR_W, STAIR_E],
+                                                    "path_lengths_m": [1.18, 10.0], "max_repeated_m": 2.35,
+                                                    "start_point": {"x": 0.62, "y": 1.38},
+                                                    "separates_at": [None, {"x": 2.61, "y": 1.61}]},
+                            "nearest_pair": {"same_as_least_repeated_pair": True}},
+                           {"status": "incomplete", "separation_m": 2.0, "limit_m": 5.0}),
+             0.011, adapter="walking", name="repeated_two_stairs"),
+    Scenario("check_walking_distance", WALK_MODEL, REPEAT_INPUTS,
+             "兩扇指定的門都不通往樓梯 Zone，也沒有 stair_groups，不能自行當成兩座樓梯：重複距離回報 undetermined，"
+             "不給數字，兩扇門列在 exits_not_identified_as_stair。步行距離照舊是 6.14 m。",
+             repeat_result({"status": "undetermined"},
+                           {"status": "undetermined", "limit_m": 5.0,
+                            "exits_not_identified_as_stair": [{"id": EXIT_DOOR}, {"id": EXT_DOOR}]}),
+             0.011, adapter="walking", name="repeated_not_grouped"),
     Scenario("check_finish_codes",
              "自訂文字屬性 MCP-LIVE/Wall Finish 可用於 Zone：MCP-LIVE-02 的 ZA 為 W01+W02、ZB 為 W 04（中間一個空白）、"
              "ZC 為 W05。在寫入案例之前執行。",
