@@ -1,0 +1,243 @@
+"""Elements already at the place where grid lines or facade panels are to be built. Offline tests only."""
+
+import math
+import random
+import time
+
+import pytest
+
+from archicad_study_mcp.archicad.common import ArchicadDataError
+from archicad_study_mcp.tools import duplicates, dxf, structure
+from archicad_study_mcp.tools.duplicates import Shape, compare, distance, line_overlap
+from fake_archicad import g
+from test_undo_notes import model
+
+GRIDS = {"x_spacings_m": [6], "y_spacings_m": [8], "extension_m": 1.0, "story": "1F"}  # 1, 2, A, B
+
+
+@pytest.fixture
+def gw():
+    gw = model()
+    gw.add_story(1, "2F", 3.0)
+    gw.grids = []
+    return gw
+
+
+def add_grid(gw, guid, start, end, floor=0, eid="", **broken):
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    gw.grids.append({"elementId": {"guid": guid}, "floorIndex": floor, "pos": {"x": start[0], "y": start[1]},
+                     "angle": math.atan2(dy, dx), "length": math.hypot(dx, dy), "libraryPartName": "Grid"} | broken)
+    gw.add_element(guid, "Object", floor, {}, eid=eid)
+
+
+def grids(gw, **args):
+    return structure.preview_create_grids_impl(gw, 1, **GRIDS | args)
+
+
+def apply_grids(gw, p):
+    return structure.apply_create_grids_impl(gw, 1, p["plan_token"])
+
+
+def labels(p, key="plan"):
+    return [r["label"] for r in p[key]]
+
+
+def written(gw, command):
+    return [w[command] for w in gw.writes if command in w]
+
+
+# ---- grid lines -------------------------------------------------------------
+
+@pytest.mark.parametrize("start, end", [((6, -1), (6, 9)), ((6, 9), (6, -1)), ((6.004, -1), (6, 9.003))],
+                         ids=["same", "other way round", "within 5 mm"])
+def test_a_line_that_is_there_is_listed_and_not_created(gw, start, end):
+    add_grid(gw, g(50), start, end, eid="GR-2")
+    p = grids(gw)
+    assert labels(p) == ["1", "A", "B"] and (p["to_create"], p["not_created"]) == (3, 1)
+    [d] = p["duplicates"]
+    assert d["label"] == "2" and d["create"] is False and d["kind"] == "same place and size"
+    assert (d["existing"][0]["guid"], d["existing"][0]["id"]) == (g(50), "GR-2")
+    assert d["existing"][0]["distance_m"] == pytest.approx(0 if start[0] == 6 else 0.004, abs=1e-6)
+    assert "1 of 4 are not created" in p["note"]
+    out = apply_grids(gw, p)
+    assert out["success"] and [r["label"] for r in out["created"]] == ["1", "A", "B"]
+
+
+def test_lines_of_another_story_or_farther_away_are_no_duplicates(gw):
+    add_grid(gw, g(50), (6, -1), (6, 9), floor=1)
+    add_grid(gw, g(51), (6.006, -1), (6.006, 9))
+    p = grids(gw)
+    assert labels(p) == ["1", "2", "A", "B"] and p["duplicates"] == p["overlaps"] == []
+
+
+def test_the_user_names_the_lines_to_create_anyway(gw):
+    add_grid(gw, g(50), (6, -1), (6, 9))
+    add_grid(gw, g(51), (-1, 0), (7, 0))
+    p = grids(gw)
+    ids = {d["label"]: d["approval_id"] for d in p["duplicates"]}
+    assert set(ids) == {"2", "A"} and len(set(ids.values())) == 2
+    q = grids(gw, approved_duplicates=[ids["A"]])
+    assert labels(q) == ["1", "A", "B"]
+    assert [(d["label"], d["create"]) for d in q["duplicates"]] == [("2", False), ("A", True)]
+    assert len(apply_grids(gw, q)["created"]) == 3
+
+
+def test_an_approval_holds_only_for_what_the_user_saw(gw):
+    with pytest.raises(ArchicadDataError, match="ids that no duplicate has now"):
+        grids(gw, approved_duplicates=["yes"])
+    add_grid(gw, g(50), (6, -1), (6, 9))
+    seen = grids(gw)["duplicates"][0]["approval_id"]
+    add_grid(gw, g(51), (6, -1), (6, 9))  # one more at the same place
+    with pytest.raises(ArchicadDataError, match="ask the user again"):
+        grids(gw, approved_duplicates=[seen])
+    assert not gw.writes
+
+
+def test_a_line_added_after_the_preview_stops_the_apply(gw):
+    p = grids(gw)
+    add_grid(gw, g(50), (6, 9), (6, -1))
+    with pytest.raises(ArchicadDataError, match="changed since the preview.*Nothing was written"):
+        apply_grids(gw, p)
+    with pytest.raises(ArchicadDataError, match="plan_token"):  # used up
+        apply_grids(gw, p)
+    assert not gw.writes
+
+
+def test_a_line_added_elsewhere_does_not_stop_the_apply(gw):
+    p = grids(gw)
+    add_grid(gw, g(50), (60, 9), (60, -1))
+    assert apply_grids(gw, p)["success"]
+
+
+def test_a_shorter_line_on_the_same_axis_is_a_reminder_only(gw):
+    add_grid(gw, g(50), (6, 0), (6, 5), eid="GR")
+    add_grid(gw, g(51), (6, 9), (6, 20))  # only meets the end of line 2
+    p = grids(gw)
+    assert labels(p) == ["1", "2", "A", "B"] and p["duplicates"] == []
+    [o] = p["overlaps"]
+    assert o["label"] == "2" and o["existing"] == [{"guid": g(50), "id": "GR"}]
+    assert "1 partly overlap" in p["note"]
+    assert len(apply_grids(gw, p)["created"]) == 4
+
+
+def test_nothing_left_to_create_gives_no_token(gw):
+    assert apply_grids(gw, grids(gw))["success"]
+    p = grids(gw)
+    assert p["plan"] == [] and p["plan_token"] is None and p["not_created"] == 4
+    assert "no plan_token" in p["note"]
+
+
+def test_lines_of_one_batch_at_the_same_place(gw):
+    p = grids(gw, x_spacings_m=[6, 0.004])
+    assert labels(p) == ["1", "2", "A", "B"]
+    [d] = p["duplicates"]
+    assert d["label"] == "3" and d["existing"] == [] and d["same_batch"][0]["label"] == "2"
+    q = grids(gw, x_spacings_m=[6, 0.004], approved_duplicates=[d["approval_id"]])
+    assert labels(q) == ["1", "2", "3", "A", "B"]
+
+
+@pytest.mark.parametrize("broken", [{"length": 0.0}, {"pos": {}}, {"angle": None}, {"floorIndex": None}])
+def test_unreadable_lines_are_counted(gw, broken):
+    add_grid(gw, g(50), (6, -1), (6, 9), **broken)
+    p = grids(gw)
+    assert p["unreadable_existing"] == 1 and "1 existing elements could not be read" in p["note"]
+
+
+@pytest.mark.parametrize("fail", [
+    lambda gw: gw.failing.add("GetGridElements"), lambda gw: setattr(gw, "_t_GetGridElements", lambda p: {}),
+    lambda gw: setattr(gw, "window", "Layout")], ids=["command fails", "no list", "layout in front"])
+def test_no_token_when_the_lines_cannot_be_read(gw, fail):
+    p = grids(gw)
+    fail(gw)
+    with pytest.raises(Exception):
+        grids(gw)
+    with pytest.raises(Exception):
+        apply_grids(gw, p)
+    assert not gw.writes
+
+
+def test_a_duplicate_on_a_hidden_layer_is_found_and_marked(gw):
+    add_grid(gw, g(50), (6, -1), (6, 9))
+    gw.hidden.add(g(50))
+    assert grids(gw)["duplicates"][0]["existing"][0]["on_hidden_layer"] is True
+
+
+def test_the_list_stops_at_60_rows_and_says_so(gw):
+    for i in range(71):
+        add_grid(gw, g(100 + i), (i * 3, -1), (i * 3, 9))
+    p = grids(gw, x_spacings_m=[3] * 70)
+    assert len(p["duplicates"]) == duplicates.SHOWN_ROWS == dxf.SHOWN_ROWS
+    assert p["duplicates_not_shown"] == 11 and p["not_created"] == 71
+
+
+# ---- grid lines without a story ----------------------------------------------
+
+def test_without_a_story_the_shown_one_is_named_and_written(gw):
+    gw.shown_story = 1
+    p = grids(gw, story=None)
+    assert (p["story_index"], p["story_name"]) == (1, "2F") and "2F, the story Archicad shows now" in p["note"]
+    assert apply_grids(gw, p)["success"]
+    assert {i["floorIndex"] for i in written(gw, "CreateGridElements")[0]["gridElements"]} == {1}
+
+
+def test_without_a_story_another_shown_story_stops_the_apply(gw):
+    p = grids(gw, story=None)
+    gw.shown_story = 1
+    with pytest.raises(ArchicadDataError, match="now shows story 2F, but the preview was for 1F. Nothing was written"):
+        apply_grids(gw, p)
+    assert not gw.writes and gw.shown_story == 1
+
+
+def test_with_a_story_the_shown_one_does_not_matter(gw):
+    p = grids(gw)
+    gw.shown_story = 1
+    assert apply_grids(gw, p)["success"]
+    assert {i["floorIndex"] for i in written(gw, "CreateGridElements")[0]["gridElements"]} == {0}
+
+
+def test_unknown_shown_story_is_refused(gw):
+    gw.shown_story = 7
+    with pytest.raises(ArchicadDataError, match="Give the story"):
+        grids(gw, story=None)
+
+
+# ---- the comparison itself, also for columns and beams --------------------------
+
+def test_points_compare_by_distance_and_size():
+    there = [Shape(((0.0, 0.0),), (0.4, 0.6), g(1))]
+    rows = [Shape(((0.05, 0.0),), (0.4, 0.6)), Shape(((0.0, 0.05),), (0.5, 0.6)), Shape(((0.051, 0.0),), (0.4, 0.6))]
+    found = compare(rows, there, 0.05, None, ("columns", 0), overlap=lambda a, b, tolerance: False)
+    assert [(d["row"], d["kind"]) for d in found["duplicates"]] == [
+        (0, "same place and size"), (1, "same place, other size")]
+    assert found["build"] == [2]
+
+
+def test_the_index_misses_nothing():
+    """Every pair compared directly gives the same rows, also far from the origin and across cells."""
+    rng = random.Random(1)
+
+    def line(guid=None):
+        x, y = 200000 + rng.randrange(12), 2500000 + rng.randrange(12)
+        dx, dy = rng.choice([(1, 0), (0, 1), (0.6, 0.8)])
+        n = rng.choice([0.5, 3, 7, -6])
+        e = rng.choice([0, 0.004, 0.02])
+        return Shape(((x + e, y), (x + e + n * dx, y + n * dy)), (), guid)
+
+    there, rows = [line(g(i)) for i in range(250)], [line() for _ in range(120)]
+    found = compare(rows, there, 0.005, None, ())
+    same = {n: {o.guid for o in there if distance(r, o) <= 0.005 + 1e-9} for n, r in enumerate(rows)}
+    assert {d["row"]: {h["guid"] for h in d["existing"]} for d in found["duplicates"] if d["existing"]} == {
+        n: hits for n, hits in same.items() if hits}
+    partly = {n: sorted(o.guid for o in there if line_overlap(rows[n], o, 0.005) and o.guid not in same[n])
+              for n in found["build"]}
+    assert {o["row"]: o["existing"] for o in found["overlaps"] if o["existing"]} == {n: v for n, v in partly.items() if v}
+    assert any(same.values()) and any(partly.values())
+
+
+def test_500_lines_against_5000_are_quick():
+    there = [Shape(((x, y), (x + 6.0, y)), (), g(i)) for i, (x, y) in
+             enumerate((c * 3.0, r * 1.5) for r in range(50) for c in range(100))]
+    rows = [Shape(((x, y), (x + 6.0, y))) for x, y in ((c * 6.0, r * 1.5) for r in range(10) for c in range(50))]
+    start = time.perf_counter()
+    found = compare(rows, there, 0.005, None, ())
+    assert len(found["duplicates"]) == 500 and time.perf_counter() - start < 10  # about 0.2 s; the limit is for slow machines
