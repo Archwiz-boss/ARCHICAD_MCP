@@ -29,6 +29,10 @@ One approved exception: `site/platform/` introduces the upcoming Archwiz Platfor
 
 Every concrete datum in an answer (GUIDs, element names, counts, areas, lengths) must trace to a tool response in the current turn. If Archicad is not connected, say so and give generic guidance only.
 
+## Reply style
+
+Keep questions and replies short in Archicad workflows: follow `domain/reply-style-archicad.md`. Write safety, Domain method and tool rules win over it.
+
 ## Principles
 
 Read `principles/archicad-mcp-principles.md` before designing a tool or skill, `principles/tool-capability-boundary.md` before trusting an unusual Archicad result, and `principles/session-context-guard.md` before any write. Record confirmed rules in `principles/lessons.md` and misleading results in `principles/anti-lessons.md` (both append-only).
