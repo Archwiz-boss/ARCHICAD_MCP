@@ -530,3 +530,25 @@ def test_already_as_wanted_is_not_written(m):
     m.add_text(13, A1, "new")
     out = preview(m, search="new", replace="new")
     assert out["plan"] == [] and out["summary"]["already_as_wanted"] == 1
+    assert any("will not be written" in line for line in out["read_first"])
+    assert apply(m, out)["attempted"] == 0
+    assert_nothing_written(m)
+
+
+def test_unchanged_content_is_omitted_from_a_combined_write(m):
+    m.add_text(11, A1, "NEW note")
+    m.add_text(12, A1, "new note")
+    out = preview(m, search="new", replace="new", move_dx_m=0.01)
+    assert any("will only be moved" in line for line in out["read_first"])
+    assert apply(m, out)["success"]
+    items = m.named("SetDetailsOfElements")[0]["elementsWithDetails"]
+    assert items[0]["details"]["typeSpecificDetails"] == {"text": "new note", "position": {"x": 0.11, "y": 0.2}}
+    assert items[1]["details"]["typeSpecificDetails"] == {"position": {"x": 0.11, "y": 0.2}}
+
+
+def test_unchanged_replacement_keeps_the_existing_skip_checks(m):
+    m.elements[g(11)]["details"]["width"] = 40.0
+    out = preview(m, replace="old", move_dx_m=0.01)
+    assert out["skipped"][0]["guid"] == g(11)
+    assert "word_wrap" in out["skipped"][0]["reasons"]
+    assert planned(out) == [g(12)]

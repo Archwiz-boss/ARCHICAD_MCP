@@ -286,9 +286,12 @@ def build_plan(gw, port, search: str, replace: str | None, move_dx_m: float, mov
         item = {"page": page["label"], "guid": guid, "old_text": d["text"]}
         reasons, position = [], d.get("position") or {}
         if replace is not None:
-            item["new_text"] = (d["text"].replace(search, replace) if case_sensitive else
-                                re.sub(re.escape(search), lambda _: replace, d["text"], flags=re.IGNORECASE))
-            reasons += _content_reasons(d, item["new_text"])
+            new_text = (d["text"].replace(search, replace) if case_sensitive else
+                        re.sub(re.escape(search), lambda _: replace, d["text"], flags=re.IGNORECASE))
+            # A replacement request still goes through the existing skip checks.
+            reasons += _content_reasons(d, new_text)
+            if new_text != d["text"]:
+                item["new_text"] = new_text
         if not all(_number(position.get(k)) for k in "xy"):
             reasons.append("unreadable")
         else:
@@ -310,7 +313,7 @@ def build_plan(gw, port, search: str, replace: str | None, move_dx_m: float, mov
                                                        "edited; show the layer and preview again"})}
             skipped.append({"page": page["label"], "guid": guid, "old_text": d["text"], "reasons": reasons,
                             "reason": "; ".join(texts[r] for r in reasons)})
-        elif not moving and item["new_text"] == d["text"]:
+        elif not moving and "new_text" not in item:
             page["already_as_wanted"] += 1
         else:
             page["to_change"] += 1
@@ -343,9 +346,14 @@ def _read_first(p: dict, replacing: bool, moving: bool) -> list[str]:
                    "finished after the apply: the user has to change those texts by hand in Archicad. They are in skipped.")
     if s["unreadable_match_unknown"]:
         out.append(_unknown_match_note(s["unreadable_match_unknown"]))
-    if replacing:
+    replacements = sum("new_text" in item for item in p["plan"])
+    if replacing and (position_only := s["to_change"] - replacements):
+        out.append(f"{position_only} matching texts already have the requested content and will only be moved.")
+    if s["already_as_wanted"]:
+        out.append(f"{s['already_as_wanted']} matching texts already have the requested content and will not be written.")
+    if replacements:
         out.append("Paragraph indents and tab stops cannot be read, so it is not known whether any of the "
-                   f"{s['to_change']} texts to change has them. This does not mean that they have none. Replacing the content "
+                   f"{replacements} texts to change has them. This does not mean that they have none. Replacing the content "
                    "clears them.")
     if moving:
         out.append("Units of the move: " + "; ".join(f"{kind}s in {MOVE_UNITS[kind]}" for kind in KINDS
