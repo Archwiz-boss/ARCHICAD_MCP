@@ -464,3 +464,16 @@ def test_equally_near_stairs_are_all_among_the_two_nearest():
     assert egress_repeat._nearest_pairs([(5.0, 0), (8.0, 1), (8.0, 2), (9.0, 3)]) == [(0, 1), (0, 2)]
     assert egress_repeat._nearest_pairs([(5.0, 2), (5.0, 0), (5.0, 1)]) == [(0, 1), (0, 2), (1, 2)]
     assert egress_repeat._nearest_pairs([(5.0, 1), (6.0, 0), (8.0, 2)]) == [(0, 1)]
+
+
+def test_what_the_jamb_hides_does_not_count_as_repeated():
+    """A 10 x 4 m room with a stair door in either end wall. From (1.125, 3.625) the way west turns at the jamb (0, 2)
+    after 1.976 m. The next 0.041 m are still within 2 m of the start, but the wall stands between, so 2 m is the most
+    that counts from any start."""
+    p = Plan()
+    p.zone("房間", 0, 0, 10, 4)
+    p.zone("西梯間", -3, 0, -0.2, 4)
+    p.zone("東梯間", 10.2, 0, 13, 4)
+    p.door("D-W", p.wall(-0.1, 0, -0.1, 4), 1.5, "房間", "西梯間", width=1.0)
+    p.door("D-E", p.wall(10.1, 0, 10.1, 4), 3.0, "房間", "東梯間", width=1.0)
+    assert pair(p.run(), "房間")["max_repeated_m"] == pytest.approx(2.354, abs=0.008)

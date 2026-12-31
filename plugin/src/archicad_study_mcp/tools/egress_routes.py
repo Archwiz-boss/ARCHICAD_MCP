@@ -18,7 +18,7 @@ from archicad_study_mcp.tools.egress_space import FULL, SLACK, Corner, Sight, Sp
 REACH = 3 * SLACK  # a closed gap or a finish line is this much longer than drawn at both ends, into the wall
 MAX_WAYS = 8  # so many ways of about equal length are listed one by one from one place; more are a Bundle
 SHARES = 16  # a Bundle counts how much longer than the shortest a route is in so many parts of tie
-STEP = 0.05  # where walls hide part of a route, the hidden part is found to this precision
+STEP = 0.005  # where walls hide part of a route, the hidden part is found to this precision
 HALF = math.pi
 SAME = 1e-6
 
