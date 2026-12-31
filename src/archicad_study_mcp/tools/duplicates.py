@@ -24,15 +24,17 @@ CELL_M = 2.0  # samples of a shape are at most this far apart; only shapes in ne
 @dataclass(frozen=True)
 class Shape:
     """points: one point, or the two ends of a line, in metres. size: what tells two elements at one place apart.
-    place: where it is in the project, when points do not say so."""
+    place: where it is in the project, when points do not say so. outline: points and size only give the box around another
+    form, so it can be somewhere else inside that box."""
     points: tuple[tuple[float, ...], ...]
     size: tuple[float, ...] = ()
     guid: str | None = None
     place: tuple | str = ()
+    outline: bool = False
 
     def geometry(self) -> list:
         """What changes whenever the element is moved or resized."""
-        return [_rounded(self.points), _rounded(self.size), _rounded(self.place)]
+        return [_rounded(self.points), _rounded(self.size), _rounded(self.place), self.outline]
 
 
 def _rounded(value):
@@ -83,7 +85,8 @@ def compare(rows: list[Shape], existing: list[Shape], tolerance: float, approved
             samples: Callable[[Shape], Iterable[tuple[float, float]]] = line_samples,
             overlap: Callable[[Shape, Shape, float], bool] = line_overlap) -> dict:
     """Which rows are built. build: their indexes. duplicates: the rows at an occupied place, built only if approved.
-    overlaps: rows that are built and partly cover something. nearby: the geometry of every existing element that shares
+    overlaps: rows that are built and partly cover something; by_outline names the elements of which only the outline does,
+    and those never keep a row from being built. nearby: the geometry of every existing element that shares
     the place of a row or partly covers it, built or not. existing must hold only elements of the same kind and
     story; scope (the tool, the story) and all geometry become part of the approval_id. The result belongs in the plan, so that an
     apply is refused when something else is there by then."""
@@ -111,7 +114,7 @@ def compare(rows: list[Shape], existing: list[Shape], tolerance: float, approved
         same, partly = [], []
         for i in {i for cell in around for i in cells.get(cell, ())}:
             other = shapes[i]
-            if (d := distance(row, other)) <= tolerance + 1e-9:
+            if (d := distance(row, other)) <= tolerance + 1e-9 and not other.outline:
                 same.append((round(d, 6), other.guid or "", i))
             elif overlap(row, other, tolerance):
                 partly.append((other.guid or "", i))
@@ -136,7 +139,8 @@ def compare(rows: list[Shape], existing: list[Shape], tolerance: float, approved
             guids = sorted(guid for guid, i in partly if i < first)
             batch = sorted(i - first for _, i in partly if i - first in built)
             if guids or batch:
-                overlaps.append({"row": n, "existing": guids, "same_batch": batch})
+                overlaps.append({"row": n, "existing": guids, "same_batch": batch, "by_outline": sorted(
+                    guid for guid, i in partly if i < first and existing[i].outline)})
             build.append(n)
             built.add(n)
         for cell in own:
@@ -235,7 +239,9 @@ def listing(gw, port, found: dict, rows: list[dict], element_type: str, unreadab
     out = {"to_create": len(found["build"]), "not_created": skipped,
            "duplicates": [describe(d, d["existing"]) for d in shown],
            "duplicates_not_shown": len(duplicates) - len(shown),
-           "overlaps": [describe(o, [{"guid": guid} for guid in o["existing"]]) for o in partly],
+           "overlaps": [describe({k: v for k, v in o.items() if k != "by_outline"}, [
+               {"guid": guid} | ({"by_outline": True} if guid in o["by_outline"] else {}) for guid in o["existing"]])
+               for o in partly],
            "overlaps_not_shown": len(found["overlaps"]) - len(partly), "unreadable_existing": unreadable}
     note = ""
     if skipped:
@@ -244,6 +250,9 @@ def listing(gw, port, found: dict, rows: list[dict], element_type: str, unreadab
                  "approved_duplicates; never decide this for the user.")
     if found["overlaps"]:
         note += f" {len(found['overlaps'])} partly overlap something (overlaps) and are created; tell the user."
+    if any(o["by_outline"] for o in found["overlaps"]):
+        note += (" by_outline marks elements that are no box in line with the wall: only the box around them was compared, so "
+                 "they may not really touch; say so.")
     first = (f"WARNING: {unreadable} existing elements could not be read, so more duplicates are possible. Tell the user "
              "this first, before asking for confirmation. ") if unreadable else ""
     if not found["build"]:

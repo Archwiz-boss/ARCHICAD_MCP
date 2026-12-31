@@ -223,6 +223,16 @@ def apply_panels(gw, p):
     return design.apply_facade_panels_impl(gw, 1, p["plan_token"])
 
 
+@pytest.fixture
+def one_panel(gw):
+    """A morph at the place of the first planned panel."""
+    slanted_wall(gw, 0)
+    p = panels(gw)
+    gw.add_element(g(60), "Morph", 0, gw.morph_details(
+        {"basePoint": p["plan"][0]["base"], "size": p["plan"][0]["size"]} | p["axes"]))
+    return gw, gw.elements[g(60)]["details"]
+
+
 @ANGLES
 def test_the_same_panels_are_not_created_twice(gw, angle):
     slanted_wall(gw, angle)
@@ -298,6 +308,45 @@ def test_no_token_when_the_morphs_cannot_be_read(gw):
     assert not gw.writes
 
 
+def tilted(gw, height, **at):
+    """A panel leaning away from the wall by 45 degrees, its lowest edge at the given place."""
+    c = math.sqrt(0.5)
+    gw.add_element(g(60), "Morph", 0, gw.morph_details({
+        "basePoint": at, "size": {"x": 1.0, "y": 0.05, "z": height}, "xAxis": {"x": 1.0, "y": 0.0, "z": 0.0},
+        "yAxis": {"x": 0.0, "y": -c, "z": c}, "zAxis": {"x": 0.0, "y": c, "z": c}}), eid="LEAN")
+
+
+@pytest.mark.parametrize("y, z", [(-0.2 - math.sqrt(0.5), 0.0), (-0.7, 0.05)], ids=["same outline edge", "partly"])
+def test_a_leaning_morph_is_a_reminder_only(gw, y, z):
+    slanted_wall(gw, 0)
+    tilted(gw, 1.0, x=0.1, y=y, z=z)
+    p = panels(gw, panel_height_m=0.2, top_m=0.2, face_offset_m=0.2)
+    assert p["duplicates"] == [] and p["not_created"] == 0
+    [o] = p["overlaps"]
+    assert o["existing"] == [{"guid": g(60), "by_outline": True, "id": "LEAN"}]
+    assert "may not really touch" in p["note"]
+    assert apply_panels(gw, p)["created"] == p["to_create"] == 5
+
+
+def test_an_outline_that_only_touches_is_told_and_a_box_is_not(one_panel):
+    gw, d = one_panel
+    d["origin"]["z"] = 1.0
+    assert panels(gw, top_m=1.0)["overlaps"] == []
+    d["body"]["vertices"].append({"x": 0.5, "y": 0.025, "z": 1.0})  # no longer a plain box
+    assert len(panels(gw, top_m=1.0)["overlaps"]) == 1
+
+
+@pytest.mark.parametrize("change", [
+    lambda v: v.pop(), lambda v: v.append({"x": 0.5, "y": 0.0, "z": 0.0}), lambda v: v[7].update(z=0.9),
+    lambda v: [p.update(y=0.0) for p in v]], ids=["seven corners", "one more", "cut", "flat"])
+def test_only_a_plain_box_can_be_at_the_same_place(one_panel, change):
+    gw, d = one_panel
+    assert panels(gw)["not_created"] == 1
+    change(d["body"]["vertices"])
+    p = panels(gw)
+    assert p["not_created"] == 0 and p["overlaps"][0]["existing"][0]["by_outline"] is True
+
+
 # ---- answers that are not whole ----------------------------------------------------
 
 MALFORMED = "gave an incomplete answer.*Nothing was written"
@@ -351,16 +400,6 @@ def test_morphs_without_a_guid_are_counted(gw, item):
     gw._t_GetElementsByType = lambda p: {"elements": [item]} if p["elementType"] == "Morph" else listed(p)
     p = panels(gw)
     assert p["unreadable_existing"] == 1 and p["plan_token"] and p["note"].startswith("WARNING: 1 ")
-
-
-@pytest.fixture
-def one_panel(gw):
-    """A morph at the place of the first planned panel."""
-    slanted_wall(gw, 0)
-    p = panels(gw)
-    gw.add_element(g(60), "Morph", 0, gw.morph_details(
-        {"basePoint": p["plan"][0]["base"], "size": p["plan"][0]["size"]} | p["axes"]))
-    return gw, gw.elements[g(60)]["details"]
 
 
 @pytest.mark.parametrize("index", [0, 3, -1])

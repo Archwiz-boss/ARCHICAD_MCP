@@ -281,12 +281,25 @@ def _panel_samples(panel: duplicates.Shape):
 
 
 def _panels_overlap(a: duplicates.Shape, b: duplicates.Shape, tolerance: float) -> bool:
-    """Whether two boxes share some volume. Panels that touch do not."""
+    """Whether two boxes share some volume. Panels that touch do not, but an outline that touches is told."""
+    least = 0.0 if a.outline or b.outline else duplicates.SAME_SIZE_M
+
     def ranges(panel):
         (s, z, out), (w, h, depth) = panel.points[0], panel.size
         return (s - w / 2, s + w / 2), (z, z + h), (out, out + depth)
 
-    return all(min(p[1], q[1]) - max(p[0], q[0]) > duplicates.SAME_SIZE_M for p, q in zip(ranges(a), ranges(b)))
+    return all(min(p[1], q[1]) - max(p[0], q[0]) >= least - 1e-6 for p, q in zip(ranges(a), ranges(b)))
+
+
+def _is_box(points: list[tuple], sides: list[tuple[float, float]]) -> bool:
+    """Whether a body is a box in line with the wall: its vertices are the eight corners of its outline and no others."""
+    corners = set()
+    for point in points:
+        ends = [[i for i, end in enumerate(side) if abs(v - end) <= duplicates.SAME_SIZE_M] for v, side in zip(point, sides)]
+        if any(len(e) != 1 for e in ends):  # away from both ends, or no thickness to tell them apart
+            return False
+        corners.add(tuple(e[0] for e in ends))
+    return len(corners) == 8
 
 
 def _existing_panels(gw, port, wall: dict, axes: dict, planned: list[duplicates.Shape],
@@ -330,12 +343,13 @@ def _existing_panels(gw, port, wall: dict, axes: dict, planned: list[duplicates.
             world = [{k: at[k] + sum(v[c] * a[k] for c, a in zip("xyz", axis)) for k in "xyz"}
                      for v in d["body"]["vertices"]]
             points = [on_wall(p) for p in world]
-            (s0, s1), (z0, z1), (o0, o1) = ((min(c), max(c)) for c in zip(*points))
+            (s0, s1), (z0, z1), (o0, o1) = sides = [(min(c), max(c)) for c in zip(*points)]
         except (KeyError, TypeError, ValueError):
             unreadable += 1
             continue
         found.append(duplicates.Shape((((s0 + s1) / 2, z0, o0),), (s1 - s0, z1 - z0, o1 - o0), guid,
-                                       plan_token("body", sorted([round(p[k], 6) + 0.0 for k in "xyz"] for p in world))))
+                                       plan_token("body", sorted([round(p[k], 6) + 0.0 for k in "xyz"] for p in world)),
+                                       not _is_box(points, sides)))
     return found, unreadable
 
 
