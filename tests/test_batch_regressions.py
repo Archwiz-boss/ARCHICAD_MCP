@@ -15,6 +15,36 @@ def preview(gw, commands):
     return batch.preview_command_batch_impl(gw, 1, commands)
 
 
+@pytest.mark.parametrize("helper", ["_exists", "_state", "_project"])
+def test_post_trial_read_failure_warns_that_rollback_is_unconfirmed(monkeypatch, helper):
+    gw = model()
+    original = getattr(batch, helper)
+    cause = ArchicadDataError("Could not read the trial state. Nothing was written.")
+
+    def fail_after_trial(*args):
+        if getattr(gw, "batches", []):
+            raise cause
+        return original(*args)
+
+    def unexpected_token(*args, **kwargs):
+        pytest.fail("A preview token requires a verified rollback")
+
+    monkeypatch.setattr(batch, helper, fail_after_trial)
+    monkeypatch.setattr(batch, "issue_preview", unexpected_token)
+    with pytest.raises(ArchicadDataError) as error:
+        preview(gw, [MORPH])
+
+    assert len(gw.batches) == 1 and gw.batches[0]["dryRun"] is True
+    message = str(error.value)
+    assert "trial run was sent" in message
+    assert "could not confirm" in message
+    assert "Check the model" in message and "Ctrl+Z" in message
+    assert "Do not apply this batch" in message
+    assert "Could not read the trial state" in message
+    assert "Nothing was written" not in message
+    assert error.value.__cause__ is cause
+
+
 def test_a_creation_preview_is_single_use():
     gw = model()
     token = preview(gw, [MORPH])["plan_token"]
