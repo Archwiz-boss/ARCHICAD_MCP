@@ -264,6 +264,13 @@ def build_place_views_plan(gw, port, layout: str, views: list[str], columns: int
             "plan_token": token}, existing
 
 
+def _binding(plan: dict) -> dict:
+    """What an apply has to find again: the whole plan, but of the drawings that block a cell only which ones they are.
+    Where exactly they lie in it, and their names, do not change what is written."""
+    return plan | {"skipped_cells": [{"cell": s["cell"], "drawings": sorted(b["drawing_guid"].lower() for b in s["blocked_by"])}
+                                     for s in plan["skipped_cells"]]}
+
+
 def _pair_conflicts(boxes: list[dict | None], new: int, row_gap_m: float,
                     column_gap_m: float) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
     """Overlapping pairs and pairs that are only too close, each with at least one of the first `new` drawings. The gaps
@@ -288,7 +295,7 @@ def preview_place_views_impl(gw, port, layout, views, columns=2, cell_width_m=0.
     inputs = (layout, views, columns, cell_width_m, cell_height_m, origin_x_m, origin_y_m, view_map, scale, rows,
               row_gap_m, column_gap_m)
     p, existing = build_place_views_plan(gw, port, *inputs)
-    token = issue_preview(gw, port, project, "place_views", inputs, p)
+    token = issue_preview(gw, port, project, "place_views", inputs, _binding(p))
     no_source = sum(e["source"] is None for e in existing)
     warnings = []
     if p["unplaced"]:
@@ -312,7 +319,7 @@ def preview_place_views_impl(gw, port, layout, views, columns=2, cell_width_m=0.
 def apply_place_views_impl(gw, port, plan_token_: str) -> dict:
     with apply_preview(gw, port, plan_token_, "place_views") as run:
         p, existing = build_place_views_plan(gw, port, *run.inputs)
-        if p["skipped_cells"] != run.previewed()["skipped_cells"]:
+        if _binding(p)["skipped_cells"] != run.previewed()["skipped_cells"]:
             raise ac.ArchicadDataError("The drawings on the layout changed after the preview, and the cells they block with "
                                        "them. The plan_token is no longer valid and nothing was written. Check the model "
                                        "for previous changes, then preview again and ask for confirmation.")
@@ -321,7 +328,7 @@ def apply_place_views_impl(gw, port, plan_token_: str) -> dict:
         window = ac.current_window(gw, port)
         story = gw.tapir(port, "GetStories", {}).get("actStory") if window == "FloorPlan" else None
         before = [e["guid"] for e in existing]
-        run.consume(p, writes=len(p["plan"]))
+        run.consume(_binding(p), writes=len(p["plan"]))
         created, failed, wrote = [], [], []
         for part in ac.chunks(p["plan"], WRITE_BATCH):
             data = []

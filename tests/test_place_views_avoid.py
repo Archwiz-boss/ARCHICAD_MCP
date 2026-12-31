@@ -366,3 +366,35 @@ def test_refused_and_missing_drawings_are_counted_as_not_placed(m):
     out = apply(m, p)
     assert not out["success"] and out["summary"].startswith(
         "Placed 1 of 3 views; 1 not placed: refused by Archicad; 1 answered as placed but not found on the layout")
+
+
+# ---- which changes of the older drawings matter
+
+def shift(m, dx):
+    for k in ("xMin", "xMax"):
+        m.elements[g(600)]["details"]["bounds"][k] += dx
+
+
+def test_an_older_drawing_moved_within_its_blocked_cell_does_not_matter(m):
+    draw(m, 600, 0.05, 0.25, 0.2, 0.35, customName="索引圖")
+    p = preview(m)
+    shift(m, 0.001)
+    m.elements[g(600)]["details"]["customName"] = "改名"
+    out = apply(m, p)
+    assert out["success"] and [d["position"] for d in m.writes[0]["CreateDrawings"]["drawingsData"]] == [
+        r["position_m"] for r in p["plan"]]
+
+
+@pytest.mark.parametrize("change", [
+    lambda m: shift(m, 0.1),  # now reaches into the next cell, which is to be used
+    lambda m: shift(m, 0.095),  # closer to that cell than the gap
+    lambda m: shift(m, 5.0),  # its cell is free again
+    lambda m: draw(m, 601, 0.05, 0.25, 0.1, 0.3),  # a second drawing in the blocked cell
+])
+def test_a_change_that_may_matter_is_still_refused(m, change):
+    draw(m, 600, 0.05, 0.25, 0.2, 0.35)
+    p = preview(m)
+    change(m)
+    with pytest.raises(ArchicadDataError, match="drawings on the layout changed"):
+        apply(m, p)
+    assert not m.writes
