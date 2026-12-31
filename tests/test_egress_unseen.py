@@ -555,6 +555,21 @@ def test_curtain_walls_that_cannot_be_queried_leave_the_distance_and_say_so(comm
     assert len([w for w in out["warnings"] if "curtain walls were not checked" in w]) == 1
 
 
+@pytest.mark.parametrize("command", ["GetElementsByType", "GetDetailsOfElements"])
+def test_curtain_walls_that_cannot_be_queried_give_no_repeated_length(command):
+    p = corridor_plan()
+    unseen(p, "curtain_wall", (0, 0), (0, 2))
+    before = row(plain(corridor_plan()), "走廊")["max_walking_m"]
+    out = failing(p, command, "CurtainWall").run()
+    r, story = repeated(out, "走廊"), out["repeated_distance"]
+    assert row(out, "走廊")["max_walking_m"] == before
+    assert r["status"] == story["status"] == "undetermined" and "max_repeated_m" not in str(story) + str(r)
+    assert r["points_not_determined"] == r["sample_points"] > 0 and r["points_with_two_stairs"] == 0
+    assert "curtain walls could not be read" in r["reason"] and "not a pass" in r["reason"]
+    assert story["reason"] == r["reason"] and story["zones_with_points_not_determined"] == ["走廊"]
+    assert len([w for w in out["warnings"] if "curtain walls were not checked" in w]) == 1
+
+
 def test_a_check_that_breaks_down_leaves_the_distance_and_says_so(monkeypatch):
     def broken(*args, **kwargs):
         raise ZeroDivisionError("broken")

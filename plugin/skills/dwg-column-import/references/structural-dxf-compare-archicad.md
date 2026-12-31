@@ -10,9 +10,9 @@ sources:
 name: structural-dxf-compare-archicad
 description: "新版結構 DXF 和既有 Archicad 柱梁板逐層比對，列出新增、移除、位置與尺寸改變，預設只出報表。收到新版結構圖時讀這份。"
 metadata:
-  version: "1.2"
+  version: "1.3"
   created: "2026-12-22"
-  updated: "2026-12-31"
+  updated: "2027-01-01"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [dxf-column-beam-import-archicad.md, ifc-structural-review-archicad.md, model-consistency-archicad.md]
@@ -96,6 +96,6 @@ metadata:
 
 ### 本檔和程式不一致的地方
 
-- 「比對」要用編號配對、比寬深與高程；`read_dxf_beams` 只回梁軸線兩端點，**沒有梁號、寬深、高程**。梁的尺寸與高程改變要人工核對。
+- 「比對」要用編號配對、比寬深與高程；`read_dxf_beams` 預設只回梁軸線兩端點；雙線畫法可另讀梁寬。指定梁號的文字圖層會讀梁號；再給使用者的尺寸表會照梁號帶入寬與深（雙線量到的寬和表上相差超過 5 mm 的不帶入）。指定文字圖層後，`beams` 只列梁號明確的梁，其餘在 `not_built`，這些梁仍在圖上，比對時列「不明」，不可當成移除。**梁深與高程圖上讀不到**：梁深只能比尺寸表的值，高程改變要人工核對。
 - `read_dxf_beams` 會丟掉短於 0.3 m（預設 `min_length_m`）的線段，且不計入 `skipped_entities`。
 - `read_dxf_columns` 把任何 4 個頂點的聚合線當矩形柱，沒有檢查是否封閉、是否直角（工具回覆寫的是「封閉 4 點聚合線」）。

@@ -179,6 +179,7 @@ class _Way:
         self.exit = False
         self.facing: list = []
         self.blocked: dict = {}  # moves within the strip that would cross another wall
+        self.blockers: dict = {}  # the same moves, each with every wall it would cross
         self.near: set = set()  # numbers of the walls near the strip that the opening does not open
 
     def faces(self, other: "_Way") -> bool:
@@ -217,9 +218,9 @@ def _same_wall(way: _Way, segs: list, number: int) -> bool | None:
 
 
 def _wall_crossings(segs: list, cell_m: float, xmin: float, ymin: float, walk: set,
-                    passable: Callable | None = None) -> dict:
+                    passable: Callable | None = None, every: dict | None = None) -> dict:
     """Moves between neighbouring cells that cross the reference line of a wall, each with the number of the wall that
-    blocks it. passable(wall number, point) says where a wall does not count, for the moves inside the strip of a door
+    blocks it. every, if given, gets all of them for each move. passable(wall number, point) says where a wall does not count, for the moves inside the strip of a door
     or passage."""
     def into_neighbour(p: dict, own: int) -> float:
         """A wall that stops at the face of another one is continued through that wall's thickness, so that a path
@@ -259,6 +260,9 @@ def _wall_crossings(segs: list, cell_m: float, xmin: float, ymin: float, walk: s
                             continue
                         blocked.setdefault((c, n), number)
                         blocked.setdefault((n, c), number)
+                        if every is not None:
+                            every.setdefault((c, n), set()).add(number)
+                            every.setdefault((n, c), set()).add(number)
     return blocked
 
 
@@ -285,7 +289,7 @@ def _strip_crossings(way: _Way, segs: list, cell_m: float, xmin: float, ymin: fl
                    and abs((point[0] - other.at[0]) * other.dir[0] + (point[1] - other.at[1]) * other.dir[1])
                    <= other.width / 2 + cell_m / 2 for other in way.facing)
 
-    return _wall_crossings(segs, cell_m, xmin, ymin, way.cells, passable)
+    return _wall_crossings(segs, cell_m, xmin, ymin, way.cells, passable, way.blockers)
 
 
 def _closing_walls(way: _Way, cell: tuple, segs: list, cell_m: float, xmin: float, ymin: float) -> list[int]:
@@ -539,6 +543,7 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                     (b, e, thickness, None if number is None else segs[number][3]), number)
 
     ways: list[_Way] = []
+    unwalked: list[tuple[_Way, dict]] = []  # doors that are not walked through, as listed for the user
     exit_ways: list[egress_repeat.Exit] = []
     way_names: dict[int, tuple[str, bool]] = {}  # what to call a way, and whether it is known to join two zones
     host_of: dict[int, str] = {}  # the wall each walkable door is in
@@ -597,11 +602,13 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         if unrelated:
             touched_by_unrelated_door.update(z for z in way.zones if z in zinfo)
             doors_without_zone_relation.append(listed)
+            unwalked.append((way, listed))
         elif blocked_ext:
             # Undesignated one-sided (exterior) doors are not exits and are blocked during pathfinding so paths cannot
             # step outside through them or use them as shortcuts.
             touched_by_blocked_door.update(z for z in way.zones if z in zinfo)
             undesignated_exterior_doors.append(listed)
+            unwalked.append((way, listed))
         else:
             ways.append(way)
             way_names[id(way)] = (f"door {door_id or dgid}", len(set(sides)) > 1)
@@ -756,8 +763,9 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
     relaxed: tuple[dict, dict] | None = None
 
     def walls_in_front(cells: list) -> str:
-        """For cells with no path: the walls, other than its own, that a door or passage on the way would have to go
-        through, each with a point on it to give as a passage. Empty when that is not what cuts the path."""
+        """For cells with no path: a warning on the walls, other than its own, that a door or passage on the way would
+        have to go through, each with a point on it to give as a passage. A wall with a door there that is not walked
+        through is reported by that door. Empty when that is not what cuts the path."""
         nonlocal relaxed
         if not closed and not any(way.blocked for way in ways):
             return ""
@@ -770,24 +778,60 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
         while node in parent:
             previous = parent[node]
             (a, way), (c, way_before) = node, previous
-            if way is not None and way is way_before and (c, a) in way.blocked:
-                found.setdefault(way.blocked[(c, a)], way)
+            if way is not None and way is way_before:
+                for number in way.blockers.get((c, a), ()):
+                    found.setdefault(number, way)
             node = previous
         for number in closed.get(node, ()):
             found.setdefault(number, node[1])
-        texts = []
-        for number, way in sorted(found.items()):
+        def passage_at(number: int, at: tuple, width: float) -> str:
             b, e, _, centre = segs[number]
             ln = math.hypot(e["x"] - b["x"], e["y"] - b["y"]) or 1.0
             ux, uy = (e["x"] - b["x"]) / ln, (e["y"] - b["y"]) / ln
-            s = max(0.0, min(ln, (way.at[0] - b["x"]) * ux + (way.at[1] - b["y"]) * uy))
+            s = max(0.0, min(ln, (at[0] - b["x"]) * ux + (at[1] - b["y"]) * uy))
             # The point in the middle of the wall body, so that no neighbouring wall is picked for it.
             x, y = b["x"] + ux * s - uy * (centre or 0.0), b["y"] + uy * s + ux * (centre or 0.0)
+            return f"passage x={round(x, 3)}, y={round(y, 3)}, width_m={round(width, 3)}"
+
+        texts, shut = [], []
+        for number, way in sorted(found.items()):
+            there = [(other, door) for other, door in unwalked if other.number == number and abs(
+                (other.at[0] - way.at[0]) * way.dir[0] + (other.at[1] - way.at[1]) * way.dir[1])
+                < (other.width + way.width) / 2 - 0.02]
+            if there:
+                shut += [f"door id={door['id'] or '(no id)'} guid={door['door']} "
+                         f"({passage_at(number, other.at, other.width)})" for other, door in there]
+                continue
             guess = ("; the side of its body or of the door's wall could not be read, so it may be part of the door's "
                      "own wall") if _same_wall(way, segs, number) is None else ""
-            texts.append(f"wall id={wall_names[number]['id'] or '(no id)'} guid={wall_names[number]['guid']} (passage "
-                         f"x={round(x, 3)}, y={round(y, 3)}, width_m={round(way.width, 3)}{guess})")
-        return "; ".join(texts)
+            texts.append(f"wall id={wall_names[number]['id'] or '(no id)'} guid={wall_names[number]['guid']} "
+                         f"({passage_at(number, way.at, way.width)}{guess})")
+        out = ""
+        if shut:
+            out += (". A door that is not designated as an exit stands in front of a door or passage on the way: "
+                    f"{'; '.join(dict.fromkeys(shut))}. If people walk through it, give that point in passages; if it is itself "
+                    "the way out, pass it in exit_doors")
+        if texts:
+            out += (f". A wall with no opening stands in front of a door or passage on the way: {'; '.join(texts)}. If "
+                    "the space between that wall and the door is narrow, first run again with a smaller cell_m. If "
+                    "people can walk through the wall there, ask the user and add that passage")
+        return out
+    def outline_past_wall(cells: list) -> str:
+        """For a zone with cells both with and without a path: a warning when all those without lie just across a wall
+        line from the rest, as where the zone outline runs a little past a wall. Empty otherwise."""
+        inside = set(cells)
+        stuck = [c for c in cells if c not in dist]
+        across = {blocked[(c, n)] for c in stuck for i, j, _ in moves
+                  if (n := (c[0] + i, c[1] + j)) in inside and n in dist and (c, n) in blocked}
+        if not across or not all(any(
+                _distance({"x": xmin + (c[0] + 0.5) * cell_m, "y": ymin + (c[1] + 0.5) * cell_m}, segs[n][0], segs[n][1])
+                <= segs[n][2] / 2 + cell_m for n in across) for c in stuck):
+            return ""
+        named = "; ".join(f"id={wall_names[n]['id'] or '(no id)'} guid={wall_names[n]['guid']}" for n in sorted(across))
+        return (f"no path to an exit from {len(stuck)} of the {len(cells)} cells of this zone: they are cut off between "
+                f"the line of wall {named} and the zone outline, which runs past it. Move the outline back to the wall "
+                "face, update the zone and run again")
+
     # Distances run between cell centres; add the two half cells at the ends so that rounding never under-reports.
     allowance = cell_m * math.sqrt(2)
     overlaps, overlap_warnings = zone_overlaps({z: zrows[z]["details"] for z in zinfo})
@@ -812,7 +856,9 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
                "farthest_point": {"x": round(xmin + (far[0] + 0.5) * cell_m, 2), "y": round(ymin + (far[1] + 0.5) * cell_m, 2)}}
         if worst is None:
             near = {z} | {owner[c] for c in cells}
-            if near & connected:
+            if past := outline_past_wall(cells):
+                row["warning"] = past
+            elif near & connected:
                 row["warning"] = "no path to an exit (check doors and zone boundaries)"
                 if near & touched_by_unrelated_door:
                     row["warning"] += (". Door(s) next to it have no zone relation and are blocked "
@@ -826,11 +872,8 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
             else:
                 row["warning"] = ("no path to an exit: no door touches this zone. If people walk through an empty "
                                   "opening, a gap or past a low wall there, give that point in passages")
-            if in_front := walls_in_front(cells):
-                row["warning"] += (f". A wall with no opening stands in front of a door or passage on the way: "
-                                   f"{in_front}. If the space between that wall and the door is narrow, first run "
-                                   "again with a smaller cell_m. If people can walk through the wall there, ask the "
-                                   "user and add that passage")
+            if not past:
+                row["warning"] += walls_in_front(cells)
         elif limit_m is not None and worst > limit_m:
             row["over_limit_by_m"] = round(worst - limit_m, 2)
         rows.append(row)
@@ -916,16 +959,16 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
 
     # The check is an addition: whatever goes wrong in it, the distances and the repeated distance stand. Only the walls
     # that the repeated distance needs itself are read as before, outside of this.
-    unseen = walls_not_blocking(None) if repeated_distance else None
+    failed: list = []  # why the curtain walls could not be listed or read
+    unseen = walls_not_blocking(failed) if repeated_distance else None
     checked = unseen
     try:
         if checked is None:
-            failed: list = []
             checked = walls_not_blocking(failed)
-            if failed:
-                walking_warnings.append(
-                    f"Walking distance: curtain walls were not checked because they could not be read ({failed[0]}), so "
-                    "a distance may be too short.")
+        if failed:
+            walking_warnings.append(
+                f"Walking distance: curtain walls were not checked because they could not be read ({failed[0]}), so "
+                "a distance may be too short.")
         check_walking_paths(checked)
     except Exception as error:
         walking_warnings.append(
@@ -951,7 +994,10 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
             grid_path, lambda c: zinfo[owner[c]]["label"] if c in owner else None, unseen)
         repeated, per_zone = egress_repeat.repeated_distances(
             floor, ways, {z: zinfo[z]["label"] for z in stairs}, exit_ways, [r["guid"] for r in rows], same_zone,
-            stair_groups, limit_m, repeat_limit_m, repeat_separation_m, repeat_min_clear_m)
+            stair_groups, limit_m, repeat_limit_m, repeat_separation_m, repeat_min_clear_m,
+            "The curtain walls could not be read, so they cannot be ruled out and no repeated length is given; this is "
+            "not a pass. Check the connection to Archicad and Tapir and run again, or measure by hand."
+            if failed else None)
         repeated["zones_joined_without_door"] = [
             [zinfo[z]["label"] for z in pair] for pair in repeated.get("zones_joined_without_door", [])]
         unseen_warnings = unseen.warnings()
