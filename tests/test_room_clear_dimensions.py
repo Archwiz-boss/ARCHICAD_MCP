@@ -70,8 +70,7 @@ def finishes(gw):
     add_wall(gw, 24, "FW", (0, 3), (0, 0), 0.02, 1, layer=TILE)
 
 
-@pytest.fixture
-def gw():
+def room_model():
     m = FakeArchicad()
     m.boxes3d = {}
     m.add_story(0, "1F")
@@ -82,6 +81,11 @@ def gw():
     add_zone(m, ZONE, "101", [(0, 0), (4, 0), (4, 3), (0, 3)])
     structure(m)
     return m
+
+
+@pytest.fixture
+def gw():
+    return room_model()
 
 
 def preview(gw, face="finish", layers=None, **kwargs):
@@ -244,6 +248,12 @@ def test_measuring_points_outside_the_room_or_of_another_zone(gw):
     assert "not inside the Zone" in preview(gw, measure_points={ZONE: [pt(9, 9)]})["skipped"][0]["reason"]
     with pytest.raises(PreviewInputError, match="Not a Zone of story"):
         preview(gw, measure_points={g(77): [pt(1, 1)]})
+
+
+@pytest.mark.parametrize("points", [{ZONE: [{"x": 1}]}, {ZONE: [[1, 2]]}, {ZONE: 3}])
+def test_unusable_measuring_points_are_refused(gw, points):
+    with pytest.raises(PreviewInputError, match="measure_points has to be"):
+        preview(gw, measure_points=points)
 
 
 def test_faces_that_are_not_parallel(gw):
@@ -413,3 +423,20 @@ def test_dropped_write_is_no_success(gw):
     gw.silently_drop_writes = True
     out = apply(gw, p)
     assert not out["success"] and out["values_matched"] == 0
+
+
+def test_lost_answer_of_the_second_batch_says_what_is_known(gw, monkeypatch):
+    many(gw, 31)
+    p, create = preview(gw), gw._t_CreateAssociativeDimensions
+
+    def lose_second(params):
+        answer = create(params)
+        if len(params["dimensionsData"]) == 12:
+            raise TimeoutError("No reply")
+        return answer
+
+    monkeypatch.setattr(gw, "_t_CreateAssociativeDimensions", lose_second)
+    with pytest.raises(ArchicadDataError) as caught:
+        apply(gw, p)
+    assert "Confirmed as written: 50 of 62 " in str(caught.value)
+    assert "Result unknown: batch 2, 12 item(s)" in str(caught.value)

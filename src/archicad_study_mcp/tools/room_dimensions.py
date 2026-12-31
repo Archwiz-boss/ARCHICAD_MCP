@@ -379,7 +379,10 @@ def build_room_dimension_plan(gw, port, story, face: str | None = None, finish_l
     layers, finish = _finish_layers(gw, port, finish_layers)
     zones, rows, unread_zones = _on_story(gw, port, "Zone", idx, ["floorIndex", "details"])
     spelled = {z.lower(): z for z in zones}
-    points_of = {k.lower(): v for k, v in (measure_points or {}).items()}
+    try:
+        points_of = {k.lower(): [(float(p["x"]), float(p["y"])) for p in v] for k, v in (measure_points or {}).items()}
+    except (KeyError, TypeError, ValueError):
+        raise PreviewInputError("measure_points has to be {zone_guid: [{\"x\": ..., \"y\": ...}]} in metres.") from None
     asked = {z.lower() for z in zone_guids or []}
     unknown = sorted((asked | set(points_of)) - set(spelled))
     if unknown:
@@ -391,8 +394,8 @@ def build_room_dimension_plan(gw, port, story, face: str | None = None, finish_l
     bodies, left_out = _bodies(gw, port, idx, levels, layers, finish)
     existing, unread_dims = _existing(gw, port, idx)
     plan, skipped = [], []
-    for z in sorted(zones, key=lambda z: (str(rows[z]["details"].get("numberStr") or ""), z)):
-        d = rows[z]["details"]
+    for z in sorted(zones, key=lambda z: (str((rows[z].get("details") or {}).get("numberStr") or ""), z)):
+        d = rows[z].get("details") or {}
         label = " ".join(str(d[k]) for k in ("numberStr", "name") if d.get(k)) or z
         who = {"zone": label, "zone_guid": z}
         outline = [(float(p["x"]), float(p["y"])) for p in d.get("polygonOutline") or []]
@@ -411,7 +414,7 @@ def build_room_dimension_plan(gw, port, story, face: str | None = None, finish_l
                                       if b["home"] else b["bottom"] < middle < b["top"])]
         given = points_of.get(z.lower())
         if given:
-            origins = [(float(p["x"]), float(p["y"])) for p in given]
+            origins = given
         elif _concave(outline, [b for b in near if b["type"] == "Column"]):
             skipped.append(who | {"direction": None, "reason": (
                 "the room is not convex (L-shaped or similar), so its middle does not stand for the whole room: give "

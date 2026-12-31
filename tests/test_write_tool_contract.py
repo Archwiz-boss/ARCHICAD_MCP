@@ -15,6 +15,7 @@ from fake_archicad import g
 from mcp.server.mcpserver.exceptions import ToolError
 
 import test_batch_write
+import test_room_clear_dimensions as rooms
 import test_undo_notes as models
 from archicad_study_mcp.server import build_server
 from archicad_study_mcp.tools import batch, design, edits, write_previews
@@ -27,7 +28,7 @@ CONSENT = {"apply_green_material_write": {"allow_expired"}, "apply_command_batch
 WRITES = {"SetPropertyValuesOfElements", "SetDetailsOfElements", "ModifyZones", "ModifyTexts", "ModifyBeams", "CreateColumns", "CreateBeams",
           "CreateMorphs", "CreateDrawings", "CreateSections", "CreateGridElements", "ModifyCurtainWalls",
           "ModifyLayers", "CreateWorksheets", "CreateLineElements", "CreateTexts", "CreateWallThicknessDimensions",
-          "ExecuteCommands", "ChangeWindow"}
+          "CreateAssociativeDimensions", "ExecuteCommands", "ChangeWindow"}
 
 _gateway = {}
 _server = build_server(lambda: _gateway["now"])
@@ -156,6 +157,15 @@ def wall_thickness_dimensions():
                     i["wallId"]["guid"], i["referencePoint"], i["direction"], i.get("favoriteName"))))
 
 
+def room_clear_dimensions():
+    return Case(rooms.room_model(), {"story": "1F", "face": "finish", "favorite_name": "Clear"},
+                detail(g(12), "structureType", "Composite"),
+                lambda p: [(r["reference_point"], r["direction"], r["witness_points"], p["story"]["index"],
+                            p["favorite_name"]) for r in p["plan"]],
+                lambda sent, gw: values(sent, "CreateAssociativeDimensions", "dimensionsData", lambda i: (
+                    i["referencePoint"], i["direction"], i["witnessPoints"], i["floorIndex"], i.get("favoriteName"))))
+
+
 def create_columns():
     return from_builder(
         models.columns, raise_story,
@@ -275,6 +285,7 @@ CASES = {
     "apply_zone_numbering": zone_numbering, "apply_zone_heights": zone_heights, "apply_text_edits": text_edits,
     "apply_place_views": place_views, "apply_wall_sections": wall_sections,
     "apply_wall_thickness_dimensions": wall_thickness_dimensions, "apply_finish_code_remap": finish_code_remap,
+    "apply_room_clear_dimensions": room_clear_dimensions,
     "apply_beam_slab_alignment": beam_slab_alignment, "apply_create_grids": create_grids,
     "apply_green_material_write": green_material_write, "apply_curtain_panel_pattern": curtain_panel_pattern,
     "apply_facade_panels": facade_panels, "apply_layer_visibility": layer_visibility,
