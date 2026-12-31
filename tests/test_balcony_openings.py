@@ -341,3 +341,14 @@ def test_no_mark_without_a_position_or_for_a_balcony_on_the_room_side():
     p.wall(1, (0, 4.1), (10, 4.1), (ROOM, 0, 5), (BALCONY, 5, 10))
     p.opening(22, 1, "LONE", ROOM, etype="Door")
     assert "may_adjoin_outdoor_zone" not in str(placed(p, 22, 7.0).run())
+
+
+def test_balcony_zone_of_another_story_is_still_outdoors():
+    p = balcony_plan()
+    p.m.add_story(1, "2F", 3.0)
+    p.m.elements[BALCONY]["floorIndex"] = 1
+    p.parts.pop(BALCONY)                    # only this story's zones are asked for their walls
+    out = p.run()
+    door = {o["id"]: o for o in numbered(out)["101"]["openings"]}["D1"]
+    assert door["adjoins_outdoor_zone"]["number"] == "102"
+    assert [z["number"] for z in out["outdoor_zones"]] == ["102"]
