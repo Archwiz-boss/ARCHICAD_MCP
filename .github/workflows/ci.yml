@@ -8,7 +8,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv run --python 3.13 --with pytest --with pyyaml --with markdown==3.7 pytest -q
+      # The ezdxf range is the one of the "dxf" extra in pyproject.toml. Without it the tests that read real DXF files skip.
+      - run: uv run --python 3.13 --with pytest --with pyyaml --with markdown==3.7 --with "ezdxf>=1.1" pytest -rs -q
+      # Most users install without the extra: only the tests about that message run again, without ezdxf.
+      - name: DXF messages without ezdxf
+        run: |
+          uv run --python 3.13 python -c "import importlib.util as u; assert u.find_spec('ezdxf') is None, 'ezdxf is installed'"
+          uv run --python 3.13 --with pytest --with pyyaml pytest -q tests/test_dxf_without_ezdxf.py tests/test_live_suite_runner.py::test_catalog_exercises_every_read_case_and_keeps_writes_opt_in
       - name: OKF v0.3 bundles
         run: uv run --python 3.13 --with pyyaml python scripts/validate_okf.py
       - name: Knowledge site is up to date
