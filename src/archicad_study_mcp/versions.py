@@ -38,7 +38,7 @@ LiveResult = Literal["passed", "ran", "retest"]
 LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("list_archicad_instances", "find_elements", "list_layers", "get_wall_takeoff",
                      "check_collisions", "check_green_material_schema", "read_dxf_layers",
-                     "read_dxf_beams", "check_wall_orientation", "get_green_material_info",
+                     "read_dxf_beams", "check_wall_orientation",
                      "count_openings_by_zone", "get_stories", "list_properties", "get_element_table",
                      "highlight_elements_by_value", "clear_highlight", "get_zone_takeoff",
                      "get_exterior_openings_by_zone", "preview_place_views",
@@ -73,7 +73,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     # Old numbers and conflicts now come from the property that is written; live so far: the built-in one only.
     **dict.fromkeys(("preview_zone_numbering", "apply_zone_numbering"), "retest"),
     # Licences written without ValidUntil are judged by the date on the element, and as_of may not be in the past.
-    **dict.fromkeys(("preview_green_material_write", "apply_green_material_write"), "retest"),
+    **dict.fromkeys(("get_green_material_info", "preview_green_material_write", "apply_green_material_write"), "retest"),
     # Without a story they now cover the model texts of every story instead of the window in front.
     **dict.fromkeys(("preview_text_edits", "apply_text_edits"), "retest"),
     # Only closed rectangles are columns now; the live runs before had no open or slanted outlines.

@@ -39,8 +39,8 @@ NEW = {"Mat1": {"CertNo": "GBM-NEW", "Name": "New board"}}
 
 
 def test_the_existing_date_is_judged_when_the_write_has_none(model):
-    out = preview(model, NEW)
-    assert out["expired_licences"] == [{"slot": "Mat1", "cert_no": "GBM-NEW", "valid_until": PAST, "source": "element",
+    out = preview(model, {"Mat1": {"CertNo": "GBM-OLD", "Name": "Board"}})
+    assert out["expired_licences"] == [{"slot": "Mat1", "cert_no": "GBM-OLD", "valid_until": PAST, "source": "element",
                                         "elements": 1, "guids": [g(1)]}]
     with pytest.raises(ArchicadDataError, match="Expired"):
         apply(model, out)
@@ -49,7 +49,7 @@ def test_the_existing_date_is_judged_when_the_write_has_none(model):
     assert done["success"] and done["written_with_expired_licence"] == out["expired_licences"]
 
 
-@pytest.mark.parametrize("data", [{"Name": "Only the name"}, {"CertNo": "GBM-NEW", "ValidUntil": None},
+@pytest.mark.parametrize("data", [{"Name": "Only the name"}, {"CertNo": "GBM-OLD", "ValidUntil": None},
                                   {"CertNo": "GBM-NEW", "ValidUntil": " "}])
 def test_any_licence_data_without_a_date_is_judged(model, data):
     out = preview(model, {"Mat1": data})
@@ -61,7 +61,7 @@ def test_the_certificate_on_the_element_is_named_when_the_write_has_none(model):
 
 
 def test_a_lower_case_slot_is_judged_too(model):
-    assert preview(model, {"mat1": {"CertNo": "GBM-NEW"}})["expired_licences"][0]["slot"] == "Mat1"
+    assert preview(model, {"mat1": {"CertNo": "GBM-OLD"}})["expired_licences"][0]["slot"] == "Mat1"
 
 
 def test_one_slot_in_two_spellings_is_judged_as_it_is_written(model):
@@ -92,9 +92,10 @@ def test_elements_are_grouped_by_their_own_date(model):
     model.add_element(g(5), "Wall", 0, {}, {CERT: "X", NAME: "", UNTIL: ""})
     model.add_element(g(6), "Wall", 0, {}, {CERT: "X", NAME: "", UNTIL: PAST}, editable=False)  # not written
     out = preview(model, NEW, (1, 2, 3, 4, 5, 6))
-    assert [(e["valid_until"], e["guids"]) for e in out["expired_licences"]] == [(PAST, [g(1), g(2)])]
+    assert out["expired_licences"] == []
     assert [(e["valid_until"], e["guids"]) for e in out["unparsed_validity"]] == [("someday", [g(4)])]
-    assert [(e["reason"], e["guids"]) for e in out["unknown_validity"]] == [("empty", [g(5)])]
+    assert [(e["reason"], e["guids"]) for e in out["unknown_validity"]] == [
+        ("erased", [g(1), g(2)]), ("empty", [g(5)])]
 
 
 @pytest.mark.parametrize("value", [None, "", " "])
@@ -133,8 +134,9 @@ def test_emptying_an_expired_date_is_still_refused(model):
 def test_the_date_of_another_certificate_does_not_vouch_for_the_new_one(model, held, old):
     model.elements[g(1)]["props"] |= {UNTIL: held, CERT: old}
     out = preview(model, NEW)
-    assert out["unknown_validity"] == [{"slot": "Mat1", "cert_no": "GBM-NEW", "reason": "other_certificate",
-                                        "element_valid_until": held, "element_cert_no": old,
+    expected = ({"reason": "erased"} if old else {"reason": "other_certificate", "element_cert_no": old})
+    assert out["unknown_validity"] == [{"slot": "Mat1", "cert_no": "GBM-NEW", **expected,
+                                        "element_valid_until": held,
                                         "elements": 1, "guids": [g(1)]}]
     assert out["expired_licences"] == out["unparsed_validity"] == [] and "unknown_validity" in out["note"]
     assert apply(model, out)["success"]
@@ -144,8 +146,7 @@ def test_elements_are_grouped_by_the_certificate_they_hold(model):
     for n, number in ((1, "GBM-OLD"), (2, "GBM-NEW"), (3, "GBM-OLD"), (4, "GBM-OTHER")):
         model.add_element(g(n), "Wall", 0, {}, {CERT: number, NAME: "", UNTIL: FUTURE})
     out = preview(model, NEW, (1, 2, 3, 4))
-    assert [(e["element_cert_no"], e["guids"]) for e in out["unknown_validity"]] == [
-        ("GBM-OLD", [g(1), g(3)]), ("GBM-OTHER", [g(4)])]
+    assert [(e["reason"], e["guids"]) for e in out["unknown_validity"]] == [("erased", [g(1), g(3), g(4)])]
 
 
 def test_a_certificate_changed_after_the_preview_is_refused(model):
@@ -210,6 +211,14 @@ def test_unparsed_approval_does_not_approve_expired_dates(model):
         apply(model, out, approved_unparsed_validity=approvals)
     assert not model.writes
     assert apply(model, out, approved_unparsed_validity=approvals, allow_expired=True)["success"]
+
+
+def test_unparsed_approval_does_not_carry_over_to_a_different_date(model):
+    first = preview(model, {"Mat1": {"ValidUntil": "next year"}})
+    second = preview(model, {"Mat1": {"ValidUntil": "someday"}})
+    with pytest.raises(ArchicadDataError, match="Unparsed validity"):
+        apply(model, second, approved_unparsed_validity=[first["unparsed_validity"][0]["approval_id"]])
+    assert not model.writes
 
 
 def test_a_date_property_that_does_not_exist_is_unknown(model):
@@ -305,4 +314,76 @@ def test_emptying_a_slot_is_not_writing_a_licence(model):
 
 def test_the_result_is_the_same_plan_data_the_caller_may_see(model):
     out = preview(model, NEW)
-    assert not {"items", "value_types", "validity_read"} & set(out)
+    assert not {"items", "definitions", "validity_read", "cleared"} & set(out)
+
+
+@pytest.fixture
+def replacement(model):
+    for key, field, kind in ((g(30), "TVOC", "Real"), (g(31), "Formaldehyde", "Real"),
+                             (g(32), "CNSSpec", "String"), (g(33), "Applicant", "String")):
+        model.add_property(key, "Green Material", f"GreenMaterial_Mat1_{field}", value_type=kind)
+    model.elements[g(1)]["props"].update(
+        {g(30): "0.055", g(31): "0", g(32): "old CNS", g(33): None, CERT2: "KEEP", UNTIL2: PAST})
+    model.elements[g(2)]["props"].update({CERT: " GBM-NEW ", UNTIL: FUTURE, g(30): "0.5", g(31): None})
+    return model
+
+
+def test_replacement_clears_only_the_changed_elements_omitted_fields(replacement):
+    out = preview(replacement, {"Mat1": {"CertNo": "GBM-NEW", "Formaldehyde": 0.02}}, (1, 2))
+    assert {row["property"].split("_")[-1]: row["old_value"] for row in out["cleared_fields"]} == {
+        "Name": '"Board"', "ValidUntil": f'"{PAST}"', "TVOC": '"0.055"', "CNSSpec": '"old CNS"'}
+    assert out["cleared_total"] == 4 and out["cleared_omitted"] == 0
+    assert all(row["guid"] == g(1) for row in out["cleared_fields"])
+    assert [row["reason"] for row in out["unknown_validity"]] == ["erased"]
+    assert out["expired_licences"] == []
+    assert not replacement.writes and apply(replacement, out)["success"]
+    props = replacement.elements[g(1)]["props"]
+    assert all(props[k] is None for k in (NAME, UNTIL, g(30), g(32), g(33)))
+    assert (props[g(31)], props[CERT2], props[UNTIL2], props[FLAG]) == ("0.02", "KEEP", PAST, "False")
+    assert replacement.elements[g(2)]["props"][g(30)] == "0.5"
+    clear = next(row for row in replacement.writes if row["propertyId"]["guid"] == g(30))
+    assert clear["valueStatus"] == "UserUndefined" and "propertyValue" not in clear
+
+
+def test_replacement_refuses_an_unreadable_or_changed_clear(replacement):
+    out = preview(replacement, NEW)
+    replacement.elements[g(1)]["props"][g(30)] = "0.056"
+    with pytest.raises(ArchicadDataError, match="Mat1_TVOC.*changed|changed.*Mat1_TVOC"):
+        apply(replacement, out)
+    replacement.read_errors.add((g(1), g(30)))
+    out = preview(replacement, NEW)
+    assert out["plan_token"] is None
+    assert out["unreadable_fields"][0]["property"] == "GreenMaterial_Mat1_TVOC"
+    assert not replacement.writes
+
+
+def test_replacement_checks_cleared_numbers_after_the_write(replacement):
+    out = preview(replacement, NEW)
+    replacement.silently_drop_writes = True
+    report = apply(replacement, out)
+    assert not report["success"]
+    assert {"guid": g(1), "property_guid": g(30), "expected": None, "read_back": "0.055"} in report["read_back_mismatch"]
+
+
+def test_an_unparsed_held_date_without_a_held_certificate_still_requires_approval(model):
+    model.elements[g(1)]["props"].update({CERT: "", UNTIL: "next year"})
+    out = preview(model, NEW)
+    assert not out["cleared_fields"] and not out["unknown_validity"]
+    with pytest.raises(ArchicadDataError, match="Unparsed validity"):
+        apply(model, out)
+    assert not model.writes
+
+
+def test_a_failed_dry_run_for_the_new_certificate_prevents_clear_only_apply(replacement, monkeypatch):
+    write = replacement._t_SetPropertyValuesOfElements
+
+    def reject_number(params):
+        result = write(params)
+        for row, item in zip(result["executionResults"], params["elementPropertyValues"]):
+            if item["propertyId"]["guid"] == CERT:
+                row.update(success=False, error={"message": "certificate write refused"})
+        return result
+
+    monkeypatch.setattr(replacement, "_t_SetPropertyValuesOfElements", reject_number)
+    out = preview(replacement, NEW)
+    assert out["cleared_fields"] and out["plan_token"] is None and not replacement.writes

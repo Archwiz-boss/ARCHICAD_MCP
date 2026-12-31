@@ -291,7 +291,7 @@ def prepare_green_material(read: Reader) -> Plan:
         [property_write(rows, prop, True)])
 
 
-GREEN_CERT, GREEN_PAST = "MCP-LIVE-GBM-NEW", "2020-01-01"
+GREEN_CERT, GREEN_PAST = "MCP-LIVE-GBM", "2020-01-01"
 
 
 def prepare_green_expired(read: Reader) -> Plan:
@@ -887,7 +887,7 @@ WRITE_CASES = (
 
 # Not a write case: its apply has to be refused, see REJECTIONS.
 GREEN_EXPIRED = WriteCase(
-    "apply_green_material_write", "牆 MCP-LIVE-FW 的證號改為 MCP-LIVE-GBM-NEW，不給效期",
+    "apply_green_material_write", "牆 MCP-LIVE-FW 重填同一張標章證號，不給效期",
     "自訂文字屬性 GreenMaterial_Mat1_CertNo、GreenMaterial_Mat1_ValidUntil 可用於牆；MCP-LIVE-FW 的證號為 "
     "MCP-LIVE-GBM、效期為 2020-01-01。",
     {"element_guids": ["MCP-LIVE-FW"], "slots": {"Mat1": {"CertNo": GREEN_CERT}}},
@@ -961,6 +961,6 @@ REJECTIONS = (
         None, "無，不讀任何元件。（在寫入案例之前執行）",
         "寫入用的 as_of 早於今天：預覽應在讀取元件與試跑之前拒絕。", "is before today"),
     Rejection("reject_green_existing_expired", "apply_green_material_write", "apply_green_material_write",
-              "只給證號、沒給效期，牆上既有的效期已過期：沒有核准就套用應拒絕，證號與效期都不變。",
+              "重填同一證號、沒給效期，牆上既有效期已過期。未核准就套用應拒絕，證號與效期都不變。",
               expect="Expired licences", own_case=GREEN_EXPIRED),
 )

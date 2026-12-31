@@ -251,7 +251,8 @@ def _licence_slots(slots: dict | None) -> dict[str, dict]:
             if data and not ({"CertNo", "Name"} <= data.keys() and all(map(_blank, data.values())))}
 
 
-def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today: dt.date) -> dict:
+def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today: dt.date,
+                    cleared: dict[tuple[str, str], dict]) -> dict:
     """Validity of the licence each slot carries after the write: by the date that is written, or else by the date the
     element holds. An expired date on the element always counts. Otherwise unknown_validity lists the licences that have
     no date after the write (none on either side, or the write empties it) and those whose date was entered for another
@@ -260,7 +261,8 @@ def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today
     unparsed = []
 
     def add_unparsed(guid, entry):
-        unparsed.append(entry | {"approval_id": f"{guid}/{entry['slot']}", "elements": 1, "guids": [guid]})
+        approval = plan_token("gm-unparsed", guid, entry, today.isoformat())
+        unparsed.append(entry | {"approval_id": approval, "elements": 1, "guids": [guid]})
     asking = []
     for slot, data in licences.items():
         if _blank(data.get("ValidUntil")):
@@ -299,18 +301,20 @@ def _judge_validity(gw, port, guids: list[str], licences: dict[str, dict], today
             end = parse_valid_until(text)
             number = (data["CertNo"] or None) if "CertNo" in data else old_number
             why = {"valid_until": text, "source": "element"}
-            if _blank(text):
+            if (guid, f"{PREFIX}{slot}_ValidUntil") in cleared:
+                found, why = unknown, {"reason": "erased", "element_valid_until": text}
+            elif _blank(text):
                 found, why = unknown, {"reason": "not_available" if cell.get("not_available") else "empty"}
             elif end and end < today:
                 found = expired
             elif "ValidUntil" in data:  # blank, and written over the date
                 found, why = unknown, {"reason": "erased", "element_valid_until": text}
-            elif "CertNo" in data and "error" not in held and not _same_number(number, old_number):
-                found, why = unknown, {"reason": "other_certificate", "element_valid_until": text,
-                                       "element_cert_no": old_number}
             elif end is None:
                 add_unparsed(guid, {"slot": slot, "cert_no": number} | why)
                 continue
+            elif "CertNo" in data and "error" not in held and not _same_number(number, old_number):
+                found, why = unknown, {"reason": "other_certificate", "element_valid_until": text,
+                                       "element_cert_no": old_number}
             else:
                 continue
             entry = {"slot": slot, "cert_no": number} | why
@@ -343,12 +347,16 @@ def build_gm_plan(gw, port, element_guids, certified=None, recycled_ratio=None, 
         editable |= set(ac.elements_by_type(gw, port, t, ["IsEditable"]))
     skipped = [g for g in element_guids if g not in editable]
     items = [i for i in items if i[0] in editable]
-    validity = _judge_validity(gw, port, list(dict.fromkeys(g for g in element_guids if g in editable)),
-                               _licence_slots(slots), today)
+    guids = list(dict.fromkeys(g for g in element_guids if g in editable))
+    licences = _licence_slots(slots)
+    clear_items, cleared, replacement_read = _replacement_clears(gw, port, guids, licences, definitions)
+    items.extend(clear_items)
+    validity = _judge_validity(gw, port, guids, licences, today, cleared)
+    validity["validity_read"].update(replacement_read)
     token = plan_token("gm", sorted(element_guids), fields, today.isoformat(), sorted(items))
     return {"elements": len(element_guids) - len(skipped), "skipped_not_editable": skipped, "fields": fields,
             **validity, "items": items, "plan_token": token,
-            "value_types": {n: d.get("propertyValueType") for n, d in definitions.items()},
+            "definitions": definitions, "cleared": cleared,
             "as_of": today.isoformat()}
 
 
@@ -359,8 +367,18 @@ def _old_values(gw, port, plan) -> dict[tuple[str, str], dict]:
     guids = list(dict.fromkeys(i[0] for i in plan["items"]))
     if not guids:
         return {}
-    names = dict(zip(dict.fromkeys(i[1] for i in plan["items"]), (f["property"] for f in plan["fields"])))
-    types = plan["value_types"]
+    ids = {p for _, p, _ in plan["items"]}
+    definitions = {n: d for n, d in plan["definitions"].items() if d["propertyId"]["guid"] in ids}
+    read = _read_old_values(gw, port, guids, definitions, {p for _, p, v in plan["items"] if type(v) is float})
+    touched = {(g, p) for g, p, _ in plan["items"]}
+    return {(g, n): cell for (g, n), cell in read.items() if (g, definitions[n]["propertyId"]["guid"]) in touched}
+
+
+def _read_old_values(gw, port, guids, definitions, numeric_ids=()) -> dict:
+    if not definitions or not guids:
+        return {}
+    names = {d["propertyId"]["guid"]: n for n, d in definitions.items()}
+    types = {n: d.get("propertyValueType") for n, d in definitions.items()}
     try:
         rows = ac.property_values(gw, port, guids, list(names), availability=True)
         old = {(g, name): cell for g, row in zip(guids, rows) for name, cell in zip(names.values(), row)}
@@ -371,8 +389,7 @@ def _old_values(gw, port, plan) -> dict[tuple[str, str], dict]:
                 old[g, name] = {"error": "Archicad gave neither a value nor an error"}
             elif types.get(name) not in NUMBER_TYPES | OTHER_TYPES:
                 old[g, name] = {"error": f"the type of the property is unknown: {types.get(name)!r}"}
-        numbers = {p: f["property"] for p, f in zip(names, plan["fields"])
-                   if types.get(f["property"]) in NUMBER_TYPES or type(f["value"]) is float}
+        numbers = {p: n for p, n in names.items() if types[n] in NUMBER_TYPES or p in numeric_ids}
         for part in ac.chunks(guids) if numbers else ():
             for g, row in zip(part, _typed_values(gw, port, part, list(numbers))):
                 for name, typed in zip(numbers.values(), row):
@@ -390,9 +407,40 @@ def _old_values(gw, port, plan) -> dict[tuple[str, str], dict]:
         return {(g, name): {"error": f"{type(error).__name__}: {error}"} for g in guids for name in names.values()}
 
 
+def _replacement_clears(gw, port, guids, licences, definitions):
+    """Find omitted fields only for elements replacing a nonblank certificate."""
+    writes, cleared, read = [], {}, {}
+    replacing = {s: data for s, data in licences.items() if not _blank(data.get("CertNo"))}
+    if not guids or not replacing:
+        return writes, cleared, read
+    have = _custom_props(gw, port)
+    numbers = {f"{PREFIX}{s}_CertNo": definitions[f"{PREFIX}{s}_CertNo"] for s in replacing}
+    read.update(_read_old_values(gw, port, guids, numbers))
+    for slot, data in replacing.items():
+        number = f"{PREFIX}{slot}_CertNo"
+        changed = [g for g in guids if not _blank(read[g, number].get("value"))
+                   and not _same_number(read[g, number]["value"], data["CertNo"])]
+        omitted = {f"{PREFIX}{slot}_{f}": have[f"{PREFIX}{slot}_{f}"] for f in SLOTS[slot]
+                   if f not in data and f"{PREFIX}{slot}_{f}" in have}
+        for (g, name), cell in _read_old_values(gw, port, changed, omitted).items():
+            if cell.get("not_available"):
+                read[g, name] = {"not_available": True}
+                continue
+            read[g, name] = cell
+            if not _blank(cell.get("value")):
+                definitions[name] = omitted[name]
+                writes.append((g, omitted[name]["propertyId"]["guid"], None))
+                cleared[g, name] = cell
+    return writes, cleared, read
+
+
 def _unreadable(old: dict) -> list[dict]:
     return [{"guid": g, "property": name, "reason": "not_available" if cell.get("not_available") else "read_failed",
              "error": cell["error"]} for (g, name), cell in old.items() if "error" in cell]
+
+
+def _guarded_values(validity: dict, old: dict) -> dict:
+    return validity | old | {key: cell for key, cell in validity.items() if "error" in cell}
 
 
 def _shown_value(cell: dict) -> str:
@@ -435,18 +483,46 @@ def _check_old_values(old: dict, now: dict) -> None:
         refuse(f"{len(changed)} field(s) to write or to judge validity by changed since the preview", changed)
 
 
+def _set_values(gw, port, items, dry_run):
+    if all(v is not None for _, _, v in items):
+        return ac.set_property_values(gw, port, items, dry_run)
+    results = []
+    for part in ac.chunks(items):
+        # Tapir 3.2.0 sets the variant's status without a propertyValue, including for Real properties.
+        res = gw.tapir(port, "SetPropertyValuesOfElements", {
+            "elementPropertyValues": [
+                ac.eid(g) | ac.pid(p) |
+                ({"valueStatus": "UserUndefined"} if v is None else {"propertyValue": {"value": ac.property_text(v)}})
+                for g, p, v in part
+            ],
+            "dryRun": dry_run,
+        })
+        if dry_run and not res.get("dryRun"):
+            raise ac.ArchicadDataError("Tapir ignored dryRun. Nothing is safe to assume; stop.")
+        rows = res.get("executionResults", [])
+        if len(rows) != len(part):
+            raise ac.ArchicadDataError("SetPropertyValuesOfElements results not aligned with the input.")
+        results.extend(rows)
+    return results
+
+
 def preview_green_material_write_impl(gw, port, element_guids, certified=None, recycled_ratio=None,
                                       acoustic_nrc=None, slots=None, as_of=None) -> dict:
     project = project_identity(gw, port)
     inputs = (element_guids, certified, recycled_ratio, acoustic_nrc, slots, as_of)
     p = build_gm_plan(gw, port, *inputs)
-    dry = ac.set_property_values(gw, port, p["items"], True) if p["items"] else []
+    dry = _set_values(gw, port, p["items"], True)
     fails = [{"guid": i[0], "error": ac.error_text(x)} for i, x in zip(p["items"], dry) if not x.get("success")]
+    replacement_failed = p["cleared"] and fails
     old = _old_values(gw, port, p)
-    unread = _unreadable(p["validity_read"] | old)
-    token = None if unread else issue_preview(gw, port, project, "green_material_write", inputs, (p, old))
+    unread = _unreadable(_guarded_values(p["validity_read"], old))
+    token = None if unread or replacement_failed else issue_preview(gw, port, project, "green_material_write", inputs, (p, old))
     items = p.pop("items")
-    del p["value_types"], p["validity_read"]
+    cleared = p.pop("cleared")
+    del p["definitions"], p["validity_read"]
+    p.update(cleared_fields=[{"guid": g, "property": n, "old_value": _shown_value(cell)}
+                             for (g, n), cell in list(cleared.items())[:SHOWN_CHANGES]],
+             cleared_total=len(cleared), cleared_omitted=max(0, len(cleared) - SHOWN_CHANGES))
     if unread:
         absent = sum(u["reason"] == "not_available" for u in unread)
         return p | {"plan_token": None, "writes": len(items), "dry_run_failures": fails[:50], "preview_only": True,
@@ -456,6 +532,10 @@ def preview_green_material_write_impl(gw, port, element_guids, certified=None, r
                             "failed to read), so a later change could not be noticed. unreadable_fields lists the first "
                             "50 at most. Leave out fields that are not available for an element or make the property "
                             "available for it; after a failed read, check Archicad. Then preview again."}
+    if replacement_failed:
+        return p | {"plan_token": None, "writes": len(items), "dry_run_failures": fails[:50], "preview_only": True,
+                    "note": "Tapir dryRun failed in a write that clears replaced licence data. Nothing changed. "
+                            "Resolve the dry-run errors and preview again."}
     return p | {"plan_token": token, "writes": len(items), "dry_run_failures": fails[:50], "preview_only": True,
                 "note": (("Tapir dryRun; nothing changed. Expired licences block apply unless the user explicitly "
                          "approves them (allow_expired=true).") if p["expired_licences"] else "Tapir dryRun; nothing changed.")
@@ -482,13 +562,14 @@ def apply_green_material_write_impl(gw, port, plan_token_: str, *, allow_expired
                                        "in approved_unparsed_validity. Never approve on their behalf.")
         now = _old_values(gw, port, p)
         previous_plan, previous_values = run.previewed()
-        if previous_plan["items"] == p["items"]:
-            _check_old_values(previous_plan["validity_read"] | previous_values, p["validity_read"] | now)
+        before = _guarded_values(previous_plan["validity_read"], previous_values)
+        current = _guarded_values(p["validity_read"], now)
+        _check_old_values(before, {key: cell for key, cell in current.items() if key in before})
         run.consume((p, now), writes=len(p["items"]), confirmation_error=" ".join(confirmation_errors) or None)
         res = []
         for part in ac.chunks(p["items"]):
             run.sending(len(part))
-            rows = ac.set_property_values(gw, port, part, False)
+            rows = _set_values(gw, port, part, False)
             for (guid, prop, _), x in zip(part, rows):
                 run.answered(f"{guid}/{prop}" if x.get("success") else None)
             res += rows
@@ -500,7 +581,8 @@ def apply_green_material_write_impl(gw, port, plan_token_: str, *, allow_expired
         for g, pg, v in p["items"]:
             cell = back[g][props.index(pg)]
             got = cell.get("value")
-            if not ac.same_property_value(v, got):
+            matches = cell.get("undefined") is True if v is None else ac.same_property_value(v, got)
+            if not matches:
                 mismatched.append({"guid": g, "property_guid": pg, "expected": v, "read_back": got}
                                   | ({"error": cell["error"]} if "error" in cell else {}))
         return with_preview_result({"attempted": len(p["items"]), "written": len(p["items"]) - len(failed), "write_failed": failed[:50], "read_back_mismatch": mismatched[:50],
@@ -527,9 +609,10 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                                      slots: dict[str, dict] | None = None, as_of: str | None = None) -> dict:
         """Preview writing green material data to elements. slots: {"Mat1": {"Name": ..., "CertNo": ..., "Category":
         ..., "ValidUntil": ...}, ...}; fields per GM schema v5. Tapir dryRun; flags expired licences. A slot written
-        without ValidUntil is judged by the date the element holds. unknown_validity lists licences left without a
-        date, also when an empty ValidUntil erases it, and those with a new CertNo but the date of the old one; tell
-        the user. as_of may not be before today. plan_token is null when the current value of a field to write
+        without ValidUntil is judged by the date the element holds, unless replacement clears it. Replacing an
+        existing certificate clears that slot's omitted fields (cleared_fields shows their old values).
+        Report unknown_validity and obtain explicit approval for each unparsed_validity row.
+        as_of may not be before today. plan_token is null when the current value of a field to write
         or to judge validity by cannot be read (unreadable_fields)."""
         return preview_green_material_write_impl(gateway_provider(), port, element_guids, certified, recycled_ratio,
                                                  acoustic_nrc, slots, as_of)
