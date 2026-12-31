@@ -211,12 +211,13 @@ def test_overlap_uses_the_bounds_on_the_layout(room):
     room.databases[lay["navigatorItemId"]["guid"]] = g(500)
     room.add_nav("PublicViewMap", "StoryItem", "1F", "1")
     room.add_nav("PublicViewMap", "StoryItem", "2F", "2")
-    bounds = {"xMin": 0.35, "yMin": 0.02, "xMax": 0.40, "yMax": 0.10}
+    bounds = {"xMin": 0.35, "yMin": 0.02, "xMax": 0.40, "yMax": 0.10}  # beside the cells, reached by the wider drawing
     room.add_element(g(600), "Drawing", 0, {"bounds": bounds})
     room.elements[g(600)]["database"] = g(500)
     args = (room, 1, "A-1 平面圖", ["1 1F", "2 2F"])
     room.shown_story = 1
-    p = sheets.preview_place_views_impl(*args, cell_width_m=0.3)
+    p = sheets.preview_place_views_impl(*args, columns=1, cell_width_m=0.2, origin_x_m=0.12)
+    assert p["skipped_cells"] == []
     out = sheets.apply_place_views_impl(*args[:2], p["plan_token"])
     assert out["overlaps"] == [["2 2F", f"already on the layout: {g(600)}"]]  # not with each other
     assert out["drawings_already_on_layout"] == 1 and out["size_unreadable"] == []

@@ -482,7 +482,7 @@ def prepare_wall_sections(read: Reader) -> Plan:
 
     return Plan(
         {"story": STORY_4, "wall_guids": [wall], "name_prefix": "MCP-LIVE-S", "start_number": 1, "mode": "parallel",
-         "offset_m": 0.5, "margin_m": 0.3, "height_margin_m": 0.5},
+         "offset_m": 0.5, "margin_m": 0.3, "height_margin_m": 0.5, "sort_order": "x_then_y", "column_tolerance_m": 0.5},
         state,
         [switch_story(index), Approval("CreateSections", {"sectionsData": [{
             "startCoordinate": xy(-0.3, 19.3), "endCoordinate": xy(6.3, 19.3), "depth": 1.2, "name": "MCP-LIVE-S01",
@@ -870,10 +870,12 @@ WRITE_CASES = (
         "圖紙 MCP-LIVE-LAYOUT 是空的（沒有任何圖面）；視圖 MCP-LIVE-PLAN 存在。",
         {"layout": "LIVE-01 MCP-LIVE-LAYOUT", "views": ["LIVE MCP-LIVE-PLAN"], "columns": 1, "origin_x_m": 0.02,
          "origin_y_m": 0.02, "cell_width_m": 0.3, "cell_height_m": 0.2},
-        "1 欄 1 列，左下角就是指定原點 (0.02, 0.02)。讀回用該圖紙資料庫內 Drawing 的 bounds。",
+        "1 欄 1 列，左下角就是指定原點 (0.02, 0.02)。圖紙是空的，沒有跳過的格子；有圖時的跳格沒有測到。讀回用該圖紙資料庫內 Drawing 的 bounds。",
         "按一次復原。復原後 Archicad 可能停在圖紙視窗，請切回平面圖。",
         {"preview": {"plan": [{"view": "LIVE MCP-LIVE-PLAN", "cell": [0, 0], "position_m": xy(0.02, 0.02)}],
-                     "scale": None, "grid": {"columns": 1, "rows": 1, "cell_m": [0.3, 0.2]}},
+                     "skipped_cells": [], "unplaced": [], "already_on_layout": [], "drawings_already_on_layout": 0,
+                     "scale": None, "grid": {"columns": 1, "rows": 1, "cell_m": [0.3, 0.2],
+                                             "gaps_m": {"row": 0.015, "column": 0.01}}},
          "before": {"drawings": []}, "after": {"drawings": [{"x_min": 0.02, "y_min": 0.02}]}},
         prepare_place_views, tolerance=0.0001),
     WriteCase(
@@ -892,11 +894,13 @@ WRITE_CASES = (
         "MCP-LIVE-04（標高 9 m）有直牆 MCP-LIVE-SW (0,20)–(6,20)，厚 0.2、高 3 m，牆上有一扇門；"
         "沒有名稱以 MCP-LIVE-S 開頭的剖面。",
         {"story": STORY_4, "wall_guids": ["MCP-LIVE-SW"], "name_prefix": "MCP-LIVE-S", "start_number": 1,
-         "mode": "parallel", "offset_m": 0.5, "margin_m": 0.3, "height_margin_m": 0.5},
+         "mode": "parallel", "offset_m": 0.5, "margin_m": 0.3, "height_margin_m": 0.5, "sort_order": "x_then_y",
+         "column_tolerance_m": 0.5},
         "退距 0.5 + 0.2 = 0.7，線從 (-0.3, 19.3) 到 (6.3, 19.3)；深度 0.7 + 0.2 + 0.3 = 1.2；"
-        "範圍 9 − 0.5 = 8.5 到 9 + 3 + 0.5 = 12.5。讀回只核對專案對應表的名稱。",
+        "範圍 9 − 0.5 = 8.5 到 9 + 3 + 0.5 = 12.5。只有一道牆，中點 (3, 20)，第 1 欄；多道牆的先後次序沒有測到。讀回只核對專案對應表的名稱。",
         "按一次復原；其他附加元件可能多加復原步驟，按之前看「編輯」選單的步驟名稱。",
-        {"preview": {"mode": "parallel", "plan": [{"name": "MCP-LIVE-S01", "start": xy(-0.3, 19.3),
+        {"preview": {"mode": "parallel", "sort_order": "x_then_y", "plan": [{
+            "name": "MCP-LIVE-S01", "column": 1, "wall_midpoint": xy(3.0, 20.0), "start": xy(-0.3, 19.3),
                                                    "end": xy(6.3, 19.3), "depth_m": 1.2, "bottom_m": 8.5,
                                                    "top_m": 12.5}],
                      "skipped": [], "name_conflicts": [], "unreadable": 0},
