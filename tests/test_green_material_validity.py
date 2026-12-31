@@ -255,6 +255,26 @@ def test_apply_reports_approved_unparsed_groups_confirmed_by_readback(model, mon
     assert not result["success"]
 
 
+@pytest.mark.parametrize("failure", ["write", "read_back"])
+def test_apply_counts_successful_slot_when_another_slot_fails(model, monkeypatch, failure):
+    out = preview(model, {"Mat1": {"ValidUntil": "next year"}, "Mat2": {"ValidUntil": "later"}})
+    write = model._t_SetPropertyValuesOfElements
+
+    def fail_second_slot(params):
+        result = write(params)
+        model.elements[g(1)]["props"][UNTIL2] = None
+        if failure == "write":
+            result["executionResults"][1] = {"success": False, "error": {"code": -1, "message": "write failed"}}
+        return result
+
+    monkeypatch.setattr(model, "_t_SetPropertyValuesOfElements", fail_second_slot)
+    result = apply(model, out, approved_unparsed_validity=[row["approval_id"] for row in out["unparsed_validity"]])
+
+    assert not result["success"]
+    assert result["written_with_unparsed_validity"] == [
+        {"slot": "Mat1", "cert_no": "GBM-OLD", "valid_until": "next year", "elements": 1}]
+
+
 def test_unparsed_approval_does_not_approve_expired_dates(model):
     model.elements[g(2)]["props"][UNTIL] = "next year"
     out = preview(model, {"Mat1": {"Name": "Board"}}, (1, 2))

@@ -61,13 +61,13 @@ def _zone_names_and_numbers(gw: ArchicadGateway, port: int) -> dict:
             "unreadable": unreadable}
 
 
-def _layout_drawings(gw: ArchicadGateway, port: int) -> tuple[list[tuple[str, str]], list[dict]]:
-    """(layout label, drawing GUID) for every drawing on a layout or master layout, and the layouts not read."""
+def _layout_drawings(gw: ArchicadGateway, port: int) -> tuple[list[tuple[str, str]], list[dict], list[str]]:
+    """Return drawing GUIDs with layout labels, unreadable layouts, and unreadable navigator branches."""
     items, branches = _read_tree(gw, port, "layout")
-    unread = [{"layout": name, "error": "the layouts in it could not be read from the navigator"} for name in branches]
+    unread = []
     pages = [i for i in items if i["type"] in ("LayoutItem", "MasterLayoutItem")]
     if not pages:
-        return [], unread
+        return [], unread, branches
     rows = gw.tapir(port, "GetDatabaseIdFromNavigatorItemId", {
         "navigatorItemIds": [{"navigatorItemId": {"guid": p["guid"]}} for p in pages]}).get("databases") or []
     if len(rows) != len(pages):
@@ -91,7 +91,7 @@ def _layout_drawings(gw: ArchicadGateway, port: int) -> tuple[list[tuple[str, st
         if not all(guids):
             unread.append({"layout": label, "error": "the answer did not name every drawing on it"})
         drawings.extend((label, g) for g in guids if g)
-    return drawings, unread
+    return drawings, unread, branches
 
 
 def _drawing_details(gw: ArchicadGateway, port: int, guids: list[str]) -> list[dict]:
@@ -109,7 +109,9 @@ def _drawing_details(gw: ArchicadGateway, port: int, guids: list[str]) -> list[d
 def _views_on_layouts(gw: ArchicadGateway, port: int, exclude_keywords: list[str]) -> dict:
     items, unread_folders = _read_tree(gw, port, "view")
     views = [i for i in items if i["type"] in VIEW_TYPES]
-    drawings, unread = _layout_drawings(gw, port)
+    drawings, unread_pages, branches = _layout_drawings(gw, port)
+    unread = [{"layout": name, "error": "the layouts in it could not be read from the navigator"} for name in branches]
+    unread.extend(unread_pages)
     placed: dict[str, list[str]] = {}  # view guid in lower case -> layouts
     external, unknown = [], []
     for (layout, guid), row in zip(drawings, _drawing_details(gw, port, [g for _, g in drawings])):
@@ -129,7 +131,7 @@ def _views_on_layouts(gw: ArchicadGateway, port: int, exclude_keywords: list[str
     # Never tried live: if the source of a drawing were another kind of GUID than the View Map's, nothing would match.
     nothing_matches = bool(placed) and not view_guids & placed.keys()
     warnings = []
-    if branches := [r["layout"] for r in unread if "navigator" in r["error"]]:
+    if branches:
         warnings.append(f"The layouts in {', '.join(branches)} could not be read: unmatched views are in "
                         "not_determined.")
     if unread_folders:

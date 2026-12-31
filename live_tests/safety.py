@@ -20,7 +20,7 @@ READ_TAPIR = frozenset({
     "GetIFCTypeOfElements", "GetAllProperties", "GetPropertyValuesOfElements", "GetTypedPropertyValuesOfElements",
     "GetAddOnVersion", "GetLayers", "GetDatabases", "GetDatabaseIdFromNavigatorItemId",
     "GetSubelementsOfHierarchicalElements", "Get3DBoundingBoxes", "GetComposites", "GetDimensionData",
-    "GetCategoryValuesOfElements", "GetContainingDatabases",
+    "GetCategoryValuesOfElements", "GetContainingDatabases", "GetSnapPointsOfElements",
 })
 READ_OFFICIAL = frozenset({
     "API.GetPropertyIds", "API.GetPropertyValuesOfElements", "API.GetTypesOfElements",
@@ -35,7 +35,7 @@ WRITES = frozenset({
     "SetDetailsOfElements",
     "ExecuteCommands", "CreateWorksheets", "CreateLineElements", "CreateTexts", "CreateColumns", "CreateBeams",
     "CreateGridElements", "CreateMorphs", "CreateDrawings", "CreateSections", "CreateWallThicknessDimensions",
-    "ChangeWindow",
+    "CreateAssociativeDimensions", "ChangeWindow",
 })
 
 
