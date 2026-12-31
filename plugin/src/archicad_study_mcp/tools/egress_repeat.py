@@ -687,8 +687,9 @@ def _story_status(rows: dict, reasons: dict) -> tuple[str, str | None]:
 def repeated_distances(floor: Floor, ways: list, stair_zones: dict[str, str], exits: list[Exit],
                        zones: list[str], same_zone: Callable, groups: list[dict] | None,
                        limit_m: float | None, repeat_limit_m: float | None,
-                       separation_m: float | None, min_clear_m: float | None = None) -> tuple[dict, dict[str, dict]]:
-    """The story summary and one result per zone in zones."""
+                       separation_m: float | None, min_clear_m: float | None = None,
+                       not_given: str | None = None) -> tuple[dict, dict[str, dict]]:
+    """The story summary and one result per zone in zones. not_given: why no length can be given for any of them."""
     separation = SEPARATION_M if separation_m is None else separation_m
     clear = MIN_CLEAR_M if min_clear_m is None else min_clear_m
     if repeat_limit_m is not None:
@@ -708,6 +709,17 @@ def repeated_distances(floor: Floor, ways: list, stair_zones: dict[str, str], ex
                    if limit_m is None else
                    f"只有步行距離在 {limit_m:g} m 以內（含等於）的樓梯才列入兩座 (limit_m, compared with the straightened "
                    "walking length in path_lengths_m)")}
+    def nothing(reason: str) -> tuple[dict, dict[str, dict]]:
+        rows = {}
+        for z in zones:
+            count = len(floor.zone_cells[z])
+            rows[z] = {"status": "undetermined", "sample_points": count, "points_with_two_stairs": 0,
+                       "points_with_one_stair": 0, "points_with_no_stair": 0, "points_not_determined": count,
+                       "reason": reason}
+        return {**summary, "reason": reason}, rows
+
+    if not_given:
+        return nothing(not_given)
     try:
         space = floor.make_space()
     except SpaceError as problem:
@@ -720,13 +732,7 @@ def repeated_distances(floor: Floor, ways: list, stair_zones: dict[str, str], ex
         reason = (f"The walkable floor of this story could not be worked out: {problem}{where}. No repeated length is "
                   "given and nothing was checked; this is not a pass. Check the outlines of the zones, walls and doors "
                   "there.")
-        rows = {}
-        for z in zones:
-            count = len(floor.zone_cells[z])
-            rows[z] = {"status": "undetermined", "sample_points": count, "points_with_two_stairs": 0,
-                       "points_with_one_stair": 0, "points_with_no_stair": 0, "points_not_determined": count,
-                       "reason": reason}
-        return {**summary, "reason": reason}, rows
+        return nothing(reason)
 
     stairs, unknown = group_stairs(space, ways, stair_zones, exits, groups, same_zone)
     listed = [{"name": s.name, "identity": s.identity, "zones": [stair_zones[z] for z in s.zones],

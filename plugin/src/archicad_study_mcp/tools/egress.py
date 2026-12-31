@@ -916,16 +916,16 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
 
     # The check is an addition: whatever goes wrong in it, the distances and the repeated distance stand. Only the walls
     # that the repeated distance needs itself are read as before, outside of this.
-    unseen = walls_not_blocking(None) if repeated_distance else None
+    failed: list = []  # why the curtain walls could not be listed or read
+    unseen = walls_not_blocking(failed) if repeated_distance else None
     checked = unseen
     try:
         if checked is None:
-            failed: list = []
             checked = walls_not_blocking(failed)
-            if failed:
-                walking_warnings.append(
-                    f"Walking distance: curtain walls were not checked because they could not be read ({failed[0]}), so "
-                    "a distance may be too short.")
+        if failed:
+            walking_warnings.append(
+                f"Walking distance: curtain walls were not checked because they could not be read ({failed[0]}), so "
+                "a distance may be too short.")
         check_walking_paths(checked)
     except Exception as error:
         walking_warnings.append(
@@ -951,7 +951,10 @@ def check_walking_distance_impl(gw: ArchicadGateway, port: int, story: str | int
             grid_path, lambda c: zinfo[owner[c]]["label"] if c in owner else None, unseen)
         repeated, per_zone = egress_repeat.repeated_distances(
             floor, ways, {z: zinfo[z]["label"] for z in stairs}, exit_ways, [r["guid"] for r in rows], same_zone,
-            stair_groups, limit_m, repeat_limit_m, repeat_separation_m, repeat_min_clear_m)
+            stair_groups, limit_m, repeat_limit_m, repeat_separation_m, repeat_min_clear_m,
+            "The curtain walls could not be read, so they cannot be ruled out and no repeated length is given; this is "
+            "not a pass. Check the connection to Archicad and Tapir and run again, or measure by hand."
+            if failed else None)
         repeated["zones_joined_without_door"] = [
             [zinfo[z]["label"] for z in pair] for pair in repeated.get("zones_joined_without_door", [])]
         unseen_warnings = unseen.warnings()
