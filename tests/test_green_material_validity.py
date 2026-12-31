@@ -350,6 +350,16 @@ def test_the_read_only_query_still_takes_a_past_as_of(model):
     assert gm.get_green_material_info_impl(model, 1, [g(1)])["expired"] == ["GBM-OLD"]
 
 
+def test_read_only_query_uses_as_of_for_the_twenty_year_boundary(model):
+    for name in [n for n in gm.schema_names() if n not in {p["propertyName"] for p in model.properties}]:
+        model.add_property(g(5000 + len(model.properties)), "Green Material", name)
+    model.elements[g(1)]["props"][UNTIL] = "2030-01-01"
+    at_limit = gm.get_green_material_info_impl(model, 1, [g(1)], as_of="2010-01-01")
+    beyond_limit = gm.get_green_material_info_impl(model, 1, [g(1)], as_of="2009-12-31")
+    assert at_limit["certificates"][0]["licence"] == "valid"
+    assert beyond_limit["unparsed_validity"] == ["GBM-OLD"]
+
+
 @pytest.mark.parametrize("date", [
     "113年1月1日", "民國113年1月1日", "至 113/01/01", "20240101",
     "112／01／01～１１３／０１／０１", "2023－01－01〜2024－01－01",

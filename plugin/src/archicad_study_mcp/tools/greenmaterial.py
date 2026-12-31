@@ -721,6 +721,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         existing certificate clears that slot's omitted fields. cleared_fields shows the first 60 old values,
         with total and omitted counts. cleared_by_field counts elements per slot and field;
         replacements_by_old_cert_no counts distinct elements per old certificate. Show the user before confirmation.
+        Ask if similar_certificate_numbers are the same certificate and report expired old dates.
+        Dates more than 20 years after as_of are listed as unparsed.
         Report unknown_validity and obtain explicit approval for each unparsed_validity group (same slot, certificate,
         original date text and source). Each approval_id binds all affected elements and the judging date.
         as_of may not be before today. plan_token is null when the current value of a field to write
