@@ -401,7 +401,8 @@ def survey_roads(site: list[Ring], specs: list[dict], gap: float = GAP_M, chamfe
         normals = [[outward(a, b, site, toward) for a, b in zip(line, line[1:])] for line in lines]
         info |= {"lines": lines, "length_actual": actual, "length_to_corner_meet": longer,
                  "chamfers": [{"points": c["points"], "length": c["length"], "meet": c["meet"]} for c in mine],
-                 "measured": measured and {"least": measured["least"], "greatest": measured["greatest"],
+                 "measured": measured and {**{k: {"width": measured[k][0], "at": measured[k][1],
+                                                  "opposite_at": measured[k][2]} for k in ("least", "greatest")},
                                            "mean_along_site": measured["mean"], "whole_fill_mean": values["whole_mean"],
                                            "no_opposite_length": measured["no_opposite_length"],
                                            "opposite": measured["opposite"]},
