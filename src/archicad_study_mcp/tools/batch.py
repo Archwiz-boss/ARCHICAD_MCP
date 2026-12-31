@@ -828,8 +828,16 @@ def preview_command_batch_impl(gw: ArchicadGateway, port: int, commands: list[di
                                    "been applied: check the model and undo in Archicad (Ctrl+Z) if needed.")
     answers = res.get("results") or []
     known = set(before["elements"])
-    left = _exists(gw, port, [g for g in _element_guids(answers) if g not in known])
-    snapshot = _state(gw, port, commands) | {"project": _project(gw, port)}
+    try:
+        left = _exists(gw, port, [g for g in _element_guids(answers) if g not in known])
+        snapshot = _state(gw, port, commands) | {"project": _project(gw, port)}
+    except Exception as error:
+        reason = str(error).replace("Nothing was written. ", "").removesuffix(" Nothing was written.")
+        raise ac.ArchicadDataError(
+            "The trial run was sent, but Archicad could not confirm that it was rolled back. "
+            "Check the model and undo in Archicad (Ctrl+Z) if needed. Do not apply this batch. "
+            f"Verification error ({type(error).__name__}): {reason}"
+        ) from error
     if left or not _same_model(snapshot, before):
         raise ac.ArchicadDataError("The model is not the same after the trial run, so the rollback was not complete. "
                                    "Check the model and undo in Archicad (Ctrl+Z). Do not apply this batch.")
