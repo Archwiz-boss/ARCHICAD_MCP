@@ -24,7 +24,7 @@ WRITE_TOOLS = sorted(name for name, access in TOOL_POLICY.items() if access == "
 # The only arguments an apply takes besides port and plan_token: the user's explicit approval, given when applying.
 CONSENT = {"apply_green_material_write": {"allow_expired"}, "apply_command_batch": {"allow_delete"}}
 # Commands that change the model. ChangeWindow is here because an apply that is refused must not switch the story.
-WRITES = {"SetPropertyValuesOfElements", "ModifyZones", "ModifyTexts", "ModifyBeams", "CreateColumns", "CreateBeams",
+WRITES = {"SetPropertyValuesOfElements", "SetDetailsOfElements", "ModifyZones", "ModifyTexts", "ModifyBeams", "CreateColumns", "CreateBeams",
           "CreateMorphs", "CreateDrawings", "CreateSections", "CreateGridElements", "ModifyCurtainWalls",
           "ModifyLayers", "CreateWorksheets", "CreateLineElements", "CreateTexts", "CreateWallThicknessDimensions",
           "ExecuteCommands", "ChangeWindow"}

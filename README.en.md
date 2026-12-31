@@ -134,8 +134,8 @@ The [installation guide](docs/install.md) ([web version](https://mcp.archwiz.net
 | `check_parking_spaces` | read | Count parking spaces by category and flag spaces below the specified dimensions (pending verification) | `parking-check` |
 | `preview_zone_heights` | read | Calculate proposed Zone height changes from keyword rules without changing the model | `batch-room-height` |
 | `apply_zone_heights` | **write** | Apply confirmed Zone heights, checking and reading back each change | `batch-room-height` |
-| `preview_text_edits` | read | Preview text replacement and movement while preserving AutoText content | `text-note-batch` |
-| `apply_text_edits` | **write** | Apply confirmed text edits and read back the text and positions | `text-note-batch` |
+| `preview_text_edits` | read | Preview text replacement and movement while preserving AutoText content; Layouts and Worksheets have to be named one by one (needs Tapir 3.2.0 or later, offline-tested only) | `text-note-batch` |
+| `apply_text_edits` | **write** | Apply confirmed text edits and read back the text and positions, on Layouts and Worksheets also the formatting | `text-note-batch` |
 | `get_layout_book` | read | List Layout Book subsets, Layouts, and Master Layouts, and flag duplicate or missing Layout IDs | `sheet-management` |
 | `list_views` | read | List saved views from the View Map or viewpoints from the Project Map | `sheet-management`, `viewport-arrangement` |
 | `preview_place_views` | read | Preview placing views in a grid on a Layout | `viewport-arrangement` |

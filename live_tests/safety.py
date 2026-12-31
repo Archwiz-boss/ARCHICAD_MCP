@@ -20,7 +20,7 @@ READ_TAPIR = frozenset({
     "GetIFCTypeOfElements", "GetAllProperties", "GetPropertyValuesOfElements", "GetTypedPropertyValuesOfElements",
     "GetAddOnVersion", "GetLayers", "GetDatabases", "GetDatabaseIdFromNavigatorItemId",
     "GetSubelementsOfHierarchicalElements", "Get3DBoundingBoxes", "GetComposites", "GetDimensionData",
-    "GetCategoryValuesOfElements",
+    "GetCategoryValuesOfElements", "GetContainingDatabases",
 })
 READ_OFFICIAL = frozenset({
     "API.GetPropertyIds", "API.GetPropertyValuesOfElements", "API.GetTypesOfElements",
@@ -32,6 +32,7 @@ READ_OFFICIAL = frozenset({
 # operator except where an approved apply switches the story or brings the floor plan back.
 WRITES = frozenset({
     "ModifyZones", "ModifyTexts", "ModifyBeams", "ModifyLayers", "ModifyCurtainWalls", "SetPropertyValuesOfElements",
+    "SetDetailsOfElements",
     "ExecuteCommands", "CreateWorksheets", "CreateLineElements", "CreateTexts", "CreateColumns", "CreateBeams",
     "CreateGridElements", "CreateMorphs", "CreateDrawings", "CreateSections", "CreateWallThicknessDimensions",
     "ChangeWindow",
