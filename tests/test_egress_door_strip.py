@@ -271,3 +271,31 @@ def test_boxes_that_do_not_match_the_walls_asked_for_are_all_unread(change):
     row, out = room(model)
     assert row["max_walking_m"] is None
     assert "Assumption" in " ".join(out["warnings"])
+
+
+def layered_exit(outer_relations=("房間",)):
+    """Two layers, each with a door at the same place, and the outer one alone designated as the exit. The inner door
+    has a zone on one side only."""
+    zones = {"房間": (0, 0.2, 8, 6)}
+    return build(walls=[(0, 0.1, 8, 0.1, 0.2)], zones=zones,
+                 doors=((0, 4.0, outer_relations, 0.9), (1, 4.0, ("房間",), 0.9)))
+
+
+@pytest.mark.parametrize("cell_m", [0.25, 0.5])
+@pytest.mark.parametrize("outer", [("房間",), ()])
+def test_an_undesignated_door_in_front_is_not_called_a_wall_with_no_opening(cell_m, outer):
+    model = layered_exit(outer)
+    row, _ = room(model, cell_m=cell_m, exit_doors=["D0"])
+    text = row["warning"]
+    assert row["max_walking_m"] is None and "with no opening" not in text
+    assert "not designated as an exit" in text and f"id=D1 guid={g(5)}" in text and "passages" in text
+    row, _ = room(model, cell_m=cell_m, exit_doors=["D0"], passages=[{"x": 4.0, "y": 0.1, "width_m": 0.9}])
+    assert row["max_walking_m"] is not None
+
+
+def test_a_door_elsewhere_in_the_wall_in_front_leaves_it_a_wall_with_no_opening():
+    zones = {"房間": (0, 0.2, 8, 6)}
+    model = build(walls=[(0, 0.1, 8, 0.1, 0.2)], zones=zones,
+                  doors=((0, 4.0, ("房間",), 0.9), (1, 1.0, ("房間",), 0.9)))
+    row, _ = room(model, exit_doors=["D0"])
+    assert "with no opening" in row["warning"] and "not designated" not in row["warning"]
