@@ -12,23 +12,23 @@ description: Computes Archicad zone-based baseboard, wall finish, room table and
 
 # Zone-based quantity takeoff (Archicad)
 
-Method: `domain/zone-takeoff-archicad.md`.
+Method: `domain/zone-takeoff-archicad.md`. Reply style: `CLAUDE.md` section Reply style.
 
 ## Steps
 
 1. `archicad-connect` → `port`; `get_stories` to resolve stories and report order.
-2. Confirm with the user: which stories, which zones to exclude (keywords), and which area definition matters. If an Archicad area property is wanted, find it with `list_properties` and pass it as `area_property`.
+2. Take stories, excluded zones (keywords) and area definition from the request or what the case settled; ask only what is missing, once. Defaults to state: nothing excluded, polygon area. For an Archicad area property, find it with `list_properties` and pass it as `area_property`.
 3. `get_zone_takeoff(port, story, exclude_zone_keywords, area_property)` per story.
-4. Present a per-zone table with number, name, area, perimeter, height and the requested quantity, then totals. Keep full precision in calculations; round only for display.
-5. State the height source ("zone height, not measured ceiling height") and the area definition used.
-6. Relay the top-level `warnings` first; if they mention hidden layers, ask the user to show them and rerun. If they mention overlapping zones, list each pair in `overlapping_zones` (names, heights, areas, shared area), ask which one is surplus, and do not present the totals as final until that is settled (read `domain/zone-takeoff-archicad.md` section Zone 不可重疊). If they say the area property could not be read, name those zones; an error there is not zero or empty. Empty baseboard or wall-finish values are unknown, not zero. Report `excluded`, each zone's `warnings`, `openings_not_on_boundary` counts and `unreadable`.
+4. Reply with the totals asked for (full precision in calculations, round for display) and the exceptions. The per-zone table and lists of the domain section 「輸出」 come on 「看明細」, or at once when a table is what the user asked for.
+5. In one line: height source ("zone height, not measured ceiling height") and area definition.
+6. Exceptions come first, brief or not: the top-level `warnings`; hidden layers (ask to show them and rerun); overlapping zones (list each pair in `overlapping_zones` with names, heights, areas, shared area, ask which is surplus; totals are not final until settled, read `domain/zone-takeoff-archicad.md` section Zone 不可重疊); zones whose area property could not be read (not zero or empty). Empty baseboard or wall-finish values are unknown, not zero. State `excluded`, zone `warnings`, `openings_not_on_boundary` counts and `unreadable`.
 7. If `same_zone_both_sides.count` is not 0, read `domain/zone-takeoff-archicad.md` section 兩側是同一個 Zone 的門窗 before saying anything was deducted, then list those openings and ask the user to check them. Do not guess why Archicad gives the same zone twice.
 
 ## Rules
 
 - Never deduct an opening that is not in `openings_on_boundary`.
 - If `other_story_openings` has a `count` other than 0 (null included), a `not_checked`, or a non-zero `height_unknown` or `wall_story_unknown`, read `domain/zone-takeoff-archicad.md` section 別層門窗 before reporting; listed openings were not deducted, so ask the user before using the quantities.
-- If `area_property` differs from `polygon_area_m2`, show both and ask which to use before summing.
+- If `area_property` differs from `polygon_area_m2` and the case has not settled which to use, show both and ask before summing.
 - Zone areas are not permit areas; do not present them as regulatory floor area.
 - Writing into the user's Excel workbook is out of scope for these tools; give tables the user can paste, or plan a separate workbook step.
 - Every number comes from this turn's tool output.
