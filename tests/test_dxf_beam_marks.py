@@ -296,16 +296,16 @@ def test_the_area_a_text_centre_can_lie_in(monkeypatch):
     assert area_of(height=1, content="B1  ", halign=2, align_point=(0, 0)) == [-9.1, -0.9, 0, 1]
     assert area_of(height=1, halign=4, align_point=(0, 0)) == [-0.1, 0.1, -0.25, 0.25]
     assert area_of(height=1, content="B1" * 20, halign=5, align_point=(10, 0)) == [5, 5, 0, 1]
-    assert area_of(height=1, content="B1" * 20, halign=3, align_point=(0, 10)) == [-1, 0, 5, 5]
+    assert area_of(height=1, content="B1" * 20, halign=5, align_point=(0, 10)) == [-1, 0, 5, 5]
+    assert area_of(height=1, halign=4, align_point=(0, 0), oblique=30) == [-0.677, 0.677, -0.25, 0.25]
     m = {"kind": "MTEXT", "char_height": 1}
     assert area_of(**m, attachment_point=6) == [-3.1, -0.9, -0.25, 0.25]
-    assert area_of(**m, attachment_point=4, content=r"{\W2;B1}") == [0.8, 6.2, -0.25, 0.25]
-    assert area_of(**m, attachment_point=4, content=r"{\W0.5;B1}") == [0.4, 3.1, -0.25, 0.25]
+    assert area_of(**m, attachment_point=4, content=r"{\W2;B1}") == [1.8, 6.2, -0.25, 0.25]
+    assert area_of(**m, attachment_point=4, content=r"{\W0.5;B1}") == [0.45, 1.55, -0.25, 0.25]
     assert area_of(**m, attachment_point=4, content=r"{\T2;B1}") == [0.8, 6.2, -0.25, 0.25]
-    assert area_of(**m, attachment_point=1, content=r"{\H2x;B1}") == [0.8, 6.2, -2, 0]
-    assert area_of(**m, attachment_point=1, content="B1 30x60", width=5) == [2.4, 12.1, -2.667, 0]
-    assert area_of(**m, attachment_point=1, content=r"\pxqr;B1", width=40)[:2] == [-40.1, 40.1]
-    assert area_of(height=1, text_generation_flag=2)[:2] == [-3.1, 3.1]
+    assert area_of(**m, attachment_point=1, content=r"{\H2x;B1}") == [1.8, 6.2, -2, 0]
+    assert area_of(**m, attachment_point=4, content=r"{\H2x;B}1") == [0.8, 6.2, -1, 1]
+    assert area_of(**m, attachment_point=1, content=r"B1\P30x60", width=16) == [2.4, 7.6, -2.667, 0]
 
 
 def test_an_unmeasured_letter_can_have_any_width_up_to_three_heights():

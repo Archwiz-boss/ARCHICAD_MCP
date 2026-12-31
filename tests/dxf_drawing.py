@@ -27,8 +27,18 @@ class _Polyline(_Entity):
 
 
 class _Text(_Entity):
-    def plain_text(self):
-        return self.dxf.text
+    """A plain text without format codes, in an ordinary style."""
+    has_columns = False
+    doc = NS(styles=NS(has_entry=lambda name: True, get=lambda name: NS(
+        dxf=NS(flags=0, generation_flags=0, oblique=0.0, width=1.0, font="arial.ttf", bigfont=""),
+        get_extended_font_data=lambda: ("", False, False))))
+
+    def __init__(self, *args, **values):
+        super().__init__(*args, **values)
+        self.text, self.dxf.hasattr = self.dxf.text, lambda name: hasattr(self.dxf, name)
+
+    def plain_text(self, fast=True):
+        return self.text
 
     def get_rotation(self):
         return self.dxf.rotation

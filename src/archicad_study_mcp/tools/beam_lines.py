@@ -19,6 +19,7 @@ AXIS_DEG = 15.0  # a beam within this of the X or Y axis is an X or Y beam
 COLUMN_MAX_M = 3.0  # the largest column side: a closed rectangle up to this may be a column
 CORNER_COS = 0.05
 MARK_REACH_M = 1.5  # X and Y beams: mark to axis
+MARK_REFERENCES = 3  # so many of the nearest beams are shown for a mark whose place is not known
 MARK_REACH_DIAGONAL_M = 0.5  # other beams: the same, plus half the width
 UNSURE_RATIO = 2.0  # a beam up to this many times as far as the nearest may be meant too
 AREA_STEP_M = 0.01  # how finely the place of a text is told apart; what is closer stays open
@@ -479,6 +480,7 @@ _REST = re.compile(r"^其餘\s*(\S+?)\s*開頭$")
 _CODE_END = re.compile(r"[\s(（\[【]")
 
 NO_MARK = "no mark"
+UNKNOWN = "unknown"  # position of a mark whose text format is not understood
 UNSURE_MARK = "mark may belong to another beam"
 TWO_MARKS = "two different marks"
 NOT_IN_TABLE = "mark not in the size table"
@@ -599,12 +601,19 @@ def _written_for(text, angles, kinds) -> list[bool]:
     return along if text["axes"] == "xy" else [k == text["axes"] or (k == "diagonal" and a) for k, a in zip(kinds, along)]
 
 
+def _nearest(point, axes, fits) -> set[int]:
+    """The few beams nearest to a point, for reference: those the mark is written for, or else any."""
+    near = sorted((d, n) for n, a in enumerate(axes) if (d := _point_to_segment(point, *a)) < 2 * MARK_REACH_M)
+    return {n for _, n in ([r for r in near if fits[r[1]]] or near)[:MARK_REFERENCES]}
+
+
 def assign_marks(beams, texts, table) -> dict:
     """Give each text to the one beam it can mean, then each beam the size of its one mark. A text that can mean another
     beam too, or none, names no beam.
 
-    texts are {text, x, y, area, angle, axes}: x, y is the point the drawing gives, area the corners of the parallelogram
-    its centre lies in; axes is "x" or "y" when the layer holds the marks of one direction, "xy" when it holds both; then
+    texts are {readings, x, y, area, angle, axes}: readings what the text may say, x, y the point the drawing gives, area
+    the corners of the parallelogram its centre lies in, or None if that is not known: such a mark always stays open, with
+    a few beams near its point for reference; axes is "x" or "y" when the layer holds the marks of one direction, "xy" when it holds both; then
     the text runs along its beam. Returns the ready beams, not_built {reason: rows}, the texts that no beam got and
     those that stay open, each with the beams it can mean."""
     axes = [((b["start"]["x"], b["start"]["y"]), (b["end"]["x"], b["end"]["y"])) for b in beams]
@@ -616,16 +625,21 @@ def assign_marks(beams, texts, table) -> dict:
     sure, maybe = defaultdict(set), defaultdict(set)
     unused, unsure, ignored = [], [], Counter()
     for t in texts:
-        mark = _mark_of(t["text"], table)
+        marks = [m for text in t["readings"] if (m := _mark_of(text, table)) is not None]
+        mark = next((m for m in marks if table and m in table["exact"]), marks[0] if marks else None)
         if mark is None:
-            ignored[t["text"].strip()] += 1
+            ignored[t["readings"][0].strip()] += 1
             continue
         way = (t["angle"], t["axes"])
         if way not in fits:
             fits[way] = _written_for(t, angles, kinds)
-        found, none = _Near(axes, kinds, reaches, t, fits[way]).beams()
         place = {"mark": mark, "x": round(t["x"], 6), "y": round(t["y"], 6)}
-        if not found:
+        if t["area"] is None:
+            place["position"] = UNKNOWN
+            found, none = _nearest((t["x"], t["y"]), axes, fits[way]), "its place is not known"
+        else:
+            found, none = _Near(axes, kinds, reaches, t, fits[way]).beams()
+        if not found and t["area"]:
             unused.append(place | {"reason": none})
         elif len(found) == 1 and not none:
             sure[found.pop()].add(mark)
