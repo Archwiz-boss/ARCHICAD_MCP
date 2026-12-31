@@ -282,13 +282,13 @@ def _panel_samples(panel: duplicates.Shape):
 
 def _panels_overlap(a: duplicates.Shape, b: duplicates.Shape, tolerance: float) -> bool:
     """Whether two boxes share some volume. Panels that touch do not, but an outline that touches is told."""
-    least = 0.0 if a.outline or b.outline else duplicates.SAME_SIZE_M
+    least = -1e-6 if a.outline or b.outline else duplicates.SAME_SIZE_M
 
     def ranges(panel):
         (s, z, out), (w, h, depth) = panel.points[0], panel.size
         return (s - w / 2, s + w / 2), (z, z + h), (out, out + depth)
 
-    return all(min(p[1], q[1]) - max(p[0], q[0]) >= least - 1e-6 for p, q in zip(ranges(a), ranges(b)))
+    return all(min(p[1], q[1]) - max(p[0], q[0])  > least for p, q in zip(ranges(a), ranges(b)))
 
 
 def _is_box(points: list[tuple], sides: list[tuple[float, float]]) -> bool:
