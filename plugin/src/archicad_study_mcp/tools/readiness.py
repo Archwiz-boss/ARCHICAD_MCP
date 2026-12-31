@@ -93,7 +93,18 @@ def _views_on_layouts(gw: ArchicadGateway, port: int, exclude_keywords: list[str
             external.append(item | {"link_type": link} | ({"file": file} if file else {}))
         else:
             unknown.append(item | {"link_type": link})
-    certain = not unknown and not unread
+    view_guids = {v["guid"].lower() for v in views if v["guid"]}
+    other_source = sum(len(layouts) for source, layouts in placed.items() if source not in view_guids)
+    # Never tried live: if the source of a drawing were another kind of GUID than the View Map's, nothing would match.
+    nothing_matches = bool(placed) and not view_guids & placed.keys()
+    warnings = []
+    if nothing_matches:
+        warnings.append(f"{other_source} drawings show a view of this project, but none of their sources is a view of "
+                        "the View Map, so the comparison cannot be relied on: unmatched views are in not_determined.")
+    elif other_source:
+        warnings.append(f"{other_source} drawings have a source that is not in the View Map; some views listed as not "
+                        "placed may in fact be on a layout.")
+    certain = not unknown and not unread and not nothing_matches
     on_layouts, missing, excluded = 0, [], []
     for v in views:
         entry = {"view": _label(v), "folder": v["path"], "type": v["type"], "guid": v["guid"]}
@@ -103,13 +114,11 @@ def _views_on_layouts(gw: ArchicadGateway, port: int, exclude_keywords: list[str
             on_layouts += 1  # a view counts once, however many drawings show it
         else:
             missing.append(entry)
-    view_guids = {v["guid"].lower() for v in views if v["guid"]}
-    other_source = sum(len(layouts) for source, layouts in placed.items() if source not in view_guids)
     return {"view_count": len(views), "on_layouts": on_layouts,
             "not_on_layouts": missing if certain else [], "not_determined": [] if certain else missing,
             "excluded": excluded, "exclude_keywords": exclude_keywords,
             "external_drawings": external, "drawings_with_unknown_source": unknown, "unread_layouts": unread,
-            "drawings_of_other_items": other_source}
+            "drawings_of_other_items": other_source, "warnings": warnings}
 
 
 def check_issue_readiness_impl(gw: ArchicadGateway, port: int,
@@ -123,7 +132,7 @@ def check_issue_readiness_impl(gw: ArchicadGateway, port: int,
                  "plans, 3D views, checking schedules): list not_on_layouts for the user to judge, or run again with "
                  "exclude_view_keywords (matched against 'ID name' and folder). external_drawings show a file or another "
                  "project, so they count for no view here. If a drawing has an unknown source or a layout was not read, "
-                 "the unmatched views are in not_determined: it is not known whether they are placed. "
+                 "the unmatched views are in not_determined: it is not known whether they are placed. Relay warnings. "
                  "drawings_of_other_items show something that is not a View Map view, such as a Project Map item."),
     }
 

@@ -337,3 +337,20 @@ def test_a_wall_of_a_balcony_alone_is_neither_interior_nor_without_zones(model):
     out = walls.check_wall_orientation_impl(model, 1, "1F")
     assert out["only_outdoor_zones"] == [g(50)]
     assert g(50) not in out["exterior_candidates"] + out["no_zone_boundary"]
+
+
+@pytest.mark.parametrize("sources, not_placed, not_determined, warned", [
+    (("elsewhere",), 0, 3, True),  # no source matches: the two kinds of GUID may differ
+    (("first", "elsewhere"), 2, 0, True),
+    ((), 3, 0, False),  # no drawing at all
+])
+def test_issue_readiness_when_drawing_sources_are_not_in_the_view_map(model, sources, not_placed, not_determined,
+                                                                      warned):
+    first, _, _ = _views_and_a_layout(model)
+    known = {"first": first, "elsewhere": {"navigatorItemId": {"guid": g(700)}}}
+    for n, source in enumerate(sources, 600):
+        _drawing(model, n, g(500), "InternalView", known[source])
+    views = readiness.check_issue_readiness_impl(model, 1)["views"]
+    assert (len(views["not_on_layouts"]), len(views["not_determined"])) == (not_placed, not_determined)
+    assert bool(views["warnings"]) is warned
+    assert views["drawings_of_other_items"] == sources.count("elsewhere")
