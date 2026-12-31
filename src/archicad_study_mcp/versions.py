@@ -101,7 +101,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     # Sizes, places and angles that are no finite number are now refused, in the check beams use too, and columns are
     # not created where the story already has one; offline-tested only.
     **dict.fromkeys(("preview_create_columns", "apply_create_columns"), "retest"),
-    # Every beam may carry its own section and mark, and the batch section became optional; offline-tested only.
+    # Every beam may carry its own section and mark, the batch section became optional, and beams are not created
+    # where the story already has one at that level; offline-tested only.
     **dict.fromkeys(("preview_create_beams", "apply_create_beams"), "retest"),
     # Rewritten after their live run: alignment, slab filter, samples along the beam. Offline tests only since then.
     **dict.fromkeys(("preview_beam_slab_alignment", "apply_beam_slab_alignment"), "retest"),

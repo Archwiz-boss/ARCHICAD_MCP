@@ -1068,12 +1068,14 @@ WRITE_CASES = (
         prepare_columns, tolerance=0.0001),
     WriteCase(
         "apply_create_beams", "MCP-LIVE-04 建一支梁 MCP-LIVE-NB1",
-        "MCP-LIVE-04 為 index 3、標高 9 m；建材 MCP-LIVE-MATERIAL 存在；沒有 Element ID 為 MCP-LIVE-NB1 的梁。",
+        "MCP-LIVE-04 為 index 3、標高 9 m；建材 MCP-LIVE-MATERIAL 存在；沒有 Element ID 為 MCP-LIVE-NB1 的梁，"
+        "MCP-LIVE-04 的 (10, 4)–(16, 4) 也沒有別的梁（上次執行後沒復原就會有，預覽會列為重複而不建）。",
         {"story": STORY_4, "beams": [{"start": xy(10.0, 4.0), "end": xy(16.0, 4.0), "id": "MCP-LIVE-NB1"}],
          "level_m": 3.0, "width_m": 0.3, "height_m": 0.6, "building_material": MATERIAL},
         "參考線高程 = 9 + 3 = 12 m，軸線 (10, 4)–(16, 4)，斷面 0.3 × 0.6。讀回用 GetDetailsOfElements。", UNDO_ONE,
         {"preview": {"count": 1, "reference_line_m": 12.0, "building_material": {"name": MATERIAL},
-                     "plan_total": 1, "plan_listed": 1, "plan_omitted": 0,
+                     "plan_total": 1, "plan_listed": 1, "plan_omitted": 0, "to_create": 1, "not_created": 0,
+                     "duplicates": [], "overlaps": [],
                      "sizes": [{"width_m": 0.3, "height_m": 0.6, "count": 1}],
                      "plan": [{"start": xy(10.0, 4.0), "end": xy(16.0, 4.0), "width": 0.3, "height": 0.6,
                                "id": "MCP-LIVE-NB1"}]},

@@ -273,3 +273,294 @@ def test_500_columns_against_5000_are_quick(gw):
     assert apply_columns(gw, p)["created"] == 250
     print(f"\ncolumns 500 against 5000: preview {preview:.2f} s, apply {time.perf_counter() - start:.2f} s")
     assert preview < 20  # about 0.3 s; the limit is for slow machines
+
+
+# ---- beams --------------------------------------------------------------------
+
+def beam(y, x0=0.0, x1=6.0, **more):
+    return {"start": {"x": x0, "y": y}, "end": {"x": x1, "y": y}} | more
+
+
+def add_beam(gw, guid, start, end, z=3.0, width=0.3, height=0.6, floor=0, eid="", **details):
+    gw.add_element(guid, "Beam", floor, {
+        "begCoordinate": {"x": start[0], "y": start[1]}, "endCoordinate": {"x": end[0], "y": end[1]}, "zCoordinate": z,
+        "segments": [{"geometry": {"structureType": "Basic", "width": width, "height": height}}]} | details, eid=eid)
+
+
+def beams(gw, rows=None, **args):
+    args = {"level_m": 3.0, "width_m": 0.3, "height_m": 0.6, "building_material": "RC"} | args
+    return dxf.preview_create_beams_impl(gw, 1, "1F", rows or [beam(0.0), beam(4.0), beam(8.0)], **args)
+
+
+def apply_beams(gw, p):
+    return dxf.apply_create_beams_impl(gw, 1, p["plan_token"])
+
+
+def ys(p):
+    return [b["start"]["y"] for b in p["plan"]]
+
+
+@pytest.mark.parametrize("start, end, z, distance", [
+    ((0, 4), (6, 4), 3.0, 0.0), ((6, 4), (0, 4), 3.0, 0.0), ((0.03, 4.04), (6, 4), 3.0, 0.05), ((0, 4), (6, 4), 2.95, 0.05),
+    ((6, 4.03), (0, 4), 3.04, 0.05)], ids=["same", "other way round", "50 mm in plan", "50 mm lower", "50 mm both"])
+def test_a_beam_that_is_there_is_listed_and_not_created(gw, start, end, z, distance):
+    add_beam(gw, g(50), start, end, z, eid="G2")
+    p = beams(gw)
+    assert ys(p) == [0.0, 8.0] and (p["to_create"], p["not_created"], p["count"], p["plan_total"]) == (2, 1, 2, 2)
+    [d] = p["duplicates"]
+    assert (d["item"], d["start"], d["create"], d["kind"]) == (2, {"x": 0.0, "y": 4.0}, False, "same place and size")
+    assert d["existing"] == [{"guid": g(50), "id": "G2", "distance_m": pytest.approx(distance, abs=1e-6), "same_size": True}]
+    assert "1 of 3 are not created" in p["note"] and p["overlaps"] == []
+    assert apply_beams(gw, p)["success"]
+    assert [b["begCoordinate"]["y"] for b in written(gw, "CreateBeams")] == [0.0, 8.0]
+
+
+def test_beams_of_another_story_or_farther_away_are_no_duplicates(gw):
+    add_beam(gw, g(50), (0, 4), (6, 4), floor=1)
+    add_beam(gw, g(51), (0, 4.051), (6, 4.051))  # beside it, more than 50 mm
+    add_beam(gw, g(52), (6, 0), (6, 8))  # crosses
+    add_beam(gw, g(53), (6, 8), (12, 8))  # goes on from an end
+    p = beams(gw)
+    assert ys(p) == [0.0, 4.0, 8.0] and p["duplicates"] == p["overlaps"] == [] and p["same_place_other_level"] == 0
+    assert apply_beams(gw, p)["created"] == 3
+
+
+@pytest.mark.parametrize("z, crosses", [(2.4, False), (3.6, False), (1.0, False), (2.7, True), (3.3, True), (2.949, True)])
+def test_a_beam_at_another_level_is_a_reminder_and_is_created(gw, z, crosses):
+    """An upper and a lower beam at one place in plan are two beams. Which is which is not decided here."""
+    add_beam(gw, g(50), (6, 4), (0, 4), z, eid="LOW")
+    p = beams(gw)
+    assert ys(p) == [0.0, 4.0, 8.0] and p["duplicates"] == [] and p["not_created"] == 0
+    [o] = p["overlaps"]
+    assert o["item"] == 2 and o["existing"] == [
+        {"guid": g(50), "id": "LOW", "level_difference_m": pytest.approx(z - 3.0), "same_place_in_plan": True}
+        | ({"crosses_in_height": True} if crosses else {})]
+    assert p["same_place_other_level"] == 1 and "may be an upper and a lower beam" in p["note"]
+    assert apply_beams(gw, p)["created"] == 3
+
+
+@pytest.mark.parametrize("other", [{"width": 0.4}, {"height": 0.7}, {"segments": []},
+                                   {"segments": [{"geometry": {"width": None, "height": 0.6}}]}], ids=str)
+def test_a_beam_of_another_size_at_the_same_place_is_listed_apart(gw, other):
+    add_beam(gw, g(50), (0, 4), (6, 4), **other)
+    p = beams(gw)
+    [d] = p["duplicates"]
+    assert d["kind"] == "same place, other size" and d["create"] is False and ys(p) == [0.0, 8.0]
+
+
+def test_each_beam_is_compared_with_the_section_it_will_get(gw):
+    add_beam(gw, g(50), (0, 0), (6, 0), width=0.4, height=0.8)
+    add_beam(gw, g(51), (0, 4), (6, 4), width=0.4, height=0.8)
+    add_beam(gw, g(52), (0, 8), (6, 8), width=0.4, height=0.6)
+    p = beams(gw, [beam(0.0, width=0.4, height=0.8), beam(4.0), beam(8.0, width=0.4)])
+    assert {d["item"]: (d["kind"], d["width"], d["height"]) for d in p["duplicates"]} == {
+        1: ("same place and size", 0.4, 0.8), 2: ("same place, other size", 0.3, 0.6), 3: ("same place and size", 0.4, 0.6)}
+    assert p["plan"] == [] and p["plan_token"] is None
+
+
+@pytest.mark.parametrize("start, end, z", [((0, 4), (3, 4), 3.0), ((2, 4), (9, 4), 3.0), ((-3, 4.02), (20, 4.02), 3.0),
+                                           ((1, 4), (5, 4), 2.0)], ids=["shorter", "shifted", "longer", "shorter, lower"])
+def test_a_beam_on_the_same_line_with_another_length_is_a_reminder(gw, start, end, z):
+    add_beam(gw, g(50), start, end, z, eid="B")
+    p = beams(gw)
+    assert ys(p) == [0.0, 4.0, 8.0] and p["duplicates"] == [] and p["same_place_other_level"] == 0
+    [o] = p["overlaps"]
+    assert o["item"] == 2 and o["existing"] == [{"guid": g(50), "id": "B", "level_difference_m": pytest.approx(z - 3.0)}
+                                                 | ({"crosses_in_height": True} if z == 3.0 else {})]
+    assert "1 partly overlap" in p["note"]
+    assert apply_beams(gw, p)["created"] == 3
+
+
+def test_beams_of_one_batch_at_the_same_place(gw):
+    p = beams(gw, [beam(0.0, id="A"), beam(0.0, 6.0, 0.0, id="B"), beam(0.0, width=0.5, id="C"), beam(0.0, 0.0, 3.0, id="D")])
+    assert [b["id"] for b in p["plan"]] == ["A", "D"]
+    assert {d["id"]: (d["kind"], d["same_batch"][0]["id"]) for d in p["duplicates"]} == {
+        "B": ("same place and size", "A"), "C": ("same place, other size", "A")}
+    assert [(o["id"], o["same_batch"][0]["id"]) for o in p["overlaps"]] == [("D", "A")]
+
+
+def test_the_user_names_the_beams_to_create_anyway(gw):
+    add_beam(gw, g(50), (0, 0), (6, 0))
+    add_beam(gw, g(51), (0, 4), (6, 4))
+    p = beams(gw)
+    ids = {d["start"]["y"]: d["approval_id"] for d in p["duplicates"]}
+    assert set(ids) == {0.0, 4.0} and len(set(ids.values())) == 2 and ys(p) == [8.0]
+    q = beams(gw, approved_duplicates=[ids[4.0]])
+    assert ys(q) == [4.0, 8.0] and [(d["start"]["y"], d["create"]) for d in q["duplicates"]] == [(0.0, False), (4.0, True)]
+    assert apply_beams(gw, q)["created"] == 2
+
+
+def test_a_beam_approval_holds_only_for_what_the_user_saw(gw):
+    with pytest.raises(ArchicadDataError, match="ids that no duplicate has now"):
+        beams(gw, approved_duplicates=["yes"])
+    add_beam(gw, g(50), (0, 4), (6, 4))
+    seen = beams(gw)["duplicates"][0]["approval_id"]
+    assert beams(gw, approved_duplicates=[seen])["to_create"] == 3
+    for change in (lambda: gw.elements[g(50)]["details"]["endCoordinate"].update(x=6.001),
+                   lambda: gw.elements[g(50)]["details"].update(zCoordinate=3.01),
+                   lambda: gw.elements[g(50)]["details"]["segments"][0]["geometry"].update(height=0.65),
+                   lambda: add_beam(gw, g(51), (6, 4), (0, 4))):
+        change()
+        with pytest.raises(ArchicadDataError, match="ask the user again"):
+            beams(gw, approved_duplicates=[seen])
+        seen = beams(gw)["duplicates"][0]["approval_id"]
+    for other in ({"level_m": 3.02}, {"height_m": 0.65}):  # the same batch at another level or with another section
+        with pytest.raises(ArchicadDataError, match="ids that no duplicate has now"):
+            beams(gw, approved_duplicates=[seen], **other)
+    assert not gw.writes
+
+
+@pytest.mark.parametrize("added", [((0, 8), (6, 8), 3.0), ((6, 8.02), (0, 8), 3.0), ((0, 8), (6, 8), 2.2), ((2, 8), (4, 8), 3.0)],
+                         ids=["same", "other way round", "other level", "shorter"])
+def test_a_beam_added_after_the_preview_stops_the_apply(gw, added):
+    p = beams(gw)
+    add_beam(gw, g(51), *added)
+    with pytest.raises(ArchicadDataError, match=REFUSED):
+        apply_beams(gw, p)
+    with pytest.raises(ArchicadDataError, match="plan_token"):  # used up
+        apply_beams(gw, p)
+    assert not gw.writes
+
+
+@pytest.mark.parametrize("change", [
+    lambda gw: gw.elements[g(50)]["details"]["begCoordinate"].update(x=0.01),
+    lambda gw: gw.elements[g(50)]["details"].update(zCoordinate=2.0),
+    lambda gw: gw.elements[g(50)]["details"]["segments"][0]["geometry"].update(width=0.5),
+    lambda gw: gw.elements.pop(g(50))], ids=["moved", "lowered", "resized", "gone"])
+@pytest.mark.parametrize("z", [3.0, 2.3], ids=["duplicate", "other level"])
+def test_a_changed_beam_at_a_planned_place_stops_the_apply(gw, change, z):
+    add_beam(gw, g(50), (0, 4), (6, 4), z)
+    p = beams(gw)
+    change(gw)
+    with pytest.raises(ArchicadDataError, match=REFUSED):
+        apply_beams(gw, p)
+    assert not gw.writes
+
+
+def test_beams_that_change_far_away_do_not_stop_the_apply(gw):
+    add_beam(gw, g(50), (60, 0), (66, 0))
+    p = beams(gw)
+    add_beam(gw, g(51), (0, 4.06), (6, 4.06))  # 60 mm beside a planned beam
+    add_beam(gw, g(52), (0, 4), (6, 4), floor=1)
+    add_beam(gw, g(53), (3, -5), (3, 20))  # crosses all of them
+    gw.elements[g(50)]["details"]["zCoordinate"] = 5.0
+    assert apply_beams(gw, p)["created"] == 3
+
+
+def test_no_beams_left_to_create_gives_no_token(gw):
+    assert apply_beams(gw, beams(gw))["success"]
+    p = beams(gw)
+    assert p["plan"] == [] and p["plan_token"] is None and (p["to_create"], p["not_created"]) == (0, 3)
+    assert "no plan_token" in p["note"] and "single-use plan_token" not in p["note"] and "marks" not in p
+
+
+def test_the_warning_about_beams_left_out_before_counts_only_those_created(gw):
+    add_beam(gw, g(50), (0, 0), (6, 0))
+    p = beams(gw, [beam(0.0, not_built="no partner"), beam(4.0, not_built="no partner"), beam(8.0)])
+    assert p["warning"].startswith("Tell the user first: 1 of these 2 beams were not built")
+
+
+@pytest.mark.parametrize("broken", [{"zCoordinate": None}, {"zCoordinate": "3"}, {"begCoordinate": None},
+                                    {"endCoordinate": {"x": math.inf, "y": 4}}, {"begCoordinate": [0, 4]}], ids=str)
+def test_unreadable_beams_are_counted(gw, broken):
+    add_beam(gw, g(50), (0, 4), (6, 4), **broken)
+    p = beams(gw)
+    assert p["unreadable_existing"] == 1 and p["note"].startswith("WARNING: 1 existing elements could not be read")
+    assert p["plan_token"] and p["to_create"] == 3
+    assert apply_beams(gw, p)["success"]
+
+
+@pytest.mark.parametrize("row", [{"error": {"code": -1}}, {"floorIndex": None}, {"type": "Column"}, {"details": []}], ids=str)
+def test_a_beam_whose_row_cannot_be_used_is_counted(gw, row):
+    add_beam(gw, g(50), (0, 4), (6, 4))
+    details = gw._t_GetDetailsOfElements
+    gw._t_GetDetailsOfElements = lambda p: {"detailsOfElements": [
+        r | row if r.get("type") == "Beam" else r for r in details(p)["detailsOfElements"]]}
+    p = beams(gw)
+    assert (p["unreadable_existing"], p["not_created"]) == (1, 0) and p["note"].startswith("WARNING: 1 ")
+
+
+@pytest.mark.parametrize("fail", [
+    lambda gw: gw.failing.add("GetElementsByType"), lambda gw: gw.failing.add("GetDetailsOfElements"),
+    lambda gw: setattr(gw, "_t_GetElementsByType", lambda p: {"elements": None}),
+    lambda gw: setattr(gw, "_t_GetDetailsOfElements", lambda p: {"detailsOfElements": [None]}),
+    lambda gw: setattr(gw, "window", "Layout")],
+    ids=["list fails", "details fail", "no list", "details malformed", "layout in front"])
+def test_no_token_when_the_beams_cannot_be_read(gw, fail):
+    add_beam(gw, g(50), (60, 0), (66, 0))
+    p = beams(gw)
+    fail(gw)
+    with pytest.raises(Exception):
+        beams(gw)
+    with pytest.raises(Exception):
+        apply_beams(gw, p)
+    assert not gw.writes
+
+
+def test_the_beam_list_stops_at_60_rows_and_says_so(gw):
+    for i in range(71):
+        add_beam(gw, g(100 + i), (0, i), (6, i))
+    for i in range(65):
+        add_beam(gw, g(300 + i), (0, 100 + i), (6, 100 + i), 2.0)
+    p = beams(gw, [beam(float(i)) for i in range(75)] + [beam(100.0 + i) for i in range(65)])
+    assert len(p["duplicates"]) == len(p["overlaps"]) == duplicates.SHOWN_ROWS
+    assert (p["duplicates_not_shown"], p["overlaps_not_shown"], p["same_place_other_level"]) == (11, 5, 65)
+    assert (p["to_create"], p["not_created"]) == (69, 71) and "71 of 140 are not created" in p["note"]
+
+
+def old_beams_request(rows, story_index, z, width, height, dx, dy, favorite, material):
+    """What apply sent before duplicates were looked for."""
+    out = []
+    for b in rows:
+        it = {"begCoordinate": {k: round(b["start"][k] + d, 6) for k, d in (("x", dx), ("y", dy))},
+              "endCoordinate": {k: round(b["end"][k] + d, 6) for k, d in (("x", dx), ("y", dy))}, "floorIndex": story_index,
+              "zCoordinate": z, "width": b.get("width", width), "height": b.get("height", height)}
+        if b.get("id"):
+            it["id"] = str(b["id"])
+        if favorite:
+            it["favoriteName"] = favorite
+        if material:
+            it["buildingMaterialId"] = {"guid": material}
+        out.append(it)
+    return out
+
+
+def test_without_duplicates_the_same_beams_are_written_as_before():
+    rng = random.Random(68)
+    for _ in range(RANDOM_CASES):
+        gw = model()
+        gw.add_story(1, "2F", 3.0)
+        story = rng.choice([0, 1])
+        lines = rng.sample([((x * 7.0, y * 2.0), (x * 7.0 + 6.0, y * 2.0)) for x in range(8) for y in range(20)]
+                           + [((100.0 + x * 2.0, y * 7.0), (100.0 + x * 2.0, y * 7.0 + 6.0)) for x in range(20) for y in range(8)],
+                           rng.randint(2, 40))
+        split = rng.randint(1, len(lines) - 1)
+        rows = [{"start": {"x": a[0], "y": a[1]}, "end": {"x": b[0], "y": b[1]}}
+                | rng.choice([{}, {"width": 0.4, "height": 0.8}, {"id": "G1"}, {"height": 0.7, "id": "B2"}])
+                for a, b in (line[::rng.choice([1, -1])] for line in lines[:split])]
+        dx, dy, level = rng.choice([0.0, 0.25, -3.0]), rng.choice([0.0, 0.25]), rng.choice([3.0, -0.5])
+        for n, (a, b) in enumerate(lines[split:]):  # other places of this story, and the same places on the other one
+            add_beam(gw, g(100 + n), (a[0] + dx, a[1] + dy), (b[0] + dx, b[1] + dy), [0.0, 3.0][story] + level, floor=story)
+        for n, (a, b) in enumerate(lines[:split]):
+            add_beam(gw, g(500 + n), (a[0] + dx, a[1] + dy), (b[0] + dx, b[1] + dy), [0.0, 3.0][story] + level, floor=1 - story)
+        favorite, material = rng.choice([(None, "RC"), ("Fav", None), ("Fav", "RC")])
+        p = dxf.preview_create_beams_impl(gw, 1, ["1F", "2F"][story], rows, level, 0.3, 0.6, dx, dy, favorite, material)
+        assert (p["not_created"], p["duplicates"], p["overlaps"], p["unreadable_existing"]) == (0, [], [], 0)
+        assert dxf.apply_create_beams_impl(gw, 1, p["plan_token"])["success"]
+        assert written(gw, "CreateBeams") == old_beams_request(
+            rows, story, round([0.0, 3.0][story] + level, 6), 0.3, 0.6, dx, dy, favorite, g(10) if material else None)
+
+
+def test_500_beams_against_5000_are_quick(gw):
+    """The whole preview and apply with a gateway that answers at once: what this server adds to Archicad's own time."""
+    for i in range(5000):
+        add_beam(gw, g(1000 + i), ((i % 100) * 7.0, (i // 100) * 2.0), ((i % 100) * 7.0 + 6.0, (i // 100) * 2.0))
+    rows = [beam((i // 50) * 2.0 + (1.0 if i % 2 else 0.0), (i % 50) * 14.0, (i % 50) * 14.0 + 6.0) for i in range(500)]
+    start = time.perf_counter()
+    p = beams(gw, rows)
+    preview = time.perf_counter() - start
+    assert (p["to_create"], p["not_created"]) == (250, 250)
+    start = time.perf_counter()
+    assert apply_beams(gw, p)["created"] == 250
+    print(f"\nbeams 500 against 5000: preview {preview:.2f} s, apply {time.perf_counter() - start:.2f} s")
+    assert preview < 20  # about 0.4 s; the limit is for slow machines
