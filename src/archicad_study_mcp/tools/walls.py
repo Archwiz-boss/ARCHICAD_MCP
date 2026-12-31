@@ -80,7 +80,7 @@ def check_wall_orientation_impl(gw: ArchicadGateway, port: int, story: str | int
         rows = ac.details_of(gw, port, guids, ["floorIndex", "details"])
         details.update({g: r.get("details") or {} for g, r in zip(guids, rows) if "error" not in r})
         keep = [g for g, r in zip(guids, rows) if "error" not in r and r.get("floorIndex") is not None and int(r["floorIndex"]) == idx]
-        return keep, sum(1 for r in rows if "error" in r)
+        return keep, sum(1 for r in rows if "error" in r or r.get("floorIndex") is None)
 
     zones, zone_err = on_story(ac.elements_by_type(gw, port, "Zone"))
     walls, wall_err = on_story(ac.elements_by_type(gw, port, "Wall"))
@@ -90,6 +90,9 @@ def check_wall_orientation_impl(gw: ArchicadGateway, port: int, story: str | int
     spans: dict[str, dict[str, list[tuple[float, float]]]] = {}
     unmeasured: set[str] = set()
     outdoor_bordered: set[str] = set()
+    no_distance: set[str] = set()  # walls with a part whose start or end Archicad did not give
+    parts_without_wall = 0
+    unnamed = [z for z in zones if "name" not in details[z]] if keywords else []
 
     bordering: dict[str, set[str]] = {}
     sides: dict[str, set[str | None]] = {}
@@ -110,6 +113,7 @@ def check_wall_orientation_impl(gw: ArchicadGateway, port: int, story: str | int
             for wp in parts:
                 w = ac.guid_of(wp)
                 if not w:
+                    parts_without_wall += 1
                     continue
                 if w not in wall_set:
                     off_story_refs += 1
@@ -117,10 +121,14 @@ def check_wall_orientation_impl(gw: ArchicadGateway, port: int, story: str | int
                     outdoor_bordered.add(w)
                     continue
                 bordering.setdefault(w, set()).add(z)
-                beg, end = float(wp.get("begDistance") or 0.0), float(wp.get("endDistance") or 0.0)
+                given = [wp.get(k) for k in ("begDistance", "endDistance")]
+                measured = all(isinstance(v, (int, float)) for v in given)
+                if not measured:
+                    no_distance.add(w)
+                beg, end = (float(v) if isinstance(v, (int, float)) else 0.0 for v in given)  # for the side probe only
                 side = _side(details.get(w, {}), details.get(z, {}), beg, end)
                 sides.setdefault(w, set()).add(side)
-                if side and abs(end - beg) > 1e-6:
+                if measured and side and abs(end - beg) > 1e-6:
                     spans.setdefault(w, {"left": [], "right": []})[side].append((min(beg, end), max(beg, end)))
                 else:
                     unmeasured.add(w)
@@ -153,6 +161,8 @@ def check_wall_orientation_impl(gw: ArchicadGateway, port: int, story: str | int
         else:
             interior.append(w)
             by_count.append(w)
+            if w in no_distance:
+                part_unknown.append({"guid": w, "exterior_part": "無法判斷"})
     classified = len(interior) + len(exterior) + len(partial)
     return {
         "story": {"index": idx, "name": st.get("name")},
@@ -172,6 +182,8 @@ def check_wall_orientation_impl(gw: ArchicadGateway, port: int, story: str | int
         "coverage": round(classified / len(walls), 3) if walls else None,
         "zones_without_relations": zones_without_relations,
         "zones_without_wallparts": zones_without_wallparts,
+        "wall_parts_without_element": parts_without_wall,
+        "zones_name_unreadable": unnamed,
         "wall_refs_off_story": off_story_refs,
         "unreadable": {"zones": zone_err, "walls": wall_err},
         "note": ("Candidates only. A wall with zones on both sides is an interior candidate; with zones on one side "
@@ -180,7 +192,8 @@ def check_wall_orientation_impl(gw: ArchicadGateway, port: int, story: str | int
                  "of the wall and on one side only along a stretch of at least min_exterior_part_m; lengths are along "
                  "the reference line, and a stretch with no zone on either side is not counted. "
                  "exterior_part_not_determined walls are listed as interior but the exterior part could not be measured "
-                 "(無法判斷). Zones whose name holds an outdoor_zone_keywords word (outdoor_zones) count as outdoors; walls "
+                 "(無法判斷). A zone in zones_name_unreadable was counted as indoors without knowing its name; "
+                 "wall_parts_without_element counts boundary parts that named no wall. Zones whose name holds an outdoor_zone_keywords word (outdoor_zones) count as outdoors; walls "
                  "bordering only such zones are in only_outdoor_zones. 'no_zone_boundary' means no zone uses it, not "
                  "that it is exterior. Nothing is flipped."),
     }

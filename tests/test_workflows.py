@@ -393,3 +393,22 @@ def test_issue_readiness_does_not_take_a_missing_drawing_list_for_none(model, an
                                             if p["elementType"] == "Drawing" else real(p))
     views = readiness.check_issue_readiness_impl(model, 1)["views"]
     assert views["not_on_layouts"] == [] and views["unread_layouts"]
+
+
+@pytest.mark.parametrize("missing", ["begDistance", "endDistance"])
+@pytest.mark.parametrize("zone", [61, 62])
+def test_a_missing_end_of_a_wall_part_is_not_taken_for_zero(model, missing, zone):
+    _straight_wall_room(model, [("客廳", 0, 10, 1), ("臥室", 4, 10, -1)])
+    part = model.relations[g(zone - 1 if zone == 61 else 61)]["zoneRelations"]["wallParts"][0]
+    del part[missing]
+    out = walls.check_wall_orientation_impl(model, 1, "1F")
+    assert [w["guid"] for w in out["exterior_part_not_determined"]] == [g(50)]
+    assert out["partly_exterior_candidates"] == []
+
+
+def test_wall_check_names_what_it_could_not_read(model):
+    _straight_wall_room(model, [("客廳", 0, 10, 1), ("臥室", 0, 10, -1)])
+    del model.elements[g(61)]["details"]["name"]
+    model.relations[g(60)]["zoneRelations"]["wallParts"].append({"begDistance": 0, "endDistance": 1})
+    out = walls.check_wall_orientation_impl(model, 1, "1F")
+    assert g(61) in out["zones_name_unreadable"] and out["wall_parts_without_element"] == 1
