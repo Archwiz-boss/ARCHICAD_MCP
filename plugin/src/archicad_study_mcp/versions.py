@@ -66,6 +66,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     # Accessible spaces now have their own minimum length; offline-tested only.
     "check_parking_spaces": "retest",
     # The table texts were one row low live; the batch case stopped before apply.
+    # Batch preview also needs a live retest of its warning when rollback cannot be verified.
     **dict.fromkeys(("preview_table_worksheet", "apply_table_worksheet", "preview_command_batch",
                      "apply_command_batch"), "retest"),
     # Finish codes joined by "+" or written with a space, and one-pass renaming, are offline-tested only.
@@ -76,7 +77,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("check_duplicate_marks",), "retest"),
     # Balcony zones count as outdoors and walls can be partly exterior; offline-tested only since its live run.
     "check_wall_orientation": "retest",
-    # New tool; offline-tested only.
+    # Layout database errors and unreadable navigator branches are reported separately; offline-tested only.
     "check_issue_readiness": "retest",
     # Old numbers and conflicts now come from the property that is written; live so far: the built-in one only.
     **dict.fromkeys(("preview_zone_numbering", "apply_zone_numbering"), "retest"),

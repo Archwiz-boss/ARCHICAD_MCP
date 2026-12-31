@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: issue readiness reports layout database errors once and still warns when navigator branches could not be read. Offline tests only.
 - Fixed: recording a tool-status reason leaves existing reasons intact for tools whose code still matches their recorded override.
 - Fixed: a batch preview that cannot verify rollback after sending a trial run warns the user to check the model, undo if needed, and stop before applying the batch. Offline tests only; the preview remains pending live retesting.
 - Added: `check_walking_distance` can report the repeated walking distance to two stairs (`repeated_distance`, 建築技術規則建築設計施工編第 95 條第 2 項), off by default and never a verdict. The routes run through the walkable floor as polygons (zones and doorways less the wall bodies) in drawing coordinates. Two routes count as separate beyond `repeat_separation_m` (default 2 m) and gaps narrower than `repeat_min_clear_m` (default 0.6 m) count as closed; both are project defaults, not figures from the code. `stair_groups` says which exits are one stair. Places where the repeated distance and `max_walking_m` do not agree are listed, and points without a figure are counted. Curved, polygonal and curtain walls do not block: where a path meets one, no length is given and the wall is listed. Without `repeated_distance` the output is unchanged. Offline tests only; the tool stays `retest`.

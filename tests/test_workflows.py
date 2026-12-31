@@ -371,6 +371,24 @@ def test_issue_readiness_does_not_call_a_view_unplaced_when_a_layout_branch_is_n
     assert (node["name"] or "layout book") in warning
 
 
+@pytest.mark.parametrize("unread_subset", [False, True])
+def test_issue_readiness_distinguishes_database_errors_from_unread_subsets(model, monkeypatch, unread_subset):
+    _views_and_a_layout(model)
+    if unread_subset:
+        model.add_nav("LayoutBook", "SubSetItem", "Unread subset")["childCount"] = 1
+    error = {"code": -1, "message": "navigator item has no database"}
+    monkeypatch.setattr(model, "_t_GetDatabaseIdFromNavigatorItemId",
+                        lambda p: {"databases": [{"error": error} for _ in p["navigatorItemIds"]]})
+
+    views = readiness.check_issue_readiness_impl(model, 1)["views"]
+
+    assert not views["not_on_layouts"] and len(views["not_determined"]) == 3
+    assert sum(row["error"] == "-1: navigator item has no database" for row in views["unread_layouts"]) == 1
+    assert len(views["warnings"]) == int(unread_subset)
+    if unread_subset:
+        assert "Unread subset" in views["warnings"][0]
+
+
 def test_issue_readiness_judges_an_empty_subset_as_usual(model):
     _views_and_a_layout(model)
     model.add_nav("LayoutBook", "SubSetItem", "空子集")

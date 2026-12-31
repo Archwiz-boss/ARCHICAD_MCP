@@ -77,7 +77,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("check_duplicate_marks",), "retest"),
     # Balcony zones count as outdoors and walls can be partly exterior; offline-tested only since its live run.
     "check_wall_orientation": "retest",
-    # New tool; offline-tested only.
+    # Layout database errors and unreadable navigator branches are reported separately; offline-tested only.
     "check_issue_readiness": "retest",
     # Old numbers and conflicts now come from the property that is written; live so far: the built-in one only.
     **dict.fromkeys(("preview_zone_numbering", "apply_zone_numbering"), "retest"),
