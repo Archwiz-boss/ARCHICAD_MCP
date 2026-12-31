@@ -7,7 +7,7 @@ import asyncio
 import json
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from threading import Event
+from threading import Barrier, Event
 from typing import Callable
 
 import pytest
@@ -17,7 +17,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 import test_batch_write
 import test_undo_notes as models
 from archicad_study_mcp.server import build_server
-from archicad_study_mcp.tools import batch, design, write_previews
+from archicad_study_mcp.tools import batch, design, edits, write_previews
 from archicad_study_mcp.tools.registry import TOOL_POLICY
 
 WRITE_TOOLS = sorted(name for name, access in TOOL_POLICY.items() if access == "write")
@@ -390,6 +390,38 @@ def test_warning_follows_the_project_of_each_preview():
         case.gw.teamwork = teamwork
         out = call(case.gw, "preview_zone_heights", {"port": 1} | case.args)
         assert ("teamwork_warning" in out) is teamwork
+
+
+def test_warnings_of_two_projects_previewed_at_once_do_not_mix(monkeypatch):
+    """Port 1 is a Teamwork project and port 2 a solo one. Both previews have read their project and finished before
+    either result gets its warning, so a flag shared by the two calls would give both the same answer."""
+    cases = {1: zone_heights(), 2: zone_heights()}
+    cases[1].gw.teamwork = True
+
+    class TwoPorts:
+        def tapir(self, port, name, params=None):
+            return cases[port].gw.tapir(port, name, params)
+
+        def official(self, port, name, params=None):
+            return cases[port].gw.official(port, name, params)
+
+    both_done, preview = Barrier(2, timeout=10), edits.preview_zone_heights_impl
+
+    def wait_for_the_other(*args, **kwargs):
+        result = preview(*args, **kwargs)
+        both_done.wait()
+        return result
+
+    monkeypatch.setattr(edits, "preview_zone_heights_impl", wait_for_the_other)
+    monkeypatch.setitem(_gateway, "now", TwoPorts())
+
+    async def at_once():
+        return await asyncio.gather(*(_server.call_tool("preview_zone_heights", {"port": port} | case.args)
+                                      for port, case in cases.items()))
+
+    teamwork, solo = (json.loads(answer.content[0].text) for answer in asyncio.run(at_once()))
+    assert teamwork["teamwork_warning"] == write_previews.TEAMWORK_WARNING
+    assert "teamwork_warning" not in solo
 
 
 def test_warning_says_what_the_user_has_to_know():
