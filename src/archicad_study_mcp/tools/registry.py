@@ -50,6 +50,7 @@ TOOL_POLICY: dict[str, Access] = {
     "preview_finish_code_remap": "read",
     "apply_finish_code_remap": "write",
     "get_model_summary": "read",
+    "check_issue_readiness": "read",
     "get_library_part_usage": "read",
     "get_unused_attributes": "read",
     "list_building_materials": "read",

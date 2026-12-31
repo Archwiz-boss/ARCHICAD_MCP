@@ -41,7 +41,7 @@ LiveResult = Literal["passed", "ran", "retest"]
 LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("list_archicad_instances", "find_elements", "list_layers",
                      "check_collisions", "check_green_material_schema", "read_dxf_layers",
-                     "read_dxf_beams", "check_wall_orientation", "get_green_material_info",
+                     "read_dxf_beams", "get_green_material_info",
                      "count_openings_by_zone", "get_stories", "list_properties", "get_element_table",
                      "highlight_elements_by_value", "clear_highlight",
                      "preview_wall_thickness_dimensions",
@@ -74,6 +74,10 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("preview_create_grids", "apply_create_grids"), "retest"),
     # Marks are compared after NFKC, without spaces and in upper case, by a reading the user chooses; offline only.
     **dict.fromkeys(("check_duplicate_marks",), "retest"),
+    # Balcony zones count as outdoors and walls can be partly exterior; offline-tested only since its live run.
+    "check_wall_orientation": "retest",
+    # New tool; offline-tested only.
+    "check_issue_readiness": "retest",
     # Old numbers and conflicts now come from the property that is written; live so far: the built-in one only.
     **dict.fromkeys(("preview_zone_numbering", "apply_zone_numbering"), "retest"),
     # Licences written without ValidUntil are judged by the date on the element, and as_of may not be in the past.
