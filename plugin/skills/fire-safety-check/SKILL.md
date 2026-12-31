@@ -26,7 +26,7 @@ Methods: `references/element-highlight-by-value.md`, `references/exterior-openin
 
 ## Exterior openings
 
-`get_exterior_openings_by_zone(port, story)` lists exterior opening candidates per zone for a manual review. If `same_zone_both_sides.count` is not 0, read `references/exterior-openings-review-archicad.md` section 兩側是同一個 Zone 的開口 before reporting them, then list those openings and ask the user to check them. Do not guess the reason or what it means for the code.
+`get_exterior_openings_by_zone(port, story)` lists exterior opening candidates per zone for a manual review. Those with `adjoins_outdoor_zone` open onto a balcony or terrace: say so; how to measure their distance stays with `references/exterior-wall-opening-distance-archicad.md` and the architect. If `same_zone_both_sides.count` is not 0, read `references/exterior-openings-review-archicad.md` section 兩側是同一個 Zone 的開口 before reporting them, then list those openings and ask the user to check them. Do not guess the reason or what it means for the code.
 
 ## Not supported
 
