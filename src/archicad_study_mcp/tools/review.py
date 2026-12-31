@@ -12,13 +12,16 @@ from archicad_study_mcp.archicad import heights
 from archicad_study_mcp.archicad import operation
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
-from archicad_study_mcp.tools.openings import keyword_hit, same_zone_report
+from archicad_study_mcp.tools.openings import (OUTDOOR_ZONE_KEYWORDS, TERRACE_KEYWORDS, keyword_hit,
+                                               same_zone_report)
 from archicad_study_mcp.tools.stories import resolve_story
 from archicad_study_mcp.tools.takeoff import (_on_story, _relation_warnings, _relations, other_story_openings,
                                                same_zone_row, unread_warnings)
 from archicad_study_mcp.tools.walls import _side
 
 STATUS = "pending: design-review data only; verify the rule, ratio and area basis against the official code"
+# 建築技術規則建築設計施工編第 42 條第 4 款; which openings it applies to is the user's designation.
+DEEP_BALCONY_FACTOR = 0.7
 
 
 # ---------------------------------------------------------------- exterior openings by zone
@@ -33,7 +36,9 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                                        type_classification_system: str | None = None,
                                        type_value_map: dict[str, str] | None = None,
                                        operation_factors: dict[str, float] | None = None,
-                                       required_effective_ratio: float | None = None) -> dict:
+                                       required_effective_ratio: float | None = None,
+                                       outdoor_zone_keywords: list[str] | None = None,
+                                       deep_balcony_openings: list[str] | None = None) -> dict:
     only_with_factors = {"opening_types": opening_types, "type_property": type_property,
                          "type_classification_system": type_classification_system, "type_value_map": type_value_map,
                          "operation_factors": operation_factors, "required_effective_ratio": required_effective_ratio}
@@ -54,11 +59,21 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
     table = ac.stories(gw, port)
     st, levels = resolve_story(gw, port, story, table), heights.story_levels(table)
     idx = st["index"]
-    zone_ids, zone_rows, zone_bad = _on_story(gw, port, "Zone", idx, ["type", "floorIndex", "details"])
+    other_zones: dict[str, dict] = {}
+    zone_ids, zone_rows, zone_bad = _on_story(gw, port, "Zone", idx, ["type", "floorIndex", "details"], other_zones)
     zrel = _relations(gw, port, zone_ids, "zoneRelations")
     same = ac.guid_spelling(zone_ids)
+    outdoor_kw = list(OUTDOOR_ZONE_KEYWORDS if outdoor_zone_keywords is None else outdoor_zone_keywords)
+    # Balconies and terraces are not a side with a room. A zone of another story can be related to an opening too.
+    outdoor: dict[str, dict] = {}
+    for z, row in (zone_rows | other_zones).items():
+        d = row.get("details") or {}
+        if hit := keyword_hit(f"{d.get('numberStr') or ''} {d.get('name') or ''}".strip(), outdoor_kw):
+            outdoor[same(z)] = {"guid": z, "number": d.get("numberStr"), "name": d.get("name"), "matched_keyword": hit}
     wall_zones: dict[str, set[str]] = defaultdict(set)
     for z, rel in zrel.items():
+        if z in outdoor:
+            continue
         for wp in (rel or {}).get("wallParts") or []:
             w = same(ac.guid_of(wp))
             if w:
@@ -85,6 +100,8 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
     sides_of: dict[str, set[str | None]] = defaultdict(set)
     wall_d = {w: row.get("details") or {} for w, row in zip(owners, owner_details)}
     for z, zr in zrel.items():
+        if z in outdoor:
+            continue
         for wp in (zr or {}).get("wallParts") or []:
             if (w := same(ac.guid_of(wp))) in wall_d:
                 sides_of[w].add(_side(wall_d[w], zone_rows[z].get("details") or {},
@@ -95,16 +112,26 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
     kw = list(exclude_zone_keywords or [])
     per_zone: dict[str, list[dict]] = defaultdict(list)
     interior, no_zone, same_zone = 0, 0, []
+    outdoor_only, used_outdoor = [], {}
     for oid, o in openings.items():
         rel = orel.get(oid) or {}
         sides = [same(s) for s in ((rel.get("fromRoom") or {}).get("guid"), (rel.get("toRoom") or {}).get("guid")) if s]
         owner = same(o["owner"])
         wall_one_side = owner is not None and (len(wall_zones.get(owner, ())) == 1 or (
             len(sides_of[owner]) == 1 and None not in sides_of[owner]))
-        one_side = len(sides) == 1
         if not sides:
             no_zone += 1
             continue
+        rooms = [s for s in sides if s not in outdoor]
+        beyond = next((outdoor[s] for s in sides if s in outdoor), None)
+        used_outdoor.update({s: outdoor[s] for s in sides if s in outdoor})
+        if not rooms:
+            outdoor_only.append({"guid": oid, "type": o["type"], "id": o["id"], "libpart": o["libpart"],
+                                 "outdoor_zones": [{k: outdoor[s][k] for k in ("guid", "number", "name")}
+                                                   for s in dict.fromkeys(sides)],
+                                 "owner_wall_has_room_zone": owner is not None and bool(wall_zones.get(owner))})
+            continue
+        one_side = len(rooms) == 1
         if len(sides) == 2 and sides[0] == sides[1] and sides[0] in zone_rows:
             d = zone_rows[sides[0]].get("details") or {}
             if not keyword_hit(f"{d.get('numberStr') or ''} {d.get('name') or ''}".strip(), kw):
@@ -112,7 +139,10 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                 area = None if w is None or h is None else w * h
                 same_zone.append(same_zone_row(o | {"width_m": w, "height_m": h}, area, sides[0], d)
                                  | {"skipped_as_interior": not wall_one_side})
-        if wall_one_side and one_side:
+        if wall_one_side and one_side and beyond:
+            evidence = ("exterior candidate: every room zone along the owner wall is on one side of it, and the other "
+                        "side of the opening is the outdoor zone in adjoins_outdoor_zone")
+        elif wall_one_side and one_side:
             evidence = ("exterior candidate: every zone along the owner wall is on one side of it, "
                         "and the other side of the opening has no zone")
         elif wall_one_side or one_side:
@@ -120,15 +150,20 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         else:
             interior += 1
             continue
-        for z in dict.fromkeys(sides):  # once per zone, also when the zone is on both sides
-            per_zone[z].append(o | {"evidence": evidence})
+        adjoins = {"adjoins_outdoor_zone": {k: beyond[k] for k in ("guid", "number", "name")}} if beyond else {}
+        for z in dict.fromkeys(rooms):  # once per zone, also when the zone is on both sides
+            per_zone[z].append(o | {"evidence": evidence} | adjoins)
+
+    deep = None  # None: the user designated nothing; an empty list says that no balcony is deep
+    if deep_balcony_openings is not None:
+        deep = {operation.opening_of(k, openings, "deep_balcony_openings"): k for k in deep_balcony_openings}
 
     tops = heights.zone_tops(gw, port, zone_ids)
     out_zones = []
     for z in zone_ids:
         d = zone_rows[z].get("details") or {}
         label = f"{d.get('numberStr') or ''} {d.get('name') or ''}".strip()
-        if keyword_hit(label, kw):
+        if z in outdoor or keyword_hit(label, kw):
             continue
         area = geo.polygon(d.get("polygonOutline") or [], d.get("polygonArcs"), d.get("holes"))["area_m2"]
         top, why = tops[z]
@@ -171,20 +206,33 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
             if band_unknown:
                 warnings.append(f"{band_unknown} openings have no band area, so band_area_m2 is left empty, not zero; "
                                 "band_area_known_m2 holds the part that could be computed")
-        if required_ratio is not None and rec["ratio"] is not None:
-            rec["below_required"] = rec["ratio"] < required_ratio
+        compared = rec["ratio"]
+        if deep is not None:
+            for row in rows:
+                factor = DEEP_BALCONY_FACTOR if row["guid"] in deep else 1.0
+                row["daylight_area_m2"] = None if row["area_m2"] is None else row["area_m2"] * factor
+            rec["daylight_area_m2"] = sum(r["daylight_area_m2"] for r in rows if r["daylight_area_m2"] is not None)
+            compared = rec["daylight_ratio"] = (rec["daylight_area_m2"] / area) if area else None
+        if required_ratio is not None and compared is not None:
+            rec["below_required"] = compared < required_ratio
         out_zones.append(rec)
 
     other_story, other_warnings = other_story_openings(
         gw, port, idx, others, {r["guid"]: zone_rows[r["guid"]].get("details") or {} for r in out_zones}, openings, orel,
         tops, levels, zone_bad)
+    listed_rows = {o["guid"]: o for r in out_zones for o in r["openings"]}
+    balcony_warnings, deep_report = _balcony_notes(listed_rows, deep, outdoor)
+    if any(o["owner_wall_has_room_zone"] for o in outdoor_only):
+        balcony_warnings.append("Some openings in outdoor_only_openings are related to outdoor zones only although "
+                                "there is a room along their wall. Check whether they belong to a room; they are "
+                                "not counted.")
     result = {
         "story": {"index": idx, "name": st.get("name")},
         "status": STATUS,
         "warnings": (_relation_warnings(gw, port, idx, zone_ids, openings, orel) + unread_warnings(zone_bad, opening_bad)
-                     + other_warnings),
+                     + other_warnings + balcony_warnings),
         "parameters": {"required_ratio": required_ratio, "band_below_top_m": band_below_top_m,
-                       "exclude_zone_keywords": kw},
+                       "exclude_zone_keywords": kw, "outdoor_zone_keywords": outdoor_kw},
         "zones": sorted(out_zones, key=lambda r: (str(r["number"] or ""), str(r["name"] or ""))),
         "same_zone_both_sides": same_zone_report(
             same_zone, "Archicad gives the same zone on both sides of these openings. The list is for the user to check: it "
@@ -192,6 +240,11 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                        "exterior filter left the opening out. One that stayed counts once in opening_area_m2 when its width "
                        "and height are known, and in band_area_m2 only with the part inside the band."),
         "other_story_openings": other_story,
+        "outdoor_zones": sorted((z for k, z in outdoor.items() if k in zone_rows or k in used_outdoor),
+                                key=lambda z: (str(z["number"] or ""), str(z["name"] or ""))),
+        "outdoor_only_openings": same_zone_report(
+            outdoor_only, "Only outdoor zones are related to these openings, so they count for no room. "
+                          "The list shows at most 300."),
         "interior_openings_skipped": interior,
         "openings_without_zone": no_zone,
         "unreadable": {"zones": zone_bad, "openings": opening_bad},
@@ -201,6 +254,12 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                  "(home story level + bottom offset, converted to this story) + sill height. "
                  "Curtain wall panels and skylights are not included."),
     }
+    if outdoor:
+        result["note"] += (" Zones in outdoor_zones are treated as outdoors, by their number or name only. Balcony "
+                           "depth is not measured.")
+    if deep is not None:
+        result["parameters"]["deep_balcony_openings"] = list(deep_balcony_openings)
+        result["deep_balcony"] = deep_report
     if not apply_operation_factors:
         return result
 
@@ -235,6 +294,38 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
         ],
     }
     return result
+
+
+def _balcony_notes(listed: dict[str, dict], deep: dict[str, str] | None,
+                   outdoor: dict[str, dict]) -> tuple[list[str], dict | None]:
+    """The warnings about balconies and terraces, and what was done with deep_balcony_openings. listed are the
+    opening rows of the result by GUID."""
+    terrace = {g for g, o in listed.items() if (z := o.get("adjoins_outdoor_zone"))
+               and keyword_hit(f"{z['number'] or ''} {z['name'] or ''}", TERRACE_KEYWORDS)}
+    adjoining = [g for g, o in listed.items() if "adjoins_outdoor_zone" in o]
+    if deep is None:
+        balcony = len(adjoining) - len(terrace)
+        return ([f"{balcony} openings adjoin a balcony and no daylight discount was applied. Give those behind a "
+                 "balcony deeper than 2 m in deep_balcony_openings (the depth is not measured)."]
+                if balcony else []), None
+    used = [g for g in deep if g in listed]
+    lone = [g for g in used if g not in adjoining]
+    report = {"factor": DEEP_BALCONY_FACTOR, "openings": used,
+              "designations_not_used": [{"guid": g, "key": key, "reason": "the opening is in no zone list of this result"}
+                                        for g, key in deep.items() if g not in listed],
+              "without_adjoining_outdoor_zone": lone}
+
+    def names(guids: list[str]) -> str:
+        return ", ".join(str(listed[g]["id"] or g) for g in guids)
+
+    out = []
+    if on_terrace := [g for g in used if g in terrace]:
+        out.append(f"Discounted although they adjoin a terrace: {names(on_terrace)}. 第 42 條第 4 款寫「露臺除外」; "
+                   "ask the user to confirm.")
+    if lone:
+        out.append(f"Discounted with no adjoining outdoor zone in the model: {names(lone)}. Confirm that a balcony "
+                   "or corridor deeper than 2 m is outside them.")
+    return out, report
 
 
 # ---------------------------------------------------------------- parking
@@ -344,7 +435,9 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                                       type_classification_system: str | None = None,
                                       type_value_map: dict[str, str] | None = None,
                                       operation_factors: dict[str, float] | None = None,
-                                      required_effective_ratio: float | None = None) -> dict:
+                                      required_effective_ratio: float | None = None,
+                                      outdoor_zone_keywords: list[str] | None = None,
+                                      deep_balcony_openings: list[str] | None = None) -> dict:
         """Per-zone exterior window/door evidence for daylight and smoke-exhaust reviews on one story: opening
         sizes, exterior evidence from zone relations, opening-to-floor-area ratio and, with band_below_top_m,
         the opening area inside a band below the zone top Archicad shows (floor thickness included). An opening
@@ -352,6 +445,13 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         band_area_known_m2 has the known part. other_story_openings lists openings left out because of their story.
         same_zone_both_sides lists openings to check, not what was counted. Read-only; returns pending design-review data,
         never a compliance verdict.
+
+        Zones named 陽台、陽臺、露台、露臺 (outdoor_zone_keywords changes the words, [] turns this off) are outdoors: they
+        are listed in outdoor_zones, not as rooms, and a door or window from a room to one is an exterior opening of
+        the room, marked adjoins_outdoor_zone. deep_balcony_openings [GUID or Element ID] are the openings the user
+        says are behind a balcony deeper than 2 m: their daylight area counts 70% in daylight_area_m2 and
+        daylight_ratio, which below_required then uses; opening_area_m2, ratio and smoke exhaust areas do not change.
+        The depth is never measured or guessed.
 
         apply_operation_factors (natural smoke exhaust, needs band_below_top_m) adds per opening a type, factor and
         effective_area_m2, from: opening_types {GUID or Element ID: type}; else the value of type_property or
@@ -369,7 +469,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         return get_exterior_openings_by_zone_impl(gateway_provider(), port, story, exclude_zone_keywords,
                                                   required_ratio, band_below_top_m, apply_operation_factors,
                                                   opening_types, type_property, type_classification_system,
-                                                  type_value_map, operation_factors, required_effective_ratio)
+                                                  type_value_map, operation_factors, required_effective_ratio,
+                                                  outdoor_zone_keywords, deep_balcony_openings)
 
     def check_parking_spaces(port: int, story: str | None = None, libpart_keywords: list[str] | None = None,
                              min_width_m: float | None = None, min_length_m: float | None = None,
