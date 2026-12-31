@@ -12,6 +12,7 @@
 | 來源 | 案例 | 改了什麼 |
 | --- | --- | --- |
 | 代碼拆解與改號修正 | `check_finish_codes`、`apply_finish_code_remap_joined` | 新增；模型要補的見「舊模型副本要補的項目」 |
+| 開啟方式係數 | `get_exterior_openings_by_zone`、`…:factors`、`…:designated` | 新增；`MCP-LIVE-03` 要補兩扇窗（見「舊模型副本要補的項目」），`check_duplicate_marks` 的窗數跟著改為 6 |
 | 軸線字母照上游 | `preview_create_grids:letters` | 新增；只預覽 26 條橫向軸線的字母 |
 | 門窗編號比對照上游 | `check_duplicate_marks`、`check_duplicate_marks:elements` | 新增；模型要補的見「舊模型副本要補的項目」 |
 | PR 36 | `apply_table_worksheet` | 一併比對每個文字的座標、錨點與角度 |
@@ -112,7 +113,7 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 | 物件 `MCP-LIVE-PARKING` | 任意空白處 | 尺寸 5.5 × 2.4 |
 | Morph | 任意空白處 | IFC 類別 IfcBeam |
 | 軸線一條 | (0,10)→(6,10)，不延伸 | 整個模型只有這一條 |
-| 窗四扇 | 在牆 `MCP-LIVE-W2` 上，中心距牆起點 0.8、2.4、3.8、5.2，高 1.0；寬依序 1.0、1.2、0.8、0.8；同一個內建窗元件 | Element ID 依序 `MCP-LIVE-D1`、`mcp-live-d 1`（中間一個空白）、`MCP-LIVE-D2`、`MCP-LIVE-D2`；整個模型只有這四扇窗 |
+| 窗四扇 | 在牆 `MCP-LIVE-W2` 上，中心距牆起點 0.8、2.4、3.8、5.2，高 1.0；寬依序 1.0、1.2、0.8、0.8；同一個內建窗元件 | Element ID 依序 `MCP-LIVE-D1`、`mcp-live-d 1`（中間一個空白）、`MCP-LIVE-D2`、`MCP-LIVE-D2`；整個模型除了這四扇，只有 `MCP-LIVE-03` 的兩扇窗 |
 
 物件的名稱是庫件名稱（另存成自訂庫件）。
 
@@ -151,7 +152,19 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 
 承重、非承重是元件設定「分類與屬性」裡的結構功能。整個模型只有這 8 片樓板。
 
-這一層只有一個 Zone、兩道牆、兩扇門。兩道牆與兩扇門的 Element ID 要和上表完全一致。
+開口比率與開啟方式係數（`get_exterior_openings_by_zone` 的三個案例）另外要準備：
+
+| 元件 | 位置與尺寸 | 設定 |
+| --- | --- | --- |
+| Zone 301 | 同上 | 固定高度 3、底部偏移 0、樓板（裝修層）厚度 0、頂部不連結，讓頂部標高是 3.0 |
+| 牆 `MCP-LIVE-WW`、`MCP-LIVE-WE` | 同上 | 底部偏移 0 |
+| 兩扇門 | 同上 | 窗台（門檻）高度 0 |
+| 窗 `MCP-LIVE-SF1` | 在 WW 上，中心距牆起點 3.0，寬 1.0、高 1.2、窗台高度 1.0 | 自訂圖庫元件，名稱恰為 `MCP-LIVE-橫拉窗` |
+| 窗 `MCP-LIVE-SF2` | 在 WE 上，中心距牆起點 1.0，寬 1.0、高 1.2、窗台高度 1.0 | 自訂圖庫元件，名稱恰為 `MCP-LIVE-橫拉固定組合窗` |
+
+兩個自訂圖庫元件是把任一內建窗另存成新名稱。名稱要完全一致：工具依名稱判斷開啟方式。
+
+這一層只有一個 Zone、兩道牆、兩扇門、兩扇窗。牆、門、窗的 Element ID 要和上表完全一致。
 
 步行距離案例另有兩點要求：
 
@@ -222,6 +235,7 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 | `MCP-LIVE-02` | 三支梁 `MCP-LIVE-BEAM-FLUSH`、`MCP-LIVE-BEAM-STEP`、`MCP-LIVE-BEAM-ARC`；原有的 `MCP-LIVE-BEAM` 確認參考線偏移 0 | 梁頂對齊樓板的案例 |
 | `MCP-LIVE-03` | 七片樓板 `MCP-LIVE-FIN-1`、`MCP-LIVE-SF-N`、`MCP-LIVE-SF-S`、`MCP-LIVE-FIN-2`、`MCP-LIVE-SS-N`、`MCP-LIVE-SS-S`、`MCP-LIVE-SA`；原有的 `MCP-LIVE-SLAB` 設為承重 | 梁頂對齊樓板的案例 |
 | `MCP-LIVE-03` | 牆 `MCP-LIVE-WE` 與門 `MCP-LIVE-EXT` | 步行距離的案例、`get_model_summary` |
+| `MCP-LIVE-03` | 兩扇窗 `MCP-LIVE-SF1`、`MCP-LIVE-SF2`（含兩個自訂窗圖庫元件），Zone 301 的高度、底部偏移與樓板厚度照上面設定 | `get_exterior_openings_by_zone` 的三個案例、`check_duplicate_marks` |
 
 新的自訂屬性要對元件使用的分類開放。`read_dxf_columns` 的案例不用補模型，只要有 ezdxf（見「執行方式」）。
 

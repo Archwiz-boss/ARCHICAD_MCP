@@ -9,6 +9,7 @@ from typing import Callable
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.archicad import geometry as geo
 from archicad_study_mcp.archicad import heights
+from archicad_study_mcp.archicad import operation
 from archicad_study_mcp.connection import ArchicadGateway
 from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.openings import keyword_hit, same_zone_report
@@ -25,7 +26,31 @@ STATUS = "pending: design-review data only; verify the rule, ratio and area basi
 def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: str | int,
                                        exclude_zone_keywords: list[str] | None = None,
                                        required_ratio: float | None = None,
-                                       band_below_top_m: float | None = None) -> dict:
+                                       band_below_top_m: float | None = None,
+                                       apply_operation_factors: bool = False,
+                                       opening_types: dict[str, str] | None = None,
+                                       type_property: str | None = None,
+                                       type_classification_system: str | None = None,
+                                       type_value_map: dict[str, str] | None = None,
+                                       operation_factors: dict[str, float] | None = None,
+                                       required_effective_ratio: float | None = None) -> dict:
+    only_with_factors = {"opening_types": opening_types, "type_property": type_property,
+                         "type_classification_system": type_classification_system, "type_value_map": type_value_map,
+                         "operation_factors": operation_factors, "required_effective_ratio": required_effective_ratio}
+    given = [k for k, v in only_with_factors.items() if v is not None]
+    if apply_operation_factors:
+        if band_below_top_m is None:
+            raise ac.ArchicadDataError("apply_operation_factors needs band_below_top_m: the effective area is counted "
+                                       "inside the band below the zone top (the method uses 0.8).")
+        if type_property and type_classification_system:
+            raise ac.ArchicadDataError("Give type_property or type_classification_system, not both.")
+        if type_value_map is not None and not (type_property or type_classification_system):
+            raise ac.ArchicadDataError("type_value_map needs type_property or type_classification_system.")
+        factors, factors_used = operation.factor_table(operation_factors)
+        mapping = operation.value_map(type_value_map)
+        operation.check_ratio(required_effective_ratio)
+    elif given:
+        raise ac.ArchicadDataError(f"{', '.join(given)} only work with apply_operation_factors true.")
     table = ac.stories(gw, port)
     st, levels = resolve_story(gw, port, story, table), heights.story_levels(table)
     idx = st["index"]
@@ -153,7 +178,7 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
     other_story, other_warnings = other_story_openings(
         gw, port, idx, others, {r["guid"]: zone_rows[r["guid"]].get("details") or {} for r in out_zones}, openings, orel,
         tops, levels, zone_bad)
-    return {
+    result = {
         "story": {"index": idx, "name": st.get("name")},
         "status": STATUS,
         "warnings": (_relation_warnings(gw, port, idx, zone_ids, openings, orel) + unread_warnings(zone_bad, opening_bad)
@@ -176,6 +201,40 @@ def get_exterior_openings_by_zone_impl(gw: ArchicadGateway, port: int, story: st
                  "(home story level + bottom offset, converted to this story) + sill height. "
                  "Curtain wall panels and skylights are not included."),
     }
+    if not apply_operation_factors:
+        return result
+
+    designated = operation.designations(opening_types, openings)
+    listed = list(dict.fromkeys(o["guid"] for r in out_zones for o in r["openings"]))
+    source = "property" if type_property else "classification" if type_classification_system else None
+    wanted = [g for g in listed if g not in designated and openings[g]["type"] != "Door"]
+    read = {}
+    if type_property:
+        read = operation.property_texts(gw, port, type_property, wanted)
+    elif type_classification_system:
+        read = operation.classification_texts(gw, port, type_classification_system, wanted)
+    typed = {g: operation.judge(openings[g], factors, designated.get(g), source, read.get(g), mapping) for g in listed}
+    for rec in out_zones:
+        operation.add_effective(rec, typed, required_effective_ratio)
+    counts: dict[str, int] = defaultdict(int)
+    for t in typed.values():
+        counts[t.kind or "unknown"] += 1
+    result["parameters"] |= {"apply_operation_factors": True} | only_with_factors
+    result["smoke_exhaust_factors"] = {
+        "factors": factors_used,
+        "openings_by_type": dict(sorted(counts.items())),
+        "designations_not_used": [{"guid": g, "key": key, "type": kind,
+                                   "reason": "the opening is in no zone list of this result"}
+                                  for g, (kind, key) in designated.items() if g not in typed],
+        "reminders": [
+            "The factors are a project decision, not law: the regulations give no factor.",
+            "The zone top stands in for the ceiling. This is an assumption; with a lower real ceiling the band sits "
+            "too high and the result may be wrong.",
+            "Areas are nominal width × height inside the band, times the factor; they are not measured openable areas.",
+            "The status stays pending: no pass or fail. Curtain wall panels and skylights are not included.",
+        ],
+    }
+    return result
 
 
 # ---------------------------------------------------------------- parking
@@ -278,16 +337,34 @@ def check_parking_spaces_impl(gw: ArchicadGateway, port: int, story: str | int |
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
     def get_exterior_openings_by_zone(port: int, story: str, exclude_zone_keywords: list[str] | None = None,
                                       required_ratio: float | None = None,
-                                      band_below_top_m: float | None = None) -> dict:
+                                      band_below_top_m: float | None = None,
+                                      apply_operation_factors: bool = False,
+                                      opening_types: dict[str, str] | None = None,
+                                      type_property: str | None = None,
+                                      type_classification_system: str | None = None,
+                                      type_value_map: dict[str, str] | None = None,
+                                      operation_factors: dict[str, float] | None = None,
+                                      required_effective_ratio: float | None = None) -> dict:
         """Per-zone exterior window/door evidence for daylight and smoke-exhaust reviews on one story: opening
         sizes, exterior evidence from zone relations, opening-to-floor-area ratio and, with band_below_top_m,
         the opening area inside a band below the zone top Archicad shows (floor thickness included). An opening
         counts at most once per zone. band_area_m2 is null, not 0, when an opening could not be computed;
         band_area_known_m2 has the known part. other_story_openings lists openings left out because of their story.
         same_zone_both_sides lists openings to check, not what was counted. Read-only; returns pending design-review data,
-        never a compliance verdict."""
+        never a compliance verdict.
+
+        apply_operation_factors (natural smoke exhaust, needs band_below_top_m) adds per opening a type, factor and
+        effective_area_m2, from: opening_types {GUID or Element ID: type}; else the value of type_property or
+        type_classification_system, read through type_value_map {value: type} when given; else words in the library
+        part name. Types: casement, sliding, awning, louver, fixed. operation_factors {type: 0-1} overrides the owner's
+        factors (a project decision, not law). Unknown types (doors not designated, folding or combined windows,
+        unclear names) get null: show unknown_openings to the user and never guess. A zone with any unknown has null
+        effective_area_m2 and ratio; effective_area_known_part_m2 is only a part. required_effective_ratio (for
+        example 0.02) flags effective_below_required; required_ratio stays on the whole openings."""
         return get_exterior_openings_by_zone_impl(gateway_provider(), port, story, exclude_zone_keywords,
-                                                  required_ratio, band_below_top_m)
+                                                  required_ratio, band_below_top_m, apply_operation_factors,
+                                                  opening_types, type_property, type_classification_system,
+                                                  type_value_map, operation_factors, required_effective_ratio)
 
     def check_parking_spaces(port: int, story: str | None = None, libpart_keywords: list[str] | None = None,
                              min_width_m: float | None = None, min_length_m: float | None = None,
