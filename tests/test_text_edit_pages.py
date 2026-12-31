@@ -6,28 +6,10 @@ import pytest
 
 from archicad_study_mcp.archicad.common import ArchicadDataError
 from archicad_study_mcp.tools import edits, page_texts
-from archicad_study_mcp.tools.page_texts import RUN_STYLE
-from fake_archicad import FakeArchicad, g
+from fake_archicad import FakeArchicad, g, text_details, text_run
 
 A1, A2, WS, MASTER = g(901), g(902), g(903), g(904)  # databases
 NAV_A1, NAV_A2, NAV_WS, NAV_MASTER = g(801), g(802), g(803), g(804)  # navigator items
-
-STYLE = {"penIndex": 1, "fontIndex": 5, "fontName": "Arial", "bold": False, "italic": False, "underline": False,
-         "justification": "Left", "height": 2.5, "spacing": -1.0, "angle": 0.0, "effectStrikeout": False,
-         "effectSuperscript": False, "effectSubscript": False, "effectProtected": False, "widthFactor": 1.0,
-         "charSpaceFactor": 1.0, "nonBreaking": True, "lineCount": 1, "boxWidth": 20.0, "boxHeight": 3.0}
-
-
-def run_of(text, **changes):
-    return {k: STYLE[whole] for k, whole in RUN_STYLE.items()} | {"text": text, "fontName": "Arial"} | changes
-
-
-def details(text, x=0.1, y=0.2, **changes):
-    """A text as Tapir 3.2.0 reports it: one paragraph, one style, no word wrap."""
-    return {"text": text, "rawText": text, "position": {"x": x, "y": y}, "angle": 0.0, "height": 2.5, "pen": 1,
-            "justification": "Left", "zCoordinate": 0.0, "width": 0.0, "style": dict(STYLE), "paragraphCount": 1,
-            "runs": [run_of(text)], "lines": [text], "lineStarts": [0]} | changes
-
 
 class Model(FakeArchicad):
     def __init__(self):
@@ -47,7 +29,7 @@ class Model(FakeArchicad):
         self.dbs.append({"type": db_type, "databaseId": {"guid": database}, "name": name, "referenceId": number})
 
     def add_text(self, n, database, text="old note", editable=True, hotlink=None, **changes):
-        self.add_element(g(n), "Text", 0, details(text, **changes), editable=editable, hotlink=hotlink)
+        self.add_element(g(n), "Text", 0, text_details(text, **changes), editable=editable, hotlink=hotlink)
         if database:
             self.elements[g(n)]["database"] = database
 
@@ -257,9 +239,9 @@ def change_style(d, **changes):
 CASES = {
     "several_paragraphs": [lambda d: d.update(paragraphCount=2), lambda d: d.update(text="old\nx", rawText="old\nx")],
     "word_wrap": [lambda d: d.update(width=40.0), lambda d: change_style(d, nonBreaking=False)],
-    "local_formatting": [lambda d: d.update(runs=[run_of("old "), run_of("note", bold=True)]),
-                         lambda d: d.update(runs=[run_of("old note", heightOverride=5.0)]),
-                         lambda d: d.update(runs=[run_of("old note", penIndex=9)])],
+    "local_formatting": [lambda d: d.update(runs=[text_run("old "), text_run("note", bold=True)]),
+                         lambda d: d.update(runs=[text_run("old note", heightOverride=5.0)]),
+                         lambda d: d.update(runs=[text_run("old note", penIndex=9)])],
     "width_or_spacing": [lambda d: change_style(d, widthFactor=0.8), lambda d: change_style(d, charSpaceFactor=1.2)],
     "unreadable": [lambda d: d.pop("runs"), lambda d: d.pop("width"), lambda d: d.pop("style"), lambda d: d.pop("rawText"),
                    lambda d: d.pop("paragraphCount"), lambda d: d["style"].pop("nonBreaking"),

@@ -12,6 +12,26 @@ def g(n: int) -> str:
     return str(uuid.UUID(int=n)).upper()  # as Archicad writes a GUID
 
 
+# Tapir 3.2.0: key of a run -> key of the style of the whole text
+RUN_KEYS = {k: k for k in ("penIndex", "fontIndex", "bold", "italic", "underline", "effectStrikeout", "effectSuperscript",
+                           "effectSubscript", "effectProtected")} | {"heightOverride": "height"}
+TEXT_STYLE = {"penIndex": 1, "fontIndex": 5, "fontName": "Arial", "bold": False, "italic": False, "underline": False,
+         "justification": "Left", "height": 2.5, "spacing": -1.0, "angle": 0.0, "effectStrikeout": False,
+         "effectSuperscript": False, "effectSubscript": False, "effectProtected": False, "widthFactor": 1.0,
+         "charSpaceFactor": 1.0, "nonBreaking": True, "lineCount": 1, "boxWidth": 20.0, "boxHeight": 3.0}
+
+
+def text_run(text, **changes):
+    return {k: TEXT_STYLE[whole] for k, whole in RUN_KEYS.items()} | {"text": text, "fontName": "Arial"} | changes
+
+
+def text_details(text, x=0.1, y=0.2, **changes):
+    """A text as Tapir 3.2.0 reports it: one paragraph, one style, no word wrap."""
+    return {"text": text, "rawText": text, "position": {"x": x, "y": y}, "angle": 0.0, "height": 2.5, "pen": 1,
+            "justification": "Left", "zCoordinate": 0.0, "width": 0.0, "style": dict(TEXT_STYLE), "paragraphCount": 1,
+            "runs": [text_run(text)], "lines": [text], "lineStarts": [0]} | changes
+
+
 class Ids(dict):
     """Entries keyed by GUID, found in either letter case as Archicad does. The exact spelling wins, so a test can
     still hold both spellings."""
@@ -135,7 +155,7 @@ class FakeArchicad:
         if not dbs and self.window not in ("FloorPlan", "3DModel"):
             return {"elements": []}  # as in a section: only what that window holds, and no error
         for gid, e in self.elements.items():
-            if e["type"] != p["elementType"] or (dbs and e.get("database") not in set(dbs) - self.unopened):
+            if e["type"] != p["elementType"] or (e.get("database") not in set(dbs) - self.unopened if dbs else e.get("database")):
                 continue
             if "IsVisibleByLayer" in (p.get("filters") or []) and gid in self.hidden:
                 continue
