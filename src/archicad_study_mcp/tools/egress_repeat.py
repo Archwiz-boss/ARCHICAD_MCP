@@ -569,6 +569,23 @@ def _zone_row(floor: Floor, solver: _Solver | None, stairs: list, z: str, limit_
     return row
 
 
+def _story_status(rows: dict, reasons: dict) -> tuple[str, str | None]:
+    """The status of the story follows from those of its zones: what one of them lacks, the story lacks."""
+    kinds = {r["status"] for r in rows.values()}
+    if not rows:
+        return "undetermined", ("No zone was checked: exclude_zone_keywords left out every zone that is not a stair, or "
+                                "there is none. This is not a pass.")
+    if any("least_repeated_pair" in r for r in rows.values()):
+        if kinds <= {"computed", "no_separate_route"}:
+            return "computed", None
+        return "incomplete", "Some zones have points without a repeated length; see their status and reason. Not a pass."
+    kind = next(k for k in ("undetermined", "no_stair", "one_stair") if k in kinds)
+    if kind == "no_stair" and "one_stair" in kinds:
+        return kind, ("At least one zone can reach no stair and no zone has two to compare (within limit_m of walking, "
+                      "if given); see the status of each. This is not a pass.")
+    return kind, next(r["reason"] for r in rows.values() if r["status"] == kind)
+
+
 def repeated_distances(floor: Floor, ways: list, stair_zones: dict[str, str], exits: list[Exit],
                        zones: list[str], same_zone: Callable, groups: list[dict] | None,
                        limit_m: float | None, repeat_limit_m: float | None,
@@ -634,15 +651,13 @@ def repeated_distances(floor: Floor, ways: list, stair_zones: dict[str, str], ex
                     "compared, and the longest found differs from the most it could be by more than half a cell. No "
                     "repeated length is given there. This is not a pass."),
     }
-    status = "computed" if len(stairs) >= 2 else "undetermined" if ambiguous else \
-        "one_stair" if stairs else "no_stair"
 
     def unsure(cell: tuple) -> bool:
         return to_unknown is not None and bool(to_unknown.from_point(floor.middle(cell))[0])
 
     rows = {z: _zone_row(floor, solver, stairs, z, limit_m, limit, unsure, ambiguous, reasons, clear) for z in zones}
     by_line = [n for n, wall in enumerate(space.walls) if wall.centre is None]
-    summary |= {"status": status, "stairs": listed, "exits_not_identified_as_stair": not_told,
+    summary |= {"stairs": listed, "exits_not_identified_as_stair": not_told,
                 "closed_gaps": {"count": len(space.gaps),
                                 "places": [_gap(floor, g) for g in sorted(space.gaps, key=lambda g: -g[2])[:LISTED]]},
                 "zones_joined_without_door": [list(pair) for pair in space.touching_zones()],
@@ -670,16 +685,10 @@ def repeated_distances(floor: Floor, ways: list, stair_zones: dict[str, str], ex
                          "walls_by_reference_line could not be read: their reference line blocks, without thickness, so "
                          "a gap beside one looks wider than it is. separation_m and min_clear_m are this tool's "
                          "approximations, not figures from the code. Review data only, never a verdict.")}
-    # "computed" means some zone got a length; two recognised stairs that no zone can both use are not that.
-    if status == "computed" and rows and not any("least_repeated_pair" in r for r in rows.values()):
-        kinds = {r["status"] for r in rows.values()}
-        status = summary["status"] = next(k for k in ("undetermined", "one_stair", "no_stair") if k in kinds)
-        if status == "undetermined" and not ambiguous:
-            summary["reason"] = next(r["reason"] for r in rows.values() if r["status"] == status)
-            return summary, rows
-    if status != "computed":
-        summary["reason"] = reasons[status]
-    elif unknown:
+    summary["status"], reason = _story_status(rows, reasons)
+    if reason:
+        summary["reason"] = reason
+    if unknown and summary["status"] in ("computed", "incomplete"):
         summary["warning"] = ("exits_not_identified_as_stair are not counted as a second stair; give stair_groups if "
                               "they are stairs, otherwise the repeated length may be too long.")
     return summary, rows

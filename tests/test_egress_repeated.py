@@ -557,7 +557,41 @@ def test_a_zone_smaller_than_a_cell_is_listed_as_lacking_a_second_stair():
     out = p.run()
     assert repeated(out, "管道間")["status"] == "undetermined" and repeated(out, "管道間")["sample_points"] == 0
     assert out["repeated_distance"]["zones_lacking_a_second_stair"] == ["管道間"]
-    assert out["repeated_distance"]["status"] == "computed"
+    assert out["repeated_distance"]["status"] == "incomplete"
+
+
+@pytest.mark.parametrize("leave_out", [["走廊"], ["走廊", "儲藏"]])
+def test_the_story_is_undetermined_when_every_zone_is_left_out(leave_out):
+    p = corridor_plan()
+    if len(leave_out) > 1:
+        p.zone("儲藏", 20, 0, 22, 2)
+    out = p.run(exclude_zone_keywords=leave_out)
+    whole = out["repeated_distance"]
+    assert out["zones"] == [] and whole["status"] == "undetermined" and "No zone was checked" in whole["reason"]
+
+
+def test_the_story_has_no_stair_where_the_room_cannot_reach_the_only_one():
+    p = Plan()
+    p.zone("房間", 0, 0, 2, 2)
+    p.zone("梯間", 5, 0, 7, 2)
+    out = p.run()
+    assert repeated(out, "房間")["status"] == out["repeated_distance"]["status"] == "no_stair"
+    # With a corridor beside the stair the zones differ: the story is not better than its worst zone.
+    p.zone("走廊", 5, 2.2, 7, 4)
+    p.door("D-1", p.wall(5, 2.1, 7, 2.1), 1.0, "走廊", "梯間")
+    out = p.run()
+    assert {r["zone"]: r["repeated"]["status"] for r in out["zones"]} == {"房間": "no_stair", "走廊": "one_stair"}
+    assert out["repeated_distance"]["status"] == "no_stair"
+    assert "At least one zone" in out["repeated_distance"]["reason"]
+
+
+def test_the_story_is_incomplete_when_one_zone_is():
+    p = corridor_plan()
+    p.zone("儲藏", 20, 0, 22, 2)
+    out = p.run()
+    assert repeated(out, "走廊")["status"] == "computed" and repeated(out, "儲藏")["status"] == "no_stair"
+    whole = out["repeated_distance"]
+    assert whole["status"] == "incomplete" and "Not a pass" in whole["reason"]
 
 
 def test_stair_zones_that_touch_with_no_wall_between_are_undetermined():

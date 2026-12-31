@@ -328,7 +328,7 @@ SCENARIOS = (
                                                     "start_point": {"x": 0.62, "y": 1.38},
                                                     "separates_at": [None, {"x": 2.61, "y": 1.61}]},
                             "nearest_pair": {"same_as_least_repeated_pair": True}},
-                           {"status": "computed", "separation_m": 2.0, "limit_m": 5.0}),
+                           {"status": "incomplete", "separation_m": 2.0, "limit_m": 5.0}),
              0.011, adapter="walking", name="repeated_two_stairs"),
     Scenario("check_walking_distance", WALK_MODEL, REPEAT_INPUTS,
              "兩扇指定的門都不通往樓梯 Zone，也沒有 stair_groups，不能自行當成兩座樓梯：重複距離回報 undetermined，"

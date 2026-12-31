@@ -222,7 +222,11 @@ Revit 版以 Revit 路徑分析計算房間最不利點到樓梯的路徑，並�
 | `no_stair` | 沒有任何一點到得了樓梯（或都超過上限）；不給長度 |
 | `undetermined` | 沒有檢查，不是通過。原因寫在 `reason`：分不出是不是同一座樓梯（請使用者給 `stair_groups`）、可走範圍算不出來、取樣點都在牆身裡、Zone 比一格小，或走法太多而長度無法確定 |
 
-整層的 `repeated_distance.status` 只有在至少一個 Zone 有兩座樓梯可比時才是 `computed`；否則是 `undetermined`、`one_stair` 或 `no_stair`。
+整層的 `repeated_distance.status` 由各 Zone 決定：
+
+- 每個 Zone 都算出長度才是 `computed`；只有部分算出是 `incomplete`。
+- 都沒有長度時，依序取 `undetermined`、`no_stair`、`one_stair` 中有出現的第一個。
+- 沒有任何 Zone 可檢查（例如都被 `exclude_zone_keywords` 排除）是 `undetermined`。
 
 樓梯 Zone 本身不列結果。工具不辨識居室：走廊、廁所等也會算，用 `exclude_zone_keywords` 排除。
 
