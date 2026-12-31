@@ -159,11 +159,27 @@ def test_marks_on_single_lines(read):
     assert got(out) == [("B1", 0.3, 0.6)] and left(out) == {bl.NO_MARK: 1}
 
 
-def test_other_texts_are_counted_and_a_layer_without_marks_is_refused(read):
+@pytest.mark.parametrize("texts, others", [([], 0), (["600x700"], 1)])
+def test_a_layer_without_marks_lists_every_beam(read, texts, others):
+    d = frame()
+    for t in texts:
+        d.text(t, (2800, 400))
+    out = read(d)
+    assert out["beams"] == [] and out["count"] == 0 and left(out) == {bl.NO_MARK: 2}
+    assert len(out["not_built"][0]["rows"]) == 2 and "No beam mark was read" in out["warning"]
+    assert f"{others} other texts" in out["warning"]
+
+
+def test_an_empty_size_table_is_not_the_same_as_none(read):
+    d = frame().text("B1", (2800, 400)).text("B2", (7900, 3800), 90)
+    out = read(d, size_table=[])
+    assert out["beams"] == [] and left(out) == {bl.NOT_IN_TABLE: 2} and "size_table is empty" in out["warning"]
+    assert read(d, size_table=None)["count"] == 2
+
+
+def test_other_texts_are_counted(read):
     out = read(frame().text("B1", (2800, 400)).text("(1FL-20)", (2800, 800)))
     assert out["other_texts"] == {"(1FL-20)": 1} and out["other_text_count"] == 1
-    with pytest.raises(ArchicadDataError, match="No beam marks"):
-        read(frame().text("(1FL-20)", (2800, 800)))
     with pytest.raises(ArchicadDataError, match="text_layer_x"):
         read(frame(), text_layer_x=None, text_layer_y=None)
 

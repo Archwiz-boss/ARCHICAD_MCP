@@ -223,7 +223,7 @@ def read_dxf_beams_impl(path: str, layer: str, unit_scale: float | None = None, 
     if size_table and not (text_layer_x or text_layer_y):
         raise ac.ArchicadDataError("A size_table needs the layer of the beam marks: text_layer_x, text_layer_y or both.")
     try:
-        table = beam_lines.read_size_table(size_table) if size_table else None
+        table = beam_lines.read_size_table(size_table) if size_table is not None else None
     except ValueError as exc:
         raise ac.ArchicadDataError(str(exc)) from exc
     doc, sc0, _ = _open(path)
@@ -353,8 +353,10 @@ def _add_marks(out: dict, texts: list[dict], table: dict | None) -> None:
     """Keep only the beams with one mark (and, with a table, its size); list every other beam under not_built."""
     found = beam_lines.assign_marks(out["beams"], texts, table)
     if len(texts) == sum(found["other_texts"].values()):
-        raise ac.ArchicadDataError(f"No beam marks on the text layers ({len(texts)} other texts); check text_layer_x and "
-                                   "text_layer_y.")
+        _warn(out, f"No beam mark was read on the text layers ({len(texts)} other texts), so no beam is ready; check "
+                   "text_layer_x and text_layer_y.")
+    if table and not table["exact"] and not table["rest"]:
+        _warn(out, "size_table is empty, so no mark has a size.")
     beams = found["beams"]
     marks = Counter((b["id"], b.get("width"), b.get("height")) for b in beams)
     out |= {"beams": beams, "count": len(beams), "not_built": out.get("not_built", {}) | found["not_built"],
