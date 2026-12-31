@@ -57,7 +57,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "apply_facade_panels", "apply_place_views"), "passed"),
     # Rerun after their path fix (commit a1e8397, Tapir 3.2.0).
     **dict.fromkeys(("get_layout_book", "list_views"), "passed"),
-    **dict.fromkeys(("get_version_support", "get_model_summary", "find_tall_walls",
+    **dict.fromkeys(("get_version_support", "get_model_summary",
                      "get_unused_attributes", "get_mep_preference_tables", "get_profile_preview",
                      "find_ifc_structural_candidates", "get_library_part_usage", "get_zone_contents"), "ran"),
     # Only designated exits count since its last live round; the one live case has a single door.
@@ -90,6 +90,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     "get_zone_takeoff": "retest",
     # Behaviour changed after its live run; offline-tested only.
     "get_wall_takeoff": "retest",
+    # Behaviour changed after its live run; offline-tested only.
+    "find_tall_walls": "retest",
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that

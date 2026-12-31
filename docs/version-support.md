@@ -104,15 +104,15 @@
 - 逐區算量 的警告：開口、Zone 或開口所在的牆讀不到，Zone 缺底部偏移，隱藏圖層的檢查失敗。
 - 逐區算量、隔間牆算量：開口尺寸或 Zone 高度不是有限數值（例如 NaN）時視為缺值。
 
-### 可執行，數值未核對（9 支）
+### 可執行，數值未核對（8 支）
 
 指令正常回應，但沒有獨立核對數值，或只核對了主要輸出的一部分。下面各支在第十五輪的唯讀案例都相符，列出的是還沒核對的部分：
 
-`get_version_support`、`get_model_summary`、`find_tall_walls`、`get_unused_attributes`、`get_mep_preference_tables`、`get_profile_preview`、`find_ifc_structural_candidates`、`get_library_part_usage`、`get_zone_contents`
+`get_version_support`、`get_model_summary`、`get_unused_attributes`、`get_mep_preference_tables`、`get_profile_preview`、`find_ifc_structural_candidates`、`get_library_part_usage`、`get_zone_contents`
 
 - `get_version_support`：回傳內建的版本表，不讀模型，不是實機讀值。
 - `get_model_summary`：案例只核對牆與 Zone 兩類的數量（6、5），其他類型沒有核對。
-- `find_tall_walls`：先前改過讀不到屬性時的處理。新舊版在實機比較過，有填值的結果相同；這次核對了牆的編號、高度與長度，但每道牆所在的 Zone 沒有核對。
+- 高牆索引：先前改過讀不到屬性時的處理。新舊版在實機比較過，有填值的結果相同；這次核對了牆的編號、高度與長度，但每道牆所在的 Zone 沒有核對。
 - `get_unused_attributes`：只核對一個人工建立的未使用圖層，其他屬性類型沒有核對。
 - `get_mep_preference_tables`：只核對一張管線表；風管、電纜架與無效列沒有核對。
 - `get_profile_preview`：圖檔和工具自己呼叫的官方 API 輸出一致，沒有和斷面編輯器的外觀核對。
@@ -120,7 +120,9 @@
 - `get_library_part_usage`：只核對已放置的物件；未使用的圖庫元件沒有核對。
 - `get_zone_contents`：只有一個 Zone 的一道牆，預期值也由同一個官方 API 讀出；家具、燈具等沒有核對。
 
-### 待重測（24 支）
+### 待重測（25 支）
+
+**高牆索引（1 支）。** `find_tall_walls`：改了排除房間的處理。命中排除關鍵字的 Zone 只從該牆的相鄰清單拿掉並列出，牆仍保留；相鄰 Zone 全部命中的牆另列一類。原本是可執行、數值未核對。只有離線測試。實機測試腳本的案例已更新，還沒跑過。
 
 **隔間牆算量（1 支）。** `get_wall_takeoff`：通過之後另外列出牆頂高過相鄰 Zone 頂部的牆，以及無法判斷的牆；面積算法不變。只有離線測試。實機測試腳本已加上案例，還沒跑過。
 

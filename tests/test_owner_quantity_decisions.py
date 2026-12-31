@@ -5,7 +5,7 @@ import math
 import pytest
 
 from archicad_study_mcp.archicad.common import ArchicadDataError
-from archicad_study_mcp.tools import takeoff
+from archicad_study_mcp.tools import checks, takeoff
 from fake_archicad import FakeArchicad, g
 
 
@@ -158,3 +158,18 @@ def test_failed_relations_leave_the_list_null(model):
     model.failing.add("GetRelationsOfElements")
     out = walls_of(model)
     assert out["walls_above_zone_top"]["walls"] is None and out["walls"][0]["net_area_m2"] is not None
+
+
+def test_tall_wall_index_keeps_walls_beside_excluded_rooms():
+    m = FakeArchicad()
+    m.add_story(0, "1F", 0.0)
+    m.add_element(g(1), "Wall", 0, wall(6.0), eid="SHARED")  # exactly the threshold
+    m.add_element(g(2), "Wall", 0, wall(7.0), eid="SHAFT")
+    for n, number, name in [(30, "101", "辦公室"), (31, "102", "管道間"), (32, "103", "樓梯間")]:
+        m.add_element(g(n), "Zone", 0, zone(number) | {"name": name})
+    for z, walls in {30: [1], 31: [1, 2], 32: [2]}.items():
+        m.relations[g(z)] = {"zoneRelations": {"wallParts": [part(g(w), 4) for w in walls]}}
+    out = checks.find_tall_walls_impl(m, 1, "1F", exclude_zone_keywords=["管道間", "樓梯間"])
+    assert [(w["id"], w["zones"], w["excluded_zones"]) for w in out["walls"]] == [("SHARED", ["101 辦公室"], ["102 管道間"])]
+    assert [w["id"] for w in out["walls_only_excluded_zones"]] == ["SHAFT"]
+    assert out["zones"] == ["101 辦公室"] and out["removed_zones"] == ["102 管道間", "103 樓梯間"]
