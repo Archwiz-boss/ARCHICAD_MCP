@@ -61,6 +61,13 @@ def test_each_write_case_has_a_cleanup_and_a_hand_computation():
         assert case.cleanup and case.oracle and case.expected["before"] != case.expected["after"], case.id
 
 
+def test_green_replacement_live_case_checks_numeric_undefined(model):
+    report, _ = run_writes(model)
+    row = scenario(report, "apply_green_material_replacement")
+    assert row["status"] == MATCH
+    assert row["observed"]["after"]["tvoc"] == {"status": "userUndefined", "value": None, "is_default": False}
+
+
 def test_declining_every_preview_writes_nothing(model):
     report, _ = run_writes(model, confirm=lambda *_: False)
     assert report["stop_reason"] is None
@@ -94,7 +101,8 @@ def test_refused_batch_switch_skips_only_the_batch(model):
     report, _ = run_writes(model, switch=False)
     assert scenario(report, "apply_command_batch")["status"] == SKIPPED
     # The wall batch needs no switch: the cases before it leave its story in front.
-    assert [c["command"] for batch in model.batches for c in batch["commands"]] == ["CreateWalls"] * 2
+    assert [c["command"] for batch in model.batches for c in batch["commands"]] == [
+        "SetPropertyValuesOfElements", "CreateWalls", "CreateWalls"]
     assert scenario(report, "apply_beam_slab_alignment")["status"] == MATCH
     assert report["stop_reason"] is None
 

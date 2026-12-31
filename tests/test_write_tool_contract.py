@@ -338,10 +338,14 @@ def test_every_write_tool_has_a_case_and_a_preview():
 def test_apply_takes_port_token_and_the_users_approval_only(tool):
     """An argument beyond these would be a setting the user did not see in the preview."""
     params = schema(tool)
-    assert set(params["properties"]) == {"port", "plan_token"} | CONSENT.get(tool, set())
+    per_row = {"approved_unparsed_validity"} if tool == "apply_green_material_write" else set()
+    assert set(params["properties"]) == {"port", "plan_token"} | CONSENT.get(tool, set()) | per_row
     assert set(params["required"]) == {"port", "plan_token"} and params["additionalProperties"] is False
     for name in CONSENT.get(tool, ()):
         assert params["properties"][name] == {"default": False, "type": "boolean"}
+    if per_row:
+        assert params["properties"]["approved_unparsed_validity"] == {
+            "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}], "default": None}
 
 
 @EVERY_WRITE_TOOL

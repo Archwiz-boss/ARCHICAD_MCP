@@ -7,7 +7,7 @@ sources:
     resource: https://github.com/Archwiz-boss/ARCHICAD_MCP/blob/main/domain/walking-distance-archicad.md
     title: "Archwiz Bridge domain/walking-distance-archicad.md"
 name: walking-egress-review
-description: Estimates walking distance from each Archicad zone to exits; pending data, no verdict. Read-only. 觸發條件：步行距離、避難步行距離、逃生距離、walking egress。
+description: Estimates walking distance from each Archicad zone to exits; pending data, no verdict. Read-only. 觸發條件：步行距離、避難步行距離、重複步行距離、逃生距離、walking egress。
 ---
 
 # Walking distance review (Archicad)
@@ -24,8 +24,23 @@ Method: `domain/walking-distance-archicad.md`.
 6. Present zones by worst distance with the farthest point; list zones over the limit and zones with no path. For a large zone that no door touches, show its `floor_level_windows`, ask where people walk through and rerun with `passages` (`exit: true` if it leads outside). State that passages are assumptions the user made; shafts are expected to have no path. Each passage opens one wall, returned as `wall` / `wall_id`: check it is the one the user meant, and say so when it is marked `wall_assumed`. Relay an `Assumption:` warning about wall bodies that could not be read. If a warning says a wall with no opening stands in front of a door or passage, name that wall and ask whether people walk through it there before adding the passage it gives; if the gap to the door is narrow, first rerun with a smaller `cell_m`.
 7. Relay `warnings` (hidden layers, overlapping zones) before any number. State the approximation (grid path, cell size, `grid_allowance_m` included) and the pending status.
 
+## Repeated walking distance to two stairs
+
+Method: the section 重複步行距離 of `domain/walking-distance-archicad.md` (建築技術規則建築設計施工編第 95 條第 2 項).
+
+1. Ask whether 第 95 條第 1 項 applies (two or more stairs required). The user decides; do not infer it.
+2. Call `check_walking_distance` with `repeated_distance: true`. Ask the user for the 第 93 條 walking limit and pass it as `limit_m`: stairs farther than it are not paired (equal is within) and the repeated limit is half of it, unless the user gives `repeat_limit_m`. Without `limit_m` every reachable stair is paired: say 「沒有給上限，未檢查第二座是否在距離內」. Exclude zones that are not 居室 with `exclude_zone_keywords`. `repeat_separation_m` (2 m) and `repeat_min_clear_m` (0.6 m: narrower gaps count as closed, doorways never) are project defaults and not in the code; report `separation_m` and `min_clear_m` as used.
+3. If `repeated_distance.status` is `undetermined`, read its `reason`. If it says the walkable floor could not be worked out, give the wall or place it names and stop: nothing was checked. Otherwise show `exits_not_identified_as_stair` and the stairs marked `linked_stair_zones`, ask which belong to the same stair, and rerun with `stair_groups`. Never guess the grouping.
+4. Relay what the figures rest on: `closed_gaps` (place and clear width), `zones_joined_without_door` (zones that meet with no wall between count as connected; ask the user to confirm), `walls_by_reference_line` (no thickness, so gaps beside them look wider than they are) and `doors_without_a_zone_on_both_sides`.
+5. First list `zones_lacking_a_second_stair`. For each, give the point counts and `one_stair_points` / `no_stair_points`: the nearest stair, the excluded second stair and how far over the limit it is, keeping "over the limit" apart from "no path" and "only one stair" apart from "none". Then list `zones_with_points_not_determined` with their `reason`: nothing was found out there, which is not a pass.
+6. If a zone has `closed_gaps_in_the_way` or `only_on_walking_grid`, say that `max_walking_m` goes through a place the repeated distance does not, so the two figures do not agree. Give the places and the clear width, and ask whether people walk through there. For a narrow gap rerun with a smaller `repeat_min_clear_m`. For the other kinds a passage cannot help: the zone outline has to reach the other zone there, or the user measures by hand. If nobody can walk there, `max_walking_m` is too short. Report `points_inside_walls` too.
+   If `unseen_walls.in_the_way` lists walls, name them (GUID, ID, kind, points): curved, polygonal and curtain walls do not block, so no length is given where a path meets one, and `max_walking_m` goes through them too. These points need measuring by hand. List `unseen_walls.not_included` as walls that were not looked at, and ask the user to confirm `unseen_walls.doors_in_curtain_walls`.
+7. Per zone report both `least_repeated_pair` and `nearest_pair` (or that they are the same): `stairs`, `path_lengths_m`, `max_repeated_m`, `start_point`, `separates_at`. Do not pick one of them as the answer. `one_stair`, `no_stair`, `incomplete`, `undetermined` and `no_separate_route` are findings to report with their `reason`, never a length of 0 and never a pass.
+8. State that two routes further apart than `repeat_separation_m` count as separate even in one corridor or room, and that stretches with a wall between them do not count however close they are (both make the figure shorter), so where a corridor is wider than that, rerun with its width and show both figures. State that these readings are the owner's choices, not the code's (no official explanation of how to determine the overlap was found), and list the points the method leaves to the architect (待建築師判斷).
+
 ## Never
 
 - Present the distance as the code-measured value or as compliant.
 - Assume a default walking-distance limit or treat undesignated exterior doors as exits.
+- Present the repeated distance as compliant, or take a zone without a figure as meeting the limit.
 - Call a door with no zone relation an exterior door, or add it to `passages` before the user has confirmed it.

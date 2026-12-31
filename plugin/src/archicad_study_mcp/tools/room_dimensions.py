@@ -368,6 +368,18 @@ def _match_key(points: list[dict]) -> tuple | None:
     return tuple(sorted(out, key=str))
 
 
+def _bordering(gw, port, zones: list[str]) -> dict[str, set[str]]:
+    """The walls Archicad lists as bordering each Zone, in lower case. A Zone without any is left out: there, and where
+    the command is refused or missing (Archicad 25), only contact with the edge of the Zone counts."""
+    try:
+        relations = _relations(gw, port, zones, "zoneRelations")
+    except Exception:
+        return {}
+    walls = {z: {w.lower() for part in (rel or {}).get("wallParts") or [] if (w := ac.guid_of(part))}
+             for z, rel in relations.items()}
+    return {z: listed for z, listed in walls.items() if listed}
+
+
 def _existing(gw, port, idx: int) -> tuple[list[dict], int, int]:
     """The dimension segments of the story, how many dimensions could not be read completely, and how many of those tell
     nothing about what they are attached to. What a segment does not say is None."""
@@ -463,10 +475,7 @@ def build_room_dimension_plan(gw, port, story, face: str | None = None, finish_l
             raise PreviewInputError(f"measure_points names a Zone that is not in zone_guids: {', '.join(outside[:10])}.")
     bodies, left_out = _bodies(gw, port, idx, levels, layers, finish)
     existing, unread_dims, blind_dims = _existing(gw, port, idx)
-    try:
-        relations = _relations(gw, port, zones, "zoneRelations")
-    except Exception:  # not available in this version, or refused: the distance to the Zone edge decides
-        relations = {}
+    bordering = _bordering(gw, port, zones)
     distance_only = 0
     plan, skipped = [], []
     for z in sorted(zones, key=lambda z: (str((rows[z].get("details") or {}).get("numberStr") or ""), z)):
@@ -497,8 +506,7 @@ def build_room_dimension_plan(gw, port, story, face: str | None = None, finish_l
             continue
         else:
             origins = [polygon_centroid([_pt(*p) for p in outline])]
-        # what Archicad says borders the Zone; None when it says nothing, and then only contact with the edge counts
-        related = {str(ac.guid_of(w)).lower() for w in (relations.get(z) or {}).get("wallParts") or [] if ac.guid_of(w)} or None
+        related = bordering.get(z)
         distance_only += related is None
         zone_edges = geo._flat_edges([_pt(*p) for p in outline], arcs)
         for o in origins:
@@ -694,9 +702,10 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         each Zone to the first wall or column face on both sides, in its two directions. face is required, ask the user:
         "finish" dimensions the first face, "structure" skips the thin finish walls (plaster, tiles) on finish_layers.
         finish_layers are whole layer names given by the user, never guessed: required for "structure", [] when the project
-        has no such walls. A wall counts only when it is shown to belong to the room. measure_points gives {zone_guid: [{x, y}]} for L-shaped rooms, which are skipped otherwise. Curved,
-        slanted, composite and non-parallel ends and open sides are skipped with the reason. Tell the user the values,
-        exceptions and skipped Zones before asking for confirmation. Offline-tested only. Nothing changes."""
+        has no such walls. A wall counts only when it is shown to belong to the room. measure_points gives
+        {zone_guid: [{x, y}]} for L-shaped rooms, which are skipped otherwise. Curved, slanted, composite and non-parallel
+        ends and open sides are skipped with the reason. Tell the user the values, warnings, exceptions and skipped Zones
+        before asking for confirmation. Offline-tested only. Nothing changes."""
         return preview_room_clear_dimensions_impl(gateway_provider(), port, story, face, finish_layers, zone_guids,
                                                   measure_points, favorite_name)
 
