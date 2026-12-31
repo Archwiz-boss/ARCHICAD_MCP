@@ -43,7 +43,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "check_collisions", "check_green_material_schema", "read_dxf_layers",
                      "read_dxf_beams", "check_wall_orientation", "get_green_material_info",
                      "count_openings_by_zone", "get_stories", "list_properties", "get_element_table",
-                     "highlight_elements_by_value", "clear_highlight", "get_zone_takeoff",
+                     "highlight_elements_by_value", "clear_highlight",
                      "preview_place_views",
                      "preview_wall_thickness_dimensions",
                      "get_curtain_wall_panels"), "passed"),
@@ -86,6 +86,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     "read_dxf_columns": "retest",
     # Rewritten after their live run: alignment, slab filter, samples along the beam. Offline tests only since then.
     **dict.fromkeys(("preview_beam_slab_alignment", "apply_beam_slab_alignment"), "retest"),
+    # Behaviour changed after its live run; offline-tested only.
+    "get_zone_takeoff": "retest",
 }}
 
 # Lowest Archicad version of the Tapir and official JSON API ("API.") commands this server uses, for commands that

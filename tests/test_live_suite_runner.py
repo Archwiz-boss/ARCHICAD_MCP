@@ -206,6 +206,9 @@ def add_write_fixtures(ac):
         ac.elements[g(n)]["details"]["sillHeight"] = 0.0
         ac.relations[g(n)] = {"openingRelations": {"toRoom": {"guid": g(30)}}}
     ac.add_property(g(127), "General", "Top elevation to home story", builtin="General_TopElevationToHomeStory")
+    ac.relations[g(30)] = {"zoneRelations": {"wallParts": [
+        {"elementId": {"guid": g(w)}, "begDistance": 0.0, "endDistance": 4.0} for w in (31, 33)]}}
+    ac.elements[g(30)]["details"] |= {"bottomOffset": 0.0, "floorThickness": 0.0}
     ac.elements[g(30)]["props"][g(127)] = "3.0"
     for n, wall, libpart, offset, eid in [(35, 31, "MCP-LIVE-橫拉窗", 3.0, "MCP-LIVE-SF1"),
                                           (36, 33, "MCP-LIVE-橫拉固定組合窗", 1.0, "MCP-LIVE-SF2")]:

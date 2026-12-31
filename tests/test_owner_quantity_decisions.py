@@ -1,0 +1,115 @@
+"""The architect's decisions on clear heights, walls above zone tops and the tall wall index."""
+
+import math
+
+import pytest
+
+from archicad_study_mcp.archicad.common import ArchicadDataError
+from archicad_study_mcp.tools import takeoff
+from fake_archicad import FakeArchicad, g
+
+
+def rect(x, y, w, h):
+    return [{"x": x, "y": y}, {"x": x + w, "y": y}, {"x": x + w, "y": y + h}, {"x": x, "y": y + h}]
+
+
+def part(wall, length):
+    return {"elementId": {"guid": wall}, "begDistance": 0.0, "endDistance": length}
+
+
+def wall(height=3.0, offset=0.0):
+    return {"geometryType": "Straight", "begCoordinate": {"x": 0, "y": 0}, "endCoordinate": {"x": 4, "y": 0},
+            "height": height, "bottomOffset": offset, "begThickness": 0.1}
+
+
+def zone(number, height=3.0, x=0, **extra):
+    return {"name": f"Z{number}", "numberStr": number, "polygonOutline": rect(x, 0, 4, 3), "height": height,
+            "bottomOffset": 0.0, "floorThickness": 0.0} | extra
+
+
+@pytest.fixture
+def model():
+    """Zone 101 (4 x 3, height 3) bounded by one wall with a door 1 x 2.1 and a window 1 x 1.2 at sill 1."""
+    m = FakeArchicad()
+    m.add_story(0, "1F", 0.0)
+    m.add_element(g(1), "Wall", 0, wall(), eid="W1")
+    for n, etype, h, sill, eid in [(20, "Door", 2.1, 0.0, "D1"), (21, "Window", 1.2, 1.0, "N1")]:
+        m.add_element(g(n), etype, 0, {"width": 1.0, "height": h, "sillHeight": sill, "libPart": {"name": eid},
+                                       "ownerElementId": {"guid": g(1)}}, eid=eid)
+        m.relations[g(n)] = {"openingRelations": {"toRoom": {"guid": g(30)}}}
+    m.add_element(g(30), "Zone", 0, zone("101"))
+    m.add_element(g(31), "Zone", 0, zone("102", x=10))
+    m.relations[g(30)] = {"zoneRelations": {"wallParts": [part(g(1), 4)]}}
+    return m
+
+
+def take(m, **kw):
+    out = takeoff.get_zone_takeoff_impl(m, 1, "1F", **kw)
+    return out, {z["number"]: z for z in out["zones"]}
+
+
+def test_clear_height_is_used_for_wall_finish_only(model):
+    out, rows = take(model, clear_heights_m={"101": 2.5})
+    z = rows["101"]
+    assert z["finish_height_m"] == 2.5 and "user" in z["finish_height_source"]
+    assert z["wall_finish_m2"] == pytest.approx(14 * 2.5 - 2.1 - 1.2)
+    assert z["volume_m3"] == pytest.approx(36) and z["height_m"] == 3.0
+    assert [r["number"] for r in out["zones_without_clear_height"]["zones"]] == ["102"]
+    assert rows["102"]["finish_height_m"] == 3.0 and "Zone settings" in rows["102"]["finish_height_source"]
+
+
+def test_clear_height_by_guid_and_openings_above_it(model):
+    _, rows = take(model, clear_heights_m={g(30).lower(): 2.0})
+    z = rows["101"]
+    # door: 2.0 of 2.1; window from 1.0 to 2.2: 1.0 of 1.2
+    assert z["wall_finish_m2"] == pytest.approx(14 * 2.0 - 2.0 - 1.0)
+    assert z["baseboard_m"] == pytest.approx(13)
+    assert sum("below the clear height" in w for w in z["warnings"]) == 2
+    assert {o["id"]: o["deducted_area_m2"] for o in z["openings_on_boundary"]} == pytest.approx({"D1": 2.0, "N1": 1.0})
+
+
+def test_floor_finish_and_round_opening(model):
+    model.elements[g(30)]["details"]["floorThickness"] = 0.1
+    model.elements[g(21)]["details"] |= {"libPart": {"name": "圓窗"}, "width": 1.0, "height": 1.0, "sillHeight": 1.6}
+    _, rows = take(model, clear_heights_m={"101": 2.0})  # ceiling at 2.1: half of the round window is below it
+    areas = {o["id"]: o["deducted_area_m2"] for o in rows["101"]["openings_on_boundary"]}
+    assert areas["D1"] == pytest.approx(2.0) and areas["N1"] == pytest.approx(math.pi / 8)
+
+
+@pytest.mark.parametrize("missing", ["sill", "wall"])
+def test_unplaceable_opening_leaves_wall_finish_empty(model, missing):
+    if missing == "sill":
+        del model.elements[g(21)]["details"]["sillHeight"]
+    else:
+        del model.elements[g(1)]["details"]["bottomOffset"]
+    out, rows = take(model, clear_heights_m={"101": 2.5})
+    assert rows["101"]["wall_finish_m2"] is None and out["zones_missing_from_totals"] == 1
+    assert any("cannot be worked out" in w for w in rows["101"]["warnings"])
+    assert take(model)[1]["101"]["wall_finish_m2"] == pytest.approx(14 * 3 - 2.1 - 1.2)
+
+
+@pytest.mark.parametrize("given", [{"999": 2.5}, {g(77): 2.5}, {"101": 0}, {"101": -1}, {"101": float("nan")},
+                                   {"101": float("inf")}, {"101": True}, {"101": 2.5, g(30): 2.6}])
+def test_bad_clear_heights_are_refused(model, given):
+    with pytest.raises(ArchicadDataError):
+        take(model, clear_heights_m=given)
+
+
+def test_duplicate_number_and_other_story_zone_are_refused(model):
+    model.add_element(g(32), "Zone", 0, zone("101", x=20))
+    with pytest.raises(ArchicadDataError) as err:
+        take(model, clear_heights_m={"101": 2.5})
+    assert g(30) in str(err.value) and g(32) in str(err.value)
+    model.add_story(1, "2F", 3.0)
+    model.add_element(g(33), "Zone", 1, zone("201"))
+    with pytest.raises(ArchicadDataError):
+        take(model, clear_heights_m={"201": 2.5})
+
+
+def test_without_clear_heights_numbers_are_unchanged(model):
+    out, rows = take(model)
+    z = rows["101"]
+    assert z["wall_finish_m2"] == 14 * 3.0 - (2.1 + 1.2) and z["baseboard_m"] == 13 and z["volume_m3"] == 36
+    assert z["wall_finish_formula"] == "perimeter_m × height_m − opening areas on boundary"
+    assert "deducted_area_m2" not in z["openings_on_boundary"][0]
+    assert out["zones_without_clear_height"]["count"] == 2

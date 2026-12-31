@@ -240,15 +240,72 @@ def _openings_on_story(gw, port, idx: int, others: dict[str, dict] | None = None
 
 # ---------------------------------------------------------------- zones
 
+def _clear_heights(given: dict | None, zone_ids: list[str], zone_rows: dict[str, dict], unread: int) -> dict[str, float]:
+    """Clear heights (m) by zone GUID, from a mapping keyed by zone GUID or zone number. Anything unclear is refused."""
+    by_guid = {z.lower(): z for z in zone_ids}
+    out: dict[str, float] = {}
+    for key, value in (given or {}).items():
+        text = str(key).strip()
+        height = heights.finite_number(value)
+        if height is None or height <= 0:
+            raise ac.ArchicadDataError(f"Clear height of zone '{text}' must be a finite number above 0 (m), not {value!r}.")
+        zone = by_guid.get(text.lower())
+        if zone is None:
+            found = [z for z in zone_ids
+                     if str((zone_rows[z].get("details") or {}).get("numberStr") or "").strip() == text]
+            if len(found) > 1:
+                names = "; ".join(f"{z} ({(zone_rows[z].get('details') or {}).get('name') or ''}, zone height "
+                                  f"{(zone_rows[z].get('details') or {}).get('height')})" for z in found)
+                raise ac.ArchicadDataError(f"{len(found)} zones on this story have number '{text}'; give the GUID of one "
+                                           f"of them: {names}")
+            if not found:
+                extra = f" ({unread} zones could not be read.)" if unread else ""
+                raise ac.ArchicadDataError(f"No zone on this story has GUID or number '{text}'.{extra}")
+            zone = found[0]
+        if zone in out:
+            raise ac.ArchicadDataError(f"Two clear heights were given for one zone ('{text}' is the second).")
+        out[zone] = height
+    return out
+
+
+def _round_part(f: float) -> float:
+    """Share of a circle or ellipse below the level that is f of its height above its lowest point."""
+    c = 1 - 2 * f
+    return (math.acos(c) - c * math.sqrt(1 - c * c)) / math.pi
+
+
+def _below_clear_height(gw, port, idx: int, openings: dict[str, dict], wanted: list[str]) -> dict[str, tuple]:
+    """Per opening (bottom above the story, or None and why). Only read for zones with a given clear height."""
+    if not wanted:
+        return {}
+    try:
+        rows = dict(zip(wanted, ac.details_of(gw, port, wanted, ["details"])))
+        owners = list(dict.fromkeys(openings[o]["owner"] for o in wanted if openings[o]["owner"]))
+        walls = dict(zip(owners, ac.details_of(gw, port, owners, ["floorIndex", "details"])))
+    except Exception as e:  # the position only limits a deduction; the zone's finish is then left empty
+        return {o: (None, f"a read failed ({type(e).__name__}: {e})") for o in wanted}
+    out = {}
+    for o in wanted:
+        wall = walls.get(openings[o]["owner"])
+        base, err = heights.wall_base(wall, idx, {idx: 0.0} if wall and wall.get("floorIndex") == idx else
+                                      heights.story_levels(ac.stories(gw, port)))
+        sill = (rows[o].get("details") or {}).get("sillHeight")
+        bottom, _, lacking = heights.opening_span(base, sill, openings[o]["height_m"], base_error=err)
+        out[o] = (bottom, lacking)
+    return out
+
+
 def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
                           exclude_zone_keywords: list[str] | None = None,
-                          area_property: str | None = None) -> dict:
+                          area_property: str | None = None,
+                          clear_heights_m: dict[str, float] | None = None) -> dict:
     table = ac.stories(gw, port)
     st = resolve_story(gw, port, story, table)
     idx = st["index"]
     zone_ids, zone_rows, zone_bad = _on_story(gw, port, "Zone", idx, ["type", "floorIndex", "details"])
     if len(zone_ids) > MAX_ZONES:
         raise ac.ArchicadDataError(f"{len(zone_ids)} zones on one story (limit {MAX_ZONES}).")
+    clear = _clear_heights(clear_heights_m, zone_ids, zone_rows, zone_bad)
     kw = list(exclude_zone_keywords or [])
     excluded = []
     zones = []
@@ -273,6 +330,9 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
         gw, port, idx, others, {z: zone_rows[z].get("details") or {} for z in zones}, openings, orel,
         heights.zone_tops(gw, port, zones if others else []), heights.story_levels(table), zone_bad)
     warnings_all += unread_warnings(zone_bad, opening_bad) + other_warnings
+    unused = [z for z in clear if z not in zones]
+    if unused:
+        warnings_all.append(f"{len(unused)} zones with a given clear height are excluded by the keywords, so it was not used.")
     overlaps, overlap_warnings = zone_overlaps({z: zone_rows[z].get("details") or {} for z in zones})
     warnings_all += overlap_warnings
     unrelated: dict[str, list[dict]] = defaultdict(list)  # owner wall -> openings with no zone on either side
@@ -294,6 +354,8 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
             prop_vals.values(), "zones", prop["ref"], "Their area_property holds the error instead of an area; do not "
             "count it as zero or empty. polygon_area_m2 and the totals come from the zone polygon and do not use it.")
 
+    placed = _below_clear_height(gw, port, idx, openings, list(dict.fromkeys(
+        o for z in zones if z in clear for o in zone_openings.get(z, []))))
     rows, totals, same_zone = [], defaultdict(float), []
     for z in zones:
         d = zone_rows[z].get("details") or {}
@@ -333,18 +395,42 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
         door_width = 0.0
         opening_area = 0.0
         opening_rows = []
+        finish_height = clear.get(z, height)
+        unplaced = 0
+        if z in clear:
+            floor = heights.zone_bottom(d)[0] + heights.zone_floor_thickness(d)
+            ceiling = floor + clear[z]
         for o in on_boundary:
             area, how = _opening_area(o)
+            deducted = area
             if area is None:
                 warnings.append(f"opening {o['id'] or o['guid']}: width or height missing; not deducted from "
                                 "wall_finish_m2 (a door with a width still shortens baseboard_m)")
-            else:
-                opening_area += area
+            elif z in clear:
+                bottom, lacking = placed[o["guid"]]
+                full = o["height_m"]
+                if bottom is None:
+                    deducted = None
+                    unplaced += 1
+                    warnings.append(f"opening {o['id'] or o['guid']}: how much of it is below the clear height cannot be "
+                                    f"worked out ({lacking}); wall_finish_m2 is left empty")
+                else:
+                    part = max(0.0, min(full, clear[z], ceiling - bottom))
+                    if part < full - 1e-9:
+                        share = part / full
+                        deducted = area * (_round_part(share) if how.startswith("round") else share)
+                        warnings.append(f"opening {o['id'] or o['guid']}: only the {part:.3f} m of its height below the "
+                                        "clear height is deducted")
+            if deducted is not None:
+                opening_area += deducted
             if o["type"] == "Door" and o["width_m"] is not None:
                 door_width += o["width_m"]
             opening_rows.append({"guid": o["guid"], "id": o["id"], "type": o["type"], "libpart": o["libpart"],
                                  "width_m": o["width_m"], "height_m": o["height_m"], "area_m2": area,
-                                 "area_formula": how})
+                                 "area_formula": how} | ({"deducted_area_m2": deducted} if z in clear else {}))
+        if z in clear and (d.get("bottomOffset") is None or d.get("floorThickness") is None) and on_boundary:
+            warnings.append("zone bottom offset or floor thickness missing; 0 was used to place the clear height against "
+                            "the openings")
         perim = poly["perimeter_m"]
         xs = [float(p["x"]) for p in d.get("polygonOutline") or []]
         ys = [float(p["y"]) for p in d.get("polygonOutline") or []]
@@ -357,6 +443,8 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
             "hole_perimeter_m": poly["hole_perimeter_m"],
             "extent_m": extent,
             "height_m": height, "height_source": "zone height (Zone settings), not ceiling height",
+            "finish_height_m": finish_height,
+            "finish_height_source": "clear height given by the user" if z in clear else "zone height (Zone settings)",
             "boundary_wall_length_m": sum(boundary_walls.values()),
             "boundary_walls": [{"guid": w, "length_m": L} for w, L in boundary_walls.items()],
             "openings_on_boundary": opening_rows,
@@ -364,8 +452,10 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
             "openings_without_relation": [{"guid": o["guid"], "id": o["id"]} for o in lost.values()],
             "baseboard_m": None if lost else perim - door_width,
             "baseboard_formula": "perimeter_m − door widths on boundary",
-            "wall_finish_m2": (perim * height - opening_area) if height is not None and not lost else None,
-            "wall_finish_formula": "perimeter_m × height_m − opening areas on boundary",
+            "wall_finish_m2": (perim * finish_height - opening_area)
+            if finish_height is not None and not lost and not unplaced else None,
+            "wall_finish_formula": "perimeter_m × finish_height_m − deducted_area_m2 of openings on boundary"
+            if z in clear else "perimeter_m × height_m − opening areas on boundary",
             "volume_m3": (poly["area_m2"] * height) if height is not None else None,
             "warnings": warnings,
         }
@@ -385,6 +475,14 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
         "warnings": warnings_all,
         "overlapping_zones": overlaps,
         "zones": rows,
+        "zones_without_clear_height": {
+            "count": sum(z not in clear for z in zones),
+            "zones": [{"guid": z, "number": (zone_rows[z].get("details") or {}).get("numberStr"),
+                       "name": (zone_rows[z].get("details") or {}).get("name"),
+                       "zone_height_m": heights.finite_number((zone_rows[z].get("details") or {}).get("height"))}
+                      for z in zones if z not in clear],
+            "reminder": "Wall finish of these zones uses the zone height. Before using it for wall finish or indoor "
+                        "scaffolding, ask the user once for the clear heights of all of them (clear_heights_m)."},
         "totals": dict(totals),
         "zones_missing_from_totals": sum(1 for r in rows if r["baseboard_m"] is None or r["wall_finish_m2"] is None),
         "same_zone_both_sides": same_zone_report(
@@ -400,7 +498,8 @@ def get_zone_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
                        "area_property_not_available": ac.not_available_count(prop_vals.values())},
         "note": ("Perimeter and area come from the zone polygon (arcs included, holes subtracted); compare with "
                  "area_property before summing. An opening is deducted from a zone only when its owner wall bounds "
-                 "that zone. Height is the zone height, not a measured ceiling; say so in the report."),
+                 "that zone. height_m is the zone height, not a measured ceiling, and volume_m3 uses it. Wall finish and "
+                 "indoor scaffolding use finish_height_m; say in the report where it comes from."),
     }
 
 
@@ -517,12 +616,15 @@ def get_wall_takeoff_impl(gw: ArchicadGateway, port: int, story: str | int,
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
     def get_zone_takeoff(port: int, story: str, exclude_zone_keywords: list[str] | None = None,
-                         area_property: str | None = None) -> dict:
+                         area_property: str | None = None, clear_heights_m: dict[str, float] | None = None) -> dict:
         """Per-zone takeoff base records for one story: polygon area and perimeter, zone height, bounding walls,
         doors/windows on the zone boundary, and derived baseboard length, wall-finish area and volume, each with
-        its formula. Warns when zones overlap, because totals then count the same area more than once.
+        its formula. clear_heights_m maps a zone GUID or zone number to the clear height the user gave (m); wall finish
+        then uses it and deducts openings only below it, volume still uses the zone height, and zones without one are
+        listed in zones_without_clear_height. Warns when zones overlap, because totals then count the same area more than once.
         same_zone_both_sides lists openings to check, not what was deducted. Read-only. Use for finishes, baseboards, room tables and indoor scaffolding."""
-        return get_zone_takeoff_impl(gateway_provider(), port, story, exclude_zone_keywords, area_property)
+        return get_zone_takeoff_impl(gateway_provider(), port, story, exclude_zone_keywords, area_property,
+                                     clear_heights_m)
 
     def get_wall_takeoff(port: int, story: str, filter_property: str | None = None,
                          include_keywords: list[str] | None = None, exclude_keywords: list[str] | None = None,
