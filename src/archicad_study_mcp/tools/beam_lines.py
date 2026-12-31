@@ -508,7 +508,8 @@ def assign_marks(beams, texts, table) -> dict:
     """Give each text to the nearest beam of its direction, then each beam the size of its one mark. A text that is
     nearly as close to a second beam names neither.
 
-    texts are {text, x, y, angle, axes}: axes is "x" or "y" when the layer holds the marks of one direction, "xy" when
+    texts are {text, x, y, others, angle, axes}: x, y is the middle of the text, others where it is with narrower or
+    wider letters; axes is "x" or "y" when the layer holds the marks of one direction, "xy" when
     it holds both; then the text runs along its beam. Returns the ready beams, not_built {reason: rows}, the texts that
     no beam got and those that may belong to more than one."""
     axes = [((b["start"]["x"], b["start"]["y"]), (b["end"]["x"], b["end"]["y"])) for b in beams]
@@ -547,6 +548,8 @@ def assign_marks(beams, texts, table) -> dict:
             ignored[t["text"].strip()] += 1
             continue
         found, reason = beams_for(t, pt)
+        # The width of the letters is estimated: where it changes the beam, every beam it may mean stays open.
+        found = sorted(set(found).union(*(beams_for(t, other)[0] for other in t.get("others", ()))))
         place = {"mark": mark, "x": round(pt[0], 6), "y": round(pt[1], 6)}
         if not found:
             unused.append(place | {"reason": reason})

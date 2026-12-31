@@ -59,8 +59,10 @@ class Drawing:
     def box(self, x0, y0, x1, y1, layer="B"):
         return self.poly([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], True, layer)
 
-    def text(self, text, at, rotation=0.0, layer="T", mtext=False):
-        self.items.append(("mtext" if mtext else "text", layer, text, self._pt(at), rotation + math.degrees(self.turn)))
+    def text(self, text, at, rotation=0.0, layer="T", mtext=False, height=0.0001, align=None):
+        """align: (halign, valign) of a TEXT, attachment point of an MTEXT. The default height makes the text a point."""
+        align = align or (1 if mtext else (0, 0))
+        self.items.append(("mtext" if mtext else "text", layer, text, self._pt(at), rotation + math.degrees(self.turn), height, align))
         return self
 
     def stand_in(self, monkeypatch):
@@ -72,7 +74,10 @@ class Drawing:
             elif kind == "poly":
                 out.append(_Polyline(layer, handle, *v))
             else:
-                out.append(_Text(kind.upper(), layer, handle=handle, text=v[0], insert=NS(x=v[1][0], y=v[1][1]), rotation=v[2]))
+                at = NS(x=v[1][0], y=v[1][1])
+                size = ({"char_height": v[3], "attachment_point": v[4]} if kind == "mtext" else
+                        {"height": v[3], "halign": v[4][0], "valign": v[4][1], "align_point": at, "width": 1.0})
+                out.append(_Text(kind.upper(), layer, handle=handle, text=v[0], insert=at, rotation=v[2], **size))
 
         def query(q):
             kinds, _, rest = q.partition("[")
@@ -94,9 +99,11 @@ class Drawing:
             elif kind == "poly":
                 msp.add_lwpolyline([(*p[:2], p[2] if len(p) > 2 else 0) for p in v[0]], format="xyb", close=v[1], dxfattribs=on)
             elif kind == "text":
-                msp.add_text(v[0], dxfattribs=on | {"insert": v[1][:2], "rotation": v[2]})
+                msp.add_text(v[0], dxfattribs=on | {"insert": v[1][:2], "rotation": v[2], "height": v[3]}
+                             | ({"halign": v[4][0], "valign": v[4][1], "align_point": v[1][:2]} if any(v[4]) else {}))
             else:
-                msp.add_mtext(v[0], dxfattribs=on | {"insert": v[1][:2], "rotation": v[2]})
+                msp.add_mtext(v[0], dxfattribs=on | {"insert": v[1][:2], "rotation": v[2], "char_height": v[3],
+                                                     "attachment_point": v[4]})
         path = str(folder / "plan.dxf")
         doc.saveas(path)
         return path

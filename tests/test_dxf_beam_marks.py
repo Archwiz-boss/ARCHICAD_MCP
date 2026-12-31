@@ -199,3 +199,32 @@ def test_a_mark_between_the_end_of_a_long_beam_and_a_short_one(read):
     near_long = Drawing().beam(0, -150, 24000, 150).beam(19000, 500, 24000, 800).text("B1", (21400, 100))
     out = read(near_long, max_width_m=0.32)
     assert [(b["id"], b["end"]["y"]) for b in out["beams"]] == [("B1", 0.0)] and left(out) == {bl.NO_MARK: 1}
+
+
+RIGHT_END = [{"align": (2, 0)}, {"align": (2, 2)}, {"mtext": True, "align": 3}, {"mtext": True, "align": 6}]
+
+
+@pytest.mark.parametrize("how", RIGHT_END)
+@pytest.mark.parametrize("turn", [0, 90, 180, 270])
+def test_a_text_belongs_to_the_beam_it_stands_at_not_to_its_anchor(read, how, turn):
+    """The anchor is past the end of the first beam, at the second one; the letters stand along the first."""
+    d = Drawing(turn=turn).beam(-4000, -150, 0, 150).beam(100, -150, 4100, 150).text("B1234", (155, 0), height=240, **how)
+    out = read(d, size_table=[{"mark": "B1234", "width_m": 0.3, "height_m": 0.6}])
+    b, = out["beams"]
+    assert max(abs(b[e][a]) for e in ("start", "end") for a in "xy") == 4.0  # the second beam ends at 4.1
+    assert left(out) == {bl.NO_MARK: 1}
+
+
+def test_the_height_of_a_text_counts(read):
+    """Anchored at the top, on the axis of the upper beam, the letters hang down to the lower one."""
+    d = Drawing().beam(0, 0, 6000, 300).beam(0, 700, 6000, 1000)
+    assert [b["start"]["y"] for b in read(d.text("B1", (2000, 850), height=700, align=(1, 3)))["beams"]] == []
+    d = Drawing().beam(0, 0, 6000, 300).beam(0, 700, 6000, 1000)
+    assert [b["start"]["y"] for b in read(d.text("B1", (2000, 850), height=1400, align=(1, 3)))["beams"]] == [0.15]
+
+
+def test_a_width_that_is_not_known_exactly_leaves_the_mark_open(read):
+    """The length of a text depends on the font. Here it decides which of two beams in a row is the nearer one."""
+    d = Drawing().beam(0, 0, 4000, 300).beam(4100, 0, 8100, 300)
+    out = read(d.text("B1", (3780, 400), height=300))
+    assert out["beams"] == [] and left(out) == {bl.UNSURE_MARK: 2} and out["unsure_mark_count"] == 1

@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 import os
 from collections import Counter
+from types import SimpleNamespace as NS
 from typing import Callable
 
 from archicad_study_mcp.archicad import common as ac
@@ -311,14 +312,40 @@ def _beam_texts(doc, layer_x, layer_y, sc) -> list[dict]:
         if not layer:
             continue
         for e in doc.modelspace().query(f'TEXT MTEXT[layer=="{layer}"]'):
-            p = e.dxf.insert
-            if e.dxftype() == "TEXT":
-                aligned = getattr(e.dxf, "halign", 0) or getattr(e.dxf, "valign", 0)
-                p = getattr(e.dxf, "align_point", p) if aligned else p
-                angle = getattr(e.dxf, "rotation", 0.0)
-            else:
-                angle = e.get_rotation()
-            out.append({"text": e.plain_text(), "x": p.x * sc, "y": p.y * sc, "angle": (angle or 0.0) % 180.0, "axes": axes})
+            angle = (getattr(e.dxf, "rotation", 0.0) if e.dxftype() == "TEXT" else e.get_rotation()) or 0.0
+            centre, *others = [(x * sc, y * sc) for x, y in _text_centres(e, angle)]
+            out.append({"text": e.plain_text(), "x": centre[0], "y": centre[1], "others": others, "angle": angle % 180.0,
+                        "axes": axes})
+    return out
+
+
+CHAR_WIDTH = 0.9  # of the text height, about that of the CAD fonts; the real font is not known
+CHAR_WIDTH_RANGE = (0.6, 1.2)
+
+
+def _text_centres(e, angle: float) -> list[tuple[float, float]]:
+    """The middle of what a text covers, then the same for narrow and for wide letters."""
+    lines = e.plain_text().split("\n")
+    chars = max(len(line.strip()) for line in lines)
+    if e.dxftype() == "TEXT":
+        p, height, h, v = e.dxf.insert, e.dxf.height, getattr(e.dxf, "halign", 0), getattr(e.dxf, "valign", 0)
+        chars *= getattr(e.dxf, "width", 1.0)
+        if h in (3, 5):  # drawn between two points
+            q = e.dxf.align_point
+            p, right = NS(x=(p.x + q.x) / 2, y=(p.y + q.y) / 2), 0.0
+        else:
+            p = e.dxf.align_point if h or v else p
+            right = {0: 0.5, 2: -0.5}.get(h, 0.0)
+        up = 0.0 if h == 4 else {2: 0.0, 3: -0.5}.get(v, 0.5) * height
+    else:
+        p, height, at = e.dxf.insert, e.dxf.char_height, getattr(e.dxf, "attachment_point", 1) - 1
+        right = (0.5, 0.0, -0.5)[at % 3]
+        up = (-0.5, 0.0, 0.5)[at // 3] * height * (1 + 5 / 3 * (len(lines) - 1))
+    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    out = []
+    for wide in (CHAR_WIDTH, *CHAR_WIDTH_RANGE):
+        along = right * chars * wide * height
+        out.append((p.x + along * c - up * s, p.y + along * s + up * c))
     return out
 
 
