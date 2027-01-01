@@ -309,15 +309,14 @@ def _same_ring(sent: list[dict], got) -> bool:
                for k in range(len(ring)) for way in (1, -1))
 
 
-def misplaced_fills(gw, port, db: str, fills: list[dict], answers: list) -> list[dict]:
-    """The created fills that are not in the worksheet, or whose outline, holes or sent settings do not read back as the
-    plan sent them. An unreadable fill counts."""
+def misplaced_fills(gw, port, fills: list[dict], answers: list) -> list[dict]:
+    """The created fills whose outline, holes or sent settings do not read back as the plan sent them. An unreadable fill
+    counts."""
     made = _made(fills, answers)
-    there = {g.lower() for g in ac.elements_by_type(gw, port, "Hatch", database=db)} if made else set()
     out = []
     for (fill, guid), row in zip(made, _read_back(gw, port, [guid for _, guid in made])):
         d = row.get("details") or {}
-        differs = [] if guid.lower() in there else ["worksheet"]
+        differs = []
         if not _same_ring(fill["coordinates"], d.get("coordinates")):
             differs.append("coordinates")
         left = [hole.get("polygonOutline") for hole in d.get("holes") or []]
@@ -364,23 +363,37 @@ def _misplaced_texts(gw, port, cells: list[dict], answers: list, style: dict) ->
     return out
 
 
+def _new_worksheet(run, gw, port, name: str, reference_id: str) -> tuple[str, dict]:
+    """Create the worksheet. Archicad's answer is only taken when it names a database that was not there before."""
+    before = {str((d.get("databaseId") or {}).get("guid")).lower(): d.get("name")
+              for d in gw.tapir(port, "GetDatabases", {}).get("databases") or []}
+    run.sending(1)
+    made = (gw.tapir(port, "CreateWorksheets", {"worksheetsData": [{"name": name, "referenceId": reference_id}]})
+            .get("databases") or [{}])[0]
+    db = (made.get("databaseId") or {}).get("guid")
+    known = bool(db) and db.lower() in before
+    run.answered(None if known else db)
+    if known:
+        raise ac.ArchicadDataError(
+            f"Archicad answered with {before[db.lower()]!r}, which was in the project before, instead of a new worksheet. "
+            f"Nothing was drawn. Look whether an empty worksheet {name!r} was created, and delete it by hand if so.")
+    if not db:
+        raise ac.ArchicadDataError(f"Worksheet not created: {ac.error_text(made)}.")
+    return db, made
+
+
 def draw_worksheet(run, gw, port, p: dict, what: str, outside: str) -> tuple[dict, list, list]:
     """Claim the preview, create the worksheet of plan p and draw its fills (if it has any), lines and texts; then read
-    back. A line may carry its own "style", a text its own "anchor"; a fill has an outline, holes and a "style". Returns
-    the result and Archicad's answers for the lines and for the fills."""
+    back. A line may carry its own "style", a text its own "anchor"; a fill has an outline, holes and a "style". Only
+    what Archicad confirmed with a GUID counts as created. Returns the result and Archicad's answers for the lines and
+    for the fills."""
     if p["name_conflicts"]:
         raise ac.ArchicadDataError(f"A view or worksheet already uses this name or ID: {p['name_conflicts']}.")
     name, reference_id = p["worksheet"]["name"], p["worksheet"]["reference_id"]
     layer_index = p["layer"]["index"] if p["layer"] else None
     fills = p.get("fills") or []
     run.consume(p, writes=1 + len(fills) + len(p["lines"]) + len(p["texts"]))
-    run.sending(1)
-    made = (gw.tapir(port, "CreateWorksheets", {"worksheetsData": [{"name": name, "referenceId": reference_id}]})
-            .get("databases") or [{}])[0]
-    db = (made.get("databaseId") or {}).get("guid")
-    run.answered(db)
-    if not db:
-        raise ac.ArchicadDataError(f"Worksheet not created: {ac.error_text(made)}.")
+    db, made = _new_worksheet(run, gw, port, name, reference_id)
     on_layer = {} if layer_index is None else {"layerIndex": layer_index}
     line_data = [{"begCoordinate": line["start"], "endCoordinate": line["end"]} | line.get("style", {}) | on_layer
                  for line in p["lines"]]
@@ -390,36 +403,55 @@ def draw_worksheet(run, gw, port, p: dict, what: str, outside: str) -> tuple[dic
                  for cell in p["texts"]]
     fill_data = [{"coordinates": fill["coordinates"], "holes": [{"polygonOutline": ring} for ring in fill["holes"]]}
                  | fill["style"] | on_layer for fill in fills]
-    out_f = _create_table_elements(run, gw, port, db, "CreateHatches", "hatchesData", fill_data)
-    out_l = _create_table_elements(run, gw, port, db, "CreateLineElements", "linesData", line_data)
-    out_t = _create_table_elements(run, gw, port, db, "CreateTexts", "textsData", text_data)
-    bad_l = [ac.error_text(x) for x in out_l if not isinstance(x, dict) or "error" in x]
-    bad_t = [ac.error_text(x) for x in out_t if not isinstance(x, dict) or "error" in x]
-    bad_f = [ac.error_text(x) for x in out_f if not isinstance(x, dict) or "error" in x]
-    ok = (len(out_l) == len(p["lines"]) and len(out_t) == len(p["texts"]) and len(out_f) == len(fills)
-          and not bad_l and not bad_t and not bad_f)
-    hidden = {}
-    for etype, rows_ in (("Line", out_l), ("Text", out_t), ("Hatch", out_f)):
-        made_ = {ac.guid_of(x) for x in rows_ if isinstance(x, dict)} - {None}
-        there = made_ & set(ac.elements_by_type(gw, port, etype, database=db)) if made_ else set()
-        n = len(there - set(ac.elements_by_type(gw, port, etype, ["IsVisibleByLayer"], database=db))) if there else 0
+    batches = (("Hatch", "fills", "CreateHatches", "hatchesData", fill_data),
+               ("Line", "lines", "CreateLineElements", "linesData", line_data),
+               ("Text", "texts", "CreateTexts", "textsData", text_data))
+    answers: dict[str, list] = {}
+    try:
+        for etype, _, command, key, items in batches:
+            answers[etype] = _create_table_elements(run, gw, port, db, command, key, items)
+    except Exception as error:
+        drawn = any(ac.guid_of(x) for rows in answers.values() for x in rows if isinstance(x, dict))
+        raise ac.ArchicadDataError(
+            f"The {'unfinished' if drawn else 'empty'} worksheet {name!r} was created, perhaps in another project if the "
+            f"project was switched at that moment: look for it and delete it by hand if it is not wanted. "
+            f"{type(error).__name__}: {error}") from error
+    hidden, unconfirmed, missing = {}, {}, {}
+    created, errors, warnings = {}, [], []
+    for etype, plural, _, _, items in batches:
+        rows = answers[etype]
+        errors += [ac.error_text(x) for x in rows if isinstance(x, dict) and "error" in x]
+        made_ = {guid.lower() for _, guid in _made(items, rows)}
+        created[plural] = len(made_)
+        if silent := len(items) - len(made_) - sum(isinstance(x, dict) and "error" in x for x in rows[:len(items)]):
+            unconfirmed[etype] = silent
+        there = made_ & {g.lower() for g in ac.elements_by_type(gw, port, etype, database=db)} if made_ else set()
+        if len(there) < len(made_):
+            missing[etype] = len(made_ - there)
+        n = len(there - {g.lower() for g in ac.elements_by_type(gw, port, etype, ["IsVisibleByLayer"], database=db)}) if there else 0
         if n:
             hidden[etype] = n
-    warnings = [f"{n} {t} elements were created on a layer that is hidden in the worksheet, so they cannot be seen. Show "
-                f"the layer there, or take the {what} back as note says and use layer_index." for t, n in hidden.items()]
-    misplaced = _misplaced_texts(gw, port, p["texts"], out_t, p["text_style"])
+    warnings += [f"{n} {t} elements were not confirmed: Archicad gave neither an identifier nor an error. They are not "
+                 "counted as created; look at the worksheet before using it." for t, n in unconfirmed.items()]
+    warnings += [f"{n} {t} elements were created but are not in the new worksheet. Look where they are: another worksheet "
+                 "or view may have been changed." for t, n in missing.items()]
+    warnings += [f"{n} {t} elements were created on a layer that is hidden in the worksheet, so they cannot be seen. Show "
+                 f"the layer there, or take the {what} back as note says and use layer_index." for t, n in hidden.items()]
+    misplaced = _misplaced_texts(gw, port, p["texts"], answers["Text"], p["text_style"])
     if misplaced:
         warnings.append(f"{len(misplaced)} texts did not read back where the preview put them (see misplaced_texts), "
                         f"so they may be {outside}. Look at the worksheet before using it.")
+    complete = all(created[plural] == len(items) for _, plural, _, _, items in batches)
     return {"worksheet_database": db, "navigator_guid": (made.get("navigatorItemId") or {}).get("guid"),
-            "lines_created": len(out_l) - len(bad_l), "texts_created": len(out_t) - len(bad_t),
-            **({"fills_created": len(out_f) - len(bad_f)} if "fills" in p else {}),
-            "errors": (bad_f + bad_l + bad_t)[:20], "success": ok and not hidden and not misplaced,
+            "lines_created": created["lines"], "texts_created": created["texts"],
+            **({"fills_created": created["fills"]} if "fills" in p else {}),
+            "errors": errors[:20], "success": complete and not missing and not hidden and not misplaced,
+            "unconfirmed": unconfirmed, "not_in_worksheet": missing,
             "on_hidden_layer": hidden, "misplaced_texts": misplaced[:20], "warnings": warnings,
-            "note": _table_undo_note(name, _table_outcomes(out_l, len(p["lines"])),
-                                     _table_outcomes(out_t, len(p["texts"])),
-                                     _table_outcomes(out_f, len(fills)) if "fills" in p else None) +
-                    " Place the worksheet on a layout with preview_place_views (map=project)."}, out_l, out_f
+            "note": _table_undo_note(name, _table_outcomes(answers["Line"], len(p["lines"])),
+                                     _table_outcomes(answers["Text"], len(p["texts"])),
+                                     _table_outcomes(answers["Hatch"], len(fills)) if "fills" in p else None) +
+                    " Place the worksheet on a layout with preview_place_views (map=project)."}, answers["Line"], answers["Hatch"]
 
 
 def apply_table_worksheet_impl(gw, port, plan_token_: str) -> dict:
@@ -459,8 +491,9 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
     def apply_table_worksheet(port: int, plan_token: str) -> dict:
         """Apply the preview from preview_table_worksheet using its single-use plan_token and the same port. Reads
         each text's anchor, position and angle back; success is false and misplaced_texts lists those that differ.
-        Call only after the user confirmed that preview. Reports the created lines and texts, and any that landed on
-        a hidden layer."""
+        Call only after the user confirmed that preview. Reports the created lines and texts, and any that were not
+        confirmed, are not in the new worksheet or landed on a hidden layer. Do not switch the project meanwhile: an
+        empty worksheet could be made in the other one, which the user has to delete by hand."""
         return apply_table_worksheet_impl(gateway_provider(), port, plan_token)
 
     return add_tools(server, [

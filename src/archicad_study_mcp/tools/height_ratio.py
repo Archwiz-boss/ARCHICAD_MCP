@@ -212,6 +212,28 @@ class _Lazy:
         return self._provider().official(port, command, parameters)
 
 
+def _road_specs(reader: _Reader, roads: list[dict], local: Callable) -> list[dict]:
+    """The roads as the calculation takes them, their shapes read and moved near zero."""
+    specs = []
+    for n, road in enumerate(roads):
+        if not isinstance(road, dict) or not road.get("name"):
+            raise core.HeightRatioError(f"Road {n + 1} needs a name.")
+        what = f"Road {road['name']!r}"
+        spec = {k: road.get(k) for k in ("name", "legal_width", "width_basis", "straighten", "other_side_width",
+                                         "open_space_opposite", "extra_width", "exclude")}
+        if road.get("fills"):
+            if road.get("guid") is not None or road.get("points") or not isinstance(road["fills"], list):
+                raise core.HeightRatioError(f"{what}: give either one fill (guid or points) or a list of fills.")
+            spec["polygons"] = [local(reader.area(fill, f"{what} fill {k + 1}")) for k, fill in enumerate(road["fills"])]
+        elif road.get("guid") is not None or road.get("points"):
+            spec["polygon"] = local(reader.area(road, what))
+        for key in ("frontage", "opposite"):
+            if road.get(key):
+                spec[key] = local(reader.line(road[key], f"{what} {key}"))
+        specs.append(spec)
+    return specs
+
+
 def check_height_ratio_impl(gw: ArchicadGateway | None, port: int | None, site: dict, roads: list[dict],
                             parts: list[dict] | None = None,
                             volume_control: bool | None = None, method_15: str | None = None,
@@ -236,23 +258,7 @@ def check_height_ratio_impl(gw: ArchicadGateway | None, port: int | None, site: 
     def world(p) -> list[float]:
         return [round(p[0] + ox, 4), round(p[1] + oy, 4)]
 
-    specs = []
-    for n, road in enumerate(roads):
-        if not isinstance(road, dict) or not road.get("name"):
-            raise core.HeightRatioError(f"Road {n + 1} needs a name.")
-        what = f"Road {road['name']!r}"
-        spec = {k: road.get(k) for k in ("name", "legal_width", "width_basis", "straighten", "other_side_width",
-                                         "open_space_opposite", "extra_width", "exclude")}
-        if road.get("fills"):
-            if road.get("guid") is not None or road.get("points") or not isinstance(road["fills"], list):
-                raise core.HeightRatioError(f"{what}: give either one fill (guid or points) or a list of fills.")
-            spec["polygons"] = [local(reader.area(fill, f"{what} fill {k + 1}")) for k, fill in enumerate(road["fills"])]
-        elif road.get("guid") is not None or road.get("points"):
-            spec["polygon"] = local(reader.area(road, what))
-        for key in ("frontage", "opposite"):
-            if road.get(key):
-                spec[key] = local(reader.line(road[key], f"{what} {key}"))
-        specs.append(spec)
+    specs = _road_specs(reader, roads, local)
     questions = [QUESTIONS[k] for k, missing in (
         ("volume_control", volume_control is None), ("method_15", method_15 is None),
         ("ratio", method_15 in ("opposite_ratio", "both") and ratio is None),

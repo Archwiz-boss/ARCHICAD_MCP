@@ -2,6 +2,7 @@
 check_height_ratio, and the same write rules as the table worksheet. Method: domain/height-ratio-archicad.md."""
 
 import math
+from pathlib import Path
 
 import pytest
 
@@ -9,6 +10,7 @@ from archicad_study_mcp.archicad.common import ArchicadDataError
 from archicad_study_mcp.tools import height_ratio as check
 from archicad_study_mcp.tools import height_ratio_core as core
 from archicad_study_mcp.tools import height_ratio_drawings as tool
+from archicad_study_mcp.tools import layers
 from archicad_study_mcp.tools import planar as pl
 from fake_archicad import FakeArchicad, g
 
@@ -51,10 +53,10 @@ def in_section(d, role, road):
 
 
 def starts(d, road=None):
-    """Where the lines of each section begin: with the ground line, 2 text heights (1 m) before the opposite boundary."""
-    width = {r["name"]: r["width"] for r in d["result"]["roads"]}
+    """Where the lines of each section begin: with the ground line, the only level line through its boundary point."""
     return [next(n for n, line in enumerate(d["drawn"]["lines"]) if line["role"] == "note" and
-                 math.dist((line["start"]["x"], line["start"]["y"]), (s["boundary_at"][0] - width[s["road"]] - 1, 0)) < 2e-3)
+                 abs(line["start"]["y"]) < 1e-6 and abs(line["end"]["y"]) < 1e-6 and
+                 line["start"]["x"] < s["boundary_at"][0] < line["end"]["x"])
             for s in d["drawn"]["sections"] if road in (None, s["road"])]
 
 
@@ -476,7 +478,7 @@ def test_a_fill_that_is_not_in_the_worksheet_is_reported(monkeypatch):
         return reply
     monkeypatch.setattr(model, "tapir", elsewhere)
     out = tool.apply_height_ratio_drawings_impl(model, 1, p["plan_token"])
-    assert not out["success"] and out["misplaced_fills"][0]["differs"] == ["worksheet"]
+    assert not out["success"] and out["not_in_worksheet"] == {"Hatch": 1} and out["misplaced_fills"] == []
 
 
 # ------------------------------------------------------------ how the lines look
@@ -549,3 +551,162 @@ def test_other_pens_after_the_preview_are_refused():
     with pytest.raises(ArchicadDataError, match="(?i)preview again"):
         tool.apply_height_ratio_drawings_impl(model, 1, token)
     assert model.writes == []
+
+
+# ------------------------------------------------------------ found by the independent review
+
+def table(model):
+    p = layers.preview_table_worksheet_impl(model, 1, "Height", "HR-01", [["A"]], [1], 1)
+    return lambda: layers.apply_table_worksheet_impl(model, 1, p["plan_token"])
+
+
+def sheet(model):
+    p = preview(model)
+    return lambda: tool.apply_height_ratio_drawings_impl(model, 1, p["plan_token"])
+
+
+def answering(monkeypatch, model, command, change):
+    """The model, whose answer to one command is changed."""
+    tapir = model.tapir
+
+    def changed(port, name, parameters=None):
+        reply = tapir(port, name, parameters)
+        return change(reply) or reply if name == command else reply
+    monkeypatch.setattr(model, "tapir", changed)
+
+
+@pytest.mark.parametrize("make", [sheet, table])
+def test_a_worksheet_that_was_there_before_is_never_drawn_into(monkeypatch, make):
+    model = project()
+    model.dbs = [{"type": "Worksheet", "databaseId": {"guid": g(777)}, "name": "Old", "referenceId": "OLD"}]
+    apply = make(model)
+    answering(monkeypatch, model, "CreateWorksheets", lambda reply: {"databases": [{"databaseId": {"guid": g(777).lower()}}]})
+    with pytest.raises(ArchicadDataError, match="'Old'.*[Nn]othing was drawn"):
+        apply()
+    assert model.writes == []
+
+
+@pytest.mark.parametrize("make", [sheet, table])
+@pytest.mark.parametrize("command, count, kind", [("CreateLineElements", "lines_created", "Line"),
+                                                  ("CreateTexts", "texts_created", "Text"),
+                                                  ("CreateHatches", "fills_created", "Hatch")])
+def test_an_answer_without_a_guid_is_not_counted_as_created(monkeypatch, make, command, count, kind):
+    if make is table and kind == "Hatch":
+        pytest.skip("a table has no fills")
+    model = project()
+    apply = make(model)
+    sent = []
+    answering(monkeypatch, model, command, lambda reply: sent.append(len(reply["elements"])) or reply["elements"].__setitem__(0, {}))
+    out = apply()
+    assert not out["success"] and out[count] == sent[0] - 1 and out["unconfirmed"] == {kind: 1}
+    assert any("not confirmed" in w for w in out["warnings"])
+
+
+@pytest.mark.parametrize("make", [sheet, table])
+@pytest.mark.parametrize("command, kind", [("CreateLineElements", "Line"), ("CreateTexts", "Text"), ("CreateHatches", "Hatch")])
+def test_an_element_outside_the_worksheet_is_reported(monkeypatch, make, command, kind):
+    if make is table and kind == "Hatch":
+        pytest.skip("a table has no fills")
+    model = project()
+    apply = make(model)
+    answering(monkeypatch, model, command, lambda reply: model.elements[reply["elements"][0]["elementId"]["guid"]].update(
+        database=g(777)))
+    out = apply()
+    assert not out["success"] and out["not_in_worksheet"] == {kind: 1} and out["unconfirmed"] == {}
+    assert any("not in the new worksheet" in w for w in out["warnings"])
+
+
+@pytest.mark.parametrize("make", [sheet, table])
+def test_a_switch_of_project_after_the_worksheet_names_the_empty_worksheet(monkeypatch, make):
+    model = project()
+    apply = make(model)
+    answering(monkeypatch, model, "CreateWorksheets", lambda reply: setattr(model, "project_location", "C:/other.pln"))
+    with pytest.raises(ArchicadDataError, match="empty worksheet 'Height'.*delete it by hand"):
+        apply()
+    assert model.writes == []
+
+
+def test_the_road_is_drawn_as_the_shadow_counts_on_it():
+    # the fill begins 0.2 m off the site; the check closes that sliver, so the drawing does too
+    d = drawn(ONE | {"roads": [{"name": "S", "points": rect(-10, -8, 30, -0.2)}]})
+    road = on_plan(d, "road")
+    assert not any(abs(a[1] + 0.2) < 0.01 and abs(b[1] + 0.2) < 0.01 for a, b in road)
+    assert has(road, (-10, 0), (-10, -8)) and has(road, (30, 0), (30, -8))
+    assert d["result"]["art164"]["shadow"][0]["As"] == 60
+
+
+def test_the_opposite_line_is_where_the_section_meets_it():
+    # the far side runs from (-10, -6) to (30, -10): 7.5 m away at x = 5, while the least width along the site is 7
+    d = drawn(ONE | {"roads": [{"name": "S", "points": [[-10, -6], [30, -10], [30, 0], [-10, 0]], "width_basis": "least"}]})
+    x = d["points"][0]["row"]["point"][0] - d["result"]["roads"][0]["lines"][0][0][0]
+    real = -(7 + x / 10)
+    (a, _), = in_section(d, "opposite", "S")
+    assert math.isclose(a[0], real, abs_tol=2e-3) and abs(real + 7) > 0.1
+    slopes = in_section(d, "slope", "S")
+    assert any(math.dist(s[0], (-7, 0)) < 2e-3 and math.isclose(at(s, 4), 3.6 * 11, abs_tol=1e-2) for s in slopes)
+    texts = [t["text"] for t in d["drawn"]["texts"]]
+    assert "採用 Sw 起點 7.00" in texts and f"對側境界線 {-real:.2f}" in texts
+
+
+def test_a_start_moved_by_extra_width_is_named():
+    d = drawn(ONE | {"roads": [ONE["roads"][0] | {"extra_width": 20}]})
+    texts = [t["text"] for t in d["drawn"]["texts"]]
+    assert "1.5:1 起點 28.00（含加寬 20.00）" in texts and not any("採用 Sw 起點" in t for t in texts)
+    assert any(math.dist(s[0], (-28, 0)) < 2e-3 for s in in_section(d, "slope", "S"))
+    assert not any("起點" in t["text"] for t in drawn()["drawn"]["texts"])
+
+
+def test_the_building_is_cut_exactly_where_the_plan_shows():
+    thin = ONE | {"parts": [{"name": "A", "points": [[5, 4], [5.004, 14], [4.996, 14]], "height_m": 36}]}
+    walls = in_section(drawn(thin), "building", "S")
+    assert len(walls) == 3 and has(walls, (4, 0), (4, 36)) and has(walls, (4, 36), (14, 36)) and has(walls, (14, 36), (14, 0))
+    # a building that the line only touches at a corner: one line there, and the drawing says what it is
+    tip = ONE | {"parts": [{"name": "A", "points": [[5, 4], [14, 5], [15, 10]], "height_m": 36}]}
+    d = drawn(tip)
+    assert d["points"][0]["row"]["point"] == [5, 4]
+    assert has(in_section(d, "building", "S"), (4, 0), (4, 36)) and len(in_section(d, "building", "S")) == 1
+    assert any("剖線只碰到角點" in t["text"] for t in d["drawn"]["texts"])
+
+
+def test_article_164_is_marked_for_reference_outside_volume_control():
+    texts = [t["text"] for t in drawn(ONE | {"volume_control": False})["drawn"]["texts"]]
+    assert "陰影 As（供參考）" in texts and "P1 3.6 允許 43.20（供參考）" in texts
+    assert any(t.startswith("第 164 條") and "供參考" in t for t in texts)
+    assert not any("164" in t or "As（" in t for t in [t["text"] for t in drawn()["drawn"]["texts"]])
+
+
+@pytest.mark.parametrize("most", [1500, 150, 100])
+def test_simplifying_leaves_square_corners_alone(most):
+    outline = [[10 + 4 * math.cos(n * math.tau / 160), 9 + 4 * math.sin(n * math.tau / 160)] for n in range(160)]
+    review = ONE | {"parts": [{"name": "A", "points": outline, "holes": [rect(9.8, 8.8, 10.2, 9.2)], "height_m": 36}]}
+    d = drawn(review, max_lines=most)
+    walls = on_plan(d, "building")
+    for a, b in (((9.8, 8.8), (10.2, 8.8)), ((10.2, 8.8), (10.2, 9.2)), ((10.2, 9.2), (9.8, 9.2)), ((9.8, 9.2), (9.8, 8.8))):
+        assert has(walls, a, b)
+    assert bool(d["drawn"]["simplified"]) is (most < 1500)
+    with pytest.raises(core.HeightRatioError, match="Corners are never left out"):
+        drawn(review, max_lines=80)                            # before, the hole became one line
+
+
+def test_what_still_has_too_many_lines_is_refused_with_their_number():
+    # a saw-tooth outline is no curve: nothing of it may be left out
+    teeth = [p for n in range(40) for p in ([2 + n * 0.4, 4.0], [2.2 + n * 0.4, 4.3])]
+    review = ONE | {"parts": [{"name": "A", "points": teeth + [[18, 4], [18, 14], [2, 14]], "height_m": 36}]}
+    full = len(drawn(review)["drawn"]["lines"])
+    with pytest.raises(core.HeightRatioError, match=f"needs {full} lines"):
+        drawn(review, max_lines=full - 1)
+    assert tool.TOLERANCES[-1] <= 0.05
+
+
+def test_the_live_case_reads_the_worksheet_while_another_window_is_in_front(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from live_tests.reader import Reader
+    from live_tests.writes import HEIGHT, prepare_height_drawings
+    model = project()
+    model.header_only_elsewhere, model.port = True, 1
+    plan = prepare_height_drawings(Reader(model))
+    assert plan.state()["worksheets"] == 0
+    p = tool.preview_height_ratio_drawings_impl(model, 1, **HEIGHT)
+    assert tool.apply_height_ratio_drawings_impl(model, 1, p["plan_token"])["success"]
+    assert plan.state() | {"texts": None} == {"worksheets": 1, "slope": 1, "walls": 2, "margin": 1, "fills": [60.0],
+                                              "texts": None}

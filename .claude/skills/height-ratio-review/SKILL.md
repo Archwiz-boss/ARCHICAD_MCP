@@ -34,7 +34,7 @@ Method: `domain/height-ratio-archicad.md`. Replies and questions: `domain/reply-
 1. After step 6, offer the shadow plan and the sections. Ask once: worksheet name and ID, and scale (default 1:200). Lines get their colours and line types by themselves (Domain section 圖面設定); pass `pens`, `line_types` or `shadow_fill` only when the user names some.
 2. `preview_height_ratio_drawings(port, name, reference_id, ...)` with exactly the confirmed arguments of `check_height_ratio`. No `plan_token` means a question is open: ask the user, do not answer it. Resolve `name_conflicts`.
 3. Brief preview: worksheet, sections and their roads, fills, lines, texts, the pens and line types in `styles`, every line of `style_notes`, `roads_without_section`, `simplified`, the worst points and the shadow table. Say that Undo leaves an empty worksheet.
-4. After the user confirms: `apply_height_ratio_drawings(port, plan_token)`, nothing else. Relay `on_hidden_layer`, `misplaced_fills`, `misplaced_lines`, `misplaced_texts`, `read_back.not_compared` and the Undo count in `note`. If refused or interrupted, read `domain/write-preview-archicad.md` sections 單次預覽與套用規則, 寫入中斷與結果不明.
+4. After the user confirms: `apply_height_ratio_drawings(port, plan_token)`, nothing else. Relay `unconfirmed`, `not_in_worksheet`, `on_hidden_layer`, `misplaced_fills`, `misplaced_lines`, `misplaced_texts`, `read_back.not_compared` and the Undo count in `note`. If refused or interrupted, read `domain/write-preview-archicad.md` sections 單次預覽與套用規則, 寫入中斷與結果不明.
 5. Ask the user to set the worksheet to the same scale in Archicad; the tool cannot. Offer `viewport-arrangement` to place it.
 
 Drawing lines into an elevation is not supported; see the Domain section 直接畫在立面圖上.
