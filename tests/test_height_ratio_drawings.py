@@ -2,6 +2,7 @@
 check_height_ratio, and the same write rules as the table worksheet. Method: domain/height-ratio-archicad.md."""
 
 import math
+import random
 from pathlib import Path
 
 import pytest
@@ -810,3 +811,71 @@ def test_the_preview_says_how_much_of_the_road_is_drawn():
     assert "有法定路寬：只畫計入 L×Sw 的那一塊" in preview(project())["road_outline"]
     d = drawn(ONE | {"roads": [{"name": "S", "points": rect(-10, -8, 30, 0), "width_basis": "least"}]})
     assert has(on_plan(d, "road"), (-10, 0), (-10, -8)) and d["result"]["roads"][0]["L"] == 20
+
+
+def typed(value, digits):
+    """The same case with every coordinate rounded, as it is read off a drawing."""
+    if isinstance(value, float):
+        return round(value, digits)
+    if isinstance(value, list):
+        return [typed(v, digits) for v in value]
+    return {k: typed(v, digits) for k, v in value.items()} if isinstance(value, dict) else value
+
+
+def roof(d, road, height):
+    """From where to where the section shows something of this height."""
+    level = [x for a, b in in_section(d, "building", road) if abs(a[1] - height) < 1e-6 and abs(b[1] - height) < 1e-6
+             for x in (a[0], b[0])]
+    return (min(level), max(level)) if level else None
+
+
+def near_enough(found, wanted):
+    return found is not None and all(abs(a - b) <= 0.005 for a, b in zip(found, wanted))
+
+
+@pytest.mark.parametrize("digits", [3, 4])
+def test_walls_a_millimetre_out_of_square_are_cut_all_the_way(digits):
+    # rounded coordinates turn a wall by up to a millimetre: the section moves into the building until it is really cut
+    rng, moves = random.Random(5), []
+    for _ in range(120):
+        d = drawn(typed(moved(ONE, rng.uniform(0, math.tau), 300000, 2600000), digits))
+        assert near_enough(roof(d, "S", 36), (4, 14))
+        assert not any("剖線只碰到角點" in t["text"] for t in d["drawn"]["texts"])
+        assert d["points"][0]["row"] == {"part": "A"} | next(
+            r for r in d["result"]["parts"][0]["pieces"][0]["points"] if r["point"] == d["points"][0]["row"]["point"])
+        moves.append(d["drawn"]["sections"][0].get("moved_mm", 0))
+    assert any(moves) and 0 in moves and max(moves) <= 3 * 10 ** (3 - digits)
+
+
+@pytest.mark.parametrize("digits", [3, 4])
+def test_two_roads_out_of_square(digits):
+    rng = random.Random(5)
+    for _ in range(40):
+        d = drawn(typed(moved(TWO, rng.uniform(0, math.tau), 300000, 2600000), digits))
+        assert near_enough(roof(d, "S", 50), (9, 32)) and near_enough(roof(d, "W", 50), (8, 24))
+        assert near_enough(roof(d, "W", 15), (4, 27))
+        (a, b), = in_section(d, "zone", "W")                   # the zone of this road ends 6 m in, not at the point
+        assert abs(a[0] - 6) <= 0.005 and not in_section(d, "zone", "S")
+
+
+def test_a_wall_that_leaves_the_section_half_way_is_cut_to_its_end():
+    # the west wall leans out of the section by 1 mm after the first metre
+    d = drawn(ONE | {"parts": [{"name": "A", "points": [[5, 4], [15, 4], [15, 14], [5.001, 14], [4.9999, 5]], "height_m": 36}]})
+    assert near_enough(roof(d, "S", 36), (4, 14)) and d["drawn"]["sections"][0]["moved_mm"] == 1
+    # the cut, the mark on the plan and the opposite boundary are on the one line
+    marks = [line for line in on_plan(d, "note") if abs(line[0][0] - line[1][0]) < 1e-9 and abs(line[0][0] - 5.001) < 1e-6]
+    assert len(marks) == 2
+
+
+def test_the_section_stays_where_it_is_when_moving_gains_nothing():
+    square, lean = drawn(), ONE | {"parts": [{"name": "A", "points": [[5, 4], [15, 4], [14.7, 14], [5.3, 14]], "height_m": 36}]}
+    assert "moved_mm" not in square["drawn"]["sections"][0]
+    # walls 30 cm out of square are no matter of millimetres: the section would only cut off the corner
+    d = drawn(lean)
+    assert "moved_mm" not in d["drawn"]["sections"][0]
+    assert any("剖線只碰到角點" in t["text"] for t in d["drawn"]["texts"])
+
+
+def test_the_preview_says_how_far_the_section_was_moved():
+    out = preview(project(), ONE | {"parts": [{"name": "A", "points": [[5, 4], [15, 4], [15, 14], [5.001, 14]], "height_m": 36}]})
+    assert out["sections"][0]["moved_mm"] == 1

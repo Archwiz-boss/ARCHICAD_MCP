@@ -51,6 +51,8 @@ PENDING = "檢討資料，待建築師判斷"
 START_APART = 0.01   # a slope that starts closer than this to the opposite boundary starts there, to the eye
 ON_LINE = 1e-3       # lines closer than this are drawn as one, and points equally bad to this are equally bad
 EXACT = 1e-6         # what the section cuts is decided by true intersection; this only takes up rounding in the sums
+MOST_MOVED = 0.01    # a section is moved along the road by no more than this to get off a wall that is out of square
+WORTH_MOVING = 100   # metres more of the cut for each metre moved: below this the wall leans, it is not just out of square
 ROAD_OUTLINE = ("有法定路寬：只畫計入 L×Sw 的那一塊；沒有：畫整塊道路填充（陰影照它計算），可能比 L 長")
 TOLERANCES = (2e-4, 0.005, 0.01, 0.02, 0.05)  # the first one only drops points that lie on a line
 CURVE_TURN = math.radians(15)  # a curve drawn with short edges turns less than this at each of its points
@@ -369,6 +371,32 @@ def _sections_axis(road: dict, row: dict) -> tuple[Point, Point]:
     return (p[0] - u[0] * d, p[1] - u[1] * d), u
 
 
+def _cutting_line(road: dict, row: dict, part: list[list[Point]], zone: list[list[list[Point]]]) -> tuple[Point, Point, float]:
+    """Where the section is taken: the foot, the direction into the site, and how far it was moved along the road.
+    It goes through the worst point. That is mostly a corner, and where the wall behind it is a millimetre out of square the
+    line only touches the part there or soon leaves it. It is then moved by the least that cuts the part (rings) all the way,
+    and as far as that allows, the zone of the road (the rings of its pieces) too. D and the heights stay those of the point."""
+    foot, u = _sections_axis(road, row)
+
+    def moved(s: float) -> Point:
+        return foot[0] - u[1] * s, foot[1] + u[0] * s
+
+    def length(areas: list[list[list[Point]]], s: float) -> float:
+        return math.fsum(b - a for rings in areas for a, b in _covered(rings, moved(s), u))
+    # between two corners the length changes evenly with the move, so that it is greatest at a corner or at the limit
+    aside = {(p[0] - foot[0]) * -u[1] + (p[1] - foot[1]) * u[0] for rings in (part, *zone) for ring in rings for p in ring}
+    moves = [0.0, -MOST_MOVED, MOST_MOVED, *(s for s in aside if EXACT < abs(s) < MOST_MOVED)]
+    best = 0.0
+    for areas in [part], zone:
+        gain = {s: length(areas, s) - WORTH_MOVING * abs(s) for s in moves}
+        top = max(moves, key=lambda s: (gain[s], -abs(s), s))
+        if gain[top] - gain[best] > ON_LINE:
+            best = top
+        kept = length(areas, best)
+        moves = [s for s in moves if length(areas, s) >= kept - ON_LINE]
+    return moved(best), u, abs(best)
+
+
 def _plan(data: dict, off: float, h: float) -> _Drawing:
     out = _Drawing(h)
     result, shapes = data["result"], data["shapes"]
@@ -393,9 +421,8 @@ def _plan(data: dict, off: float, h: float) -> _Drawing:
             draw("shadow", [e for e in _split(_edges(rings), [p for line in known for p in line]) if not _along(e, known)])
             out.fills.append((row["road"], rings))     # never simplified: its area is the calculated one
 
-    sections = {name: _sections_axis(data["roads"][name], worst["art164"]["row"]) for name, worst in data["worst"].items()}
     marks = []
-    for n, (name, (foot, u)) in enumerate(sections.items(), 1):   # only the two ends of the cutting line
+    for n, (name, (foot, u, _)) in enumerate(data["cuts"].items(), 1):   # only the two ends of the cutting line
         near, far = -data["roads"][name]["width"] - 2 * h, _covered(data["site"], foot, u)
         far = max([b for _, b in far] or [data["worst"][name]["art164"]["row"]["D"]]) + h
         for s, step in ((near, -2 * h), (far, 2 * h)):
@@ -491,7 +518,7 @@ def _section(data: dict, number: int, name: str, h: float) -> _Drawing:
     out = _Drawing(h)
     result, road, worst = data["result"], data["roads"][name], data["worst"][name]
     point, row = worst["art164"], worst["art164"]["row"]
-    foot, u = _sections_axis(road, row)
+    foot, u, moved = data["cuts"][name]
     d, sw, height = row["D"], road["width"], row["height"]
 
     def exact(s: float) -> float:
@@ -522,7 +549,8 @@ def _section(data: dict, number: int, name: str, h: float) -> _Drawing:
     out.line("boundary", (0.0, -2.6 * h), (0.0, 5 * h))
     for line in _profile([c[:3] for c in cuts]):
         out.line("building", *line)
-    touched = not any(a <= d <= b for a, b, _, _, mine in cuts if mine)
+    off = MOST_MOVED if moved else 0.0            # beside the point the wall in front may begin a little nearer or further
+    touched = not any(a - off <= d <= b + off for a, b, _, _, mine in cuts if mine)
     if touched:
         out.line("building", (d, 0.0), (d, height))
     if until < depth - 0.01 and len(result["ranking"]) > 1:
@@ -801,6 +829,10 @@ def build_drawings(gw, port, review: dict, scale: float, text_height_mm: float, 
             "bulge": max(0.05, 5 * sagitta), "extra_width": {name: float(specs[name].get("extra_width") or 0.0) for name in roads},
             "shapes": {name: _road_shape(road, specs[name], checked["regions"][name]) for name, road in roads.items()},
             "parts": checked["parts"]}
+    data["cuts"] = {name: _cutting_line(roads[name], row, checked["parts"][row["at"][0]]["rings"],
+                                        [[p["outline"], *p["holes"]] for z in near["zones"] if z["road"] == name
+                                         for p in z["polygons"]])
+                    for name, mine in worst.items() for row in [mine["art164"]["row"]]}
     h = text_height_mm * scale / 1000
     before = None
     for off in TOLERANCES:
@@ -826,7 +858,9 @@ def build_drawings(gw, port, review: dict, scale: float, text_height_mm: float, 
         "size_m": [round(x2 - sheet.bounds()[0], 3), round(y2 - sheet.bounds()[1], 3)],
         "plan_at": {"worksheet": [0.0, 0.0], "project": [round(origin[0] - dx, 4), round(origin[1] - dy, 4)]},
         "sections": [{"number": n, "road": name, "through": worst[name]["art164"]["id"],
-                      "boundary_at": [round(v, 4) for v in places["sections"][name]]} for n, name in enumerate(worst, 1)],
+                      "boundary_at": [round(v, 4) for v in places["sections"][name]]}
+                     | ({"moved_mm": round(1000 * data["cuts"][name][2], 3)} if data["cuts"][name][2] else {})
+                     for n, name in enumerate(worst, 1)],
         "simplified": {"tolerance_m": off, "lines_before": before, "lines_after": len(sheet.lines),
                        "note": "The lines of curved outlines are drawn with fewer points. The shadow fills are not "
                                "simplified, and every area and height is the one calculated without this."} if off > TOLERANCES[0] else None}}
