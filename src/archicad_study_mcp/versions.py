@@ -49,7 +49,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("check_zone_area_definitions", "check_detectors_by_zone", "list_building_materials",
                      "get_attribute_folders", "get_classification_tree", "get_grids"), "passed"),
     # live_tests write run of 2026-12-30 (commit e5ff509, Tapir 3.2.0): preview, apply and read-back matched.
-    **dict.fromkeys(("preview_zone_heights", "apply_zone_heights", "preview_layer_visibility", "apply_layer_visibility",
+    **dict.fromkeys(("preview_zone_heights", "apply_zone_heights",
                      "preview_curtain_panel_pattern", "apply_curtain_panel_pattern",
                      "apply_wall_thickness_dimensions"), "passed"),
     # Rerun after their path fix (commit a1e8397, Tapir 3.2.0).
@@ -70,7 +70,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     # Finish codes joined by "+" or written with a space, and one-pass renaming, are offline-tested only.
     **dict.fromkeys(("check_finish_codes", "preview_finish_code_remap", "apply_finish_code_remap"), "retest"),
     # Default grid letters skip I and O and go on as AA, AB after Z, lines that are already there are not created, and
-    # without a story the lines go to the one shown at the preview; offline-tested only.
+    # without a story the preview asks which one; offline-tested only.
     **dict.fromkeys(("preview_create_grids", "apply_create_grids"), "retest"),
     # Panels are not created where a morph already stands; offline-tested only since their live run.
     **dict.fromkeys(("preview_facade_panels", "apply_facade_panels"), "retest"),
@@ -104,6 +104,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     # Every beam may carry its own section and mark, the batch section became optional, and beams are not created
     # where the story already has one at that level; offline-tested only.
     **dict.fromkeys(("preview_create_beams", "apply_create_beams"), "retest"),
+    # The preview is now bound to the very window, not only its type; offline-tested only.
+    **dict.fromkeys(("preview_layer_visibility", "apply_layer_visibility"), "retest"),
     # Rewritten after their live run: alignment, slab filter, samples along the beam. Offline tests only since then.
     **dict.fromkeys(("preview_beam_slab_alignment", "apply_beam_slab_alignment"), "retest"),
     # Behaviour changed after its live run; offline-tested only.

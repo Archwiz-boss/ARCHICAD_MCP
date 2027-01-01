@@ -69,14 +69,15 @@
 - 之後（2026-12-31）建立軸線與立面板改為同位置已有元件時預設不建，立面板的 2 支改回待重測，軸線的 2 支維持待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 - 之後（2026-12-31）新增房間淨寬、淨深標註 2 支，待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 - 之後（2026-12-31）讀 DXF 梁加上雙線配對、梁號與尺寸表的選項，建梁改為每支可帶自己的斷面與梁號，3 支改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
+- 之後（2027-01-01）圖層顯示的預覽改為綁定那一個視窗，`preview_layer_visibility`、`apply_layer_visibility` 改回待重測，只有離線測試，沒有連接 Archicad。範圍見下面「待重測」一節。
 
 第一輪到第九輪與先前四次批次測試用的都是 Tapir 3.0.0。Tapir 3.2.0 測過第十輪的 2 支、第十一輪的 14 支（其中牆厚標註 2 支在第十二輪重測），第十三、十四輪的抽測，以及第十五輪的案例。抽測與第十五輪只確認下面列出的情境，不等於每支工具都在 3.2.0 完整重測。
 
-### 通過（29 支）
+### 通過（27 支）
 
 讀取結果與已知答案一致，或寫入後讀回正確：
 
-`list_archicad_instances`、`find_elements`、`list_layers`、`check_collisions`、`check_green_material_schema`、`read_dxf_layers`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`highlight_elements_by_value`、`clear_highlight`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`、`check_zone_area_definitions`、`check_detectors_by_zone`、`list_building_materials`、`get_attribute_folders`、`get_classification_tree`、`get_grids`、`preview_zone_heights`、`apply_zone_heights`、`preview_layer_visibility`、`apply_layer_visibility`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`apply_wall_thickness_dimensions`、`get_layout_book`、`list_views`
+`list_archicad_instances`、`find_elements`、`list_layers`、`check_collisions`、`check_green_material_schema`、`read_dxf_layers`、`count_openings_by_zone`、`get_stories`、`list_properties`、`get_element_table`、`highlight_elements_by_value`、`clear_highlight`、`preview_wall_thickness_dimensions`、`get_curtain_wall_panels`、`check_zone_area_definitions`、`check_detectors_by_zone`、`list_building_materials`、`get_attribute_folders`、`get_classification_tree`、`get_grids`、`preview_zone_heights`、`apply_zone_heights`、`preview_curtain_panel_pattern`、`apply_curtain_panel_pattern`、`apply_wall_thickness_dimensions`、`get_layout_book`、`list_views`
 
 有些情境沒有測到：
 
@@ -121,7 +122,9 @@
 - `get_library_part_usage`：只核對已放置的物件；未使用的圖庫元件沒有核對。
 - `get_zone_contents`：只有一個 Zone 的一道牆，預期值也由同一個官方 API 讀出；家具、燈具等沒有核對。
 
-### 待重測（41 支）
+### 待重測（43 支）
+
+**圖層顯示（2 支）。** `preview_layer_visibility`、`apply_layer_visibility`：第十五輪（commit e5ff509、Tapir 3.2.0）在平面圖隱藏過一個圖層，讀回相符。之後預覽改為綁定最前面那一個視窗（資料庫識別），不只綁視窗類型：換到另一張圖紙、工作圖或剖面就拒絕；認不出是哪一個視窗時不發憑證，平面圖與 3D 視窗除外。只有離線測試。還沒在實機確認圖紙、工作圖與剖面在最前面時，Archicad 回傳的識別是否各不相同，以及切換樓層時平面圖的識別會不會變。
 
 **房間淨寬、淨深標註（2 支）。** `preview_room_clear_dimensions`、`apply_room_clear_dimensions`：2026-12-31 新增，只有離線測試。實機測試腳本有牆面與柱面兩個案例，還沒跑過。還沒確認：
 
@@ -157,7 +160,7 @@
 
 **粉刷代碼（3 支）。** `check_finish_codes`、`preview_finish_code_remap`、`apply_finish_code_remap`：通過之後改了代碼拆解與改號方式：`+` 串接視為多個代碼；字首與數字之間的一個空白算同一個代碼；改號改為每個代碼只換一次（原本連續遞補或互換的對照表會寫錯值）。只有離線測試。本頁先前各輪這 3 支的結果是舊做法。
 
-**建立軸線（2 支）。** `preview_create_grids`、`apply_create_grids`：通過之後改了橫向軸線的預設字母：略過 I、O，超過 Z 接 AA。後來再改兩處：同位置已有軸線的預設不建；沒指定樓層時改用預覽當下顯示的樓層，寫入時明確送出樓層，套用時顯示的樓層不同就拒絕。只有離線測試。本頁先前各輪這 2 支的結果是舊做法。還沒在實機測過：
+**建立軸線（2 支）。** `preview_create_grids`、`apply_create_grids`：通過之後改了橫向軸線的預設字母：略過 I、O，超過 Z 接 AA。後來再改兩處：同位置已有軸線的預設不建；沒指定樓層時預覽不發憑證，回樓層清單請使用者指定。只有離線測試。本頁先前各輪這 2 支的結果是舊做法。還沒在實機測過：
 
 - 隱藏圖層上的軸線會不會列出來（依 Tapir 3.2.0 原始碼會）。
 - 讀回的端點誤差是否小於 5 mm 的容差。
@@ -343,7 +346,7 @@
 | 放置視圖 | 不指定比例與指定 0.5 倍，左下角位置相符，大小剛好一半。預覽後兩個視圖的名稱對調，或名稱不見，都拒絕。疊到原有圖面時會列出。套用後回到原本的平面圖與樓層。用復原退回後，Archicad 會停在圖紙視窗 |
 | 綠建材寫入 | 沒人動過的是／否、數字、文字、未定義、預設值都能寫入。三道牆有一個欄位被改就整批不寫，並列出兩個值；填值、清空，以及未定義、空字串、`<Undefined>` 文字互換都拒絕；數字 0.301 改成 0.304 或 0.3010000001 也拒絕。屬性不適用的元件不發憑證，原因是 `not_available`，混在一批也一樣。過期標章沒核准會拒絕，核准後同一份可用一次，核准前值被改會拒絕。預覽後改工作單位或計算單位的小數位數，不會多擋一次 |
 
-已知限制的實測：建柱、建梁、軸線、立面板、牆厚標註、放置視圖，同樣內容預覽兩次、各套用一次，都會多出一份；按兩次復原可以退回。
+已知限制的實測：建柱、建梁、軸線、立面板、牆厚標註、放置視圖，同樣內容預覽兩次、各套用一次，都會多出一份；按兩次復原可以退回。這是舊規則的結果：2027-01-01 起，套用一份後，內容相同的其他預覽會作廢，要重新預覽才能再做一次；軸線、立面板、建柱與建梁另外改為同位置已有的預設不建。兩項新規則都只有離線測試。
 
 分批：柱 201 支、梁 201 支、立面板 144 片、綠建材 504 筆，各分兩批，全部寫入。
 

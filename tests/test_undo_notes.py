@@ -362,7 +362,7 @@ def test_layer_without_an_attribute_id_keeps_its_row(layered, monkeypatch, ref):
 # ---- grids and curtain walls: one command per write ------------------------
 
 def grid_lines(monkeypatch, answer=None):
-    case = (model(), structure, "create_grids", {"x_spacings_m": [6], "y_spacings_m": [8]})
+    case = (model(), structure, "create_grids", {"x_spacings_m": [6], "y_spacings_m": [8], "story": "1F"})
     return run(case, "CreateGridElements", monkeypatch, {1} if answer else (), answer)[0]
 
 
@@ -462,7 +462,7 @@ def test_moved_grid_without_a_confirmed_write_says_what_to_do_next(answer, monke
 # ---- an error does not prove that the model is unchanged -------------------
 
 def grids(n):
-    return model(), structure, "create_grids", {"x_spacings_m": [6] * (n - 3), "y_spacings_m": [8]}
+    return model(), structure, "create_grids", {"x_spacings_m": [6] * (n - 3), "y_spacings_m": [8], "story": "1F"}
 
 
 ALL_TOOLS = [(build, command) for build, command, _ in TOOLS] + [(grids, "CreateGridElements")]
