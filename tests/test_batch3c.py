@@ -64,7 +64,7 @@ def test_ifc_candidates(model):
 
 
 def test_grids(model):
-    p = structure.preview_create_grids_impl(model, 1, [6, 6], [8], extension_m=1, label_parameter="AC_MarkerText")
+    p = structure.preview_create_grids_impl(model, 1, [6, 6], [8], extension_m=1, story="1F", label_parameter="AC_MarkerText")
     assert [r["label"] for r in p["plan"]] == ["1", "2", "3", "A", "B"]
     assert p["plan"][2]["start"] == {"x": 12.0, "y": -1.0} and p["plan"][4]["end"] == {"x": 13.0, "y": 8.0}
     out = structure.apply_create_grids_impl(model, 1, p["plan_token"])
@@ -75,7 +75,7 @@ def test_grids(model):
         structure.apply_create_grids_impl(model, 1, p["plan_token"])
     assert structure.get_grids_impl(model, 1)["count"] == 5
     with pytest.raises(ArchicadDataError):
-        structure.preview_create_grids_impl(model, 1, [6], [8], x_labels=["1"])
+        structure.preview_create_grids_impl(model, 1, [6], [8], story="1F", x_labels=["1"])
 
 
 @pytest.mark.parametrize("index, label", [
@@ -87,11 +87,11 @@ def test_default_grid_letters_skip_i_and_o(index, label):
 
 
 def test_grid_preview_shows_default_letters_and_keeps_given_labels(model):
-    p = structure.preview_create_grids_impl(model, 1, [6], [3] * 25, label_parameter="AC_MarkerText")
+    p = structure.preview_create_grids_impl(model, 1, [6], [3] * 25, story="1F", label_parameter="AC_MarkerText")
     letters = [r["label"] for r in p["plan"][2:]]
     assert letters == list("ABCDEFGHJKLMNPQRSTUVWXYZ") + ["AA", "AB"]
     out = structure.apply_create_grids_impl(model, 1, p["plan_token"])
     assert out["success"] and [r["label"] for r in out["created"]][2:] == letters
-    given = structure.preview_create_grids_impl(model, 1, [6], [8], origin_x_m=100, x_labels=["X1", "X2"],
+    given = structure.preview_create_grids_impl(model, 1, [6], [8], story="1F", origin_x_m=100, x_labels=["X1", "X2"],
                                                   y_labels=["I", "O"])
     assert [r["label"] for r in given["plan"]] == ["X1", "X2", "I", "O"]

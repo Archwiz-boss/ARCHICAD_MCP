@@ -2,7 +2,7 @@
 type: Knowledge Entry
 title: "軸線讀取與建立（Archicad）"
 status: draft
-generated: { by: claude-code/claude-sonnet-5-6, at: "2026-12-31T00:35:26+08:00" }
+generated: { by: claude-code/claude-sonnet-5-6, at: "2027-01-01T00:00:00+08:00" }
 sources:
   - id: bim-cad-grid
     resource: https://github.com/shuotao/REVIT_MCP_study/blob/main/.claude/skills/cad-floor-grid-align/SKILL.md
@@ -16,9 +16,9 @@ sources:
 name: grid-setout-archicad
 description: "讀取 Archicad 軸線工具放置的軸線，並依跨距（公尺）與原點建立正交軸網：先預覽每條軸線位置與編號，確認後建立，再讀回核對。使用者要建立或檢查軸線、柱線時讀這份。"
 metadata:
-  version: "1.2"
+  version: "1.3"
   created: "2026-12-21"
-  updated: "2026-12-31"
+  updated: "2027-01-01"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [beam-slab-alignment-archicad.md, write-preview-archicad.md]
@@ -35,6 +35,7 @@ Revit 版從 CAD 圖層讀軸線再建立。Archicad 的 JSON API 與 Tapir 讀�
 
 | 參數 | 說明 |
 |---|---|
+| story | 樓層名稱或 index，由使用者指定 |
 | x_spacings_m | 由左到右各跨的寬度，產生 n+1 條直向軸線 |
 | y_spacings_m | 由下到上各跨的寬度，產生 n+1 條橫向軸線 |
 | 原點、延伸長度 | 軸線兩端各超出外圍軸線多少 |
@@ -52,7 +53,7 @@ Revit 版從 CAD 圖層讀軸線再建立。Archicad 的 JSON API 與 Tapir 讀�
 
 ## 流程
 
-1. 先讀取既有軸線。
+1. 先讀取既有軸線；沒指定樓層就先問。
 2. 預覽每條軸線的起訖點與編號，以及因為同位置已有而不建的軸線。
 3. 確認後建立，讀回每條軸線的起點比對。
 
@@ -64,7 +65,7 @@ Revit 版從 CAD 圖層讀軸線再建立。Archicad 的 JSON API 與 Tapir 讀�
 
 單次預覽憑證的專案前提、套用規則、拒絕或重啟後處理與中斷回報，見 [寫入預覽與單次憑證（Archicad）](write-preview-archicad.md#單次預覽與套用規則) 與 [寫入中斷與結果不明](write-preview-archicad.md#寫入中斷與結果不明)（實測與離線測試範圍見 [測試狀態](write-preview-archicad.md#測試狀態)）。
 
-**樓層請寫明**：不指定時，用預覽當下 Archicad 顯示的樓層，預覽會寫出樓層名稱（`story_name`），請告訴使用者。套用時顯示的樓層不同就拒絕，寫入 0 次。只有離線測試。先前的版本不送樓層，Archicad 28 實測會建在 index 0，不是當時顯示的樓層。
+**樓層每次先問**：使用者沒指定樓層就問，不沿用、不代選，畫面上顯示的那層也一樣。`preview_create_grids` 沒給 `story` 時只回 `needs_choice` 與樓層清單（編號、名稱、標高，`shown_now` 標出顯示中的樓層），不發 `plan_token`。和其他缺項一次問完。樓層讀不到就照實說，不猜。只有離線測試。
 
 **綁定的設定**：樓層、每條軸線的起訖點（跨距、原點、延伸長度都算入）、編號、`label_parameter`。
 

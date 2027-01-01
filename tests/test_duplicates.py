@@ -175,20 +175,44 @@ def test_the_list_stops_at_60_rows_and_says_so(gw):
 
 # ---- grid lines without a story ----------------------------------------------
 
-def test_without_a_story_the_shown_one_is_named_and_written(gw):
-    gw.shown_story = 1
-    p = grids(gw, story=None)
-    assert (p["story_index"], p["story_name"]) == (1, "2F") and "2F, the story Archicad shows now" in p["note"]
-    assert apply_grids(gw, p)["success"]
-    assert {i["floorIndex"] for i in written(gw, "CreateGridElements")[0]["gridElements"]} == {1}
+def asked(gw, p):
+    assert (p["needs_choice"], p["plan"], p["plan_token"], p["preview_only"]) == (["story"], [], None, True)
+    assert "to_create" not in p and not gw.writes
 
 
-def test_without_a_story_another_shown_story_stops_the_apply(gw):
+def test_without_a_story_the_user_is_asked_and_nothing_is_planned(gw):
+    gw.shown_story, gw.skip_null_floor = 1, True
     p = grids(gw, story=None)
-    gw.shown_story = 1
-    with pytest.raises(ArchicadDataError, match="now shows story 2F, but the preview was for 1F. Nothing was written"):
-        apply_grids(gw, p)
-    assert not gw.writes and gw.shown_story == 1
+    asked(gw, p)
+    assert p["stories"] == [
+        {"index": 0, "shown_number": 1, "name": "1F", "level_m": 0.0, "shown_now": False},
+        {"index": 1, "shown_number": 2, "name": "2F", "level_m": 3.0, "shown_now": True}]
+    assert "Ask the user which story" in p["note"] and gw.shown_story == 1
+    assert grids(gw, story=None, x_spacings_m=[], y_spacings_m=[]) == p  # the list, before the spacings are known
+
+
+def test_an_unknown_shown_story_marks_none(gw):
+    gw.shown_story = 7
+    p = grids(gw, story=None)
+    asked(gw, p)
+    assert not any(s["shown_now"] for s in p["stories"]) and "did not say which story it shows" in p["note"]
+
+
+@pytest.mark.parametrize("answer", [{}, {"stories": []}, {"stories": [{"name": "1F"}]}, "raise"])
+def test_stories_that_cannot_be_read_are_said_so(gw, monkeypatch, answer):
+    tapir = gw.tapir
+
+    def broken(port, name, params=None):
+        if name != "GetStories":
+            return tapir(port, name, params)
+        if answer == "raise":
+            raise ArchicadDataError("GetStories failed")
+        return answer
+
+    monkeypatch.setattr(gw, "tapir", broken)
+    p = grids(gw, story=None)
+    asked(gw, p)
+    assert p["stories"] is None and "could not be read" in p["note"]
 
 
 def test_with_a_story_the_shown_one_does_not_matter(gw):
@@ -196,12 +220,6 @@ def test_with_a_story_the_shown_one_does_not_matter(gw):
     gw.shown_story = 1
     assert apply_grids(gw, p)["success"]
     assert {i["floorIndex"] for i in written(gw, "CreateGridElements")[0]["gridElements"]} == {0}
-
-
-def test_unknown_shown_story_is_refused(gw):
-    gw.shown_story = 7
-    with pytest.raises(ArchicadDataError, match="Give the story"):
-        grids(gw, story=None)
 
 
 # ---- facade panels -----------------------------------------------------------
