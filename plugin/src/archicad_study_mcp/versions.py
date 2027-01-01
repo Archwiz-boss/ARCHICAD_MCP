@@ -51,8 +51,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     # live_tests write run of 2026-12-30 (commit e5ff509, Tapir 3.2.0): preview, apply and read-back matched.
     **dict.fromkeys(("preview_zone_heights", "apply_zone_heights",
                      "preview_curtain_panel_pattern", "apply_curtain_panel_pattern",
-                     "apply_wall_thickness_dimensions", "preview_facade_panels",
-                     "apply_facade_panels"), "passed"),
+                     "apply_wall_thickness_dimensions"), "passed"),
     # Rerun after their path fix (commit a1e8397, Tapir 3.2.0).
     **dict.fromkeys(("get_layout_book", "list_views"), "passed"),
     **dict.fromkeys(("get_version_support", "get_model_summary",
@@ -70,8 +69,11 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
                      "apply_command_batch"), "retest"),
     # Finish codes joined by "+" or written with a space, and one-pass renaming, are offline-tested only.
     **dict.fromkeys(("check_finish_codes", "preview_finish_code_remap", "apply_finish_code_remap"), "retest"),
-    # Default grid letters skip I and O and go on as AA, AB after Z; offline-tested only.
+    # Default grid letters skip I and O and go on as AA, AB after Z, lines that are already there are not created, and
+    # without a story the lines go to the one shown at the preview; offline-tested only.
     **dict.fromkeys(("preview_create_grids", "apply_create_grids"), "retest"),
+    # Panels are not created where a morph already stands; offline-tested only since their live run.
+    **dict.fromkeys(("preview_facade_panels", "apply_facade_panels"), "retest"),
     # Marks are compared after NFKC, without spaces and in upper case, by a reading the user chooses; offline only.
     **dict.fromkeys(("check_duplicate_marks",), "retest"),
     # Balcony zones count as outdoors and walls can be partly exterior; offline-tested only since its live run.

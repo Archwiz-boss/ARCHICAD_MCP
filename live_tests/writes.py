@@ -1086,7 +1086,7 @@ WRITE_CASES = (
          "story": STORY_4},
         "X 位置 20、25，Y 位置 0、4，兩端各延伸 1 m：水平線長 7 m、垂直線長 6 m。讀回用 GetGridElements。",
         UNDO_ONE,
-        {"preview": {"story_index": 3, "existing_grid_elements": 1, "x_positions_m": [20.0, 25.0],
+        {"preview": {"story_index": 3, "to_create": 4, "not_created": 0, "existing_grid_elements": 1, "x_positions_m": [20.0, 25.0],
                      "y_positions_m": [0.0, 4.0],
                      "plan": [{"label": label, "start": xy(*a), "end": xy(*b)}
                               for label, (a, b) in zip(["1", "2", "A", "B"], GRID_LINES)]},
@@ -1104,7 +1104,7 @@ WRITE_CASES = (
         "欄數 floor((4 + 0.5) / 1.5) = 3，列數 floor((3 + 0.5) / 1.5) = 2；左右餘量 0。右側即 −Y，"
         "板在 y 27.75–27.8、x 起點 0、1.5、3、z 起點 9、10.5。讀回用 Get3DBoundingBoxes。", UNDO_ONE,
         {"preview": {"grid": {"rows": 2, "cols": 3}, "side": "right", "face_offset_m": 0.2, "story_index": 3,
-                     "warning": None, "panel_count": 6, "plan_total": 6, "plan_listed": 6, "plan_omitted": 0,
+                     "warning": None, "to_create": 6, "not_created": 0, "panel_count": 6, "plan_total": 6, "plan_listed": 6, "plan_omitted": 0,
                      "sizes": [{"width_m": 1.0, "height_m": 1.0, "depth_m": 0.05, "count": 6}],
                      "plan": [{"row": r, "col": c, "depth_m": 0.05,
                                "base": {"x": 1.5 * c, "y": 27.8, "z": 9.0 + 1.5 * r},

@@ -15,6 +15,7 @@ from archicad_study_mcp.tools.write_previews import (
     SINGLE_USE_NOTE, PreviewInputError, apply_preview, issue_preview, project_identity, with_preview_result,
 )
 from archicad_study_mcp.tools.edits import TOL, _results, plan_token
+from archicad_study_mcp.tools import duplicates
 from archicad_study_mcp.tools.layers import _layers, _with_official_names
 from archicad_study_mcp.tools.stories import resolve_story
 from archicad_study_mcp.tools.takeoff import _on_story
@@ -22,6 +23,9 @@ from archicad_study_mcp.tools.undo import outcome, undo_note
 
 STRUCTURAL_IFC = ["IfcBeam", "IfcColumn", "IfcMember", "IfcSlab", "IfcFooting", "IfcPile", "IfcWall"]
 BEAM_BATCH = 100
+# Two grid lines whose ends are this close are the same line. It is the distance at which the method this follows joins
+# lines into one axis; see the domain file.
+SAME_GRID_M = 0.005
 
 
 # ---------------------------------------------------------------- beam top to slab
@@ -573,44 +577,85 @@ def build_grid_plan(x_spacings_m: list[float], y_spacings_m: list[float], origin
             "y_positions_m": ys, "plan_token": token}
 
 
+def _shown_story(gw, port) -> dict:
+    """The story Archicad shows now, also while the 3D window is in front."""
+    settings = ac.story_settings(gw, port)
+    for s in settings.get("stories") or []:
+        if s.get("index") is not None and s["index"] == settings.get("actStory"):
+            return s
+    raise ac.ArchicadDataError("Archicad did not say which story it shows. Give the story.")
+
+
+def _existing_lines(gw, port, story_index: int) -> tuple[list[duplicates.Shape], int, int]:
+    """The grid lines of one story, how many could not be read, and the number of grid elements in the project.
+    According to its source code, Tapir lists those on hidden layers too."""
+    ac.require_model_window(gw, port)
+    rows = duplicates.reply_rows(gw, port, "GetGridElements", {"includeParameters": False}, "gridElements")
+    lines, unreadable = [], 0
+    for r in rows:
+        guid, story, pos = duplicates.guid_in(r), r.get("floorIndex"), r.get("pos")
+        if guid and duplicates.finite(story) and story == int(story) and story != story_index:
+            continue
+        x, y = (pos.get("x"), pos.get("y")) if isinstance(pos, dict) else (None, None)
+        angle, length = r.get("angle"), r.get("length")
+        if not guid or story != story_index or not duplicates.finite(story, x, y, angle, length) or length <= 0:
+            unreadable += 1
+            continue
+        lines.append(duplicates.Shape(((x, y), (x + length * math.cos(angle), y + length * math.sin(angle))), (), guid))
+    return lines, unreadable, len(rows)
+
+
 def _grid_preview_plan(gw, port, x_spacings_m, y_spacings_m, origin_x_m, origin_y_m, extension_m,
-                       x_labels, y_labels, story, label_parameter):
-    """The grid lines and the index of the story they go to, which is what the model decides here."""
-    index = int(resolve_story(gw, port, story)["index"]) if story is not None else None
-    return build_grid_plan(x_spacings_m, y_spacings_m, origin_x_m, origin_y_m, extension_m, x_labels,
-                           y_labels, index, label_parameter)
+                       x_labels, y_labels, story, label_parameter, approved_duplicates):
+    """The grid lines, the story they go to and what is already there, which is what the model decides here."""
+    st = _shown_story(gw, port) if story is None else resolve_story(gw, port, story)
+    index = int(st["index"])
+    p = build_grid_plan(x_spacings_m, y_spacings_m, origin_x_m, origin_y_m, extension_m, x_labels,
+                        y_labels, index, label_parameter)
+    lines, unreadable, total = _existing_lines(gw, port, index)
+    rows = [duplicates.Shape(tuple((r[k]["x"], r[k]["y"]) for k in ("start", "end"))) for r in p["plan"]]
+    found = duplicates.compare(rows, lines, SAME_GRID_M, approved_duplicates, ("grids", index))
+    return p | {"story_name": st.get("name"), "plan": [p["plan"][i] for i in found["build"]],
+                "_rows": p["plan"], "_found": found, "_unreadable": unreadable, "_total": total,
+                "_story_given": story is not None}
 
 
 def preview_create_grids_impl(gw, port, x_spacings_m, y_spacings_m, origin_x_m=0.0, origin_y_m=0.0,
                               extension_m=2.0, x_labels=None, y_labels=None, story=None,
-                              label_parameter=None) -> dict:
+                              label_parameter=None, approved_duplicates=None) -> dict:
     project = project_identity(gw, port)
     inputs = (x_spacings_m, y_spacings_m, origin_x_m, origin_y_m, extension_m, x_labels, y_labels, story,
-              label_parameter)
+              label_parameter, approved_duplicates)
     p = _grid_preview_plan(gw, port, *inputs)
-    existing = get_grids_impl(gw, port)["count"]
-    token = issue_preview(gw, port, project, "create_grids", inputs, p)
-    return p | {"plan_token": token, "existing_grid_elements": existing, "preview_only": True,
-                "note": ("Nothing changed. Vertical lines run along Y (labelled by x_labels), horizontal ones along X. "
-                         "Labels are written only if label_parameter names the marker's GDL text parameter; otherwise "
-                         "set them in Archicad.") + SINGLE_USE_NOTE}
+    checked, first, note = duplicates.listing(gw, port, p["_found"], p["_rows"], "Object", p["_unreadable"])
+    token = issue_preview(gw, port, project, "create_grids", inputs, p) if p["plan"] else None
+    if story is None:
+        note = (f" No story was given: the lines go to {p['story_name']}, the story Archicad shows now. Tell the user. "
+                "Apply is refused if another story is shown by then.") + note
+    return {k: v for k, v in p.items() if not k.startswith("_")} | checked | {
+        "plan_token": token, "existing_grid_elements": p["_total"], "preview_only": True,
+        "note": first + ("Nothing changed. Vertical lines run along Y (labelled by x_labels), horizontal ones along X. "
+                 "Labels are written only if label_parameter names the marker's GDL text parameter; otherwise "
+                 "set them in Archicad.") + note + (SINGLE_USE_NOTE if token else "")}
 
 
 def apply_create_grids_impl(gw, port, plan_token_: str) -> dict:
     with apply_preview(gw, port, plan_token_, "create_grids") as run:
-        p = _grid_preview_plan(gw, port, *run.inputs)
+        p, before = _grid_preview_plan(gw, port, *run.inputs), run.previewed()
+        if not p["_story_given"] and p["story_index"] != before["story_index"]:
+            raise ac.ArchicadDataError(f"Archicad now shows story {p['story_name']}, but the preview was for "
+                                       f"{before['story_name']}. Nothing was written. Preview again and ask for confirmation.")
+        duplicates.changed([before[k] for k in ("_found", "_unreadable")], [p[k] for k in ("_found", "_unreadable")])
+        p["_total"] = before["_total"]  # grid lines elsewhere do not matter
         idx, label_parameter = p["story_index"], p["label_parameter"]
         data = []
         for r in p["plan"]:
-            it = {"begCoordinate": r["start"], "endCoordinate": r["end"]}
-            if idx is not None:
-                it["floorIndex"] = idx
+            it = {"begCoordinate": r["start"], "endCoordinate": r["end"], "floorIndex": idx}
             if label_parameter:
                 it["parameters"] = [{"name": label_parameter, "value": r["label"]}]
             data.append(it)
         run.consume(p, writes=len(data))
-        if idx is not None:
-            ac.show_story(gw, port, idx)
+        ac.show_story(gw, port, idx)
         run.sending(len(data))
         out = gw.tapir(port, "CreateGridElements", {"gridElements": data}).get("elements") or []
         if len(out) != len(data):
@@ -621,13 +666,16 @@ def apply_create_grids_impl(gw, port, plan_token_: str) -> dict:
             run.answered(gid)
             wrote.append(outcome(x, gid))
             (created.append((r, gid)) if gid else failed.append({"label": r["label"], "error": ac.error_text(x)}))
-        now = {g["guid"]: g for g in get_grids_impl(gw, port)["grid_elements"]}
+        ac.require_model_window(gw, port)
+        # only the new lines matter here; another one that cannot be read must not stop the check
+        now = {guid.lower(): r.get("pos") for r in duplicates.reply_rows(
+            gw, port, "GetGridElements", {"includeParameters": False}, "gridElements") if (guid := duplicates.guid_in(r))}
         mismatched = []
         for r, gid in created:
-            got = now.get(gid)
-            if not got or abs(got["start"].get("x", 1e9) - r["start"]["x"]) > 1e-4 or \
-                    abs(got["start"].get("y", 1e9) - r["start"]["y"]) > 1e-4:
-                mismatched.append({"label": r["label"], "guid": gid, "read_back": got and got["start"]})
+            got = now.get(gid.lower())
+            if not isinstance(got, dict) or not duplicates.finite(got.get("x"), got.get("y")) or any(
+                    abs(got[k] - r["start"][k]) > 1e-4 for k in "xy"):
+                mismatched.append({"label": r["label"], "guid": gid, "read_back": got})
         return with_preview_result({
             "attempted": len(data), "created": [{"label": r["label"], "guid": gid} for r, gid in created],
             "write_failed": failed, "read_back_mismatch": mismatched,
@@ -674,17 +722,23 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
     def preview_create_grids(port: int, x_spacings_m: list[float], y_spacings_m: list[float], origin_x_m: float = 0.0,
                              origin_y_m: float = 0.0, extension_m: float = 2.0, x_labels: list[str] | None = None,
                              y_labels: list[str] | None = None, story: str | None = None,
-                             label_parameter: str | None = None) -> dict:
+                             label_parameter: str | None = None,
+                             approved_duplicates: list[str] | None = None) -> dict:
         """Preview an orthogonal grid from bay spacings (metres) and an origin: one vertical line per x position and
         one horizontal line per y position, extended by extension_m. Default labels: 1, 2, 3 ... for vertical lines
         from left to right; A, B, C ... for horizontal lines from bottom to top, without I and O (after Z: AA, AB).
-        x_labels / y_labels are used exactly as given. Each plan line shows its label. Nothing changes."""
+        x_labels / y_labels are used exactly as given. Each plan line shows its label. Nothing changes.
+        story: without it, the story Archicad shows now. Lines where the story already has the same line are listed in
+        duplicates and not created. approved_duplicates: approval_id of each duplicate the user, after seeing that list,
+        asked to create anyway; never fill it in for the user."""
         return preview_create_grids_impl(gateway_provider(), port, x_spacings_m, y_spacings_m, origin_x_m,
-                                         origin_y_m, extension_m, x_labels, y_labels, story, label_parameter)
+                                         origin_y_m, extension_m, x_labels, y_labels, story, label_parameter,
+                                         approved_duplicates)
 
     def apply_create_grids(port: int, plan_token: str) -> dict:
         """Apply the preview from preview_create_grids using its single-use plan_token and the same port.
-        Call only after the user confirmed that preview. Reads the grid elements back."""
+        Call only after the user confirmed that preview. Reads the grid elements back. Refuses if other lines are at the planned
+        places by then or, for a preview without a story, if Archicad shows another story."""
         return apply_create_grids_impl(gateway_provider(), port, plan_token)
 
     return add_tools(server, [

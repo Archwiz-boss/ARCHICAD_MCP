@@ -346,8 +346,7 @@ def data_writes(run):
 
 
 ADDING = {name: (name, CASES[name]) for name in (
-    "apply_create_columns", "apply_create_beams", "apply_create_grids", "apply_facade_panels",
-    "apply_wall_thickness_dimensions")}
+    "apply_create_columns", "apply_create_beams", "apply_wall_thickness_dimensions")}
 ADDING |= {"batch relative move": ("apply_command_batch", moving_batch),
            "batch create": ("apply_command_batch", creating_batch)}
 
@@ -367,6 +366,24 @@ def test_a_new_preview_after_the_write_can_do_it_once_more(name, monkeypatch):
     assert once and data_writes(run) == once * 2
     if name == "batch relative move":
         assert run.gw.elements[g(70)]["details"]["origin"]["x"] == 2
+
+
+@pytest.mark.parametrize("tool", ["apply_create_grids", "apply_facade_panels"])
+def test_cancelling_works_together_with_the_check_for_duplicates(tool, monkeypatch):
+    """The cancelled preview is refused as cancelled. A new one finds what was built, and builds it again only when the
+    user names every duplicate."""
+    run = Run(tool, monkeypatch)
+    same = preview_again(run)
+    assert apply(run, run.token)["success"] is True
+    once = data_writes(run)
+    refused(run, same, WRITTEN)
+    again = call(run.gw, tool.replace("apply_", "preview_", 1), {"port": 1} | run.case.args)
+    assert again["plan_token"] is None and again["to_create"] == 0
+    assert again["not_created"] == len(again["duplicates"]) == len(run.case.planned(run.preview))
+    assert once and data_writes(run) == once
+    approved = preview_again(run, approved_duplicates=[row["approval_id"] for row in again["duplicates"]])
+    assert apply(run, approved)["success"] is True
+    assert data_writes(run) == once * 2
 
 
 def test_previews_of_different_columns_are_both_applied(monkeypatch):
