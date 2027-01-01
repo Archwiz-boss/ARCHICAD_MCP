@@ -1,12 +1,15 @@
 """Write cases: fixed fixture values, hand-computed expectations and the exact requests an approval allows.
 
 Every expected number follows from the fixture dimensions in OPERATING.md and the formula in `oracle`. Nothing here is
-taken from the output of the tool under test. `state` reads the model directly, before and after the write."""
+taken from the output of the tool under test, except the requests the height ratio drawings may send: some fifty lines and
+texts, worked out here without Archicad and approved as they are; what is expected of them is computed by hand. `state` reads the model directly, before and after the write."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Callable
+
+from archicad_study_mcp.tools.height_ratio_drawings import build_drawings
 
 from .reader import MissingFixture, Reader
 from .safety import Approval
@@ -450,6 +453,50 @@ def prepare_table(read: Reader) -> Plan:
               "style": {"anchor": "LeftBottom", "angle": 0.0}} for text, x, y in texts]),
              any_window=True)],
         lambda p: True)
+
+
+# -- height ratio drawings -------------------------------------------------
+
+HEIGHT = {"name": "MCP-LIVE-HEIGHT", "reference_id": "LIVE-H1",
+          "site": {"points": [[0, 0], [20, 0], [20, 30], [0, 30]]},
+          "roads": [{"name": "S", "points": [[-10, -8], [30, -8], [30, 0], [-10, 0]], "legal_width": 8}],
+          "parts": [{"name": "A", "points": [[5, 4], [15, 4], [15, 14], [5, 14]], "height_m": 36}],
+          "volume_control": True, "method_15": "none", "roads_confirmed": True}
+HEIGHT_TEXTS = ("3.6 允許 43.20 差額 7.20", "60.00", "80.00", "A H 36.00", "D 4.00", "Sw 8.00")
+
+
+def prepare_height_drawings(read: Reader) -> Plan:
+    def state():
+        found = [d for d in read.databases()
+                 if d.get("name") == HEIGHT["name"] or d.get("referenceId") == HEIGHT["reference_id"]]
+        spans, texts = [], []
+        for sheet in found:
+            db = sheet["databaseId"]["guid"]
+            for _, row in read.elements("Line", ["details"], db):
+                a, b = row["details"]["begCoordinate"], row["details"]["endCoordinate"]
+                spans.append((abs(a["x"] - b["x"]), abs(a["y"] - b["y"])))
+            texts += [row["details"]["text"] for _, row in read.elements("Text", ["details"], db)]
+
+        def count(dx, dy):
+            return sum(abs(x - dx) < 0.001 and abs(y - dy) < 0.001 for x, y in spans)
+        return {"worksheets": len(found), "slope": count(13.8, 49.68), "walls": count(0, 36), "margin": count(0, 7.2),
+                "texts": sorted({t for t in texts if t in HEIGHT_TEXTS})}
+
+    drawn = build_drawings(None, None, {k: v for k, v in HEIGHT.items() if k not in ("name", "reference_id")},
+                           200.0, 2.5, 1500)["drawn"]
+
+    def in_new_sheet(key, items):
+        return lambda answers: {"databaseId": {"guid": answers[0]["databases"][0]["databaseId"]["guid"]}, key: items}
+
+    return Plan(
+        dict(HEIGHT), state,
+        [Approval("CreateWorksheets", {"worksheetsData": [{"name": HEIGHT["name"], "referenceId": HEIGHT["reference_id"]}]}),
+         Approval("CreateLineElements", in_new_sheet("linesData", [
+             {"begCoordinate": line["start"], "endCoordinate": line["end"]} for line in drawn["lines"]]), any_window=True),
+         Approval("CreateTexts", in_new_sheet("textsData", [
+             {"coordinate": {"x": t["x"], "y": t["y"], "z": 0.0}, "text": t["text"], "height": 2.5,
+              "style": {"anchor": t["anchor"], "angle": 0.0}} for t in drawn["texts"]]), any_window=True)],
+        lambda p: p["sections"][0]["road"] == "S")
 
 
 # -- place views -----------------------------------------------------------
@@ -969,6 +1016,21 @@ WRITE_CASES = (
              {"text": text, "x": x, "y": y, "anchor": "LeftBottom", "angle": 0.0}
              for text, x, y in (("1", 0.1, -0.9), ("A", 0.1, -0.4), ("B", 1.1, -0.4))]}},
         prepare_table, tolerance=0.000001, stale=True),
+    WriteCase(
+        "apply_height_ratio_drawings", "新工作圖 MCP-LIVE-HEIGHT（一條 8 m 道路、一棟 36 m 建築）",
+        "沒有名稱 MCP-LIVE-HEIGHT 或 ID LIVE-H1 的視圖；線與文字工具的預設圖層在新工作圖中看得到。基地、道路、建築都用座標，"
+        "不需要模型元件。",
+        dict(HEIGHT),
+        "退縮 D = 4：3.6 × (8 + 4) = 43.2，差額 7.2。圖高 43.2 × 1.15 = 49.68，斜線水平長 49.68 ÷ 3.6 = 13.8。"
+        "量體左右兩道牆各高 36。陰影深 36 ÷ 3.6 − 4 = 6，As = 10 × 6 = 60，上限 20 × 8 ÷ 2 = 80。"
+        "讀回用 GetDatabases 找工作圖，再讀其中的線與文字。把工作圖比例設成 1:200，目視文字有沒有互相壓到。",
+        "按兩次復原退掉線與文字。空的工作圖 MCP-LIVE-HEIGHT 會留下，要手動刪除。",
+        {"preview": {"name_conflicts": [], "layer": None, "simplified": None,
+                     "review": {"worst_points": [{"D": 4.0, "art164": {"allowed": 43.2, "margin": 7.2}}],
+                                "shadow": [{"As": 60.0, "limit": 80.0, "margin": 20.0}]}},
+         "before": {"worksheets": 0, "slope": 0, "walls": 0, "margin": 0, "texts": []},
+         "after": {"worksheets": 1, "slope": 1, "walls": 2, "margin": 1, "texts": sorted(HEIGHT_TEXTS)}},
+        prepare_height_drawings, tolerance=0.000001, stale=True),
     WriteCase(
         "apply_place_views", "視圖 MCP-LIVE-PLAN 放到圖紙 MCP-LIVE-LAYOUT",
         "圖紙 MCP-LIVE-LAYOUT 是空的（沒有任何圖面）；視圖 MCP-LIVE-PLAN 存在。",
