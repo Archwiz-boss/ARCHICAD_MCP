@@ -24,6 +24,8 @@ NO_PARTS = ()
 
 
 def check(site, roads, parts=(PART,), gw=None, port=None, **kw):
+    # Confirm the measured-width choice so these cases exercise the drawing and the calculations.
+    roads = [{"width_basis": "least"} | road for road in roads]
     kw = {"volume_control": True, "method_15": "both", "ratio": 1.5, "roads_confirmed": True} | kw
     return tool.check_height_ratio_impl(gw, port, site if isinstance(site, dict) else {"points": site}, list(roads),
                                         list(parts), **kw)

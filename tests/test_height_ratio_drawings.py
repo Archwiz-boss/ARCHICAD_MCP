@@ -181,7 +181,7 @@ def test_nine_metre_strip_is_drawn_for_a_road_under_7_m():
 
 
 def test_width_from_the_fill_is_marked_and_its_far_side_is_the_opposite_line():
-    d = drawn(ONE | {"roads": [{"name": "S", "points": [[-10, 0], [-10, -8], [30, -12], [30, 0]]}]})
+    d = drawn(ONE | {"roads": [{"name": "S", "points": [[-10, 0], [-10, -8], [30, -12], [30, 0]], "width_basis": "least"}]})
     assert has(on_plan(d, "opposite"), (-10, -8), (30, -12)) or any(
         math.isclose(at(line, 10), -10, abs_tol=0.01) for line in on_plan(d, "opposite"))
     assert any("圖形估算" in t["text"] for t in d["drawn"]["texts"])
@@ -189,7 +189,7 @@ def test_width_from_the_fill_is_marked_and_its_far_side_is_the_opposite_line():
 
 def test_a_rule_that_is_worst_elsewhere_is_named_on_the_section():
     # the far side comes nearer to the east: the ratio rule is worst there, 第 164 條 at the lowest D
-    roads = [{"name": "S", "frontage": [[0, 0], [20, 0]], "opposite": [[0, -12], [20, -8]]}]
+    roads = [{"name": "S", "frontage": [[0, 0], [20, 0]], "opposite": [[0, -12], [20, -8]], "width_basis": "least"}]
     parts = [{"name": "A", "points": [[2, 3], [18, 3.5], [18, 12], [2, 12]], "height_m": 20}]
     d = drawn(ONE | {"roads": roads, "parts": parts, "method_15": "opposite_ratio"})
     assert [p["rules"] for p in d["points"]] == [["art164"], ["opposite_ratio"]]
@@ -241,6 +241,21 @@ def test_no_token_while_something_is_open(change, status):
     assert p["status"] == status and p["plan_token"] is None and model.writes == []
     assert p["questions" if status != "checked" else "nothing_to_check"] == \
         check.check_height_ratio_impl(None, None, **review)["questions" if status != "checked" else "nothing_to_check"]
+
+
+def test_a_road_of_uneven_width_is_asked_about_before_it_is_drawn():
+    # 8 m wide at x = -10 and 12 m at x = 30: along the site (0 to 20) 9 m at least, 10 m on average
+    road = {"name": "S", "points": [[-10, 0], [-10, -8], [30, -12], [30, 0]]}
+    model, review = FakeArchicad(), ONE | {"roads": [road]}
+    asked = check.check_height_ratio_impl(None, None, **review)
+    assert asked["status"] == "needs_input" and asked["questions"]
+    p = preview(model, review)
+    assert {k: p[k] for k in asked} == asked and p["plan_token"] is None and model.writes == []
+    for basis, width in (("least", 9.0), ("mean", 10.0)):
+        p = preview(model, review | {"roads": [road | {"width_basis": basis}]})
+        assert p["plan_token"] and p["review"]["roads"][0]["width"] == width
+        assert f"Sw {width:.2f}（圖形估算）" in p["texts_on_drawing"]         # the section
+        assert f"S Sw {width:.2f}（圖形估算）" in p["texts_on_drawing"]       # the plan
 
 
 def test_a_refused_check_gives_no_preview():
