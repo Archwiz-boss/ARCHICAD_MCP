@@ -710,3 +710,103 @@ def test_the_live_case_reads_the_worksheet_while_another_window_is_in_front(monk
     assert tool.apply_height_ratio_drawings_impl(model, 1, p["plan_token"])["success"]
     assert plan.state() | {"texts": None} == {"worksheets": 1, "slope": 1, "walls": 2, "margin": 1, "fills": [60.0],
                                               "texts": None}
+
+
+def test_the_drawing_measures_no_road_of_its_own(monkeypatch):
+    # one calculation: the drawing takes the geometry of the check instead of working it out again from its answer
+    calls = {"survey_roads": 0, "road_region": []}
+    survey, region = core.survey_roads, core.road_region
+    monkeypatch.setattr(core, "survey_roads", lambda *a, **k: calls.__setitem__("survey_roads", calls["survey_roads"] + 1) or survey(*a, **k))
+    monkeypatch.setattr(core, "road_region", lambda road, *a, **k: calls["road_region"].append(road.name) or region(road, *a, **k))
+    drawn(TWO)
+    assert calls == {"survey_roads": 1, "road_region": ["S", "W"]}
+
+
+def test_a_road_at_the_edge_of_the_tolerance_is_drawn_when_it_was_checked():
+    road = {"name": "S", "points": rect(-10, -8, 30, -0.29999), "width_basis": "least"}
+    case = moved(ONE | {"roads": [road]}, 0.1, 300000, 2600000)
+    assert check.check_height_ratio_impl(None, None, **case)["art164"]["shadow"][0]["As"] == 60
+    d = drawn(case)
+    assert math.isclose(sum(map(tool.fill_area, d["drawn"]["fills"])), 60, abs_tol=1e-3)
+
+
+@pytest.mark.parametrize("angle, dx, dy", [(0, 0, 0), (0.7, 300000, 2600000)])
+def test_the_fill_of_a_long_building_has_the_area_of_the_check(angle, dx, dy):
+    # 1000 x (36 / 3.6 - 4.000043) = 5999.957
+    case = moved(ONE | {"site": {"points": rect(0, 0, 1200, 30)},
+                        "roads": [{"name": "S", "points": rect(-10, -8, 1210, 0), "legal_width": 8}],
+                        "parts": [{"name": "A", "points": rect(100, 4.000043, 1100, 14), "height_m": 36}]}, angle, dx, dy)
+    d = drawn(case)
+    assert math.isclose(sum(map(tool.fill_area, d["drawn"]["fills"])), 5999.957, abs_tol=0.005)
+    assert math.isclose(d["result"]["art164"]["shadow"][0]["As"], 5999.957, abs_tol=0.005)
+
+
+def beside(*points, height=25, **more):
+    return ONE | {"parts": [ONE["parts"][0], {"name": "B", "points": [*points], "height_m": height}]} | more
+
+
+@pytest.mark.parametrize("angle, dx, dy", [(0, 0, 0), (0.7, 300000, 2600000), (2.3, -5000, 40)])
+@pytest.mark.parametrize("east, cut", [(4.9995, False), (4.99999, False), (5, False), (5.00001, True), (5.0005, True)])
+def test_only_what_the_section_meets_is_drawn(east, cut, angle, dx, dy):
+    # the section runs along x = 5, the west wall of A, which has the worst point; B ends short of it, on it or past it
+    d = drawn(moved(beside(*rect(3, 16, east, 22)), angle, dx, dy))
+    building = in_section(d, "building", "S")
+    assert has(building, (4, 36), (14, 36))                   # its own wall counts as cut
+    assert has(building, (16, 25), (22, 25)) is cut
+    assert sum(t["text"] == "B H 25.00" for t in d["drawn"]["texts"]) == (2 if cut else 1)   # the plan names it too
+
+
+def test_a_part_with_a_wall_on_the_section_is_cut_where_it_lies_across():
+    # B runs along x = 5 from y = 16 to 19 and lies across it from there to 22
+    d = drawn(beside([3, 16], [5, 16], [5, 19], [7, 19], [7, 22], [3, 22]))
+    building = in_section(d, "building", "S")
+    assert has(building, (19, 25), (22, 25)) and not has(building, (16, 25), (22, 25))
+
+
+@pytest.mark.parametrize("make", [sheet, table])
+@pytest.mark.parametrize("listed", [
+    [], [{"type": "Section", "databaseId": {"guid": g(600)}, "name": "Height", "referenceId": "HR-01"}],
+    [{"type": "Worksheet", "databaseId": {"guid": g(777)}, "name": "Old", "referenceId": "OLD"}],
+    [{"type": "Worksheet", "databaseId": {"guid": g(777)}, "name": "Height", "referenceId": "OLD"}],
+    [{"type": "Worksheet", "databaseId": {"guid": g(777)}, "name": "Old", "referenceId": "HR-01"}],
+    [{"type": "Worksheet", "databaseId": {"guid": g(777)}}]])
+def test_a_worksheet_that_cannot_be_found_again_is_not_drawn_into(monkeypatch, make, listed):
+    # GetDatabases leaves out a kind it could not list, so that an old worksheet looks new
+    model = project()
+    apply = make(model)
+    made = []
+    answering(monkeypatch, model, "CreateWorksheets", lambda reply: made.append(1) or {"databases": [{"databaseId": {"guid": g(777)}}]})
+    answering(monkeypatch, model, "GetDatabases", lambda reply: {"databases": listed if made else []})
+    with pytest.raises(ArchicadDataError, match="'Height'.*may exist.*[Nn]othing was drawn") as refused:
+        apply()
+    assert made and model.writes == [] and "Confirmed as written: 0" in str(refused.value)
+
+
+@pytest.mark.parametrize("make", [sheet, table])
+def test_a_list_that_fails_after_the_worksheet_says_that_it_may_exist(monkeypatch, make):
+    model = project()
+    apply = make(model)
+    made = []
+    answering(monkeypatch, model, "CreateWorksheets", lambda reply: made.append(1))
+
+    def failing(reply):
+        if made:
+            raise ArchicadDataError("no list")
+    answering(monkeypatch, model, "GetDatabases", failing)
+    with pytest.raises(ArchicadDataError, match="'Height'.*may exist.*[Nn]othing was drawn"):
+        apply()
+    assert model.writes == []
+
+
+def test_the_fills_do_not_write_their_own_area():
+    model = project()
+    out = sheet(model)()
+    assert out["success"]
+    sent, = [w["CreateHatches"]["hatchesData"] for w in model.writes if "CreateHatches" in w]
+    assert sent and all(fill["showArea"] is False for fill in sent)
+
+
+def test_the_preview_says_how_much_of_the_road_is_drawn():
+    assert "有法定路寬：只畫計入 L×Sw 的那一塊" in preview(project())["road_outline"]
+    d = drawn(ONE | {"roads": [{"name": "S", "points": rect(-10, -8, 30, 0), "width_basis": "least"}]})
+    assert has(on_plan(d, "road"), (-10, 0), (-10, -8)) and d["result"]["roads"][0]["L"] == 20

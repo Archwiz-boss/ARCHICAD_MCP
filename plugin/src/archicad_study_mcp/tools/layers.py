@@ -364,7 +364,9 @@ def _misplaced_texts(gw, port, cells: list[dict], answers: list, style: dict) ->
 
 
 def _new_worksheet(run, gw, port, name: str, reference_id: str) -> tuple[str, dict]:
-    """Create the worksheet. Archicad's answer is only taken when it names a database that was not there before."""
+    """Create the worksheet. Archicad's answer is only taken when it names a database that was not there before and that is
+    listed afterwards with this very name and ID. The list before is not enough: when Archicad cannot list one kind of
+    database, GetDatabases leaves that kind out without a word, and an old worksheet then looks new."""
     before = {str((d.get("databaseId") or {}).get("guid")).lower(): d.get("name")
               for d in gw.tapir(port, "GetDatabases", {}).get("databases") or []}
     run.sending(1)
@@ -372,13 +374,28 @@ def _new_worksheet(run, gw, port, name: str, reference_id: str) -> tuple[str, di
             .get("databases") or [{}])[0]
     db = (made.get("databaseId") or {}).get("guid")
     known = bool(db) and db.lower() in before
-    run.answered(None if known else db)
     if known:
+        run.answered(None)
         raise ac.ArchicadDataError(
             f"Archicad answered with {before[db.lower()]!r}, which was in the project before, instead of a new worksheet. "
             f"Nothing was drawn. Look whether an empty worksheet {name!r} was created, and delete it by hand if so.")
     if not db:
+        run.answered(None)
         raise ac.ArchicadDataError(f"Worksheet not created: {ac.error_text(made)}.")
+    try:
+        found = next((d for d in gw.tapir(port, "GetDatabases", {}).get("databases") or []
+                      if str((d.get("databaseId") or {}).get("guid")).lower() == db.lower()), None)
+        why = ("it is not in the list of databases" if found is None else
+               f"that database is {found.get('name')!r} with ID {found.get('referenceId')!r}")
+    except Exception as error:
+        found, why = None, f"the list of databases could not be read ({type(error).__name__}: {error})"
+    if found is None or (found.get("name"), found.get("referenceId")) != (name, reference_id):
+        run.answered(None)
+        raise ac.ArchicadDataError(
+            f"The new worksheet {name!r} (ID {reference_id!r}) could not be confirmed: {why}. The worksheet may exist. "
+            "Nothing was drawn. Ask the user to look for it in Archicad, and to delete it by hand if it is empty and not "
+            "wanted.")
+    run.answered(db)
     return db, made
 
 

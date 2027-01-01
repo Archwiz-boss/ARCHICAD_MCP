@@ -241,7 +241,9 @@ def check_height_ratio_impl(gw: ArchicadGateway | None, port: int | None, site: 
                             roads_confirmed: bool = False, centre_depth_m: float = 10.0,
                             centre_band_scope: str = "any", road_order: list[str] | None = None,
                             length_basis: str = "extended", gap_m: float = core.GAP_M,
-                            chamfer_max_m: float = core.CHAMFER_MAX_M, arc_sagitta_m: float = core.SAGITTA_M) -> dict:
+                            chamfer_max_m: float = core.CHAMFER_MAX_M, arc_sagitta_m: float = core.SAGITTA_M,
+                            geometry: dict | None = None) -> dict:
+    """geometry: see core.review; "origin" is added. It is not an argument of the tool and changes nothing in the answer."""
     if not roads:
         raise core.HeightRatioError("Give at least one road: a fill drawn over each front road, or its boundary line "
                                     "and width.")
@@ -289,7 +291,7 @@ def check_height_ratio_impl(gw: ArchicadGateway | None, port: int | None, site: 
     else:
         out = core.review(local(site_rings), specs, rows, volume_control=volume_control, method_15=method_15,
                           ratio=ratio, centre_depth=centre_depth_m, scope=centre_band_scope, ask_width_choice=True,
-                          **common)
+                          geometry=geometry, **common)
     if width_question := _width_question(out["roads"]):
         questions.append(width_question)
     if questions or awaiting_confirmation:
@@ -309,6 +311,8 @@ def check_height_ratio_impl(gw: ArchicadGateway | None, port: int | None, site: 
                                      "tool's own values, not from the code."}
     out["read_from_archicad"] = reader.read
     out["model_changed"] = False
+    if geometry is not None:
+        geometry["origin"] = (ox, oy)
     return _tidy(out)
 
 

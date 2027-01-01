@@ -1061,10 +1061,11 @@ def road_region(road: Road, site: list[Ring], sagitta: float = SAGITTA_M) -> tup
     return pieces, [], "a strip of the adopted width along the site-side line"
 
 
-def shadow(road: Road, casters: list[tuple[list[Ring], float]], reach: float, world: Callable, site: list[Ring],
-           sagitta: float = SAGITTA_M) -> dict:
-    """Shadow area on one road. casters: (rings, height) of every part, or piece of a part, that casts on it."""
-    region, without, source = road_region(road, site, sagitta)
+def shadow(road: Road, casters: list[tuple[list[Ring], float]], reach: float, world: Callable,
+           counted: tuple[list[list[Ring]], list[list[Ring]], str]) -> dict:
+    """Shadow area on one road. casters: (rings, height) of every part, or piece of a part, that casts on it. counted: the
+    road_region of this road."""
+    region, without, source = counted
     lines = [extend(line, reach) for line in road.lines]
     directions: list[tuple] = []
     for n in (n for line in road.normals for n in line):
@@ -1140,8 +1141,12 @@ def review(site: list[Ring], road_specs: list[dict], parts: list[dict], *, volum
            ratio: float | None = None, centre_depth: float = 10.0, max_depth: float = 30.0, factor: float = 2.0,
            scope: str = "any", road_order: list[str] | None = None, gap: float = GAP_M,
            chamfer_max: float = CHAMFER_MAX_M, length_basis: str = "extended", sagitta: float = SAGITTA_M,
-           world: Callable = lambda p: [p[0], p[1]], roads_only: bool = False, ask_width_choice: bool = False) -> dict:
-    """parts: [{"name", "rings", "height"}]. Returns plain data; nothing in it is a ruling on the code."""
+           world: Callable = lambda p: [p[0], p[1]], roads_only: bool = False, ask_width_choice: bool = False,
+           geometry: dict | None = None) -> dict:
+    """parts: [{"name", "rings", "height"}]. Returns plain data; nothing in it is a ruling on the code.
+
+    geometry is for the drawing tool only: a dict that is filled with what this calculation was made with, near the origin
+    and before world() rounds it: "review" (the same data as returned), "site", "parts" and "regions" (road_region by road)."""
     if method_15 not in ("article14", "opposite_ratio", "both", "none"):
         raise HeightRatioError("method_15 is one of: article14, opposite_ratio, both, none.")
     use_ratio = method_15 in ("opposite_ratio", "both")
@@ -1150,17 +1155,21 @@ def review(site: list[Ring], road_specs: list[dict], parts: list[dict], *, volum
     site = _oriented(site)
     roads = survey_roads(site, road_specs, gap, chamfer_max, length_basis, world)
     ranked, warnings = rank_roads(roads, road_order)
-    out: dict = {"roads": [_out(r.info, world) | {"excluded": r.excluded, "L": r.length,
+    out: dict = {"roads": [r.info | {"excluded": r.excluded, "L": r.length,
                                                   "rank": ranked.index(r) + 1 if r in ranked else None}
                            for r in roads],
                  "ranking": [r.name for r in ranked], "warnings": warnings, "length_basis": length_basis}
     if roads_only or (ask_width_choice and any("width_choices" in r.info for r in roads)):
-        return out
+        return _out(out, world)
+
+    def here(p: Point) -> Point:                  # points stay as calculated; world() is applied once, to the whole answer
+        return p[0], p[1]
+    regions = {r.name: road_region(r, site, sagitta) for r in roads if r in ranked or geometry is not None}
     z = zoning(site, ranked, centre_depth, factor, max_depth, scope, sagitta)
     shapes = zone_shapes(z)
     out["site_area"] = sum(s.area for s in shapes.values())
     out["zones"] = [{"road": ranked[rank].name, "rank": rank + 1, "kind": kind, "area": shape.area,
-                     "polygons": _polygons(shape, world)} for (rank, kind), shape in sorted(shapes.items())]
+                     "polygons": _polygons(shape, here)} for (rank, kind), shape in sorted(shapes.items())]
     left = shapes.get((0, "left_in_centre_bands"))
     if left:
         out["differs_from_knowledge_base"] = {
@@ -1184,7 +1193,7 @@ def review(site: list[Ring], road_specs: list[dict], parts: list[dict], *, volum
         for key, shape in sorted((k, s) for k, s in pieces.items() if k != "outside"):
             rank, kind = key
             road = ranked[rank]
-            points = check_points(z, rank, shape.rings, height, ratio if use_ratio else None, world)
+            points = check_points(z, rank, shape.rings, height, ratio if use_ratio else None, here)
             every += points
             by_zone[rank].append((shape.rings, height))
             piece = {"road": road.name, "zone": kind, "area": shape.area, "points": points,
@@ -1218,8 +1227,8 @@ def review(site: list[Ring], road_specs: list[dict], parts: list[dict], *, volum
                    "volume-controlled districts (第 160 條). The figures are given for reference.",
         "formula": "H <= 3.6 (Sw + D); As <= L x Sw / 2",
         "slope_within_limit": every_one(r["art164"]["within_limit"] for r in part_rows if "art164" in r),
-        "shadow": [shadow(ranked[n], by_zone[n], z.reach, world, site, sagitta) for n in range(len(ranked))],
-        "shadow_whole_building": [shadow(ranked[n], whole, z.reach, world, site, sagitta) for n in range(len(ranked))]
+        "shadow": [shadow(ranked[n], by_zone[n], z.reach, here, regions[ranked[n].name]) for n in range(len(ranked))],
+        "shadow_whole_building": [shadow(ranked[n], whole, z.reach, here, regions[ranked[n].name]) for n in range(len(ranked))]
         if len(ranked) > 1 else None,
         "shadow_basis": "Each road takes the shadow of the building parts in its own 第 16 條 zone. "
                         "shadow_whole_building casts every part on every road, which is stricter; the code does not "
@@ -1248,4 +1257,6 @@ def review(site: list[Ring], road_specs: list[dict], parts: list[dict], *, volum
     out["not_checked"] = NOT_CHECKED
     out["note"] = ("For the architect's judgement only; not a ruling on the code. Widths, heights, ground level and "
                    "which roads count are the user's figures or estimates from the shapes as marked.")
-    return out
+    if geometry is not None:
+        geometry |= {"review": out, "site": site, "parts": parts, "regions": regions}
+    return _out(out, world)
