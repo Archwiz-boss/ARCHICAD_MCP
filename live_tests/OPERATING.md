@@ -89,6 +89,7 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 | `apply_curtain_panel_pattern` | 復原一次 | 無 |
 | `apply_place_views` | 復原一次 | 無；畫面可能停在圖紙 |
 | `apply_table_worksheet` | 復原兩次（線、文字） | 空的工作圖 `MCP-LIVE-TABLE`，手動刪除 |
+| `apply_height_ratio_drawings` | 復原三次（文字、線、填充） | 空的工作圖 `MCP-LIVE-HEIGHT`，手動刪除 |
 | `apply_layer_visibility` | 不在復原清單；到圖層設定把 `MCP-LIVE-HIDE` 改回顯示 | 不改回就維持隱藏 |
 | `apply_green_material_replacement` | 復原一次（步驟名稱 `Replace green material certificates`） | 無 |
 | `apply_green_material_write`、`apply_beam_slab_alignment` 的三個案例、`apply_command_batch`、`apply_finish_code_remap`、`apply_finish_code_remap_joined`、`apply_zone_numbering`、`apply_text_edits`、`apply_zone_heights`、`apply_zone_numbering_property`、`apply_text_edits_all_stories` | 各復原一次 | 無 |
@@ -250,7 +251,7 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 
 七個自訂屬性（`Area A`、`Area B`、`Finish`、`Wall Finish`、`GreenMaterial_Certified`、`GreenMaterial_Mat1_CertNo`、`GreenMaterial_Mat1_ValidUntil`）要對元件使用的分類開放，沒開放的話元件上填不了值。現有模型開放給「Archicad 類別」分類系統的所有項目。
 
-沒有名稱 `MCP-LIVE-TABLE` 或 ID `LIVE-T1` 的視圖或工作圖。
+沒有名稱 `MCP-LIVE-TABLE`、`MCP-LIVE-HEIGHT` 或 ID `LIVE-T1`、`LIVE-H1` 的視圖或工作圖。
 
 ### 圖紙與工作圖上的文字
 
@@ -304,7 +305,7 @@ Archicad 28 的純文字沒有 Element ID，腳本用內容辨識：`MCP-LIVE-01
 
 1. 帷幕牆 8 片面板的外觀是否都換成類別 2，框沒有移位。
 2. 剖面設定：`MCP-LIVE-S01` 深度 1.2、垂直範圍 8.5 到 12.5，平面上的剖面線在牆的南側。
-3. 工作圖 `MCP-LIVE-TABLE`：格線閉合、三個文字在格子內。
+3. 工作圖 `MCP-LIVE-TABLE`：格線閉合、三個文字在格子內。工作圖 `MCP-LIVE-HEIGHT`：比例設成 1:200 後，平面、表格、剖面各自分開，文字沒有互相壓到。
 4. 圖紙 `MCP-LIVE-LAYOUT`：圖面左下角離原點 (20 mm, 20 mm)。
 5. 立面板在 `MCP-LIVE-FW` 的南側，離參考線 0.2。
 6. 圖紙 `LIVE-11`、`LIVE-12` 與工作圖 `LIVE-N1`：改過的文字字型、字高、筆與對齊和原本相同；`MCP-LIVE-WRAP-1` 往右 10 mm、換行寬度不變。套用時最前面一直是平面圖。

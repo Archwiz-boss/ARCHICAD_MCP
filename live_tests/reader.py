@@ -19,14 +19,17 @@ class Reader:
 
     # -- elements ---------------------------------------------------------
 
-    def details(self, guids, fields) -> list[dict]:
+    def details(self, guids, fields, elsewhere=False) -> list[dict]:
+        """elsewhere: the elements are in a database that need not be the one in front."""
         out = []
         for start in range(0, len(guids), 100):
             part = guids[start:start + 100]
             result = self.tapir("GetDetailsOfElements",
-                                {"elements": [{"elementId": {"guid": g}} for g in part], "fields": fields})
+                                {"elements": [{"elementId": {"guid": g}} for g in part], "fields": fields}
+                                | ({"readFromOtherDatabases": True} if elsewhere else {}))
             rows = result["detailsOfElements"]
-            if result.get("cancelled") or len(rows) != len(part) or any("error" in row for row in rows):
+            if result.get("cancelled") or len(rows) != len(part) or any(
+                    "error" in row or row.get("fromOtherDatabase") for row in rows):
                 raise ValueError("detail not available")
             out.extend(rows)
         return out
@@ -42,7 +45,7 @@ class Reader:
         if result.get("cancelled"):
             raise ValueError("incomplete enumeration")
         guids = [item["elementId"]["guid"] for item in result["elements"]]
-        return list(zip(guids, self.details(guids, list(fields)), strict=True))
+        return list(zip(guids, self.details(guids, list(fields), elsewhere=database is not None), strict=True))
 
     def named(self, kind, element_id):
         return [(guid, row) for guid, row in self.elements(kind) if row.get("id") == element_id]

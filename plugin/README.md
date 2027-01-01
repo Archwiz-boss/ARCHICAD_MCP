@@ -1,6 +1,6 @@
 # Archwiz Bridge
 
-Archwiz Bridge provides open-source architectural workflow tools for use with Archicad. The plugin bundles 79 MCP tools and 46 skills for querying models, preparing checks and takeoffs, and making edits. Every write starts with a preview and runs only after you confirm it.
+Archwiz Bridge provides open-source architectural workflow tools for use with Archicad. The plugin bundles 81 MCP tools and 46 skills for querying models, preparing checks and takeoffs, and making edits. Every write starts with a preview and runs only after you confirm it.
 
 ## Requirements and where it runs
 
@@ -27,7 +27,7 @@ See the [privacy notice](https://mcp.archwiz.net/privacy.html) for details.
 
 ## Test coverage
 
-On Archicad 28 for Windows, 27 of 79 tools passed live testing, 8 ran with output values still to be checked, and 44 need retesting. Coverage for Archicad 25, 26, 27 and 29 and for macOS is limited to offline tests. This plugin was trial-installed in Claude Code on Windows without connecting to Archicad. It has not been tried in Cowork or on macOS.
+On Archicad 28 for Windows, 27 of 81 tools passed live testing, 8 ran with output values still to be checked, and 46 need retesting. Coverage for Archicad 25, 26, 27 and 29 and for macOS is limited to offline tests. This plugin was trial-installed in Claude Code on Windows without connecting to Archicad. It has not been tried in Cowork or on macOS.
 
 ## License, attribution and support
 
@@ -39,8 +39,8 @@ For general questions, use [GitHub Issues](https://github.com/Archwiz-boss/ARCHI
 
 ## 繁體中文摘要
 
-Archwiz Bridge 是供 Archicad 使用的開源工作流程外掛，內含 79 支工具與 46 支 Skill，可查詢模型、整理檢討資料、算量及修改專案。所有寫入都先預覽，經你確認才執行。檢討結果由專業者確認，工具不判定法規合規。
+Archwiz Bridge 是供 Archicad 使用的開源工作流程外掛，內含 81 支工具與 46 支 Skill，可查詢模型、整理檢討資料、算量及修改專案。所有寫入都先預覽，經你確認才執行。檢討結果由專業者確認，工具不判定法規合規。
 
 使用前請開啟 Archicad 專案，安裝 Tapir 3.0.0 以上版本（立面板需 3.2.0 以上）、`uv` 與 Python 3.12 至 3.14。外掛不會自動下載 Python。連不上伺服器時，先執行 `uv --version` 確認 `uv` 已安裝。Claude Code 與 Cowork 可啟動本機 MCP 伺服器，一般 Claude 聊天無法使用這些本機工具。首次啟動需要時由 `uv` 從 PyPI 下載鎖定套件。伺服器預設只連本機 Archicad，沒有遙測。代理伺服器、`--host`、DXF 字型快取與資料流向請見 [隱私權說明](https://mcp.archwiz.net/privacy.html)。
 
-Archicad 28（Windows）實機測試有 27 支通過，8 支可以執行但數值未核對，44 支待重測。Archicad 25、26、27、29 與 macOS 只有離線測試。這個外掛已在 Windows 的 Claude Code 離線試裝（未連 Archicad）；Cowork 與 macOS 尚未試裝。
+Archicad 28（Windows）實機測試有 27 支通過，8 支可以執行但數值未核對，46 支待重測。Archicad 25、26、27、29 與 macOS 只有離線測試。這個外掛已在 Windows 的 Claude Code 離線試裝（未連 Archicad）；Cowork 與 macOS 尚未試裝。

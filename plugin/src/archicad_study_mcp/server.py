@@ -9,10 +9,10 @@ from mcp.server.mcpserver import MCPServer
 
 from archicad_study_mcp import __version__
 from archicad_study_mcp.connection import ArchicadGateway, MultiConnGateway
-from archicad_study_mcp.tools import batch, checks, clashes, consistency, design, dxf, edits, egress, greenmaterial, height_ratio, instances, layers, library, official, openings, query, readiness, review, room_dimensions, sheets, stories, structure, takeoff, visual, walls, zones
+from archicad_study_mcp.tools import batch, checks, clashes, consistency, design, dxf, edits, egress, greenmaterial, height_ratio, height_ratio_drawings, instances, layers, library, official, openings, query, readiness, review, room_dimensions, sheets, stories, structure, takeoff, visual, walls, zones
 from archicad_study_mcp.tools.registry import TOOL_POLICY
 
-MODULES = (instances, query, stories, zones, walls, visual, consistency, clashes, openings, takeoff, review, edits, sheets, room_dimensions, checks, readiness, library, structure, greenmaterial, design, egress, layers, dxf, batch, official, height_ratio)
+MODULES = (instances, query, stories, zones, walls, visual, consistency, clashes, openings, takeoff, review, edits, sheets, room_dimensions, checks, readiness, library, structure, greenmaterial, design, egress, layers, dxf, batch, official, height_ratio, height_ratio_drawings)
 
 INSTRUCTIONS = (
     "Archicad workflow tools. Start with list_archicad_instances and pass the chosen port to other tools. "

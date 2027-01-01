@@ -212,30 +212,8 @@ class _Lazy:
         return self._provider().official(port, command, parameters)
 
 
-def check_height_ratio_impl(gw: ArchicadGateway | None, port: int | None, site: dict, roads: list[dict],
-                            parts: list[dict] | None = None,
-                            volume_control: bool | None = None, method_15: str | None = None,
-                            ratio: float | None = None, ground_level_m: float | None = None,
-                            roads_confirmed: bool = False, centre_depth_m: float = 10.0,
-                            centre_band_scope: str = "any", road_order: list[str] | None = None,
-                            length_basis: str = "extended", gap_m: float = core.GAP_M,
-                            chamfer_max_m: float = core.CHAMFER_MAX_M, arc_sagitta_m: float = core.SAGITTA_M) -> dict:
-    if not roads:
-        raise core.HeightRatioError("Give at least one road: a fill drawn over each front road, or its boundary line "
-                                    "and width.")
-    for name, value in (("centre_depth_m", centre_depth_m), ("gap_m", gap_m), ("arc_sagitta_m", arc_sagitta_m)):
-        if not (isinstance(value, (int, float)) and math.isfinite(value) and value > 0):
-            raise core.HeightRatioError(f"{name} must be a positive number of metres.")
-    reader = _Reader(gw, port, arc_sagitta_m)
-    site_rings = reader.area(site, "The site")
-    ox, oy = site_rings[0][0]
-
-    def local(rings: list[list]) -> list[list]:
-        return [[(x - ox, y - oy) for x, y in ring] for ring in rings]
-
-    def world(p) -> list[float]:
-        return [round(p[0] + ox, 4), round(p[1] + oy, 4)]
-
+def _road_specs(reader: _Reader, roads: list[dict], local: Callable) -> list[dict]:
+    """The roads as the calculation takes them, their shapes read and moved near zero."""
     specs = []
     for n, road in enumerate(roads):
         if not isinstance(road, dict) or not road.get("name"):
@@ -253,6 +231,36 @@ def check_height_ratio_impl(gw: ArchicadGateway | None, port: int | None, site: 
             if road.get(key):
                 spec[key] = local(reader.line(road[key], f"{what} {key}"))
         specs.append(spec)
+    return specs
+
+
+def check_height_ratio_impl(gw: ArchicadGateway | None, port: int | None, site: dict, roads: list[dict],
+                            parts: list[dict] | None = None,
+                            volume_control: bool | None = None, method_15: str | None = None,
+                            ratio: float | None = None, ground_level_m: float | None = None,
+                            roads_confirmed: bool = False, centre_depth_m: float = 10.0,
+                            centre_band_scope: str = "any", road_order: list[str] | None = None,
+                            length_basis: str = "extended", gap_m: float = core.GAP_M,
+                            chamfer_max_m: float = core.CHAMFER_MAX_M, arc_sagitta_m: float = core.SAGITTA_M,
+                            geometry: dict | None = None) -> dict:
+    """geometry: see core.review; "origin" is added. It is not an argument of the tool and changes nothing in the answer."""
+    if not roads:
+        raise core.HeightRatioError("Give at least one road: a fill drawn over each front road, or its boundary line "
+                                    "and width.")
+    for name, value in (("centre_depth_m", centre_depth_m), ("gap_m", gap_m), ("arc_sagitta_m", arc_sagitta_m)):
+        if not (isinstance(value, (int, float)) and math.isfinite(value) and value > 0):
+            raise core.HeightRatioError(f"{name} must be a positive number of metres.")
+    reader = _Reader(gw, port, arc_sagitta_m)
+    site_rings = reader.area(site, "The site")
+    ox, oy = site_rings[0][0]
+
+    def local(rings: list[list]) -> list[list]:
+        return [[(x - ox, y - oy) for x, y in ring] for ring in rings]
+
+    def world(p) -> list[float]:
+        return [round(p[0] + ox, 4), round(p[1] + oy, 4)]
+
+    specs = _road_specs(reader, roads, local)
     questions = [QUESTIONS[k] for k, missing in (
         ("volume_control", volume_control is None), ("method_15", method_15 is None),
         ("ratio", method_15 in ("opposite_ratio", "both") and ratio is None),
@@ -283,7 +291,7 @@ def check_height_ratio_impl(gw: ArchicadGateway | None, port: int | None, site: 
     else:
         out = core.review(local(site_rings), specs, rows, volume_control=volume_control, method_15=method_15,
                           ratio=ratio, centre_depth=centre_depth_m, scope=centre_band_scope, ask_width_choice=True,
-                          **common)
+                          geometry=geometry, **common)
     if width_question := _width_question(out["roads"]):
         questions.append(width_question)
     if questions or awaiting_confirmation:
@@ -303,6 +311,8 @@ def check_height_ratio_impl(gw: ArchicadGateway | None, port: int | None, site: 
                                      "tool's own values, not from the code."}
     out["read_from_archicad"] = reader.read
     out["model_changed"] = False
+    if geometry is not None:
+        geometry["origin"] = (ox, oy)
     return _tidy(out)
 
 

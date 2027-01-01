@@ -94,6 +94,7 @@ class FakeArchicad:
         self.project_location = "Fixtures/Test.pln"
         self.teamwork = False
         self.tapir_version = "3.2.0"
+        self.pens: dict[int, tuple] | None = None  # index -> ((red, green, blue), width in mm); None: cannot be read
         self.composites: dict[str, list[tuple[str, float]]] = {}  # composite guid -> (skin type, thickness), outside in
         self.dimension_values: dict[str, float] = {}  # wall guid -> value its dimensions show instead of the real one
         self.unopened: set[str] = set()  # databases Archicad cannot switch to, e.g. a worksheet that was never opened
@@ -476,6 +477,22 @@ class FakeArchicad:
     def _t_CreateLineElements(self, p):
         self.writes.append({"CreateLineElements": p})
         return {"elements": [self._in_db(self._created("Line", d), p) for d in p["linesData"]]}
+
+    def _t_CreateHatches(self, p):
+        """As GetDetailsOfElements reads a fill back: each outline closed by its first point again."""
+        def closed(ring):
+            return ring + ring[:1]
+        self.writes.append({"CreateHatches": p})
+        return {"elements": [self._in_db(self._created("Hatch", d | {
+            "coordinates": closed(d["coordinates"]),
+            "holes": [{"polygonOutline": closed(h["polygonOutline"])} for h in d.get("holes", [])]}), p)
+            for d in p["hatchesData"]]}
+
+    def _t_GetPens(self, p):
+        if self.pens is None:
+            raise RuntimeError("This command requires Archicad 27 or newer.")
+        return {"pens": [{"index": n, "color": dict(zip(("red", "green", "blue"), colour)), "width": width,
+                          "description": ""} for n, (colour, width) in self.pens.items()]}
 
     def _in_db(self, made, p):
         self.elements[made["elementId"]["guid"]]["database"] = (p.get("databaseId") or {}).get("guid")
