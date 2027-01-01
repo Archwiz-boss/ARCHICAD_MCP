@@ -165,22 +165,26 @@ def test_preview_requires_saved_project(tracked_workflow):
 
 
 def test_each_preview_issues_a_fresh_token(tracked_workflow):
+    """Applying one preview cancels the identical one; doing the same again takes a new preview."""
     gw, preview, apply, command, intercept = tracked_workflow
     calls = intercept(lambda run, params: run(params))
     first = preview()["plan_token"]
     second = preview()["plan_token"]
     assert first != second
     assert apply(plan_token_=first)["success"]
+    with pytest.raises(ArchicadDataError, match="identical preview was applied first"):
+        apply(plan_token_=second)
+    assert calls == [command]
     for guid in (g(1), g(2)):
         gw.elements[guid]["props"][g(20)] = "false"
     for guid in [k for k, e in gw.elements.items() if e["type"] == "Drawing"]:
-        del gw.elements[guid]  # the first drawings would block the cells of the second preview
+        del gw.elements[guid]  # the first drawings would block the cells of the next preview
+    third = preview()["plan_token"]
     if command in ("CreateGridElements", "CreateMorphs"):  # what the first apply built would be duplicates now
-        with pytest.raises(ArchicadDataError, match="existing elements .* changed since the preview"):
-            apply(plan_token_=second)
-        assert calls == [command]
+        assert third is None and calls == [command]
         return
-    assert apply(plan_token_=second)["success"]
+    assert third not in (first, second)
+    assert apply(plan_token_=third)["success"]
     assert calls == [command, command]
 
 

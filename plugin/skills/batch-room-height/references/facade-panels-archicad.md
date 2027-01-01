@@ -15,7 +15,7 @@ description: "在一道直牆的一側，以造型（Morph）方塊建立格狀�
 metadata:
   version: "1.3"
   created: "2026-12-21"
-  updated: "2026-12-31"
+  updated: "2027-01-01"
   archicad_versions: [25, 26, 27, 28, 29]
   verification: offline
   related: [curtain-wall-pattern-archicad.md, write-preview-archicad.md]

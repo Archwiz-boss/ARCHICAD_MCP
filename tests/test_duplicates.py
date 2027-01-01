@@ -295,8 +295,8 @@ def test_panels_that_cover_others_in_part_are_a_reminder(gw):
 
 def test_a_panel_added_after_the_preview_stops_the_apply(gw):
     slanted_wall(gw, 0)
-    p, q = panels(gw), panels(gw)
-    assert apply_panels(gw, p)["success"]
+    p, q = panels(gw), panels(gw, bottom_m=1.2, top_m=2.2)  # q: only the second row, so not identical to p
+    assert q["to_create"] and apply_panels(gw, p)["success"]
     writes = len(gw.writes)
     with pytest.raises(ArchicadDataError, match="changed since the preview.*Nothing was written"):
         apply_panels(gw, q)
