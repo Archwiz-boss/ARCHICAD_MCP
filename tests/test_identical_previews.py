@@ -414,8 +414,7 @@ def data_writes(run):
     return [name for name, _ in run.sent if name in DATA_WRITES]
 
 
-ADDING = {name: (name, CASES[name]) for name in (
-    "apply_create_columns", "apply_create_beams", "apply_wall_thickness_dimensions")}
+ADDING = {name: (name, CASES[name]) for name in ("apply_wall_thickness_dimensions",)}
 ADDING |= {"batch relative move": ("apply_command_batch", moving_batch),
            "batch create": ("apply_command_batch", creating_batch)}
 
@@ -437,7 +436,8 @@ def test_a_new_preview_after_the_write_can_do_it_once_more(name, monkeypatch):
         assert run.gw.elements[g(70)]["details"]["origin"]["x"] == 2
 
 
-@pytest.mark.parametrize("tool", ["apply_create_grids", "apply_facade_panels"])
+@pytest.mark.parametrize("tool", ["apply_create_grids", "apply_facade_panels",
+                                  "apply_create_columns", "apply_create_beams"])
 def test_cancelling_works_together_with_the_check_for_duplicates(tool, monkeypatch):
     """The cancelled preview is refused as cancelled. A new one finds what was built, and builds it again only when the
     user names every duplicate."""
@@ -457,7 +457,7 @@ def test_cancelling_works_together_with_the_check_for_duplicates(tool, monkeypat
 
 def test_previews_of_different_columns_are_both_applied(monkeypatch):
     run = Run("apply_create_columns", monkeypatch)
-    other = preview_again(run, height_m=4.0)
+    other = preview_again(run, height_m=4.0, dx_m=100.0)  # elsewhere: at the same place they would be duplicates
     for token in (run.token, other):
         assert apply(run, token)["success"] is True
     assert [row["height"] for name, params in run.sent if name == "CreateColumns" for row in params["columnsData"]] == (

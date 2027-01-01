@@ -98,9 +98,11 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     "read_dxf_columns": "retest",
     # It can now pair double lines and read marks; the single-line reading is unchanged. Offline tests only.
     "read_dxf_beams": "retest",
-    # Sizes, places and angles that are no finite number are now refused, in the check beams use too; offline-tested only.
+    # Sizes, places and angles that are no finite number are now refused, in the check beams use too, and columns are
+    # not created where the story already has one; offline-tested only.
     **dict.fromkeys(("preview_create_columns", "apply_create_columns"), "retest"),
-    # Every beam may carry its own section and mark, and the batch section became optional; offline-tested only.
+    # Every beam may carry its own section and mark, the batch section became optional, and beams are not created
+    # where the story already has one at that level; offline-tested only.
     **dict.fromkeys(("preview_create_beams", "apply_create_beams"), "retest"),
     # The preview is now bound to the very window, not only its type; offline-tested only.
     **dict.fromkeys(("preview_layer_visibility", "apply_layer_visibility"), "retest"),

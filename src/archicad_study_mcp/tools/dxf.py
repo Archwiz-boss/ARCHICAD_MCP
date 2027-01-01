@@ -14,7 +14,7 @@ from typing import Callable
 
 from archicad_study_mcp.archicad import common as ac
 from archicad_study_mcp.connection import ArchicadGateway
-from archicad_study_mcp.tools import beam_lines
+from archicad_study_mcp.tools import beam_lines, duplicates
 from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.char_widths import limits, text_limits
 from archicad_study_mcp.tools.mtext_format import WIDTH_FACTORS, read_mtext, within
@@ -30,6 +30,13 @@ MAX_ITEMS = 2000
 WRITE_BATCH = 200
 SHOWN_ROWS = 60  # rows of the plan a preview lists; apply writes all of them
 SIZE_TOL = 1e-4
+# Two columns of one story whose centres are this close are one column: the distance within which the method this
+# follows drops a second column. See the domain file.
+SAME_COLUMN_M = 0.05
+# Two beams of one story whose ends are this close, in plan and in height together, are one beam. The method this follows
+# gives no distance for beams; this is the one for columns, far below the depth of a beam, so that a beam above
+# another one is never taken for the same beam. See the domain file.
+SAME_BEAM_M = 0.05
 # When four corners are a rectangle. The first two values are those of the method this follows (IsRectangularQuad and
 # DedupPoints of DwgColumnExecutor.cs), the third is its size step; see the domain file.
 CORNER_COS = 0.05  # largest cosine of a corner: 2.9 degrees off a right angle
@@ -557,9 +564,192 @@ def _material(gw, port, ref: str | None) -> dict | None:
     return {"guid": hits[0]["attributeId"]["guid"], "name": hits[0].get("name")}
 
 
+def _existing(gw, port, element_type: str, story_index: int, shape_of: Callable[[str, dict], duplicates.Shape | None],
+              ) -> tuple[list[duplicates.Shape], int]:
+    """The elements of one type on one story as shapes, and how many could not be read. An element whose story is not
+    known counts as not read: it may stand on this one."""
+    guids, unreadable = duplicates.elements_of_type(gw, port, element_type)
+    found = []
+    for guid, row in zip(guids, duplicates.rows_of(gw, port, "GetDetailsOfElements", guids, "detailsOfElements",
+                                                   fields=["type", "floorIndex", "details"])):
+        story = row.get("floorIndex")
+        known = "error" not in row and row.get("type") == element_type and duplicates.finite(story) and story == int(story)
+        if known and story != story_index:
+            continue
+        details = row.get("details")
+        try:  # one element in a form that is not understood must not end the preview
+            shape = shape_of(guid, details) if known and isinstance(details, dict) else None
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+            shape = None
+        if shape is None:
+            unreadable += 1
+        else:
+            found.append(shape)
+    return found, unreadable
+
+
+def _size(*values) -> tuple[float, ...]:
+    """Sizes to compare. One that Archicad does not give as a number above 0 becomes -1, which no planned size is, so
+    the element still holds its place and counts as another size."""
+    return tuple(float(v) if duplicates.finite(v) and v > 0 else -1.0 for v in values)
+
+
+def _first_segment(d: dict) -> dict:
+    segments = d.get("segments")
+    first = segments[0] if isinstance(segments, list) and segments else None
+    return first if isinstance(first, dict) else {}
+
+
+def _column_shape(guid: str | None, d: dict) -> duplicates.Shape | None:
+    """An existing column by its centre. Its rotation is not compared: Tapir is not known to give it."""
+    at, seg = d.get("origin"), _first_segment(d)
+    if not isinstance(at, dict) or not duplicates.finite(at.get("x"), at.get("y")):
+        return None
+    return duplicates.Shape(((float(at["x"]), float(at["y"])),), _size(seg.get("width"), seg.get("depth"), d.get("height"))
+                            + (float(seg.get("circleBased") is True),), guid)
+
+
+def _turns(value) -> bool:
+    """Whether a value that is 0 for a straight, level beam says otherwise. One that is no number does."""
+    return value is not None and value is not False and not (duplicates.finite(value) and abs(value) <= 1e-9)
+
+
+BENDS = ("arcAngle", "slantAngle", "verticalCurveHeight", "isSlanted", "beamShape")
+
+
+def _beam(start: dict, end: dict, z: float, width, height, guid: str | None = None, mark: str = "", bent: str = "",
+          top: float | None = None, bends: tuple = ()) -> duplicates.Shape:
+    """A beam as it is compared: the two ends of its reference line, its section, and in place its mark, whether it is
+    curved or slanted (with the values that say how), and between which levels its body lies (top, bottom), empty
+    when that cannot be told. top: the level of its upper face, at the reference line if not given."""
+    width, height = _size(width, height)
+    top = float(z) if top is None else top
+    return duplicates.Shape(tuple((float(p["x"]), float(p["y"]), float(z)) for p in (start, end)), (width, height), guid,
+                            (mark, bent, (top, top - height) if height > 0 and not bent else (), bends))
+
+
+def _beam_shape(guid: str | None, d: dict) -> duplicates.Shape | None:
+    """An existing beam, at the level Archicad gives for its reference line. The anchor of the cross section says how
+    far the top is above that line (no anchor: at the top, the tool default)."""
+    ends, z = [d.get("begCoordinate"), d.get("endCoordinate")], d.get("zCoordinate")
+    if not all(isinstance(p, dict) and duplicates.finite(p.get("x"), p.get("y")) for p in ends) or not duplicates.finite(z):
+        return None
+    section = _first_segment(d).get("geometry")
+    section = section if isinstance(section, dict) else {}
+    height = section.get("height", d.get("height"))
+    bent = ""
+    if _turns(d.get("arcAngle")) or d.get("beamShape") == "HorizontallyCurved":
+        bent = "curved in plan"
+    elif any(_turns(d.get(k)) for k in ("isSlanted", "slantAngle", "verticalCurveHeight")) or \
+            d.get("beamShape") == "VerticallyCurved":
+        bent = "slanted or curved in height"
+    anchor = d.get("anchorPoint") if isinstance(d.get("anchorPoint"), str) else "Top"
+    above = 0.0 if anchor.startswith("Top") or not duplicates.finite(height) else \
+        height / 2 if anchor in ("Center", "MiddleLeft", "MiddleRight") else height
+    bends = tuple(v if duplicates.finite(v) or isinstance(v, (str, bool)) or v is None else repr(v)
+                  for v in map(d.get, BENDS)) if bent else ()
+    return _beam(*ends, z, section.get("width", d.get("width")), height, guid, "", bent, float(z) + above, bends)
+
+
+def _bodies_cross(a: tuple, b: tuple) -> bool:
+    """Whether two beams share some height. a and b are (top, bottom); an empty one is not known and shares none."""
+    return bool(a and b) and min(a[0], b[0]) - max(a[1], b[1]) > 1e-6
+
+
+def _in_plan(shape: duplicates.Shape) -> duplicates.Shape:
+    return duplicates.Shape(tuple(p[:2] for p in shape.points))
+
+
+def _same_beam_m(a: duplicates.Shape, b: duplicates.Shape) -> float:
+    """How far apart the ends of two beams may be for one beam: the tolerance, but no more than a quarter of the
+    shorter one. Without this, two short beams that only meet at a point would have all their ends close together."""
+    return min(SAME_BEAM_M, *(math.dist(*_in_plan(s).points) / 4 for s in (a, b)))
+
+
+def _beam_distance(a: duplicates.Shape, b: duplicates.Shape) -> float:
+    """How far two beams are apart, infinity if they are never one beam: a curved or slanted one, whose ends say too
+    little, or ends farther apart than _same_beam_m. Beams that share some height are compared in plan, since that is
+    most likely one beam at two levels; all others by their ends in space, so that a beam above another one is not
+    the same beam."""
+    if a.place[1] or b.place[1]:
+        return math.inf
+    d = duplicates.distance(_in_plan(a), _in_plan(b)) if _bodies_cross(a.place[2], b.place[2]) else duplicates.distance(a, b)
+    return d if d <= _same_beam_m(a, b) + 1e-9 else math.inf
+
+
+def _same_in_plan(a: duplicates.Shape, b: duplicates.Shape) -> bool:
+    return duplicates.distance(_in_plan(a), _in_plan(b)) <= _same_beam_m(a, b) + 1e-9
+
+
+def _beams_overlap(a: duplicates.Shape, b: duplicates.Shape, tolerance: float) -> bool:
+    """Beams that are not one beam but are told to the user: at the same place in plan, or on one line for a part of
+    their length, at any level."""
+    return _same_in_plan(a, b) or duplicates.line_overlap(_in_plan(a), _in_plan(b), tolerance)
+
+
+def _beam_levels(checked: dict, plan: dict, shapes: list[duplicates.Shape]) -> str:
+    """Add to the existing beams in both lists how much higher each lies and what else tells it from the new one.
+    Returns the sentences for the note."""
+    found = plan["_found"]
+    there = {guid: duplicates.Shape(tuple(map(tuple, points)), tuple(size), guid, (*place[:2], tuple(place[2])))
+             for guid, (points, size, place, _) in found["nearby"]}
+    counts = {"other_level_not_created": 0, "same_place_other_level": 0, "curved_or_slanted": 0}
+    lists = {key: sorted(found[key], key=lambda d: (d["create"], d["kind"], d["row"])) if key == "duplicates"
+             else found[key] for key in ("duplicates", "overlaps")}  # in the order of the listing
+    for key, entries in lists.items():
+        for n, entry in enumerate(entries):
+            new, hits = shapes[entry["row"]], []
+            for hit in entry["existing"]:
+                other = there[hit if isinstance(hit, str) else hit["guid"]]
+                bent, crosses = other.place[1], _bodies_cross(new.place[2], other.place[2])
+                hits.append({"level_difference_m": round(other.points[0][2] - new.points[0][2], 6) + 0.0}
+                            | ({"same_place_in_plan": True} if key == "overlaps" and _same_in_plan(new, other) else {})
+                            | ({"curved_or_slanted": bent} if bent else {})
+                            # told for a duplicate only where it is one because of the shared height
+                            | ({"crosses_in_height": True} if crosses and (
+                                key == "overlaps" or duplicates.distance(new, other) > _same_beam_m(new, other) + 1e-9) else {}))
+            if key == "duplicates":
+                counts["other_level_not_created"] += not entry["create"] and any("crosses_in_height" in h for h in hits)
+            else:
+                counts["same_place_other_level"] += any(h.get("same_place_in_plan") and "curved_or_slanted" not in h for h in hits)
+                counts["curved_or_slanted"] += any("curved_or_slanted" in h for h in hits)
+            if n < len(checked[key]):
+                for shown, more in zip(checked[key][n]["existing"], hits):
+                    shown.update(more)
+    checked |= counts
+    note = ""
+    if counts["other_level_not_created"]:
+        note += (f" {counts['other_level_not_created']} of the duplicates are at another level than the existing beam "
+                 "(level_difference_m is the existing reference line minus the new one), but the two would share some "
+                 "height (crosses_in_height): the new beam taken to hang below its reference line, the existing one as "
+                 "its anchor says. That is most likely the same beam, so they are not created unless the user names them.")
+    if counts["same_place_other_level"]:
+        note += (f" {counts['same_place_other_level']} of the overlaps are at the place of a beam at another level "
+                 "(same_place_in_plan, level_difference_m) and share no height with it, or the height of that beam is "
+                 "not known. They may be an upper and a lower beam, so they are created; tell the user each of them.")
+    if counts["curved_or_slanted"]:
+        note += (f" {counts['curved_or_slanted']} of the overlaps are at a beam that is curved or slanted "
+                 "(curved_or_slanted). Only its two ends were compared, which does not tell where it runs, so they are "
+                 "created; tell the user each of them.")
+    return note
+
+
+def _checked(rows: list[dict], shapes: list[duplicates.Shape], existing: list[duplicates.Shape],
+             unreadable: int, tolerance: float, approved, scope: tuple, **how) -> dict:
+    """The rows that are built, and for the plan what was found at their places: an apply compares it again."""
+    found = duplicates.compare(shapes, existing, tolerance, approved, scope, **how)
+    return {"plan": [rows[i] for i in found["build"]], "_rows": [{"item": n} | row for n, row in enumerate(rows, start=1)],
+            "_found": found, "_unreadable": unreadable}
+
+
+def _public(plan: dict) -> dict:
+    return {k: v for k, v in plan.items() if not k.startswith("_")}
+
+
 def _build_columns_plan(gw, port, story, columns: list[dict], height_m: float, dx_m: float = 0.0,
                                 dy_m: float = 0.0, favorite_name: str | None = None,
-                                building_material: str | None = None) -> dict:
+                                building_material: str | None = None,
+                                approved_duplicates: list[str] | None = None) -> dict:
     if not columns or len(columns) > MAX_ITEMS:
         raise PreviewInputError(f"Give 1 to {MAX_ITEMS} columns.")
     _number(height_m, "height_m", positive=True)
@@ -578,8 +768,15 @@ def _build_columns_plan(gw, port, story, columns: list[dict], height_m: float, d
         p = _shift(c, dx_m, dy_m, who)
         plan.append({"x": p["x"], "y": p["y"], "width": c["width"], "depth": c["depth"], "angle": c.get("angle", 0.0),
                      "round": bool(c.get("round")), "id": c.get("label") or c.get("id")})
+    existing, unreadable = _existing(gw, port, "Column", idx, _column_shape)
+    # place: the mark and the rotation, so that an approval ends when they change
+    shapes = [duplicates.Shape(((float(c["x"]), float(c["y"])),), _size(c["width"], c["depth"], height_m) + (float(c["round"]),),
+                               None, ("" if c["id"] is None else str(c["id"]), float(c["angle"]))) for c in plan]
+    checked = _checked(plan, shapes, existing, unreadable, SAME_COLUMN_M, approved_duplicates,
+                       ("create_columns", idx), overlap=lambda a, b, tolerance: False)
+    plan = checked["plan"]
     token = plan_token("cols", idx, lvl, height_m, favorite_name, mat, plan)
-    return {"story": {"index": idx, "name": name, "level_m": lvl}, "count": len(plan), "plan": plan,
+    return checked | {"story": {"index": idx, "name": name, "level_m": lvl}, "count": len(plan),
             "height_m": height_m, "favorite_name": favorite_name, "building_material": mat, "plan_token": token, "preview_only": True,
             "note": "Nothing changed. Apply switches Archicad to this story. Columns stand on the story level; check the offset (dx_m, dy_m) aligns the DXF "
                     "with the model grid before applying."}
@@ -587,18 +784,22 @@ def _build_columns_plan(gw, port, story, columns: list[dict], height_m: float, d
 
 def preview_create_columns_impl(gw, port, story, columns: list[dict], height_m: float, dx_m: float = 0.0,
                                 dy_m: float = 0.0, favorite_name: str | None = None,
-                                building_material: str | None = None) -> dict:
+                                building_material: str | None = None,
+                                approved_duplicates: list[str] | None = None) -> dict:
     project = project_identity(gw, port)
-    inputs = (story, columns, height_m, dx_m, dy_m, favorite_name, building_material)
+    inputs = (story, columns, height_m, dx_m, dy_m, favorite_name, building_material, approved_duplicates)
     plan = _build_columns_plan(gw, port, *inputs)
-    token = issue_preview(gw, port, project, "create_columns", inputs, plan)
+    checked, first, note = duplicates.listing(gw, port, plan["_found"], plan["_rows"], "Column", plan["_unreadable"])
+    token = issue_preview(gw, port, project, "create_columns", inputs, plan) if plan["plan"] else None
     listing, omitted_note = plan_listing(plan["plan"], lambda c: _column_size(c, plan["height_m"]))
-    return plan | listing | {"plan_token": token, "note": plan["note"] + omitted_note + SINGLE_USE_NOTE}
+    return _public(plan) | listing | checked | {
+        "plan_token": token, "note": first + plan["note"] + omitted_note + note + (SINGLE_USE_NOTE if token else "")}
 
 
 def apply_create_columns_impl(gw, port, plan_token_: str) -> dict:
     with apply_preview(gw, port, plan_token_, "create_columns") as run:
         prev = _build_columns_plan(gw, port, *run.inputs)
+        _same_surroundings(run, prev)
         idx, lvl = prev["story"]["index"], prev["story"]["level_m"]
         data = []
         for c in prev["plan"]:
@@ -614,6 +815,12 @@ def apply_create_columns_impl(gw, port, plan_token_: str) -> dict:
             data.append(it)
         run.consume(prev, writes=len(data))
         return with_preview_result(_create(run, gw, port, "CreateColumns", "columnsData", data, "Column", idx, _column_differences))
+
+
+def _same_surroundings(run, plan: dict) -> None:
+    """Refuse the apply when the elements at the planned places are not those of the preview."""
+    before = run.previewed()
+    duplicates.changed([before[k] for k in ("_found", "_unreadable")], [plan[k] for k in ("_found", "_unreadable")])
 
 
 def _differs(got, want) -> bool:
@@ -697,7 +904,8 @@ def _count_marks(plan: list[dict]) -> list[dict]:
 
 def _build_beams_plan(gw, port, story, beams: list[dict], level_m: float, width_m: float | None = None,
                               height_m: float | None = None, dx_m: float = 0.0, dy_m: float = 0.0, favorite_name: str | None = None,
-                              building_material: str | None = None) -> dict:
+                              building_material: str | None = None,
+                              approved_duplicates: list[str] | None = None) -> dict:
     if not beams or len(beams) > MAX_ITEMS:
         raise PreviewInputError(f"Give 1 to {MAX_ITEMS} beams.")
     for key, value in (("width_m", width_m), ("height_m", height_m)):
@@ -715,9 +923,17 @@ def _build_beams_plan(gw, port, story, beams: list[dict], level_m: float, width_
     _number(lvl + level_m, "The reference line (story level + level_m)")
     plan = [{**{end: _shift(b[end], dx_m, dy_m, f"{_beam_name(n, b)}: {end}") for end in ("start", "end")},
              **_beam_section(n, b, batch), "id": b.get("id")} for n, b in enumerate(beams, start=1)]
+    z = round(lvl + level_m, 6)
+    existing, unreadable = _existing(gw, port, "Beam", idx, _beam_shape)
+    # each beam with the section it will really get, and hanging below its reference line as with the tool default
+    shapes = [_beam(b["start"], b["end"], z, b["width"], b["height"], mark="" if b["id"] is None else str(b["id"]))
+              for b in plan]
+    checked = _checked(plan, shapes, existing, unreadable, SAME_BEAM_M, approved_duplicates,
+                       ("create_beams", idx), overlap=_beams_overlap, distance=_beam_distance) | {"_shapes": shapes}
+    plan = checked["plan"]
     token = plan_token("beams", idx, lvl, level_m, favorite_name, mat, plan)
-    return {"story": {"index": idx, "name": name, "level_m": lvl}, "count": len(plan), "plan": plan,
-            "reference_line_m": round(lvl + level_m, 6), "favorite_name": favorite_name, "building_material": mat,
+    return checked | {"story": {"index": idx, "name": name, "level_m": lvl}, "count": len(plan),
+            "reference_line_m": z, "favorite_name": favorite_name, "building_material": mat,
             "plan_token": token, "preview_only": True,
             "note": "Nothing changed. Apply switches Archicad to this story. Without building_material a profile in "
                     "the Beam tool default or favorite ignores width and height; apply reports that as a mismatch. level_m is the beam reference line above the story level (with the default top "
@@ -726,11 +942,14 @@ def _build_beams_plan(gw, port, story, beams: list[dict], level_m: float, width_
 
 def preview_create_beams_impl(gw, port, story, beams: list[dict], level_m: float, width_m: float | None = None,
                               height_m: float | None = None, dx_m: float = 0.0, dy_m: float = 0.0, favorite_name: str | None = None,
-                              building_material: str | None = None) -> dict:
+                              building_material: str | None = None,
+                              approved_duplicates: list[str] | None = None) -> dict:
     project = project_identity(gw, port)
-    inputs = (story, beams, level_m, width_m, height_m, dx_m, dy_m, favorite_name, building_material)
+    inputs = (story, beams, level_m, width_m, height_m, dx_m, dy_m, favorite_name, building_material, approved_duplicates)
     plan = _build_beams_plan(gw, port, *inputs)
-    token = issue_preview(gw, port, project, "create_beams", inputs, plan)
+    checked, first, note = duplicates.listing(gw, port, plan["_found"], plan["_rows"], "Beam", plan["_unreadable"])
+    note += _beam_levels(checked, plan, plan["_shapes"])
+    token = issue_preview(gw, port, project, "create_beams", inputs, plan) if plan["plan"] else None
     listing, omitted_note = plan_listing(plan["plan"], lambda b: (("width_m", b["width"]), ("height_m", b["height"])))
     if marks := _count_marks(plan["plan"]):
         listing["marks"] = marks
@@ -739,14 +958,15 @@ def preview_create_beams_impl(gw, port, story, beams: list[dict], level_m: float
             listing["marks_with_several_sizes"] = several
         omitted_note += (" The mark is written as Element ID. Show the user marks: the count and size of every mark"
                          + (", and that marks_with_several_sizes have more than one size." if several else "."))
-    warning = _left_out_before(beams, plan["plan"])
-    return ({"warning": warning} if warning else {}) | plan | listing | {
-        "plan_token": token, "note": plan["note"] + omitted_note + SINGLE_USE_NOTE}
+    warning = _left_out_before([beams[i] for i in plan["_found"]["build"]], plan["plan"])
+    return ({"warning": warning} if warning else {}) | _public(plan) | listing | checked | {
+        "plan_token": token, "note": first + plan["note"] + omitted_note + note + (SINGLE_USE_NOTE if token else "")}
 
 
 def apply_create_beams_impl(gw, port, plan_token_: str) -> dict:
     with apply_preview(gw, port, plan_token_, "create_beams") as run:
         prev = _build_beams_plan(gw, port, *run.inputs)
+        _same_surroundings(run, prev)
         idx, z = prev["story"]["index"], prev["reference_line_m"]
         data = []
         for b in prev["plan"]:
@@ -826,32 +1046,41 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
 
     def preview_create_columns(port: int, story: str, columns: list[dict], height_m: float, dx_m: float = 0.0,
                                dy_m: float = 0.0, favorite_name: str | None = None,
-                               building_material: str | None = None) -> dict:
+                               building_material: str | None = None,
+                               approved_duplicates: list[str] | None = None) -> dict:
         """Preview creating columns (from read_dxf_columns) on a story with a height and an alignment offset.
         Needs a building_material (name from list_building_materials) or a Column favorite. Nothing changes; returns
-        a plan_token."""
+        a plan_token. Columns whose centre is within 50 mm of a column of that story, or of an earlier one of the
+        batch, are listed in duplicates and not created. approved_duplicates: approval_id of each duplicate the user,
+        after seeing that list, asked to create anyway; never fill it in for the user."""
         return preview_create_columns_impl(gateway_provider(), port, story, columns, height_m, dx_m, dy_m,
-                                           favorite_name, building_material)
+                                           favorite_name, building_material, approved_duplicates)
 
     def apply_create_columns(port: int, plan_token: str) -> dict:
         """Apply the preview from preview_create_columns using its single-use plan_token and the same port.
         Call only after the user confirmed that preview. Switches Archicad to that story, then reads size, shape,
-        height and position back."""
+        height and position back. Refuses if other columns are at the planned places by then."""
         return apply_create_columns_impl(gateway_provider(), port, plan_token)
 
     def preview_create_beams(port: int, story: str, beams: list[dict], level_m: float, width_m: float | None = None,
                              height_m: float | None = None, dx_m: float = 0.0, dy_m: float = 0.0,
-                             favorite_name: str | None = None, building_material: str | None = None) -> dict:
+                             favorite_name: str | None = None, building_material: str | None = None,
+                             approved_duplicates: list[str] | None = None) -> dict:
         """Preview creating beams (from read_dxf_beams) on a story at level_m above it. A beam's own width, height and id
         (its mark, written as Element ID) are used; width_m and height_m are for the beams without their own.
-        Nothing changes; returns the count of every mark and size and a plan_token."""
+        Nothing changes; returns the count of every mark and size and a plan_token. Beams whose two ends are within
+        50 mm (plan and level together, drawn either way) of a beam of that story, or of an earlier one of the batch,
+        are listed in duplicates and not created; so are beams at the place in plan of a beam at another level that
+        would share some height with it. A beam above or below another one, on the same line with another length, or
+        with the ends of a curved or slanted beam is listed in overlaps and created. approved_duplicates: approval_id of each duplicate
+        the user, after seeing that list, asked to create anyway; never fill it in for the user."""
         return preview_create_beams_impl(gateway_provider(), port, story, beams, level_m, width_m, height_m, dx_m,
-                                         dy_m, favorite_name, building_material)
+                                         dy_m, favorite_name, building_material, approved_duplicates)
 
     def apply_create_beams(port: int, plan_token: str) -> dict:
         """Apply the preview from preview_create_beams using its single-use plan_token and the same port.
         Call only after the user confirmed that preview. Switches Archicad to that story, then reads section size,
-        axis and level back."""
+        axis and level back. Refuses if other beams are at the planned places by then."""
         return apply_create_beams_impl(gateway_provider(), port, plan_token)
 
     return add_tools(server, [

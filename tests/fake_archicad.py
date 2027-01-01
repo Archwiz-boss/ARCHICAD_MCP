@@ -188,7 +188,10 @@ class FakeArchicad:
             if e is None:
                 rows.append({"error": {"code": -2130313115, "message": "Failed to get the details of element"}})
                 continue
-            row = {"type": e["type"], "floorIndex": float(e["floorIndex"])}
+            # As Tapir: with fields, only the fields that are asked for come back, type and floorIndex too.
+            asked = p.get("fields")
+            row = {k: v for k, v in (("type", e["type"]), ("floorIndex", float(e["floorIndex"])))
+                   if not asked or k in asked}
             if (self.header_only_elsewhere and e.get("database")
                     and (not p.get("readFromOtherDatabases") or e["database"] in self.unopened)):
                 rows.append(row | {"fromOtherDatabase": True})
@@ -510,7 +513,8 @@ class FakeArchicad:
             seg = {"structureType": "Profile", "width": 0.207, "depth": 2.98, "circleBased": False} if profile else \
                 {"structureType": "Basic", "width": d["width"], "depth": d["depth"], "circleBased": d["circleBased"]}
             c = d["coordinates"]
-            out.append(self._created("Column", d | {"origin": {"x": c["x"], "y": c["y"]}, "segments": [seg]}))
+            out.append(self._created("Column", d | {"origin": {"x": c["x"], "y": c["y"]}, "segments": [seg]},
+                                     d.get("floorIndex", 0)))
         return {"elements": out}
 
     def _t_CreateBeams(self, p):
@@ -520,7 +524,7 @@ class FakeArchicad:
             profile = self.profile_tool_default and "buildingMaterialId" not in d
             seg = {"structureType": "Profile", "width": 0.15, "height": 0.3} if profile else \
                 {"structureType": "Basic", "width": d["width"], "height": d["height"]}
-            out.append(self._created("Beam", d | {"segments": [{"geometry": seg}]}))
+            out.append(self._created("Beam", d | {"segments": [{"geometry": seg}]}, d.get("floorIndex", 0)))
         return {"elements": out}
 
     def _t_DeleteElements(self, p):
@@ -643,10 +647,10 @@ class FakeArchicad:
             out.append({"databaseId": {"guid": db}} if db else {"error": {"code": -1, "message": "no db"}})
         return {"databases": out}
 
-    def _created(self, etype, extra=None):
+    def _created(self, etype, extra=None, floor=0):
         gid = self._new()
         if not self.silently_drop_writes:
-            self.add_element(gid, etype, 0, extra or {})
+            self.add_element(gid, etype, floor, extra or {})
         return {"elementId": {"guid": gid}}
 
     def _t_CreateDrawings(self, p):
