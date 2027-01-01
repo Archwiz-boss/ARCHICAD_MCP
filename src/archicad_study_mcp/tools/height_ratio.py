@@ -330,7 +330,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         Without port only coordinates can be used. The first call returns the roads read from the shapes for the user
         to confirm (status confirm_roads or needs_input with questions); it checks nothing until roads_confirmed is
         true and volume_control and method_15 are given. Do not guess those answers: ask the user.
-        When measured widths differ by more than 1 cm, ask for each affected road's legal_width or width_basis.
+        Ask for legal_width or width_basis when the narrowest and widest widths along the frontage differ by more than
+        1 cm. Use the straightened frontage when requested. The whole fill average is a choice if available.
         Provisional widths still need an answer when roads_confirmed is true.
         centre_depth_m is 10 in 第 16 條; 臺北市土管第 13 條 uses 11 (site up to 500 m2) or 12.
         """

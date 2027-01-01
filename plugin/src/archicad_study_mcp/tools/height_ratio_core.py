@@ -824,9 +824,8 @@ def survey_roads(site: list[Ring], specs: list[dict], gap: float = GAP_M, chamfe
             if not requested_basis and not spec.get("exclude") and width_measurement and width_measurement["least"]:
                 narrowest = width_measurement["least"][0]
                 widest = width_measurement["greatest"][0]
-                choices = {key: value for key, value in values.items() if value is not None}
-                compared = [*choices.values(), narrowest, widest]
-                if max(compared) - min(compared) > WIDTH_TOLERANCE_M + 1e-9:
+                if widest - narrowest > WIDTH_TOLERANCE_M + 1e-9:
+                    choices = {key: value for key, value in values.items() if value is not None}
                     info["width_choices"] = choices | {"narrowest": narrowest, "widest": widest}
                     basis_text += "; provisional pending the user's width choice"
             if "width_choices" in info:

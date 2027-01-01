@@ -85,6 +85,19 @@ def test_width_tolerance_uses_the_full_range(change, status):
     assert check(roads=[road])["status"] == status
 
 
+@pytest.mark.parametrize("points", [
+    rect(-5, -8, 25, -0.05),
+    [[-5, -8], [30, -8], [25, 0], [-2, 0]],
+])
+def test_equal_frontage_width_does_not_ask_when_whole_fill_average_differs(points):
+    out = check(roads=[{"name": "S", "points": points}])
+    assert out["status"] == "checked" and "questions" not in out
+    road = out["roads"][0]
+    assert road["width"] == 8 and road["estimated_from_shapes"]
+    assert road["measured"]["greatest"]["width"] == 8
+    assert road["measured"]["whole_fill_mean"] < 7.99
+
+
 @pytest.mark.parametrize(("basis", "width"), [
     ("least", 6), ("mean", 8), ("whole_mean", TAPER_WHOLE),
 ])
@@ -109,6 +122,18 @@ def test_width_choice_uses_straightened_measurements():
     assert check(site, [road], [])["status"] == "needs_input"
     out = check(site, [road | {"straighten": True}], [])
     assert out["status"] == "checked" and out["roads"][0]["width"] == 8
+
+
+def test_equal_straightened_width_does_not_ask_when_whole_fill_average_differs():
+    front = [[0, 0], [10, 2], [20, 0]]
+    site = {"points": [*front, [20, 30], [0, 30]]}
+    road = {"name": "Bent", "frontage": front, "opposite": [[-10, -8], [30, -8]],
+            "points": [[-10, -8], [30, -8], [30, 0], [20, 0], [10, 2], [0, 0], [-10, 0]]}
+    assert check(site, [road], [])["status"] == "needs_input"
+    out = check(site, [road | {"straighten": True}], [])
+    assert out["status"] == "checked" and "questions" not in out
+    assert out["roads"][0]["width"] == 8
+    assert abs(out["roads"][0]["measured"]["whole_fill_mean"] - 8) > 0.01
 
 
 def test_roads_must_be_confirmed_and_the_ratio_given():
