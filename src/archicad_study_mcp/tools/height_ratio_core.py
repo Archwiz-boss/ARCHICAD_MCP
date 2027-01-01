@@ -20,6 +20,7 @@ GAP_M = 0.3               # own value: a road fill this close to a site edge adj
 CHAMFER_MAX_M = 10.0      # own value: a corner cut is at most this long
 CHAMFER_TURN_DEG = 30.0   # own value: the two roads at a corner cut differ at least this much in direction
 SAME_DIRECTION_DEG = 5.0  # own value: two edges within this run the same way
+CURVE_TURN_DEG = 20.0     # own value: pieces that turn no more than this one after another are a curve
 MAIN_M = 3.0              # own value: a boundary line keeps its direction from pieces at least this long
 EQUAL_WIDTH_M = 0.001     # own value: widths this close are equal
 SAGITTA_M = 0.001         # chords stay this close to an arc
@@ -832,6 +833,10 @@ def survey_roads(site: list[Ring], specs: list[dict], gap: float = GAP_M, chamfe
             if measured["greatest"][0] > 1.5 * measured["least"][0]:
                 warnings.append("The measured width varies by more than half. The fill may include a junction or "
                                 "another road, or the road tapers: check which width applies.")
+        if any(0 < _angle(_unit(a, b), _unit(b, c)) <= CURVE_TURN_DEG and _angle(_unit(b, c), _unit(c, d)) <= CURVE_TURN_DEG
+               for line in lines for a, b, c, d in zip(line, line[1:], line[2:], line[3:])):
+            warnings.append("The frontage curves. Its shadow is cast in a limited number of directions, so As comes out a "
+                            "little low: near the limit, run again with a smaller arc_sagitta_m or check it by hand.")
         use_shape = legal is None and not spec.get("straighten") and not other
         normals = [[_normal(a, b) for a, b in zip(line, line[1:])] for line in lines]
         info |= {"lines": lines, "length_actual": actual, "length_to_corner_meet": longer,

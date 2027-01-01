@@ -546,3 +546,12 @@ def test_curved_corner_in_the_line_the_user_gives_is_said_once():
     assert near(out["roads"][0]["L"], 26 + 72 * math.sin(math.radians(5))) and out["roads"][1]["L"] == 26
     for road in out["roads"]:
         assert sum("not taken as a corner cut" in w for w in road["warnings"]) == 1
+
+
+def test_shadow_on_a_curved_frontage_says_it_is_a_little_low():
+    bulge = {"begIndex": 0, "endIndex": 1, "arcAngle": 0.4}
+    out = check({"points": SITE, "arcs": [bulge]}, [{"name": "S", "legal_width": 8, "points": [
+        [0, 0], [20, 0], [20, -12], [0, -12]], "arcs": [bulge]}], arc_sagitta_m=0.01)
+    assert "arc_sagitta_m" in said(out)
+    assert "arc_sagitta_m" not in said(check(SITE, [SOUTH]))
+    assert "arc_sagitta_m" not in said(check(BENT_SITE, [BENT_ROAD]))
