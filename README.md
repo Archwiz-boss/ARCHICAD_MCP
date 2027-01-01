@@ -175,7 +175,7 @@ Tapir 安裝程式、各 client 設定檔位置、macOS、DXF 選用套件與疑
 | `check_walking_distance` | read | 網格最短路徑估算各 Zone 到指定出口的步行距離，可加算到兩座樓梯的重複步行距離（待核驗） | `walking-egress-review` |
 | `check_height_ratio` | read | 面前道路分區、3.6 斜線、道路陰影面積與 1.5 規定的檢討資料，只供建築師判斷（離線測試） | `height-ratio-review` |
 | `preview_height_ratio_drawings` | read | 預覽把高度比檢討的平面陰影圖與各路剖面斜線圖畫進新工作圖（離線測試） | `height-ratio-review` |
-| `apply_height_ratio_drawings` | **write** | 依確認過的預覽建立高度比檢討工作圖，並讀回核對線與文字（離線測試） | `height-ratio-review` |
+| `apply_height_ratio_drawings` | **write** | 依確認過的預覽建立高度比檢討工作圖，並讀回核對填充、線與文字（離線測試） | `height-ratio-review` |
 | `list_layers` | read | 圖層與隱藏、鎖定、線框狀態 | `view-category-visibility` |
 | `preview_layer_visibility` | read | 預覽以關鍵字隱藏或顯示圖層 | `view-category-visibility` |
 | `apply_layer_visibility` | **write** | 依確認過的預覽改圖層顯示並讀回 | `view-category-visibility` |

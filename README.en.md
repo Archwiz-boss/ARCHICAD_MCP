@@ -175,7 +175,7 @@ The [installation guide](docs/install.md) ([web version](https://mcp.archwiz.net
 | `check_walking_distance` | read | Estimate the walking distance from each Zone to designated exits using the shortest path on a grid, optionally with the repeated walking distance to two stairs (pending verification) | `walking-egress-review` |
 | `check_height_ratio` | read | Front-road zones, 3.6 slope lines, road shadow area and the chosen 1.5 rule for a site in Taiwan, for the architect to judge (offline tests only) | `height-ratio-review` |
 | `preview_height_ratio_drawings` | read | Preview drawing the height ratio review, a shadow plan and one slope section per road, into a new Worksheet (offline tests only) | `height-ratio-review` |
-| `apply_height_ratio_drawings` | **write** | Create the confirmed height ratio Worksheet and read its lines and texts back (offline tests only) | `height-ratio-review` |
+| `apply_height_ratio_drawings` | **write** | Create the confirmed height ratio Worksheet and read its fills, lines and texts back (offline tests only) | `height-ratio-review` |
 | `list_layers` | read | List layers and their hidden, locked, and wireframe states | `view-category-visibility` |
 | `preview_layer_visibility` | read | Preview showing or hiding layers by keyword | `view-category-visibility` |
 | `apply_layer_visibility` | **write** | Apply and read back confirmed layer visibility changes | `view-category-visibility` |

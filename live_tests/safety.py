@@ -15,7 +15,7 @@ from .report import compare
 PROJECT_MARKER = "MCP測試"
 READ_TAPIR = frozenset({
     "GetProjectInfo", "GetCurrentWindowType", "GetStories", "GetElementsByType", "GetDetailsOfElements",
-    "GetRelationsOfElements", "GetModelSummary", "GetAttributesByType", "GetBuildingMaterials",
+    "GetRelationsOfElements", "GetModelSummary", "GetAttributesByType", "GetPens", "GetCurrentPenTable", "GetPenTables", "GetBuildingMaterials",
     "GetUnusedAttributes", "GetMEPPreferenceTables", "GetNavigatorItemTree", "GetGridElements",
     "GetIFCTypeOfElements", "GetAllProperties", "GetPropertyValuesOfElements", "GetTypedPropertyValuesOfElements",
     "GetAddOnVersion", "GetLayers", "GetDatabases", "GetDatabaseIdFromNavigatorItemId",
@@ -33,7 +33,7 @@ READ_OFFICIAL = frozenset({
 WRITES = frozenset({
     "ModifyZones", "ModifyTexts", "ModifyBeams", "ModifyLayers", "ModifyCurtainWalls", "SetPropertyValuesOfElements",
     "SetDetailsOfElements",
-    "ExecuteCommands", "CreateWorksheets", "CreateLineElements", "CreateTexts", "CreateColumns", "CreateBeams",
+    "ExecuteCommands", "CreateWorksheets", "CreateLineElements", "CreateTexts", "CreateHatches", "CreateColumns", "CreateBeams",
     "CreateGridElements", "CreateMorphs", "CreateDrawings", "CreateSections", "CreateWallThicknessDimensions",
     "CreateAssociativeDimensions", "ChangeWindow",
 })

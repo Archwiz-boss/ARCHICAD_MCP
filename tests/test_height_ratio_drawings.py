@@ -211,7 +211,7 @@ def test_curved_outlines_are_simplified_but_areas_are_not():
     assert full["drawn"]["simplified"] is None and len(full["drawn"]["lines"]) > 400
     assert len(less["drawn"]["lines"]) <= 250 and less["drawn"]["simplified"]["tolerance_m"] >= 0.005
     assert less["result"] == full["result"]
-    assert any("弧線圖形有簡化" in t["text"] for t in less["drawn"]["texts"])
+    assert any("弧線的線條有簡化" in t["text"] for t in less["drawn"]["texts"])
     with pytest.raises(core.HeightRatioError, match="max_lines"):
         drawn(review, max_lines=20)
 
@@ -270,7 +270,8 @@ def test_apply_draws_exactly_the_preview_once():
     out = tool.apply_height_ratio_drawings_impl(model, 1, p["plan_token"])
     assert out["success"] and out["misplaced_lines"] == [] and out["misplaced_texts"] == []
     assert (out["lines_created"], out["texts_created"]) == (p["lines"], p["texts"])
-    assert "Undo (Ctrl+Z) 2 times" in out["note"]
+    assert out["fills_created"] == p["fills"] == 1 and out["misplaced_fills"] == []
+    assert "Undo (Ctrl+Z) 3 times" in out["note"] and "the fills, the lines and the texts" in out["note"]
     sent = next(w["CreateLineElements"] for w in model.writes if "CreateLineElements" in w)
     assert sent["databaseId"]["guid"] == out["worksheet_database"]
     assert all(set(line) == {"begCoordinate", "endCoordinate"} for line in sent["linesData"])
@@ -346,7 +347,205 @@ def test_pens_and_line_types_per_role():
     assert tool.apply_height_ratio_drawings_impl(model, 1, p["plan_token"])["success"]
     sent = next(w["CreateLineElements"]["linesData"] for w in model.writes if "CreateLineElements" in w)
     assert sum(line.get("linePenIndex") == 4 for line in sent) == p["lines_by_role"]["site"]
-    assert sum(line.get("lineTypeId") == {"guid": g(800)} for line in sent) == p["lines_by_role"]["zone"]
-    for bad in ({"pens": {"sky": 1}}, {"pens": {"site": 0}}, {"line_types": {"zone": "Wavy"}}):
+    assert sum(line.get("lineTypeId") == {"guid": g(800)} for line in sent) == p["lines_by_role"]["zone"] + p["lines_by_role"]["road"]
+    for bad in ({"pens": {"sky": 1}}, {"pens": {"site": 0}}, {"line_types": {"zone": "Wavy"}},
+                {"shadow_fill": "Wavy"}):
         with pytest.raises(ValueError if "pens" in bad else ArchicadDataError):
             preview(model, **bad)
+
+
+# ------------------------------------------------------------ the shadow as fills
+
+PENS = {1: ((0, 0, 0), 0.13), 2: ((0, 0, 0), 0.35), 3: ((1, 0, 0), 0.25), 4: ((1, 0, 0), 0.18), 5: ((0, 0, 1), 0.13),
+        6: ((0.5, 0.5, 0.5), 0.13), 7: ((1, 1, 1), 0.13), 8: ((0, 1, 0), 0.13)}
+
+
+def named(kind, *names):
+    return [{"attributeId": {"guid": g((800 if kind == "Line" else 900) + n)}, "index": n + 1, "name": name}
+            for n, name in enumerate(names)]
+
+
+def project(lines=("實線", "虛線", "二點鏈線", "一點鏈線"), fills=("實心填充", "45° 斜線"), pens=PENS):
+    model = FakeArchicad()
+    model.attributes, model.pens = {"Line": named("Line", *lines), "Fill": named("Fill", *fills)}, pens
+    return model
+
+
+def island(model):
+    """A road fill 8 m wide with a traffic island of 2 x 1 m where the shadow falls, and a part on each side of a gap."""
+    def ring(*box):
+        return [{"x": float(x), "y": float(y)} for x, y in rect(*box)]
+    model.add_element(g(7), "Hatch", details={"coordinates": ring(-10, -8, 30, 0),
+                                              "holes": [{"polygonOutline": ring(4, -3, 6, -2)}]})
+    return ONE | {"roads": [{"name": "S", "guid": g(7), "width_basis": "whole_mean"}],
+                  "parts": [{"name": "A", "points": rect(2, 4, 8, 14), "height_m": 36},
+                            {"name": "B", "points": rect(12, 4, 18, 14), "height_m": 36}]}
+
+
+def sent_fills(model):
+    return next(w["CreateHatches"]["hatchesData"] for w in model.writes if "CreateHatches" in w)
+
+
+def test_one_fill_per_piece_of_shadow_with_its_hole():
+    # shadow 36 / 3.6 - 4 = 6 m deep: 6 x 6 - 2 x 1 = 34 in front of A, 6 x 6 = 36 in front of B
+    model = project()
+    p = preview(model, island(model))
+    assert p["shadow_fills"] == [{"road": "S", "fills": 2, "holes": 1, "area": 70.0, "As": 70.0}]
+    out = tool.apply_height_ratio_drawings_impl(model, 1, p["plan_token"])
+    assert out["success"] and out["fills_created"] == 2
+    sent = next(w["CreateHatches"] for w in model.writes if "CreateHatches" in w)
+    assert sent["databaseId"]["guid"] == out["worksheet_database"]
+    fills = sent_fills(model)
+    assert sorted(round(tool.fill_area({"coordinates": f["coordinates"], "holes": [h["polygonOutline"] for h in f["holes"]]}),
+                        3) for f in fills) == [34, 36]
+    assert all(f["fillId"] == {"guid": g(901)} and f["fillPenIndex"] == 6 and f["contourPenIndex"] == 0
+               and f["fillBackgroundPenIndex"] == 0 for f in fills)
+    assert p["shadow_fill_style"] == {"fill": "45° 斜線", "pen": 6, "background": "transparent"}
+
+
+@pytest.mark.parametrize("review", [ONE, TWO, moved(TWO, 2.4, 301234.5, 2712345.6)])
+def test_the_fills_have_the_area_of_the_check(review):
+    for row in preview(FakeArchicad(), review)["shadow_fills"]:
+        assert row["fills"] and math.isclose(row["area"], row["As"], abs_tol=0.011)
+
+
+def test_a_simplified_drawing_keeps_the_area_of_the_fills():
+    # a round building: its shadow has a curved edge, drawn with fewer lines but filled as calculated
+    arc = [[20 + 15 * math.cos(t / 200 * math.pi), 20 + 15 * math.sin(t / 200 * math.pi)] for t in range(400)]
+    p = preview(FakeArchicad(), ONE | {"site": {"points": rect(0, 0, 40, 60)}, "parts": [
+        {"name": "A", "points": arc, "height_m": 40}], "roads": [
+        {"name": "S", "points": rect(-10, -8, 50, 0), "legal_width": 8}]}, max_lines=250)
+    row, = p["shadow_fills"]
+    assert p["simplified"] and p["lines"] <= 250 and math.isclose(row["area"], row["As"], abs_tol=0.011)
+    assert any("弧線的線條有簡化" in t for t in p["texts_on_drawing"])
+
+
+def test_refused_fills_are_reported(monkeypatch):
+    model = project()
+    p, tapir = preview(model, island(model)), model.tapir
+
+    def partly(port, command, parameters=None):
+        reply = tapir(port, command, parameters)
+        if command == "CreateHatches":
+            reply["elements"][0] = {"error": {"code": -1, "message": "bad polygon"}}
+        return reply
+    monkeypatch.setattr(model, "tapir", partly)
+    out = tool.apply_height_ratio_drawings_impl(model, 1, p["plan_token"])
+    assert not out["success"] and out["fills_created"] == 1 and "bad polygon" in out["errors"][0]
+    assert out["lines_created"] == p["lines"] and "3 times" in out["note"]
+
+
+def test_fills_all_refused_are_no_undo_step(monkeypatch):
+    model = project()
+    p, tapir = preview(model), model.tapir
+    monkeypatch.setattr(model, "tapir", lambda port, command, parameters=None: {"elements": [
+        {"error": {"code": -1, "message": "no"}}]} if command == "CreateHatches" else tapir(port, command, parameters))
+    out = tool.apply_height_ratio_drawings_impl(model, 1, p["plan_token"])
+    assert not out["success"] and "2 times" in out["note"] and "refused all of the fills" in out["note"]
+
+
+@pytest.mark.parametrize("change, differs", [
+    (lambda d: d["coordinates"][1].update(x=99.0), ["coordinates"]), (lambda d: d.update(holes=[]), ["holes"]),
+    (lambda d: d["holes"].append(d["holes"][0]), ["holes"]), (lambda d: d.update(fillPenIndex=1), ["fillPenIndex"]),
+    (lambda d: d.update(fillId={"guid": g(900)}), ["fillId"]), (lambda d: d.pop("coordinates"), ["coordinates"]),
+    (lambda d: d["coordinates"].reverse(), None)])             # the same outline the other way round is no difference
+def test_a_fill_that_reads_back_differently_is_reported(monkeypatch, change, differs):
+    model = project()
+    p, tapir = preview(model, island(model)), model.tapir
+
+    def changed(port, command, parameters=None):
+        reply = tapir(port, command, parameters)
+        for row in reply.get("detailsOfElements", []) if command == "GetDetailsOfElements" else []:
+            if row["details"].get("contourPenIndex") == 0 and row["details"]["holes"]:
+                change(row["details"])
+        return reply
+    monkeypatch.setattr(model, "tapir", changed)
+    out = tool.apply_height_ratio_drawings_impl(model, 1, p["plan_token"])
+    assert [m["differs"] for m in out["misplaced_fills"]] == ([differs] if differs else [])
+    assert out["success"] is (differs is None)
+
+
+def test_a_fill_that_is_not_in_the_worksheet_is_reported(monkeypatch):
+    model = project()
+    p, tapir = preview(model), model.tapir
+
+    def elsewhere(port, command, parameters=None):
+        reply = tapir(port, command, parameters)
+        if command == "CreateHatches":
+            model.elements[reply["elements"][0]["elementId"]["guid"]]["database"] = None
+        return reply
+    monkeypatch.setattr(model, "tapir", elsewhere)
+    out = tool.apply_height_ratio_drawings_impl(model, 1, p["plan_token"])
+    assert not out["success"] and out["misplaced_fills"][0]["differs"] == ["worksheet"]
+
+
+# ------------------------------------------------------------ how the lines look
+
+def test_lines_look_as_decided():
+    p = preview(project(), TWO)
+    look = {role: (s["pen"], s["line_type"]) for role, s in p["styles"].items()}
+    assert look == {"boundary": (3, "一點鏈線"), "opposite": (3, "一點鏈線"), "zone": (5, "虛線"), "road": (6, "虛線"),
+                    "site": (2, "實線"), "building": (2, "實線"), "shadow": (6, "實線"), "slope": (4, "實線"),
+                    "note": (1, "實線")}
+    assert p["style_notes"] == [] and p["styles"]["boundary"]["pen_color"] == "#ff0000"
+
+
+@pytest.mark.parametrize("names, found", [
+    (("Solid Line", "Dashed", "Dotted & Dashed"), ("Solid Line", "Dashed", "Dotted & Dashed")),
+    (("Solid", "Long Dashed", "Dense Dashed 2", "Center Line"), ("Solid", "Long Dashed", "Center Line")),
+    (("Wavy", "Dash Double Dot"), (None, None, None)), ((), (None, None, None))])
+def test_line_types_are_found_by_name_only(names, found):
+    model = project(lines=names, fills=("Solid Fill", "Brick 45°"))
+    p = preview(model, TWO)
+    assert tuple(p["styles"][role]["line_type"] for role in ("site", "zone", "boundary")) == found
+    notes = "".join(p["style_notes"])
+    assert ("找不到線型" in notes and "境界線（紅色一點鏈線）" in notes) is (None in found)
+    assert "找不到 45 度斜線的填充樣式" in notes and p["shadow_fill_style"]["fill"] is None
+    assert tool.apply_height_ratio_drawings_impl(model, 1, p["plan_token"])["success"]
+    sent = next(w["CreateLineElements"]["linesData"] for w in model.writes if "CreateLineElements" in w)
+    assert any("lineTypeId" in line for line in sent) is (found != (None, None, None))
+    assert all("fillId" not in f for f in sent_fills(model))
+
+
+def test_pens_that_cannot_be_read_are_left_to_the_user():
+    model = project(pens=None)
+    p = preview(model)
+    assert all(s["pen"] is None for s in p["styles"].values())
+    assert "顏色要自己指定" in p["style_notes"][0] and "境界線" in p["style_notes"][0]
+    out = tool.apply_height_ratio_drawings_impl(model, 1, p["plan_token"])
+    assert out["success"] and any("筆號" in x for x in out["read_back"]["not_compared"])
+    sent = next(w["CreateLineElements"]["linesData"] for w in model.writes if "CreateLineElements" in w)
+    assert not any("linePenIndex" in line for line in sent) and "fillPenIndex" not in sent_fills(model)[0]
+
+
+def test_pens_of_the_current_table_are_read_before_archicad_27(monkeypatch):
+    model, rows = project(), project()._t_GetPens({})["pens"]
+    model.failing.add("GetPens")
+    monkeypatch.setattr(model, "_t_GetCurrentPenTable", lambda p: {"attributeId": {"guid": g(5)}}, raising=False)
+    monkeypatch.setattr(model, "_t_GetPenTables", lambda p: {"penTables": [{"pens": rows}]} if p == {
+        "attributeIds": [{"attributeId": {"guid": g(5)}}]} else {}, raising=False)
+    assert preview(model)["styles"]["boundary"]["pen"] == 3
+
+
+def test_a_pen_set_without_the_colour_says_so():
+    p = preview(project(pens={1: ((0, 0, 0), 0.13), 2: ((0, 0, 0), 0.25)}))
+    assert p["styles"]["boundary"]["pen"] == 2 and p["styles"]["site"]["pen"] == 2
+    assert "沒有接近的顏色" in p["style_notes"][0] and "境界線" in p["style_notes"][0] and "基地外框" not in p["style_notes"][0]
+
+
+def test_what_the_user_gives_wins():
+    model = project()
+    p = preview(model, pens={"boundary": 8, "shadow": 5}, line_types={"boundary": "二點鏈線"}, shadow_fill="實心填充")
+    assert (p["styles"]["boundary"]["pen"], p["styles"]["boundary"]["line_type"]) == (8, "二點鏈線")
+    assert p["styles"]["opposite"]["pen"] == 3 and p["shadow_fill_style"]["fill"] == "實心填充"
+    assert tool.apply_height_ratio_drawings_impl(model, 1, p["plan_token"])["success"]
+    assert (sent_fills(model)[0]["fillPenIndex"], sent_fills(model)[0]["fillId"]) == (5, {"guid": g(900)})
+
+
+def test_other_pens_after_the_preview_are_refused():
+    model = project()
+    token = preview(model)["plan_token"]
+    model.pens = {1: ((1, 0, 0), 0.13)}
+    with pytest.raises(ArchicadDataError, match="(?i)preview again"):
+        tool.apply_height_ratio_drawings_impl(model, 1, token)
+    assert model.writes == []

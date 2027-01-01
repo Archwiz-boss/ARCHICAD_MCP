@@ -89,7 +89,7 @@ uv run python -m live_tests --write --tool apply_zone_heights --tool apply_text_
 | `apply_curtain_panel_pattern` | 復原一次 | 無 |
 | `apply_place_views` | 復原一次 | 無；畫面可能停在圖紙 |
 | `apply_table_worksheet` | 復原兩次（線、文字） | 空的工作圖 `MCP-LIVE-TABLE`，手動刪除 |
-| `apply_height_ratio_drawings` | 復原兩次（線、文字） | 空的工作圖 `MCP-LIVE-HEIGHT`，手動刪除 |
+| `apply_height_ratio_drawings` | 復原三次（文字、線、填充） | 空的工作圖 `MCP-LIVE-HEIGHT`，手動刪除 |
 | `apply_layer_visibility` | 不在復原清單；到圖層設定把 `MCP-LIVE-HIDE` 改回顯示 | 不改回就維持隱藏 |
 | `apply_green_material_replacement` | 復原一次（步驟名稱 `Replace green material certificates`） | 無 |
 | `apply_green_material_write`、`apply_beam_slab_alignment` 的三個案例、`apply_command_batch`、`apply_finish_code_remap`、`apply_finish_code_remap_joined`、`apply_zone_numbering`、`apply_text_edits`、`apply_zone_heights`、`apply_zone_numbering_property`、`apply_text_edits_all_stories` | 各復原一次 | 無 |

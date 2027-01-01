@@ -17,7 +17,7 @@ from archicad_study_mcp.tools import height_ratio_core as core
 from archicad_study_mcp.tools import planar as pl
 from archicad_study_mcp.tools.base import add_tools
 from archicad_study_mcp.tools.layers import (
-    TABLE_TEXT_STYLE, build_table_plan, draw_worksheet, misplaced_lines, worksheet_target,
+    TABLE_TEXT_STYLE, build_table_plan, draw_worksheet, misplaced_fills, misplaced_lines, worksheet_target,
 )
 from archicad_study_mcp.tools.write_previews import (
     SINGLE_USE_NOTE, apply_preview, issue_preview, project_identity, with_preview_result,
@@ -29,6 +29,23 @@ Edge = tuple[Point, Point]
 
 ROLES = {"site": "基地外框", "boundary": "境界線", "opposite": "對側境界線", "road": "道路範圍", "zone": "分區線",
          "building": "建築量體", "shadow": "陰影範圍", "slope": "斜線與高度限制", "note": "標註與表格"}
+# How each kind of line looks unless the user says otherwise: colour, width in mm, line type. The pen is the nearest one in
+# the pens of the project and the line type the one with a usual name; neither is ever guessed by its index.
+RED, BLUE, GREY, BLACK = (0.9, 0.1, 0.1), (0.1, 0.3, 0.8), (0.5, 0.5, 0.5), (0.0, 0.0, 0.0)
+LOOKS = {"site": ("黑色粗實線", BLACK, 0.35, "solid"), "boundary": ("紅色一點鏈線", RED, 0.25, "chain"),
+         "opposite": ("紅色一點鏈線", RED, 0.25, "chain"), "road": ("灰色虛線", GREY, 0.13, "dashed"),
+         "zone": ("藍色虛線", BLUE, 0.13, "dashed"), "building": ("黑色粗實線", BLACK, 0.35, "solid"),
+         "shadow": ("灰色細實線", GREY, 0.13, "solid"), "slope": ("紅色細實線", RED, 0.18, "solid"),
+         "note": ("黑色細實線", BLACK, 0.13, "solid")}
+CLOSE_COLOUR = 0.4   # further than this, the nearest pen is not the colour that was looked for
+# Usual names in the order they are looked for, and what a name must not say when it only contains one of them
+LINE_NAMES = {"solid": (("實線", "連續線", "solid line", "solid", "continuous"), ()),
+              "dashed": (("虛線", "dashed", "dashed line", "hidden line"),
+                         ("點", "鏈", "dot", "chain", "center", "centre")),
+              "chain": (("一點鏈線", "單點鏈線", "點鏈線", "中心線", "一點虛線", "點虛線", "center line", "centre line",
+                         "dash dot", "dot dash", "dotted dashed", "dashed dotted", "chain line"),
+                        ("二點", "兩點", "雙點", "double", "two"))}
+FILL_NAMES = (("45度", "45°", "45 deg", "斜線", "diagonal"), ("135", "磚", "brick", "交叉", "雙", "cross"))
 RULES = {"art164": "3.6", "art14": "第 14 條", "opposite_ratio": "對側倍數"}
 PENDING = "檢討資料，待建築師判斷"
 ON_LINE = 1e-3       # the check gives coordinates to 0.1 mm
@@ -129,19 +146,7 @@ def _crossings(rings: list[list[Point]], origin: Point, u: Point) -> list[tuple[
     return [(a, b) for a, b in zip(stops[::2], stops[1::2]) if b - a > ON_LINE]
 
 
-def _hatch(rings: list[list[Point]], gap: float) -> list[Edge]:
-    """Lines at 45 degrees inside an outline."""
-    u = (math.sqrt(0.5), math.sqrt(0.5))
-    off = [-p[0] * u[1] + p[1] * u[0] for ring in rings for p in ring]
-    out = []
-    for n in range(math.floor(min(off) / gap) + 1, math.ceil(max(off) / gap)):
-        o = (-u[1] * n * gap, u[0] * n * gap)
-        out += [((o[0] + a * u[0], o[1] + a * u[1]), (o[0] + b * u[0], o[1] + b * u[1]))
-                for a, b in _crossings(rings, o, u)]
-    return out
-
-
-# ---------------------------------------------------------------- a drawing: lines and texts that keep clear of each other
+# ---------------------------------------------------------------- a drawing: fills, lines and texts that keep clear of each other
 
 def _text_width(text: str, h: float) -> float:
     return h * sum(1.0 if ord(c) > 0x2E7F else 0.6 for c in text)
@@ -173,6 +178,7 @@ class _Drawing:
     def __init__(self, h: float):
         self.h = h
         self.lines: list[tuple[str, Point, Point]] = []
+        self.fills: list[tuple[str, list[list[Point]]]] = []   # the road, and an outline with its holes
         self.texts: list[dict] = []
         self.boxes: list[tuple] = []
 
@@ -191,6 +197,7 @@ class _Drawing:
                              o[1] < box[3] + high for o in self.boxes)
                     + 2 * sum(pl.in_rings(c, rings) for rings in off for c in corners)
                     + sum(_hits(box, a, b) for _, a, b in self.lines)
+                    + 2 * sum(any(pl.in_rings(c, rings) for c in corners) for _, rings in self.fills)
                     + (2 * sum(not pl.in_rings(c, inside) for c in corners) if inside else 0))
         x, y, anchor = min(spots, key=cost)
         self.boxes.append(_box(text, x, y, anchor, self.h))
@@ -212,6 +219,7 @@ class _Drawing:
 
     def add(self, other: "_Drawing", dx: float, dy: float) -> None:
         self.lines += [(role, (a[0] + dx, a[1] + dy), (b[0] + dx, b[1] + dy)) for role, a, b in other.lines]
+        self.fills += [(road, [[(x + dx, y + dy) for x, y in ring] for ring in rings]) for road, rings in other.fills]
         self.texts += [t | {"x": t["x"] + dx, "y": t["y"] + dy} for t in other.texts]
         self.boxes += [(a + dx, b + dy, c + dx, d + dy) for a, b, c, d in other.boxes]
 
@@ -355,9 +363,7 @@ def _plan(data: dict, off: float, h: float) -> _Drawing:
         for polygon in row["polygons"]:
             rings = [polygon["outline"], *polygon["holes"]]
             draw("shadow", [e for e in _split(_edges(rings), [p for line in known for p in line]) if not _along(e, known)])
-            span = max(max(p[n] for p in rings[0]) - min(p[n] for p in rings[0]) for n in (0, 1))
-            for a, b in _hatch(rings, max(1.2 * h, span / 60)):
-                out.line("shadow", a, b)
+            out.fills.append((row["road"], rings))     # never simplified: its area is the calculated one
 
     sections = {name: _sections_axis(data["roads"][name], worst["art164"]["row"]) for name, worst in data["worst"].items()}
     marks = []
@@ -592,7 +598,7 @@ def _sheet(data: dict, off: float, h: float) -> tuple[_Drawing, dict]:
             if reached:
                 notes.append(f"{name}：路心 3.5 m 內建築高 {_num(max(reached))}，限 9.00")
     if off > TOLERANCES[0]:
-        notes.append("弧線圖形有簡化；面積是未簡化的計算值")
+        notes.append("弧線的線條有簡化；陰影填充與面積是未簡化的計算值")
     for n, text in enumerate(notes):
         sheet.text(text, (0.0, low - (1 + 1.5 * n) * h, "LeftTop"))
     x = max(x2 - x1, table.bounds()[2]) + gap
@@ -606,25 +612,108 @@ def _sheet(data: dict, off: float, h: float) -> tuple[_Drawing, dict]:
     return sheet, {"plan_offset": (-x1, -y1), "sections": places}
 
 
-def _styles(gw, port, pens: dict | None, line_types: dict | None) -> dict[str, dict]:
-    """What each kind of line is sent with besides its place. Nothing by default: the Line tool settings apply."""
+def _plain(name) -> str:
+    return "".join(c for c in str(name or "").lower() if c.isalnum() or c == "°")
+
+
+def _by_name(rows: list[dict], names: tuple[str, ...], never: tuple[str, ...]) -> dict | None:
+    """The attribute with one of the names, else the one with the shortest name that contains one."""
+    rows = sorted((r for r in rows if (r.get("attributeId") or {}).get("guid")),
+                  key=lambda r: (len(str(r.get("name"))), r.get("index") or 0))
+    for name in names:
+        if hit := next((r for r in rows if _plain(r.get("name")) == _plain(name)), None):
+            return hit
+    for name in names:
+        if hit := next((r for r in rows if _plain(name) in _plain(r.get("name"))
+                        and not any(word in _plain(r.get("name")) for word in never)), None):
+            return hit
+    return None
+
+
+def _named(rows: list[dict], name: str, what: str) -> dict:
+    found = [r for r in rows if r.get("name") == name]
+    if len(found) != 1:
+        raise ac.ArchicadDataError(f"{what} {name!r}: {len(found)} found in the project. Names: "
+                                   f"{sorted(str(r.get('name')) for r in rows)[:60]}")
+    return found[0]
+
+
+def _pens(gw, port) -> dict[int, tuple[tuple[float, float, float], float]]:
+    """Colour and width of the pens in effect in the window in front; empty when they cannot be read. GetPens needs
+    Archicad 27; before that the current pen table is read, which is not always an attribute."""
+    def rows_of() -> list:
+        try:
+            if rows := gw.tapir(port, "GetPens", {}).get("pens"):
+                return rows
+        except Exception:  # noqa: BLE001 - the pens are a convenience; without them the preview says so
+            pass
+        try:
+            table = gw.tapir(port, "GetCurrentPenTable", {}).get("attributeId")
+            tables = gw.tapir(port, "GetPenTables", {"attributeIds": [{"attributeId": table}]}) if table else {}
+            return ((tables.get("penTables") or [{}])[0]).get("pens") or []
+        except Exception:  # noqa: BLE001
+            return []
+    out = {}
+    for row in rows_of():
+        try:
+            out[int(row["index"])] = tuple(float(row["color"][k]) for k in ("red", "green", "blue")), float(row["width"])
+        except (TypeError, KeyError, ValueError):
+            continue
+    return out
+
+
+def _styles(gw, port, pens: dict | None, line_types: dict | None, shadow_fill: str | None) -> dict:
+    """What each kind of line and the shadow fill are sent with besides their place, and what the preview says about it.
+    What cannot be found in the project is not sent, so that the setting of the Line or Fill tool applies."""
     for given in (pens or {}), (line_types or {}):
         if unknown := sorted(set(given) - set(ROLES)):
             raise core.HeightRatioError(f"Unknown line role {unknown}; the roles are {ROLES}.")
-    styles: dict[str, dict] = {role: {} for role in ROLES}
     for role, pen in (pens or {}).items():
         if isinstance(pen, bool) or not isinstance(pen, int) or not 1 <= pen <= 255:
             raise core.HeightRatioError(f"Pen for {role!r} must be an index from 1 to 255.")
-        styles[role]["linePenIndex"] = pen
-    if line_types:
-        rows = gw.tapir(port, "GetAttributesByType", {"attributeType": "Line"}).get("attributes") or []
-        for role, name in line_types.items():
-            found = [r for r in rows if r.get("name") == name]
-            if len(found) != 1:
-                raise ac.ArchicadDataError(f"Line type {name!r} for {role!r}: {len(found)} found in the project. Names: "
-                                           f"{sorted(str(r.get('name')) for r in rows)[:60]}")
-            styles[role]["lineTypeId"] = {"guid": found[0]["attributeId"]["guid"]}
-    return styles
+
+    def attributes(kind: str) -> list[dict]:
+        return gw.tapir(port, "GetAttributesByType", {"attributeType": kind}).get("attributes") or []
+    table, types = _pens(gw, port), attributes("Line")
+    sent: dict[str, dict] = {}
+    shown: dict[str, dict] = {}
+    for role, (look, colour, width, kind) in LOOKS.items():
+        pen, far = (pens or {}).get(role), False
+        if pen is None and table:
+            pen = min(table, key=lambda n: (round(math.dist(table[n][0], colour) + 0.6 * abs(table[n][1] - width), 6), n))
+            far = math.dist(table[pen][0], colour) > CLOSE_COLOUR
+        name = (line_types or {}).get(role)
+        row = _named(types, name, f"Line type for {role!r}:") if name else _by_name(types, *LINE_NAMES[kind])
+        sent[role] = ({} if pen is None else {"linePenIndex": pen}) | (
+            {"lineTypeId": {"guid": row["attributeId"]["guid"]}} if row else {})
+        shown[role] = {"line": ROLES[role], "wanted": look, "pen": pen, "line_type": row.get("name") if row else None,
+                       "pen_color": "#" + "".join(f"{round(255 * v):02x}" for v in table[pen][0]) if pen in table else None,
+                       "pen_width_mm": table[pen][1] if pen in table else None, "colour_is_far": far}
+    fills = attributes("Fill")
+    fill = _named(fills, shadow_fill, "Fill") if shadow_fill else _by_name(fills, *FILL_NAMES)
+    pen = sent["shadow"].get("linePenIndex")
+    # no contour: the outline is drawn as lines; a transparent background keeps what lies under the fill readable
+    fill_style = ({"contourPenIndex": 0, "fillBackgroundPenIndex": 0} | ({} if pen is None else {"fillPenIndex": pen})
+                  | ({"fillId": {"guid": fill["attributeId"]["guid"]}} if fill else {}))
+    return {"lines": sent, "fill": fill_style, "shown": shown,
+            "fill_shown": {"fill": fill.get("name") if fill else None, "pen": pen, "background": "transparent"}}
+
+
+def _style_notes(styles: dict, used: Iterable[str], filled: bool) -> list[str]:
+    """What was not found in the project, for the lines that are on this drawing."""
+    shown = [styles["shown"][role] for role in ROLES if role in used]
+    notes = []
+    if bare := [s["line"] for s in shown if s["pen"] is None]:
+        notes.append(f"讀不到筆組：{'、'.join(bare)}用線工具目前的筆，顏色要自己指定（pens）。")
+    if far := [f"{s['line']}（筆 {s['pen']}，{s['pen_color']}）" for s in shown if s["colour_is_far"]]:
+        notes.append(f"筆組裡沒有接近的顏色，用了最接近的筆：{'、'.join(far)}。")
+    if missing := [f"{s['line']}（{s['wanted']}）" for s in shown if s["line_type"] is None]:
+        notes.append(f"找不到線型，用線工具目前的線型：{'、'.join(missing)}。可用 line_types 指定名稱。")
+    if filled and styles["fill_shown"]["fill"] is None:
+        notes.append("找不到 45 度斜線的填充樣式，陰影用填充工具目前的樣式。可用 shadow_fill 指定名稱。")
+    if filled and styles["fill_shown"]["pen"] is None:
+        notes.append("陰影填充用填充工具目前的筆，顏色要自己指定（pens 的 shadow）。")
+    return notes
 
 
 def _summary(result: dict, points: list[dict]) -> dict:
@@ -640,8 +729,20 @@ def _summary(result: dict, points: list[dict]) -> dict:
         "not_checked": result["not_checked"], "note": result["note"]}
 
 
+def _corners(ring: list[Point]) -> list[dict]:
+    """An outline as Archicad takes it, without a point that repeats the one before it."""
+    points = [(round(x, 6), round(y, 6)) for x, y in ring]
+    return [{"x": x, "y": y} for n, (x, y) in enumerate(points) if (x, y) != points[n - 1]]
+
+
+def fill_area(fill: dict) -> float:
+    """The area of a fill as it is sent, its holes taken off."""
+    outline, *holes = (abs(pl.ring_area([(c["x"], c["y"]) for c in ring])) for ring in (fill["coordinates"], *fill["holes"]))
+    return outline - math.fsum(holes)
+
+
 def build_drawings(gw, port, review: dict, scale: float, text_height_mm: float, max_lines: int) -> dict:
-    """The review of check_height_ratio and, when it checked something, the lines and texts that show it."""
+    """The review of check_height_ratio and, when it checked something, the fills, lines and texts that show it."""
     for name, value in (("scale", scale), ("text_height_mm", text_height_mm), ("max_lines", max_lines)):
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
             raise core.HeightRatioError(f"{name} must be a positive number.")
@@ -684,36 +785,41 @@ def build_drawings(gw, port, review: dict, scale: float, text_height_mm: float, 
     return {"result": result, "points": points, "drawn": {
         "lines": [{"start": {"x": round(a[0], 6), "y": round(a[1], 6)}, "end": {"x": round(b[0], 6), "y": round(b[1], 6)},
                    "role": role} for role, a, b in sheet.lines],
+        "fills": [{"road": road, "coordinates": rings[0], "holes": rings[1:]} for road, rings in
+                  ((road, [_corners(ring) for ring in rings]) for road, rings in sheet.fills)],
         "texts": [t | {"x": round(t["x"], 6), "y": round(t["y"], 6)} for t in sheet.texts],
         "size_m": [round(x2 - sheet.bounds()[0], 3), round(y2 - sheet.bounds()[1], 3)],
         "plan_at": {"worksheet": [0.0, 0.0], "project": [round(origin[0] - dx, 4), round(origin[1] - dy, 4)]},
         "sections": [{"number": n, "road": name, "through": worst[name]["art164"]["id"],
                       "boundary_at": [round(v, 4) for v in places["sections"][name]]} for n, name in enumerate(worst, 1)],
         "simplified": {"tolerance_m": off, "lines_before": before, "lines_after": len(sheet.lines),
-                       "note": "Curved outlines are drawn with fewer points; every area and height is the one calculated "
-                               "without this."} if off > TOLERANCES[0] else None}}
+                       "note": "The lines of curved outlines are drawn with fewer points. The shadow fills are not "
+                               "simplified, and every area and height is the one calculated without this."} if off > TOLERANCES[0] else None}}
 
 
 def _drawing_plan(gw, port, name, reference_id, review, scale, text_height_mm, layer_index, pens, line_types,
-                  max_lines) -> dict:
+                  shadow_fill, max_lines) -> dict:
     if not str(name or "").strip() or not str(reference_id or "").strip():
         raise core.HeightRatioError("Give the new worksheet a name and a reference_id.")
-    styles = _styles(gw, port, pens, line_types)
+    styles = _styles(gw, port, pens, line_types, shadow_fill)
     built = build_drawings(gw, port, review, scale, text_height_mm, max_lines)
     if built["drawn"] is None:
         return built
     drawn = built["drawn"]
-    lines = [{"start": line["start"], "end": line["end"], "role": line["role"], "style": styles[line["role"]]}
+    lines = [{"start": line["start"], "end": line["end"], "role": line["role"], "style": styles["lines"][line["role"]]}
              for line in drawn["lines"]]
-    return built | {"lines": lines, "texts": drawn["texts"], "text_height_mm": text_height_mm,
+    fills = [fill | {"style": styles["fill"]} for fill in drawn["fills"]]
+    return built | {"lines": lines, "fills": fills, "styles": styles, "texts": drawn["texts"], "text_height_mm": text_height_mm,
                     "text_style": dict(TABLE_TEXT_STYLE)} | worksheet_target(gw, port, name, reference_id, layer_index)
 
 
 def preview_height_ratio_drawings_impl(gw, port, name, reference_id, scale=200.0, text_height_mm=2.5, layer_index=None,
-                                       pens=None, line_types=None, max_lines=1500, **review) -> dict:
+                                       pens=None, line_types=None, shadow_fill=None, max_lines=1500,
+                                       **review) -> dict:
     """review: the arguments of check_height_ratio."""
     project = project_identity(gw, port)
-    inputs = (name, reference_id, review, scale, text_height_mm, layer_index, pens, line_types, max_lines)
+    inputs = (name, reference_id, review, scale, text_height_mm, layer_index, pens, line_types, shadow_fill,
+              max_lines)
     p = _drawing_plan(gw, port, *inputs)
     if p["drawn"] is None:
         why = p["result"].get("nothing_to_check") or ("The check was not made: answer the questions and confirm the "
@@ -723,9 +829,15 @@ def preview_height_ratio_drawings_impl(gw, port, name, reference_id, scale=200.0
     counts: dict[str, int] = {}
     for line in p["lines"]:
         counts[line["role"]] = counts.get(line["role"], 0) + 1
+    shadow = [{"road": row["road"], "fills": len(mine), "holes": sum(len(f["holes"]) for f in mine),
+               "area": round(math.fsum(map(fill_area, mine)), 2), "As": row["As"]}
+              for row in p["result"]["art164"]["shadow"] for mine in [[f for f in p["fills"] if f["road"] == row["road"]]]]
     drawn_roads = {s["road"] for s in drawn["sections"]}
     return {"status": "checked", "worksheet": p["worksheet"], "name_conflicts": p["name_conflicts"], "layer": p["layer"],
-            "lines": len(p["lines"]), "lines_by_role": counts, "texts": len(p["texts"]),
+            "lines": len(p["lines"]), "lines_by_role": counts, "fills": len(p["fills"]),
+            "shadow_fills": shadow, "styles": {role: p["styles"]["shown"][role] for role in counts},
+            "shadow_fill_style": p["styles"]["fill_shown"] if p["fills"] else None,
+            "style_notes": _style_notes(p["styles"], counts, bool(p["fills"])), "texts": len(p["texts"]),
             "texts_on_drawing": [t["text"] for t in p["texts"]], "size_m": drawn["size_m"], "scale": scale,
             "text_height_mm": text_height_mm, "plan_at": drawn["plan_at"], "sections": drawn["sections"],
             "roads_without_section": [n for n in p["result"]["ranking"] if n not in drawn_roads],
@@ -734,9 +846,11 @@ def preview_height_ratio_drawings_impl(gw, port, name, reference_id, scale=200.0
             "note": "Nothing changed. A new worksheet gets one shadow plan, its table and one section per road with a "
                     f"building part in its zone, in model metres, spaced for 1:{scale:g}. The tool cannot set the scale "
                     f"of a worksheet: set it to 1:{scale:g} in Archicad, or the texts come out too large or too small "
-                    "for their places. Without pens and line_types every line looks as the Line tool is set; without "
-                    "layer_index the default layers of the Line and Text tools are used, which may be hidden in a "
-                    "worksheet. Undo takes back the lines and texts of an apply but leaves the empty worksheet. For the "
+                    "for their places. styles lists the pen and line type of every kind of line and style_notes what was "
+                    "not found in the project: show both to the user. Pens are the ones in effect in the window in "
+                    "front; the worksheet may be shown with others. Without "
+                    "layer_index the default layers of the Line, Text and Fill tools are used, which may be hidden in a "
+                    "worksheet. Undo takes back what an apply drew but leaves the empty worksheet. For the "
                     "architect's judgement only; not a ruling on the code." + SINGLE_USE_NOTE}
 
 
@@ -745,13 +859,29 @@ def apply_height_ratio_drawings_impl(gw, port, plan_token: str) -> dict:
         p = _drawing_plan(gw, port, *run.inputs)
         if p["drawn"] is None:
             raise ac.ArchicadDataError("The check no longer gives a result to draw.")
-        result, answers = draw_worksheet(run, gw, port, p, "drawing", "beside what they name")
+        result, answers, filled = draw_worksheet(run, gw, port, p, "drawing", "beside what they name")
         misplaced = misplaced_lines(gw, port, p["lines"], answers)
         if misplaced:
             result["success"] = False
             result["warnings"].append(f"{len(misplaced)} lines did not read back as the preview planned them (see "
                                       "misplaced_lines). Look at the worksheet before using it.")
-        return with_preview_result(result | {"misplaced_lines": misplaced[:20]})
+        wrong = misplaced_fills(gw, port, result["worksheet_database"], p["fills"], filled)
+        if wrong:
+            result["success"] = False
+            result["warnings"].append(f"{len(wrong)} shadow fills did not read back as the preview planned them (see "
+                                      "misplaced_fills). Look at the worksheet before using it.")
+        styles = p["styles"]
+        open_ = [f"{what} 的{kind}" for what, kind, sent in (
+            ("線", "筆號", all("linePenIndex" in s["style"] for s in p["lines"])),
+            ("線", "線型", all("lineTypeId" in s["style"] for s in p["lines"])),
+            ("陰影填充", "筆號", not p["fills"] or "fillPenIndex" in styles["fill"]),
+            ("陰影填充", "樣式", not p["fills"] or "fillId" in styles["fill"])) if not sent]
+        return with_preview_result(result | {
+            "misplaced_lines": misplaced[:20], "misplaced_fills": wrong[:20],
+            "read_back": {"lines": "每條線的兩端，以及預覽有指定的筆號與線型", "texts": "內容、錨點、座標、角度",
+                          "fills": "數量、所在工作圖、外框與每個洞的頂點，以及預覽有指定的筆號、樣式、背景與輪廓",
+                          "not_compared": [f"{x}（有一部分沒有指定，照工具目前的設定）" for x in open_] +
+                          ["文字的字型、高度與筆號", "圖層（只看有沒有被隱藏）", "Archicad 自己算的填充面積"]}})
 
 
 def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
@@ -764,7 +894,7 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                                       gap_m: float = 0.3, chamfer_max_m: float = 10.0, arc_sagitta_m: float = 0.001,
                                       scale: float = 200.0, text_height_mm: float = 2.5, layer_index: int | None = None,
                                       pens: dict[str, int] | None = None, line_types: dict[str, str] | None = None,
-                                      max_lines: int = 1500) -> dict:
+                                      shadow_fill: str | None = None, max_lines: int = 1500) -> dict:
         """Preview drawing the review of check_height_ratio into one new worksheet (name, reference_id): a shadow plan
         with a small table of As, L x Sw / 2 and the margin, and one section per road through its worst point with the
         3.6 slope, the chosen 1.5 rule and the 9 m limit. Nothing changes; returns a plan_token.
@@ -772,9 +902,12 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         site to arc_sagitta_m are exactly the arguments of check_height_ratio, which is run here: the figures on the
         drawing are its figures. While it still asks (roads not confirmed, answers missing) its questions come back and
         there is no plan_token; do not answer them for the user.
-        scale is the scale the layout is spaced for; text_height_mm is on paper. pens (index) and line_types (name) may
-        be given per line role: site, boundary, opposite, road, zone, building, shadow, slope, note. Above max_lines
-        curved outlines are simplified and the result says so; areas keep their calculated values.
+        The shadow on the road is a Fill per piece, holes kept, with the area As. scale is the scale the layout is spaced
+        for; text_height_mm is on paper. Each kind of line gets the nearest pen of the project and a line type found by
+        its name; styles and style_notes say which, and what was not found. pens (index) and line_types (name) override
+        that per line role: site, boundary, opposite, road, zone, building, shadow (also the fill), slope, note;
+        shadow_fill is the name of a fill. Above max_lines the lines of curved outlines are simplified and the result
+        says so; fills and areas keep their calculated values.
         """
         review = {"site": site, "roads": roads, "parts": parts, "volume_control": volume_control, "method_15": method_15,
                   "ratio": ratio, "ground_level_m": ground_level_m, "roads_confirmed": roads_confirmed,
@@ -782,12 +915,13 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                   "length_basis": length_basis, "gap_m": gap_m, "chamfer_max_m": chamfer_max_m,
                   "arc_sagitta_m": arc_sagitta_m}
         return preview_height_ratio_drawings_impl(gateway_provider(), port, name, reference_id, scale, text_height_mm,
-                                                  layer_index, pens, line_types, max_lines, **review)
+                                                  layer_index, pens, line_types, shadow_fill, max_lines, **review)
 
     def apply_height_ratio_drawings(port: int, plan_token: str) -> dict:
         """Apply the preview from preview_height_ratio_drawings using its single-use plan_token and the same port. Call
-        only after the user confirmed that preview. Creates the worksheet, draws the lines and texts, and reads each
-        one back; success is false and misplaced_lines or misplaced_texts list those that differ."""
+        only after the user confirmed that preview. Creates the worksheet, draws the shadow fills, lines and texts, and
+        reads each one back; success is false and misplaced_fills, misplaced_lines or misplaced_texts list those that
+        differ. read_back says what was compared and what was not."""
         return apply_height_ratio_drawings_impl(gateway_provider(), port, plan_token)
 
     return add_tools(server, [

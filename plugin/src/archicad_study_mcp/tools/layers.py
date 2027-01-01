@@ -225,19 +225,23 @@ def preview_table_worksheet_impl(gw, port, name, reference_id, rows, col_widths_
                     "takes back the lines and texts of an apply but leaves the empty worksheet." + SINGLE_USE_NOTE}
 
 
-def _table_undo_note(name: str, lines: list[bool | None], texts: list[bool | None]) -> str:
-    """Lines and texts are one undo step each. Creating the worksheet is none, so undo leaves it. lines and texts give
-    the outcome of every item sent."""
-    steps = any(lines) + any(texts)
+def _table_undo_note(name: str, lines: list[bool | None], texts: list[bool | None],
+                     fills: list[bool | None] | None = None) -> str:
+    """Lines, texts and fills are one undo step each. Creating the worksheet is none, so undo leaves it. Each list gives
+    the outcome of every item sent; fills is None where the tool draws none."""
+    kinds = {"the fills": fills or [], "the lines": lines, "the texts": texts}
+    done = [what for what, sent in kinds.items() if any(sent)]
+    steps = len(done)
     if not steps:
-        sent = lines + texts
-        return ((undo_note(sent, len(sent), "lines and texts") if sent else
+        sent = [x for rows in kinds.values() for x in rows]
+        return ((undo_note(sent, len(sent), "lines and texts" if fills is None else "fills, lines and texts") if sent else
                  "Writes are not atomic. No line or text was created, so there is nothing to undo.") +
                 f" The empty worksheet {name!r} is in the project: delete it by hand in Archicad if it is not wanted.")
-    what = "the lines and the texts" if steps == 2 else "the lines" if any(lines) else "the texts"
-    other = [] if steps == 2 else texts if any(lines) else lines  # sent, but nothing of it is confirmed
-    doubt = unknown_note(other.count(None)) or (
-        refused_note("all of the texts" if any(lines) else "all of the lines") if other else "")
+    what = " and ".join([", ".join(done[:-1]), done[-1]] if steps > 1 else done)
+    silent = {k: sent for k, sent in kinds.items() if sent and not any(sent)}  # sent, but nothing of it is confirmed
+    refused = [f"all of {k}" for k, sent in silent.items() if None not in sent]
+    doubt = (unknown_note(sum(sent.count(None) for sent in silent.values())) +
+             (refused_note(" and ".join(refused)) if refused else ""))
     return (f"Writes are not atomic. Press Undo (Ctrl+Z) {steps} time{'s' if steps > 1 else ''} in Archicad if the result is "
             f"not wanted: it takes back {what}. The empty worksheet {name!r} stays, because undo does not remove it: delete "
             "it by hand in Archicad." + doubt)
@@ -289,6 +293,53 @@ def misplaced_lines(gw, port, lines: list[dict], answers: list) -> list[dict]:
     return out
 
 
+def _same_ring(sent: list[dict], got) -> bool:
+    """Whether an outline read back is the one sent, wherever it starts and whichever way round it goes."""
+    try:
+        ring = [(float(c["x"]), float(c["y"])) for c in got or []]
+    except (TypeError, KeyError, ValueError):
+        return False
+    want = [(c["x"], c["y"]) for c in sent]
+    if len(ring) == len(want) + 1 and math.dist(ring[0], ring[-1]) <= TOL:   # Tapir repeats the first point at the end
+        ring.pop()
+    if len(ring) != len(want):
+        return False
+    return any(math.dist(ring[k], want[0]) <= TOL
+               and all(math.dist(ring[(k + way * n) % len(ring)], p) <= TOL for n, p in enumerate(want))
+               for k in range(len(ring)) for way in (1, -1))
+
+
+def misplaced_fills(gw, port, db: str, fills: list[dict], answers: list) -> list[dict]:
+    """The created fills that are not in the worksheet, or whose outline, holes or sent settings do not read back as the
+    plan sent them. An unreadable fill counts."""
+    made = _made(fills, answers)
+    there = {g.lower() for g in ac.elements_by_type(gw, port, "Hatch", database=db)} if made else set()
+    out = []
+    for (fill, guid), row in zip(made, _read_back(gw, port, [guid for _, guid in made])):
+        d = row.get("details") or {}
+        differs = [] if guid.lower() in there else ["worksheet"]
+        if not _same_ring(fill["coordinates"], d.get("coordinates")):
+            differs.append("coordinates")
+        left = [hole.get("polygonOutline") for hole in d.get("holes") or []]
+        for ring in fill["holes"]:
+            hit = next((n for n, got in enumerate(left) if _same_ring(ring, got)), None)
+            if hit is None:
+                left.append(None)
+                break
+            left.pop(hit)
+        if left:
+            differs.append("holes")
+        for key, sent in fill["style"].items():
+            same = (_guid({"attributeId": d.get(key)}) == sent["guid"].lower() if isinstance(sent, dict)
+                    else d.get(key) == sent)
+            if not same:
+                differs.append(key)
+        if differs:
+            out.append({"guid": guid, "differs": differs, "road": fill.get("road"),
+                        "read_back": {k: d.get(k) for k in fill["style"]}})
+    return out
+
+
 def _misplaced_texts(gw, port, cells: list[dict], answers: list, style: dict) -> list[dict]:
     """The created texts whose content, anchor, position or angle does not read back as the plan sent it. An unreadable
     text counts: it cannot be said to be in its cell."""
@@ -313,14 +364,16 @@ def _misplaced_texts(gw, port, cells: list[dict], answers: list, style: dict) ->
     return out
 
 
-def draw_worksheet(run, gw, port, p: dict, what: str, outside: str) -> tuple[dict, list]:
-    """Claim the preview, create the worksheet of plan p and draw its lines and texts; then read back. A line may carry
-    its own "style", a text its own "anchor". Returns the result and Archicad's answers for the lines."""
+def draw_worksheet(run, gw, port, p: dict, what: str, outside: str) -> tuple[dict, list, list]:
+    """Claim the preview, create the worksheet of plan p and draw its fills (if it has any), lines and texts; then read
+    back. A line may carry its own "style", a text its own "anchor"; a fill has an outline, holes and a "style". Returns
+    the result and Archicad's answers for the lines and for the fills."""
     if p["name_conflicts"]:
         raise ac.ArchicadDataError(f"A view or worksheet already uses this name or ID: {p['name_conflicts']}.")
     name, reference_id = p["worksheet"]["name"], p["worksheet"]["reference_id"]
     layer_index = p["layer"]["index"] if p["layer"] else None
-    run.consume(p, writes=1 + len(p["lines"]) + len(p["texts"]))
+    fills = p.get("fills") or []
+    run.consume(p, writes=1 + len(fills) + len(p["lines"]) + len(p["texts"]))
     run.sending(1)
     made = (gw.tapir(port, "CreateWorksheets", {"worksheetsData": [{"name": name, "referenceId": reference_id}]})
             .get("databases") or [{}])[0]
@@ -335,13 +388,18 @@ def draw_worksheet(run, gw, port, p: dict, what: str, outside: str) -> tuple[dic
                   "height": p["text_height_mm"],
                   "style": p["text_style"] | ({"anchor": cell["anchor"]} if "anchor" in cell else {})} | on_layer
                  for cell in p["texts"]]
+    fill_data = [{"coordinates": fill["coordinates"], "holes": [{"polygonOutline": ring} for ring in fill["holes"]]}
+                 | fill["style"] | on_layer for fill in fills]
+    out_f = _create_table_elements(run, gw, port, db, "CreateHatches", "hatchesData", fill_data)
     out_l = _create_table_elements(run, gw, port, db, "CreateLineElements", "linesData", line_data)
     out_t = _create_table_elements(run, gw, port, db, "CreateTexts", "textsData", text_data)
     bad_l = [ac.error_text(x) for x in out_l if not isinstance(x, dict) or "error" in x]
     bad_t = [ac.error_text(x) for x in out_t if not isinstance(x, dict) or "error" in x]
-    ok = len(out_l) == len(p["lines"]) and len(out_t) == len(p["texts"]) and not bad_l and not bad_t
+    bad_f = [ac.error_text(x) for x in out_f if not isinstance(x, dict) or "error" in x]
+    ok = (len(out_l) == len(p["lines"]) and len(out_t) == len(p["texts"]) and len(out_f) == len(fills)
+          and not bad_l and not bad_t and not bad_f)
     hidden = {}
-    for etype, rows_ in (("Line", out_l), ("Text", out_t)):
+    for etype, rows_ in (("Line", out_l), ("Text", out_t), ("Hatch", out_f)):
         made_ = {ac.guid_of(x) for x in rows_ if isinstance(x, dict)} - {None}
         there = made_ & set(ac.elements_by_type(gw, port, etype, database=db)) if made_ else set()
         n = len(there - set(ac.elements_by_type(gw, port, etype, ["IsVisibleByLayer"], database=db))) if there else 0
@@ -355,16 +413,18 @@ def draw_worksheet(run, gw, port, p: dict, what: str, outside: str) -> tuple[dic
                         f"so they may be {outside}. Look at the worksheet before using it.")
     return {"worksheet_database": db, "navigator_guid": (made.get("navigatorItemId") or {}).get("guid"),
             "lines_created": len(out_l) - len(bad_l), "texts_created": len(out_t) - len(bad_t),
-            "errors": (bad_l + bad_t)[:20], "success": ok and not hidden and not misplaced,
+            **({"fills_created": len(out_f) - len(bad_f)} if "fills" in p else {}),
+            "errors": (bad_f + bad_l + bad_t)[:20], "success": ok and not hidden and not misplaced,
             "on_hidden_layer": hidden, "misplaced_texts": misplaced[:20], "warnings": warnings,
             "note": _table_undo_note(name, _table_outcomes(out_l, len(p["lines"])),
-                                     _table_outcomes(out_t, len(p["texts"]))) +
-                    " Place the worksheet on a layout with preview_place_views (map=project)."}, out_l
+                                     _table_outcomes(out_t, len(p["texts"])),
+                                     _table_outcomes(out_f, len(fills)) if "fills" in p else None) +
+                    " Place the worksheet on a layout with preview_place_views (map=project)."}, out_l, out_f
 
 
 def apply_table_worksheet_impl(gw, port, plan_token_: str) -> dict:
     with apply_preview(gw, port, plan_token_, "table_worksheet") as run:
-        result, _ = draw_worksheet(run, gw, port, _worksheet_plan(gw, port, *run.inputs), "table", "outside their cells")
+        result, _, _ = draw_worksheet(run, gw, port, _worksheet_plan(gw, port, *run.inputs), "table", "outside their cells")
         return with_preview_result(result)
 
 

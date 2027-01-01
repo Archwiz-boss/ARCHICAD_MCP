@@ -27,7 +27,7 @@ CONSENT = {"apply_green_material_write": {"allow_expired"}, "apply_command_batch
 # Commands that change the model. ChangeWindow is here because an apply that is refused must not switch the story.
 WRITES = {"SetPropertyValuesOfElements", "SetDetailsOfElements", "ModifyZones", "ModifyTexts", "ModifyBeams", "CreateColumns", "CreateBeams",
           "CreateMorphs", "CreateDrawings", "CreateSections", "CreateGridElements", "ModifyCurtainWalls",
-          "ModifyLayers", "CreateWorksheets", "CreateLineElements", "CreateTexts", "CreateWallThicknessDimensions",
+          "ModifyLayers", "CreateWorksheets", "CreateLineElements", "CreateTexts", "CreateHatches", "CreateWallThicknessDimensions",
           "CreateAssociativeDimensions", "ExecuteCommands", "ChangeWindow"}
 
 _gateway = {}
@@ -286,10 +286,11 @@ def height_ratio_drawings():
     def written(sent, gw):
         sheet, = values(sent, "CreateWorksheets", "worksheetsData", lambda i: i)
         return [{"name": sheet["name"], "reference_id": sheet["referenceId"]},
+                len(values(sent, "CreateHatches", "hatchesData", lambda i: i)),
                 len(values(sent, "CreateLineElements", "linesData", lambda i: i)),
                 sorted(values(sent, "CreateTexts", "textsData", lambda i: i["text"]))]
     return Case(gw, {"name": "Height", "reference_id": "H-01"} | review, name_taken,
-                lambda p: [p["worksheet"], p["lines"], sorted(p["texts_on_drawing"])], written)
+                lambda p: [p["worksheet"], p["fills"], p["lines"], sorted(p["texts_on_drawing"])], written)
 
 
 def command_batch():

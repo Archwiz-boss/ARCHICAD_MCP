@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable
 
-from archicad_study_mcp.tools.height_ratio_drawings import build_drawings
+from archicad_study_mcp.tools.height_ratio_drawings import _styles, build_drawings
 
 from .reader import MissingFixture, Reader
 from .safety import Approval
@@ -469,9 +469,12 @@ def prepare_height_drawings(read: Reader) -> Plan:
     def state():
         found = [d for d in read.databases()
                  if d.get("name") == HEIGHT["name"] or d.get("referenceId") == HEIGHT["reference_id"]]
-        spans, texts = [], []
+        spans, texts, fills = [], [], []
         for sheet in found:
             db = sheet["databaseId"]["guid"]
+            for _, row in read.elements("Hatch", ["details"], db):
+                ring = [(c["x"], c["y"]) for c in row["details"]["coordinates"]]
+                fills.append(round(abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1]))) / 2, 3))
             for _, row in read.elements("Line", ["details"], db):
                 a, b = row["details"]["begCoordinate"], row["details"]["endCoordinate"]
                 spans.append((abs(a["x"] - b["x"]), abs(a["y"] - b["y"])))
@@ -480,10 +483,11 @@ def prepare_height_drawings(read: Reader) -> Plan:
         def count(dx, dy):
             return sum(abs(x - dx) < 0.001 and abs(y - dy) < 0.001 for x, y in spans)
         return {"worksheets": len(found), "slope": count(13.8, 49.68), "walls": count(0, 36), "margin": count(0, 7.2),
-                "texts": sorted({t for t in texts if t in HEIGHT_TEXTS})}
+                "fills": fills, "texts": sorted({t for t in texts if t in HEIGHT_TEXTS})}
 
     drawn = build_drawings(None, None, {k: v for k, v in HEIGHT.items() if k not in ("name", "reference_id")},
                            200.0, 2.5, 1500)["drawn"]
+    styles = _styles(read.gw, read.gw.port, None, None, None)   # the pens, line types and fill of this project
 
     def in_new_sheet(key, items):
         return lambda answers: {"databaseId": {"guid": answers[0]["databases"][0]["databaseId"]["guid"]}, key: items}
@@ -491,8 +495,12 @@ def prepare_height_drawings(read: Reader) -> Plan:
     return Plan(
         dict(HEIGHT), state,
         [Approval("CreateWorksheets", {"worksheetsData": [{"name": HEIGHT["name"], "referenceId": HEIGHT["reference_id"]}]}),
+         Approval("CreateHatches", in_new_sheet("hatchesData", [
+             {"coordinates": fill["coordinates"], "holes": [{"polygonOutline": ring} for ring in fill["holes"]]}
+             | styles["fill"] for fill in drawn["fills"]]), any_window=True),
          Approval("CreateLineElements", in_new_sheet("linesData", [
-             {"begCoordinate": line["start"], "endCoordinate": line["end"]} for line in drawn["lines"]]), any_window=True),
+             {"begCoordinate": line["start"], "endCoordinate": line["end"]} | styles["lines"][line["role"]]
+             for line in drawn["lines"]]), any_window=True),
          Approval("CreateTexts", in_new_sheet("textsData", [
              {"coordinate": {"x": t["x"], "y": t["y"], "z": 0.0}, "text": t["text"], "height": 2.5,
               "style": {"anchor": t["anchor"], "angle": 0.0}} for t in drawn["texts"]]), any_window=True)],
@@ -1018,18 +1026,21 @@ WRITE_CASES = (
         prepare_table, tolerance=0.000001, stale=True),
     WriteCase(
         "apply_height_ratio_drawings", "新工作圖 MCP-LIVE-HEIGHT（一條 8 m 道路、一棟 36 m 建築）",
-        "沒有名稱 MCP-LIVE-HEIGHT 或 ID LIVE-H1 的視圖；線與文字工具的預設圖層在新工作圖中看得到。基地、道路、建築都用座標，"
+        "沒有名稱 MCP-LIVE-HEIGHT 或 ID LIVE-H1 的視圖；線、文字與填充工具的預設圖層在新工作圖中看得到。基地、道路、建築都用座標，"
         "不需要模型元件。",
         dict(HEIGHT),
         "退縮 D = 4：3.6 × (8 + 4) = 43.2，差額 7.2。圖高 43.2 × 1.15 = 49.68，斜線水平長 49.68 ÷ 3.6 = 13.8。"
         "量體左右兩道牆各高 36。陰影深 36 ÷ 3.6 − 4 = 6，As = 10 × 6 = 60，上限 20 × 8 ÷ 2 = 80。"
-        "讀回用 GetDatabases 找工作圖，再讀其中的線與文字。把工作圖比例設成 1:200，目視文字有沒有互相壓到。",
-        "按兩次復原退掉線與文字。空的工作圖 MCP-LIVE-HEIGHT 會留下，要手動刪除。",
+        "讀回用 GetDatabases 找工作圖，再讀其中的填充（面積要是 60）、線與文字。把工作圖比例設成 1:200，目視文字有沒有互相壓到、"
+        "填充有沒有蓋住線與文字、線的顏色與線型是不是預覽列的那些。",
+        "按三次復原退掉文字、線與填充。空的工作圖 MCP-LIVE-HEIGHT 會留下，要手動刪除。",
         {"preview": {"name_conflicts": [], "layer": None, "simplified": None,
                      "review": {"worst_points": [{"D": 4.0, "art164": {"allowed": 43.2, "margin": 7.2}}],
-                                "shadow": [{"As": 60.0, "limit": 80.0, "margin": 20.0}]}},
-         "before": {"worksheets": 0, "slope": 0, "walls": 0, "margin": 0, "texts": []},
-         "after": {"worksheets": 1, "slope": 1, "walls": 2, "margin": 1, "texts": sorted(HEIGHT_TEXTS)}},
+                                "shadow": [{"As": 60.0, "limit": 80.0, "margin": 20.0}]},
+                     "shadow_fills": [{"road": "S", "fills": 1, "holes": 0, "area": 60.0, "As": 60.0}]},
+         "before": {"worksheets": 0, "slope": 0, "walls": 0, "margin": 0, "fills": [], "texts": []},
+         "after": {"worksheets": 1, "slope": 1, "walls": 2, "margin": 1, "fills": [60.0],
+                   "texts": sorted(HEIGHT_TEXTS)}},
         prepare_height_drawings, tolerance=0.000001, stale=True),
     WriteCase(
         "apply_place_views", "視圖 MCP-LIVE-PLAN 放到圖紙 MCP-LIVE-LAYOUT",
