@@ -379,13 +379,12 @@ def front_lines(site_outer: Ring, specs: list[dict], gap: float, chamfer_max: fl
 def _corner_cuts(edges: list[tuple[Point, Point]], rows: list[dict], longest: float, gap: float,
                  at: Callable) -> list[dict]:
     """Corner cuts: short edges between the site sides of two roads that clearly run in different directions, where
-    the two sides run on to meet outside the cut and near it. The cut is taken out of both roads."""
+    the two sides run on to meet outside the cut and near it. The cut is taken out of both roads, drawn as fills or
+    given as lines. A corner in the line the user gives is that road's own, and is only said."""
     count = len(edges)
     ends, starts = {}, {}
     cover: dict[int, list[dict]] = {}
     for row in rows:
-        if not row["fill"]:
-            continue
         for chain in row["chains"]:
             for p in chain:
                 cover.setdefault(p.edge, []).append(row)
@@ -394,6 +393,7 @@ def _corner_cuts(edges: list[tuple[Point, Point]], rows: list[dict], longest: fl
                 if p.at_start:
                     starts[p.edge] = (row, p)
     found = []
+    own: dict[tuple[str, str], tuple] = {}   # corners the user gives to a road
     for i, (row, before) in sorted(ends.items(), key=lambda item: item[0]):
         cut: list[int] = []
         for step in range(1, count - 1):
@@ -417,6 +417,11 @@ def _corner_cuts(edges: list[tuple[Point, Point]], rows: list[dict], longest: fl
             if min(t, s) <= EPS or max(t, s) > 2 * total:
                 continue
             owners = [r for k in cut for r in cover.get(k, [])]
+            given = [r for r in owners if not r["fill"]]
+            if given:
+                key = (row["name"], other["name"])
+                own[key] = max(own.get(key, (0.0,)), (total, at(p), at(q), given[0]["name"]))
+                break
             if owners:
                 # a boundary that curves or bends gently into the cut on one side only is the road's own line
                 run = [i, *cut, j]
@@ -431,7 +436,15 @@ def _corner_cuts(edges: list[tuple[Point, Point]], rows: list[dict], longest: fl
             found.append({"points": [p, *(edges[k][1] for k in cut)], "length": total,
                           "meet": (p[0] + u[0] * t, p[1] + u[1] * t), "before": row["name"], "after": other["name"],
                           "before_end": p, "after_start": q})
+            for r in (row, other):
+                r["warnings"].append(f"The {total:.3f} m of the site outline from {at(p)} to {at(q)} are taken as a corner "
+                                     "cut: this road is run on to where the two roads meet. Confirm it.")
             break
+    for names, (total, p, q, name) in own.items():
+        for r in rows:
+            if r["name"] in names:
+                r["warnings"].append(f"The {total:.3f} m of the site outline from {p} to {q} are in the line given for "
+                                     f"road {name!r}, so they are its frontage and not taken as a corner cut.")
     return found
 
 

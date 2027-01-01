@@ -500,3 +500,49 @@ def test_beyond_the_site_only_the_length_that_is_drawn_counts(seam, end, area):
     site = [[0, 0], [20, 0], [24, 30], [0, 30]]
     got = shadow_area(rect(-2, -8, end, seam), site, [box("A", 10, 15, 22, 20, 3.6 * 23)])
     assert near(got, area, 0.01)
+
+
+# ------------------------------------------------------------ second review: corner cuts with lines and fills mixed
+
+CUT_SITE = [[3, 0], [30, 0], [30, 30], [0, 30], [0, 3]]
+SOUTH_WAYS = {"fill": {"points": rect(-10, -8, 40, 0)}, "line": {"frontage": [[3, 0], [30, 0]]}}
+WEST_WAYS = {"fill": {"points": rect(-6, -10, 0, 40)}, "line": {"frontage": [[0, 30], [0, 3]]}}
+
+
+def cut_roads(south, west):
+    return [{"name": "S", "legal_width": 8, **south}, {"name": "W", "legal_width": 6, **west}]
+
+
+@pytest.mark.parametrize("west", ["fill", "line"])
+@pytest.mark.parametrize("south", ["fill", "line"])
+def test_corner_cut_is_the_same_for_fills_and_lines(south, west):
+    roads = cut_roads(SOUTH_WAYS[south], WEST_WAYS[west])
+    out = check(CUT_SITE, roads, [box("A", 10, 10, 20, 20, 20)])
+    # both run on 3 m to (0, 0): 27 + 3 = 30; limits 30 x 8 / 2 = 120 and 30 x 6 / 2 = 90
+    for road, limit in zip(out["roads"], (120, 90)):
+        assert road["length_actual"] == 27 and road["L"] == 30
+        assert [c["meet"] for c in road["chamfers"]] == [[0, 0]]
+        assert any("taken as a corner cut" in w for w in road["warnings"])
+        assert [s["limit"] for s in out["art164"]["shadow"] if s["road"] == road["name"]] == [limit]
+    off = check(CUT_SITE, roads, NO_PARTS, chamfer_max_m=0)
+    assert [r["L"] for r in off["roads"]] == [27, 27] and not any(r["chamfers"] for r in off["roads"])
+
+
+@pytest.mark.parametrize("west", ["fill", "line"])
+def test_corner_piece_in_the_line_the_user_gives_belongs_to_that_road(west):
+    out = check(CUT_SITE, cut_roads({"frontage": [[0, 3], [3, 0], [30, 0]]}, {
+        "fill": {"points": rect(-6, 3, 0, 40)}, "line": WEST_WAYS["line"]}[west]), NO_PARTS)
+    south, west_road = out["roads"]
+    assert near(south["L"], 27 + math.hypot(3, 3)) and west_road["L"] == 27
+    for road in (south, west_road):
+        assert not road["chamfers"] and sum("not taken as a corner cut" in w for w in road["warnings"]) == 1
+
+
+def test_curved_corner_in_the_line_the_user_gives_is_said_once():
+    turn_in = [[4 - 4 * math.cos(math.radians(a)), 4 - 4 * math.sin(math.radians(a))] for a in range(0, 91, 10)]
+    site = [*turn_in, [30, 0], [30, 30], [0, 30]]
+    out = check(site, cut_roads({"frontage": [*turn_in, [30, 0]]}, {"frontage": [[0, 30], [0, 4]]}), NO_PARTS)
+    # nine chords of 2 x 4 x sin 5 degrees and 26 m
+    assert near(out["roads"][0]["L"], 26 + 72 * math.sin(math.radians(5))) and out["roads"][1]["L"] == 26
+    for road in out["roads"]:
+        assert sum("not taken as a corner cut" in w for w in road["warnings"]) == 1
