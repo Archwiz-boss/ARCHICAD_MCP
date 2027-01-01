@@ -18,7 +18,7 @@ from test_write_tool_contract import CASES, CONSENT, EVERY_WRITE_TOOL, WRITES, C
 SAME = "(?s)identical preview was applied first.*this call wrote nothing.*preview again.*confirmation"
 WRITTEN = "The first one has been written"
 STOPPED = "stopped before anything was sent to Archicad, so it wrote nothing either"
-UNKNOWN = "its result is unknown: it may or may not have been written"
+UNKNOWN = "Sending the first one was started, but its result is unknown: it may or may not have been written"
 GENERIC = "plan_token is used, unknown"
 # Runs one apply at a time by itself: the second call cannot rebuild its plan before the first one is done.
 ONE_AT_A_TIME = {"apply_room_clear_dimensions"}
@@ -209,6 +209,30 @@ def test_a_batch_that_archicad_refuses_is_told_apart(reply, reason, monkeypatch)
     refused(run, other, reason)
 
 
+@pytest.mark.parametrize("tool, command", [("apply_zone_heights", "ModifyZones"),
+                                           ("apply_command_batch", "ExecuteCommands")])
+def test_a_write_the_gateway_could_not_deliver_is_not_called_sent(tool, command, monkeypatch):
+    """The connection is gone when the gateway looks it up, so nothing reaches Archicad. The tool cannot know that."""
+    run = Run(tool, monkeypatch)
+    other, tapir = preview_again(run), run.gw.tapir
+
+    def disconnected(port, name, params=None):
+        if name == command and not (params or {}).get("dryRun"):
+            raise LookupError("No Archicad on this port")
+        return tapir(port, name, params)
+
+    monkeypatch.setattr(run.gw, "tapir", disconnected)
+    try:
+        assert apply(run, run.token)["success"] is False
+    except ToolError as error:
+        assert "did not complete" in str(error)
+    assert not run.sent
+    monkeypatch.setattr(run.gw, "tapir", tapir)
+    with pytest.raises(ToolError) as caught:
+        apply(run, other)
+    assert "was sent" not in str(caught.value) and UNKNOWN in str(caught.value)
+
+
 def test_a_write_that_is_still_running_is_not_called_finished(monkeypatch):
     run = Run("apply_zone_heights", monkeypatch)
     other, modify, seen = preview_again(run), run.gw._t_ModifyZones, []
@@ -298,6 +322,51 @@ def test_a_window_that_cannot_be_identified_gets_no_token(window, monkeypatch):
     out = call(windows.gw, "preview_layer_visibility", {"port": 1} | windows.run.case.args)
     assert out["plan_token"] is None and out["window_database"] is None and out["plan"]
     assert "cannot be applied" in out["note"] and "single-use" not in out["note"]
+
+
+def test_layers_are_not_changed_when_the_window_switches_during_the_apply(monkeypatch):
+    """The other layout comes to the front while the project is read for the last time, after the plan was compared."""
+    windows = Windows(monkeypatch)
+    run = windows.run
+    windows.show("A")
+    token, other = preview_again(run), preview_again(run)
+    tapir, claimed, asked = run.gw.tapir, [], []
+    consume = write_previews.PreviewTokens.consume
+
+    def claim(*args, **kwargs):
+        consume(*args, **kwargs)
+        claimed.append(True)
+
+    def switch(port, name, params=None):
+        if claimed:
+            asked.append(name)
+            if name == "GetProjectInfo":
+                windows.show("B")
+        return tapir(port, name, params)
+
+    monkeypatch.setattr(write_previews.PreviewTokens, "consume", claim)
+    monkeypatch.setattr(run.gw, "tapir", switch)
+    refused(run, token, "window in front changed just before the write")
+    assert asked == ["GetProjectInfo", "GetCurrentWindowType"]
+    assert not run.sent and not windows.hidden("A") and not windows.hidden("B")
+    monkeypatch.setattr(run.gw, "tapir", tapir)
+    windows.show("A")
+    refused(run, other, STOPPED)
+
+
+def test_the_window_is_the_last_thing_read_before_layers_are_changed(monkeypatch):
+    run = Run("apply_layer_visibility", monkeypatch)
+    assert apply(run, run.token)["success"] is True
+    at = run.asked.index("ModifyLayers")
+    assert run.asked[at - 2:at] == ["GetProjectInfo", "GetCurrentWindowType"]
+
+
+@pytest.mark.parametrize("zeros", ["00000000-0000-0000-0000-000000000000", "{00000000-0000-0000-0000-000000000000}"])
+def test_a_database_of_zeros_does_not_identify_a_window(zeros, monkeypatch):
+    windows = Windows(monkeypatch)
+    windows.show("A", database=zeros)
+    out = call(windows.gw, "preview_layer_visibility", {"port": 1} | windows.run.case.args)
+    assert out["plan_token"] is None and out["window_database"] is None
 
 
 def test_a_window_that_cannot_be_identified_any_more_is_refused(monkeypatch):

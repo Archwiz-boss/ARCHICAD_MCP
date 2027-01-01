@@ -51,7 +51,8 @@ class StoredPreview:
 
 @dataclass
 class WriteOutcome:
-    """How far the apply that claimed a preview got. Counts items; closed once that apply can send nothing more."""
+    """How far the apply that claimed a preview got. Counts items; closed once that apply can send nothing more. Items
+    count as sent from just before the call, which can still fail on the way: only an answer shows that they arrived."""
 
     total: int = 0
     sent: int = 0
@@ -74,7 +75,7 @@ class WriteOutcome:
                     "were refused, not sent, or their result is unknown.")
         if self.refused == self.sent:
             return "The first one was sent, and Archicad confirmed none of it as written."
-        return "The first one was sent, but its result is unknown: it may or may not have been written."
+        return "Sending the first one was started, but its result is unknown: it may or may not have been written."
 
 
 def _identical(a: StoredPreview, b: StoredPreview) -> bool:

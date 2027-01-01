@@ -67,7 +67,8 @@ def _front_window(gw, port) -> tuple[str, str | None]:
     answer = gw.tapir(port, "GetCurrentWindowType", {})
     database = answer.get("databaseId")
     guid = database.get("guid") if isinstance(database, dict) else None
-    return answer.get("currentWindowType") or "Unknown", guid.lower() if isinstance(guid, str) and guid else None
+    known = isinstance(guid, str) and guid.strip("{}-0 ")  # a GUID of zeros only names nothing
+    return answer.get("currentWindowType") or "Unknown", guid.lower() if known else None
 
 
 def build_layer_plan(gw, port, hide_keywords: list[str] | None, show_keywords: list[str] | None) -> dict:
@@ -119,7 +120,11 @@ def apply_layer_visibility_impl(gw, port, plan_token_: str) -> dict:
         run.consume(p, writes=len(p["plan"]))
         failed = []
         if p["plan"]:
-            run.sending(len(p["plan"]))
+            run.check_project()
+            # The last read before the write: ModifyLayers takes no window and acts on the one in front.
+            if _front_window(gw, port) != (p["window"], p["window_database"]):
+                raise ac.ArchicadDataError("The window in front changed just before the write. Nothing was changed.")
+            run.mark_sent(len(p["plan"]))
             res = gw.tapir(port, "ModifyLayers", {"layers": [{"attributeId": {"guid": r["guid"]}, "isHidden": r["hide"]}
                                                              for r in p["plan"]]})
             for r, x in zip(p["plan"], _results(res, len(p["plan"]), "ModifyLayers")):
