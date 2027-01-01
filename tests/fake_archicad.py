@@ -188,7 +188,11 @@ class FakeArchicad:
             if e is None:
                 rows.append({"error": {"code": -2130313115, "message": "Failed to get the details of element"}})
                 continue
-            row = {"type": e["type"], "floorIndex": float(e["floorIndex"])}
+            row = {}   # Tapir 3.2.0 gives a field only when it is asked for
+            if "type" in p["fields"]:
+                row["type"] = e["type"]
+            if "floorIndex" in p["fields"]:
+                row["floorIndex"] = float(e["floorIndex"])
             if (self.header_only_elsewhere and e.get("database")
                     and (not p.get("readFromOtherDatabases") or e["database"] in self.unopened)):
                 rows.append(row | {"fromOtherDatabase": True})

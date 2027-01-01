@@ -433,7 +433,8 @@ def test_an_error_beside_the_body_makes_a_morph_unreadable(one_panel):
     gw, _ = one_panel
     details = gw._t_GetDetailsOfElements
     gw._t_GetDetailsOfElements = lambda p: {"detailsOfElements": [
-        r | {"error": {"code": -1}} if r["type"] == "Morph" else r for r in details(p)["detailsOfElements"]]}
+        r | {"error": {"code": -1}} if gw.elements[e["elementId"]["guid"]]["type"] == "Morph" else r
+        for e, r in zip(p["elements"], details(p)["detailsOfElements"])]}
     assert panels(gw)["unreadable_existing"] == 1
 
 

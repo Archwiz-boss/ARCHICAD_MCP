@@ -19,7 +19,9 @@ SLOPE = 3.6               # 第 164 條
 GAP_M = 0.3               # own value: a road fill this close to a site edge adjoins it
 CHAMFER_MAX_M = 10.0      # own value: a corner cut is at most this long
 CHAMFER_TURN_DEG = 30.0   # own value: the two roads at a corner cut differ at least this much in direction
-SAME_DIRECTION_DEG = 5.0  # own value: a corner cut differs more than this from both roads
+SAME_DIRECTION_DEG = 5.0  # own value: two edges within this run the same way
+MAIN_M = 3.0              # own value: a boundary line keeps its direction from pieces at least this long
+EQUAL_WIDTH_M = 0.001     # own value: widths this close are equal
 SAGITTA_M = 0.001         # chords stay this close to an arc
 
 
@@ -76,6 +78,31 @@ def distance(p: Point, lines: list[list[Point]]) -> tuple[float, Point]:
     return best, foot
 
 
+def nearest_points(ring: Ring, lines: list[list[Point]]) -> list[Point]:
+    """The corners of a ring, and on every edge the point nearest to the lines when that is not a corner: where the
+    lines bend toward the ring or cross it, the least distance lies between two corners."""
+    out = list(ring)
+    for a, b in _edges(ring):
+        ux, uy, length = _unit(a, b)
+        best, where = min(distance(a, lines)[0], distance(b, lines)[0]) - EPS, None
+        for line in lines:
+            for c, d in zip(line, line[1:]):
+                spots = [(c[0] - a[0]) * ux + (c[1] - a[1]) * uy]
+                v = _unit(c, d)
+                den = ux * v[1] - uy * v[0]
+                if abs(den) > 1e-12:
+                    spots.append(((c[0] - a[0]) * v[1] - (c[1] - a[1]) * v[0]) / den)
+                for s in spots:
+                    if 0 < s < length:
+                        p = (a[0] + ux * s, a[1] + uy * s)
+                        away = pl.point_segment(p, c, d)[0]
+                        if away < best:
+                            best, where = away, p
+        if where is not None:
+            out.append(where)
+    return out
+
+
 def strip(line: list[Point], width: float, side: int, sagitta: float = SAGITTA_M) -> list[list[Ring]]:
     """Everything within `width` of the line on one side (1 left, -1 right), as pieces that may overlap. Where the
     line bends away from that side the gap is filled with a round corner."""
@@ -106,55 +133,451 @@ def _rings_of(pieces: list[list[Ring]]) -> list[Ring]:
     return [ring for piece in pieces for ring in piece]
 
 
-def outward(a: Point, b: Point, site: list[Ring], toward: Point | None = None) -> tuple[float, float]:
-    """Unit normal of a-b that points away from the site, or toward a point when the site does not tell."""
+# ---------------------------------------------------------------- which part of the site outline is on which road
+
+def _normal(a: Point, b: Point) -> tuple[float, float]:
+    """Unit normal to the right of a-b. Every site-side line runs counter-clockwise round the site, so this points
+    away from the site, toward the road."""
     ux, uy, _ = _unit(a, b)
-    mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-    left = pl.in_rings((mid[0] - uy * 1e-3, mid[1] + ux * 1e-3), site)
-    right = pl.in_rings((mid[0] + uy * 1e-3, mid[1] - ux * 1e-3), site)
-    if left != right:
-        return (uy, -ux) if left else (-uy, ux)
-    if toward is not None:
-        s = (toward[0] - mid[0]) * -uy + (toward[1] - mid[1]) * ux
-        return (-uy, ux) if s > 0 else (uy, -ux)
-    raise HeightRatioError("A road boundary line does not lie on the site outline, so which side the road is on is "
-                           "unknown. Give the road as a fill, or give its opposite boundary line.")
+    return uy, -ux
+
+
+def _oriented(rings: list[Ring]) -> list[Ring]:
+    """Outlines counter-clockwise and holes clockwise, so the area lies to the left of every edge."""
+    out = []
+    for n, ring in enumerate(rings):
+        inside = sum(pl.in_rings(ring[0], [other]) for m, other in enumerate(rings) if m != n) % 2
+        out.append(ring if (pl.ring_area(ring) > 0) != bool(inside) else ring[::-1])
+    return out
+
+
+def _edges(ring: Ring) -> list[tuple[Point, Point]]:
+    return list(zip(ring, ring[1:] + ring[:1]))
+
+
+@dataclass
+class Stretch:
+    """A stretch lo..hi of one site edge that lies along one road."""
+    lo: float
+    hi: float
+    drift_lo: bool = False   # it ends because the road edge runs away from the site, not because it ends
+    drift_hi: bool = False
+    turn: float = 0.0        # angle between the site edge and the road edge, degrees
+    off: float = 0.0         # greatest distance between the two
+
+
+def _along(a: Point, b: Point, segments: list[tuple[Point, Point]], gap: float, either_way: bool) -> list[Stretch]:
+    """Where segments run along a-b: within SAME_DIRECTION_DEG of its direction and within `gap` of it. A fill edge
+    counts only when the fill lies on the far side of it from the site; a line counts whichever way it is drawn."""
+    ux, uy, length = _unit(a, b)
+    nx, ny = _normal(a, b)
+    found = []
+    for c, d in segments:
+        v = _unit(c, d)
+        turn = _angle((-ux, -uy), v)
+        if either_way:
+            turn = min(turn, 180 - turn)
+        if not v[2] or turn > SAME_DIRECTION_DEG:
+            continue
+        ends = sorted(((p[0] - a[0]) * ux + (p[1] - a[1]) * uy, (p[0] - a[0]) * nx + (p[1] - a[1]) * ny)
+                      for p in (c, d))
+        (s1, o1), (s2, o2) = ends
+        slope = (o2 - o1) / (s2 - s1)
+        lo, hi, drift = max(0.0, s1), min(length, s2), [False, False]
+        if abs(slope) > 1e-12:
+            t1, t2 = sorted(s1 + (limit - o1) / slope for limit in (gap + EPS, -gap - EPS))
+            if t1 > lo:
+                lo, drift[0] = t1, True
+            if t2 < hi:
+                hi, drift[1] = t2, True
+        elif abs(o1) > gap + EPS:
+            continue
+        if hi - lo > EPS:
+            found.append(Stretch(lo, hi, *drift, turn, max(abs(o1 + slope * (s - s1)) for s in (lo, hi))))
+    out: list[Stretch] = []
+    for s in sorted(found, key=lambda s: s.lo):
+        if out and s.lo <= out[-1].hi + gap + EPS:   # the same stretch, or a break the tolerance covers
+            last = out[-1]
+            if s.hi > last.hi:
+                last.hi, last.drift_hi = s.hi, s.drift_hi
+            last.turn, last.off = min(last.turn, s.turn), max(last.off, s.off)
+        else:
+            out.append(s)
+    for s in out:                                    # drawing error at the site corners
+        near = s.off + 1e-3
+        if s.lo <= near:
+            s.lo, s.drift_lo = 0.0, False
+        if s.hi >= length - near:
+            s.hi, s.drift_hi = length, False
+    return out
+
+
+@dataclass
+class Piece:
+    """One stretch in the order of the site outline."""
+    edge: int
+    a: Point
+    b: Point
+    at_start: bool   # it begins at a corner of the site outline
+    at_end: bool
+    stretch: Stretch
+
+    @property
+    def length(self) -> float:
+        return math.dist(self.a, self.b)
+
+
+def _chains(edges: list[tuple[Point, Point]], on: list[list[Stretch]]) -> list[list[Piece]]:
+    """Stretches that follow on from one another round the outline."""
+    pieces = []
+    for k, ((a, b), row) in enumerate(zip(edges, on)):
+        ux, uy, length = _unit(a, b)
+        for s in row:
+            pieces.append(Piece(k, (a[0] + ux * s.lo, a[1] + uy * s.lo) if s.lo else a,
+                                (a[0] + ux * s.hi, a[1] + uy * s.hi) if s.hi < length else b,
+                                s.lo == 0, s.hi == length, s))
+    chains: list[list[Piece]] = []
+    for p in pieces:
+        last = chains[-1][-1] if chains else None
+        if last and last.at_end and p.at_start and p.edge == last.edge + 1:
+            chains[-1].append(p)
+        else:
+            chains.append([p])
+    if chains and chains[-1][-1].at_end and chains[-1][-1].edge == len(edges) - 1 and chains[0][0].at_start \
+            and chains[0][0].edge == 0:
+        if len(chains) == 1:
+            raise HeightRatioError("A road fill adjoins the whole site outline. Draw one fill for each road.")
+        chains[0] = chains.pop() + chains[0]
+    return chains
+
+
+def _trim(chain: list[Piece], gap: float) -> tuple[list[Piece], list[Piece]]:
+    """Take short end pieces off a boundary line. The line is run on beyond its ends, so a short piece that turns
+    away would swing the whole line: a piece no longer than the tolerance, or the first chords of a rounded corner
+    along which the road edge goes straight on."""
+    main = [k for k, p in enumerate(chain) if p.length >= MAIN_M]
+    if not main:
+        return chain, []
+    dropped = []
+    for back in (False, True):
+        tail = chain[:main[0]] if not back else chain[main[-1] + 1:]
+        own = chain[main[-1] if back else main[0]].stretch.turn
+        total = sum(p.length for p in tail)
+        if tail and (total <= gap + EPS or total <= MAIN_M and all(p.stretch.turn > own + 0.01 for p in tail)):
+            dropped += tail
+    return [p for p in chain if not any(p is d for d in dropped)], dropped
+
+
+def _metres(p: Piece) -> str:
+    return f"{p.length:.3f} m"
+
+
+def front_lines(site_outer: Ring, specs: list[dict], gap: float, chamfer_max: float,
+                world: Callable) -> tuple[list[dict], list[dict]]:
+    """The site-side boundary line of every road, always as stretches of the site outline itself: where an edge of
+    the road fill, or the line the user gives, runs along a site edge within `gap`. So a fill drawn a little into or
+    off the site gives the same line as one drawn exactly. What is not clear is refused, not guessed."""
+    edges = _edges(site_outer)
+    rows: list[dict] = []
+
+    def at(p: Point) -> str:
+        x, y = world(p)
+        return f"({x:.3f}, {y:.3f})"
+
+    for spec in specs:
+        name, fill = spec["name"], not spec.get("frontage")
+        if fill:
+            segments = [s for ring in spec["polygon"] for s in _edges(ring)]
+        else:
+            segments = [s for line in spec["frontage"] for s in zip(line, line[1:])]
+        on = [_along(a, b, segments, gap, not fill) for a, b in edges]
+        chains, dropped, warnings = _chains(edges, on), [], []
+        kept = []
+        for chain in chains:
+            chain, off = _trim(chain, gap)
+            dropped += off
+            kept.append(chain)
+        long = [c for c in kept if sum(p.length for p in c) > gap + EPS]
+        dropped += [p for c in kept if c not in long for p in c]
+        chains = long
+        if not chains:
+            what = "this fill" if fill else "the line given (frontage)"
+            raise HeightRatioError(
+                f"Road {name!r}: no site edge lies within {gap:g} m of {what}, so it does not adjoin the site"
+                + ("" if fill else " outline") + ". Check it, raise gap_m, or give the boundary line on the site edge.")
+        for chain in chains:
+            for p in chain:
+                if p.stretch.drift_lo or p.stretch.drift_hi:
+                    raise HeightRatioError(
+                        f"Road {name!r}: its near side runs away from the site edge {at(edges[p.edge][0])} to "
+                        f"{at(edges[p.edge][1])}; only {p.length:.3f} m of it lie within gap_m = {gap:g} m. Ask the user "
+                        "how long the frontage is, then redraw the fill along the site edge or give frontage.")
+        gaps = []
+        for one, two in zip(chains, chains[1:] + chains[:1]):
+            if one is two:
+                break
+            a, b = one[-1], two[0]
+            between = [(a.b, edges[a.edge][1])] if a.edge != b.edge or a.stretch.lo >= b.stretch.hi else [(a.b, b.a)]
+            if len(between) == 1 and between[0][1] is not b.a:
+                k = (a.edge + 1) % len(edges)
+                while k != b.edge:
+                    between.append(edges[k])
+                    k = (k + 1) % len(edges)
+                between.append((edges[b.edge][0], b.a))
+            between = [s for s in between if math.dist(*s) > EPS]
+            run = [(a.a, a.b), *between, (b.a, b.b)]
+            if fill and all(_angle(_unit(*s), _unit(*t)) <= SAME_DIRECTION_DEG for s, t in zip(run, run[1:])):
+                missing = sum(math.dist(*s) for s in between)
+                raise HeightRatioError(
+                    f"Road {name!r}: {missing:.3f} m in the middle of its site side, from {at(a.b)} to {at(b.a)}, have "
+                    f"no road along them, more than gap_m = {gap:g}. Ask the user whether the road runs through there: "
+                    "then close the fill or add the missing one, otherwise give the separate boundary lines in "
+                    "frontage.")
+            gaps.append(sum(math.dist(*s) for s in between))
+        if gaps:
+            warnings.append(f"The site side of this road is in {len(chains)} separate lines with other site edges "
+                            "between them. Each is run on beyond its ends for the depths; confirm them.")
+        for chain in chains:
+            for p, whole, where in ((chain[0], chain[0].at_start, "start"), (chain[-1], chain[-1].at_end, "end")):
+                if not whole:
+                    edge = math.dist(*edges[p.edge])
+                    warnings.append(f"The road lies along only {p.length:.3f} m of the site edge {at(edges[p.edge][0])} "
+                                    f"to {at(edges[p.edge][1])} ({edge:.3f} m). Confirm that it stops there.")
+                    if len(chain) == 1:
+                        break
+        if dropped:
+            warnings.append("Short pieces at the ends were left out of the boundary line: "
+                            + ", ".join(f"{_metres(p)} at {at(p.a)}" for p in dropped) + ".")
+        if not fill:
+            given = sum(line_length(line) for line in spec["frontage"])
+            kept_length = sum(p.length for c in chains for p in c)
+            if given > kept_length + 0.01:
+                warnings.append(f"The line given is {given:.3f} m long; only the {kept_length:.3f} m on the site outline "
+                                "count as frontage.")
+        off = max(p.stretch.off for c in chains for p in c)
+        if off > 0.001:
+            warnings.append(f"The {'fill' if fill else 'line given'} lies up to {off:.3f} m off the site edge. The site "
+                            "edge is used as the boundary.")
+        rows.append({"name": name, "fill": fill, "chains": chains, "dropped": dropped, "warnings": warnings,
+                     "off": off, "on": on})
+    for n, one in enumerate(rows):
+        for two in rows[n + 1:]:
+            shared = [(max(p.stretch.lo, q.stretch.lo), min(p.stretch.hi, q.stretch.hi), p.edge)
+                      for c in one["chains"] for p in c for e in two["chains"] for q in e if p.edge == q.edge]
+            total = sum(hi - lo for lo, hi, _ in shared if hi > lo)
+            if total > gap + EPS:
+                raise HeightRatioError(
+                    f"Roads {one['name']!r} and {two['name']!r} both lie along the same {total:.3f} m of the site "
+                    "outline. Ask the user which road is there: one road must be given once (several fills of one road "
+                    "go in `fills`).")
+    chamfers = _corner_cuts(edges, rows, chamfer_max, gap, at) if chamfer_max > 0 else []
+    for row in rows:
+        row["lines"] = [[c[0].a, *(p.b for p in c)] for c in row["chains"]]
+    return rows, chamfers
+
+
+def _corner_cuts(edges: list[tuple[Point, Point]], rows: list[dict], longest: float, gap: float,
+                 at: Callable) -> list[dict]:
+    """Corner cuts: short edges between the site sides of two roads that clearly run in different directions, where
+    the two sides run on to meet outside the cut and near it. The cut is taken out of both roads."""
+    count = len(edges)
+    ends, starts = {}, {}
+    cover: dict[int, list[dict]] = {}
+    for row in rows:
+        if not row["fill"]:
+            continue
+        for chain in row["chains"]:
+            for p in chain:
+                cover.setdefault(p.edge, []).append(row)
+                if p.at_end:
+                    ends[p.edge] = (row, p)
+                if p.at_start:
+                    starts[p.edge] = (row, p)
+    found = []
+    for i, (row, before) in sorted(ends.items(), key=lambda item: item[0]):
+        cut: list[int] = []
+        for step in range(1, count - 1):
+            cut.append((i + step) % count)
+            total = sum(math.dist(*edges[k]) for k in cut)
+            if total > longest + EPS:
+                break
+            j = (i + step + 1) % count
+            other, after = starts.get(j, (None, None))
+            if other is None or other is row:
+                continue
+            u, v, across = _unit(*edges[i]), _unit(*edges[j]), _unit(edges[cut[0]][0], edges[cut[-1]][1])
+            turn = _angle(u, v)
+            den = u[0] * v[1] - u[1] * v[0]
+            if not CHAMFER_TURN_DEG <= turn <= 180 - CHAMFER_TURN_DEG or den <= 0 or min(
+                    _angle(across, u), _angle(across, v)) <= SAME_DIRECTION_DEG:
+                continue
+            p, q = edges[i][1], edges[j][0]
+            t = ((q[0] - p[0]) * v[1] - (q[1] - p[1]) * v[0]) / den    # from the cut forward along the first side
+            s = ((q[1] - p[1]) * u[0] - (q[0] - p[0]) * u[1]) / den    # from the cut backward along the second
+            if min(t, s) <= EPS or max(t, s) > 2 * total:
+                continue
+            owners = [r for k in cut for r in cover.get(k, [])]
+            if owners:
+                # a boundary that curves or bends gently into the cut on one side only is the road's own line
+                run = [i, *cut, j]
+                sharp = [_angle(_unit(*edges[x]), _unit(*edges[y])) > SAME_DIRECTION_DEG for x, y in zip(run, run[1:])]
+                if any(sharp) and ((row in owners and not any(sharp[:-1])) or (other in owners and not any(sharp[1:]))):
+                    continue
+                raise HeightRatioError(
+                    f"The {total:.3f} m of the site outline from {at(p)} to {at(q)} could be a corner cut between roads "
+                    f"{row['name']!r} and {other['name']!r}, but the fill of {owners[0]['name']!r} also runs along it. Ask "
+                    "the user: for a corner cut, draw the fills along the two straight sides only; for a bend of the "
+                    "road, give that road's frontage line.")
+            found.append({"points": [p, *(edges[k][1] for k in cut)], "length": total,
+                          "meet": (p[0] + u[0] * t, p[1] + u[1] * t), "before": row["name"], "after": other["name"],
+                          "before_end": p, "after_start": q})
+            break
+    return found
+
+
+# ---------------------------------------------------------------- the road fill against the site and its far side
+
+def overlap_with_site(site: list[Ring], fill: list[Ring], gap: float, name: str) -> float:
+    """Area of the fill inside the site. Refused when it goes in deeper than the tolerance."""
+    both = pl.overlay(site + fill, lambda p: 1 if pl.in_rings(p, site) and pl.in_rings(p, fill) else None).get(1)
+    if not both or both.area <= 1e-6:
+        return 0.0
+    closed = [r + r[:1] for r in site]
+    deepest = max(distance(p, closed)[0] for ring in both.rings for p in ring)
+    for ring in both.rings:   # a fill over a whole strip of the site has its corners on the outline
+        deepest = max(deepest, abs(pl.ring_area(ring)) / (line_length(ring + ring[:1]) / 2))
+    if deepest > gap + 1e-4:
+        raise HeightRatioError(f"Road {name!r}: its fill covers {both.area:.2f} m2 of the site and goes {deepest:.3f} m or "
+                               f"more into it, more than gap_m = {gap:g}. Ask the user which outline is right and redraw it.")
+    return both.area
+
+
+def _first_hit(q: Point, n: tuple, segments: list[tuple[Point, Point]], beyond: float) -> tuple[float, int] | None:
+    best = None
+    for k, (c, d) in enumerate(segments):
+        ex, ey = d[0] - c[0], d[1] - c[1]
+        den = n[0] * ey - n[1] * ex
+        if abs(den) < 1e-12:
+            continue
+        t = ((c[0] - q[0]) * ey - (c[1] - q[1]) * ex) / den
+        along = ((c[0] - q[0]) * n[1] - (c[1] - q[1]) * n[0]) / den
+        if -1e-9 <= along <= 1 + 1e-9 and t > beyond and (best is None or t < best[0]):
+            best = (t, k)
+    return best
+
+
+def far_side(fill: list[Ring], lines: list[list[Point]], gap: float) -> tuple[list[list[Point]], set]:
+    """The edges of the fill that form the opposite road boundary, as whole lines, and the fill edges they consist
+    of. Going round the fill from the site side there is an end, the opposite side, and the other end; the near side
+    may run on past the site before the end. Where the ends lie is settled by what each edge faces across the road."""
+    own = [s for line in lines for s in zip(line, line[1:])]
+    segments = [s for ring in fill for s in _edges(ring)]
+    start, out, used = 0, [], set()
+    near_all = {k for k, s in enumerate(segments) if any(_along(a, b, [s], gap, False) for a, b in own)}
+
+    def faces(k: int) -> int | None:
+        """The edge across the road from the middle of edge k, when the two run roughly the same way."""
+        c, d = segments[k]
+        ux, uy, _ = _unit(c, d)
+        hit = _first_hit(((c[0] + d[0]) / 2, (c[1] + d[1]) / 2), (-uy, ux), segments, EPS)
+        if hit is None:
+            return None
+        turn = _angle((ux, uy), _unit(*segments[hit[1]]))
+        return hit[1] if min(turn, 180 - turn) <= 45 else None
+
+    seeds = set()
+    for a, b in own:
+        ux, uy, length = _unit(a, b)
+        cuts = {0.0, length}
+        for p, _ in segments:
+            s = (p[0] - a[0]) * ux + (p[1] - a[1]) * uy
+            if 1e-6 < s < length - 1e-6:
+                cuts.add(s)
+        cuts = sorted(cuts)
+        for s1, s2 in zip(cuts, cuts[1:]):
+            s = (s1 + s2) / 2
+            hit = _first_hit((a[0] + ux * s, a[1] + uy * s), _normal(a, b), segments, gap)
+            if hit:
+                turn = _angle((ux, uy), _unit(*segments[hit[1]]))
+                if min(turn, 180 - turn) <= 45:
+                    seeds.add(hit[1])
+    for ring in fill:
+        count = len(ring)
+        mine = range(start, start + count)
+        start += count
+        near = [k for k in mine if k in near_all]
+        if pl.ring_area(ring) < 0 or not near:
+            hit = [k for k in mine if k in seeds]
+            used |= set(hit)
+            out += [[segments[k][0], segments[k][1]] for k in hit]
+            continue
+        # the runs of the ring between near edges
+        first = near[0] - mine[0]
+        order = [mine[(first + m) % count] for m in range(count)]
+        runs: list[list[int]] = [[]]
+        for k in order:
+            if k in near_all:
+                runs.append([])
+            else:
+                runs[-1].append(k)
+        for run in runs:
+            hits = [m for m, k in enumerate(run) if k in seeds]
+            if not hits:
+                continue
+            lo, hi = hits[0], hits[-1]
+
+            def end(rest: list[int], seen: list[int]) -> int:
+                """How many of the edges after the last seen one still belong to the far side."""
+                best = (-1.0, 0)
+                size = [math.dist(*segments[k]) for k in rest]
+                faced = [faces(k) for k in rest]
+                for cap in range(len(rest)):           # edge `cap` is the end of the fill
+                    for width in (1, 0):               # or the fill ends in a point before it
+                        far = set(rest[:cap]) | set(seen)
+                        beyond = near_all | set(rest[cap + width:])
+                        score = sum(w for m, (w, f) in enumerate(zip(size, faced))
+                                    if (m < cap and f in beyond) or (m >= cap + width and f in far))
+                        if score > best[0] + EPS:
+                            best = (score, cap)
+                return best[1]
+
+            seen = run[lo:hi + 1]
+            after = end(run[hi + 1:], seen)
+            before = end(run[:lo][::-1], seen)
+            far = run[lo - before:hi + 1 + after]
+            used |= set(far)
+            out.append([segments[far[0]][0], *(segments[k][1] for k in far)])
+    return [clean_line(line) for line in out], used
 
 
 # ---------------------------------------------------------------- road width between two boundary lines
 
-def measure_width(lines: list[list[Point]], normals: list[list[tuple]], targets: list[tuple[Point, Point]],
+def measure_width(lines: list[list[Point]], segments: list[tuple[Point, Point]], counts: set | None,
                   gap: float = GAP_M) -> dict:
-    """Width across the road, square to each piece of the site-side line, to the first target edge beyond `gap`.
-    Width changes linearly between the stations, so least, greatest and mean are exact for straight edges."""
+    """Width across the road, square to each piece of the site-side line, to the first edge beyond `gap`. An edge
+    that is not in `counts` (the end of a fill) is no opposite boundary. Width changes linearly between the stations,
+    so least, greatest and mean are exact for straight edges."""
     least = greatest = None
     area = covered = uncovered = 0.0
     opposite: list[list[Point]] = []
-    for line, line_normals in zip(lines, normals):
+    for line in lines:
         hits: list[Point] = []
-        for (a, b), n in zip(zip(line, line[1:]), line_normals):
+        for a, b in zip(line, line[1:]):
+            n = _normal(a, b)
             ux, uy, length = _unit(a, b)
             if length <= 2e-6:
                 continue
             marks = {1e-7, length - 1e-7}
-            for c, d in targets:
-                for q in (c, d):
+            for seg in segments:
+                for q in seg:
                     s = (q[0] - a[0]) * ux + (q[1] - a[1]) * uy
                     if 2e-7 < s < length - 2e-7:
                         marks |= {s - 1e-7, s + 1e-7}
             before = None
             for s in sorted(marks):
                 q = (a[0] + ux * s, a[1] + uy * s)
-                width = None
-                for c, d in targets:
-                    ex, ey = d[0] - c[0], d[1] - c[1]
-                    den = n[0] * ey - n[1] * ex
-                    if abs(den) < 1e-12:
-                        continue
-                    t = ((c[0] - q[0]) * ey - (c[1] - q[1]) * ex) / den
-                    along = ((c[0] - q[0]) * n[1] - (c[1] - q[1]) * n[0]) / den
-                    if -1e-9 <= along <= 1 + 1e-9 and t > gap and (width is None or t < width):
-                        width = t
+                found = _first_hit(q, n, segments, gap)
+                width = found[0] if found and (counts is None or found[1] in counts) else None
                 if width is not None:
                     hit = (q[0] + n[0] * width, q[1] + n[1] * width)
                     hits.append(hit)
@@ -173,7 +596,7 @@ def measure_width(lines: list[list[Point]], normals: list[list[tuple]], targets:
             opposite.append(clean_line(hits))
     return {"least": least, "greatest": greatest, "mean": area / covered if covered > EPS else None,
             "measured_length": covered, "no_opposite_length": uncovered if uncovered > 1e-5 else 0.0,
-            "opposite": [line for line in opposite if len(line) >= 2]}
+            "hits": [line for line in opposite if len(line) >= 2]}
 
 
 def whole_fill_mean(rings: list[Ring]) -> float | None:
@@ -250,89 +673,6 @@ def merge_fills(pieces: list[list[Ring]], gap: float = GAP_M, name: str = "") ->
     return shape.rings, info
 
 
-# ---------------------------------------------------------------- which site edges adjoin which road fill
-
-def site_edges(site_outer: Ring, fills: list[list[Ring]], gap: float = GAP_M) -> list[dict]:
-    """The site outline in order, cut where a road fill starts or ends, each piece with the roads it adjoins."""
-    out = []
-    for a, b in zip(site_outer, site_outer[1:] + site_outer[:1]):
-        ux, uy, length = _unit(a, b)
-        marks = {0.0, length}
-        for rings in fills:
-            for ring in rings:
-                for c, d in zip(ring, ring[1:] + ring[:1]):
-                    for q in (c, d):
-                        s = (q[0] - a[0]) * ux + (q[1] - a[1]) * uy
-                        if abs((q[0] - a[0]) * uy - (q[1] - a[1]) * ux) <= gap + EPS and EPS < s < length - EPS:
-                            marks.add(s)
-                    d1 = ux * (c[1] - a[1]) - uy * (c[0] - a[0])
-                    d2 = ux * (d[1] - a[1]) - uy * (d[0] - a[0])
-                    if d1 * d2 < 0:
-                        t = d1 / (d1 - d2)
-                        s = (c[0] + t * (d[0] - c[0]) - a[0]) * ux + (c[1] + t * (d[1] - c[1]) - a[1]) * uy
-                        if EPS < s < length - EPS:
-                            marks.add(s)
-        marks = sorted(marks)
-        for s1, s2 in zip(marks, marks[1:]):
-            if s2 - s1 <= EPS:
-                continue
-            mid = (a[0] + ux * (s1 + s2) / 2, a[1] + uy * (s1 + s2) / 2)
-            roads = {n for n, rings in enumerate(fills)
-                     if pl.in_rings(mid, rings) or distance(mid, [r + r[:1] for r in rings])[0] <= gap}
-            out.append({"a": (a[0] + ux * s1, a[1] + uy * s1), "b": (a[0] + ux * s2, a[1] + uy * s2),
-                        "length": s2 - s1, "dir": (ux, uy), "roads": roads, "chamfer": None})
-    return out
-
-
-def find_chamfers(edges: list[dict], longest: float = CHAMFER_MAX_M) -> list[dict]:
-    """Corner cuts: short edges between the edges of two different roads that meet at an angle. They are taken out
-    of both roads and the two road lines are run on to where they meet."""
-    found = []
-    count = len(edges)
-    for i, before in enumerate(edges):
-        if not before["roads"] or before["chamfer"] is not None:
-            continue
-        total, cut = 0.0, []
-        for step in range(1, count - 1):
-            edge = edges[(i + step) % count]
-            total += edge["length"]
-            if total > longest + EPS or min(_angle(edge["dir"], before["dir"]), 180) <= SAME_DIRECTION_DEG:
-                break
-            cut.append(edge)
-            after = edges[(i + step + 1) % count]
-            pairs = [(x, y) for x in before["roads"] for y in after["roads"] if x != y]
-            if (pairs and after["chamfer"] is None and _angle(before["dir"], after["dir"]) >= CHAMFER_TURN_DEG
-                    and all(_angle(e["dir"], after["dir"]) > SAME_DIRECTION_DEG for e in cut)):
-                (ux, uy), (vx, vy) = before["dir"], after["dir"]
-                den = ux * vy - uy * vx
-                t = ((after["a"][0] - before["b"][0]) * vy - (after["a"][1] - before["b"][1]) * vx) / den
-                meet = (before["b"][0] + ux * t, before["b"][1] + uy * t)
-                item = {"points": [cut[0]["a"], *(e["b"] for e in cut)], "length": total, "meet": meet,
-                        "before_roads": set(before["roads"]), "after_roads": set(after["roads"]),
-                        "before_end": before["b"], "after_start": after["a"]}
-                for e in cut:
-                    e["chamfer"] = item
-                found.append(item)
-                break
-    return found
-
-
-def road_lines(edges: list[dict], road: int) -> list[list[Point]]:
-    """The site edges that adjoin one road, joined into lines in the order of the site outline."""
-    keep = [road in e["roads"] and e["chamfer"] is None for e in edges]
-    if all(keep):
-        raise HeightRatioError("A road fill adjoins the whole site outline. Draw one fill for each road.")
-    lines, count = [], len(edges)
-    for i in range(count):
-        if keep[i] and not keep[i - 1]:
-            line, k = [edges[i]["a"]], i
-            while keep[k % count]:
-                line.append(edges[k % count]["b"])
-                k += 1
-            lines.append(clean_line(line))
-    return lines
-
-
 # ---------------------------------------------------------------- roads
 
 @dataclass
@@ -343,6 +683,7 @@ class Road:
     length: float                             # adopted L
     normals: list[list[tuple]]                # outward unit normal of every piece of every line
     opposite: list[list[Point]] | None = None  # opposite boundary line when its shape is used
+    offset: float = 0.0                       # the fill lies at most this far off the site edge
     polygon: list[Ring] | None = None         # road area when a fill gives it and the adopted width follows the fill
     shadow_lines: list[list[Point]] = field(default_factory=list)  # boundary run on to the corner meets, for the strip
     open_space_opposite: bool = False
@@ -352,7 +693,7 @@ class Road:
 
 
 def survey_roads(site: list[Ring], specs: list[dict], gap: float = GAP_M, chamfer_max: float = CHAMFER_MAX_M,
-                 length_basis: str = "extended") -> list[Road]:
+                 length_basis: str = "extended", world: Callable = lambda p: [p[0], p[1]]) -> list[Road]:
     """Read every road from its fill or from the lines given, measure it, and settle the values the check uses.
     spec: name, polygon (rings) or frontage (lines) with optional opposite (lines), legal_width, width_basis
     (least | mean | whole_mean), polygons (several fills of one road, joined here), straighten, other_side_width, open_space_opposite, extra_width, exclude."""
@@ -369,11 +710,21 @@ def survey_roads(site: list[Ring], specs: list[dict], gap: float = GAP_M, chamfe
             spec["polygon"], merged[spec["name"]] = merge_fills(pieces, gap, spec["name"])
         elif pieces:
             spec["polygon"] = pieces[0]
-    edges = site_edges(site[0], [s.get("polygon") or [] for s in specs], gap)
-    chamfers = find_chamfers(edges, chamfer_max) if chamfer_max > 0 else []
+    for spec in specs:
+        name = spec["name"]
+        if spec.get("frontage"):
+            spec["frontage"] = [clean_line(line) for line in spec["frontage"]]
+            if any(len(line) < 2 for line in spec["frontage"]):
+                raise HeightRatioError(f"Road {name!r}: a boundary line needs at least two different points.")
+        elif not spec.get("polygon"):
+            raise HeightRatioError(f"Road {name!r} needs a fill (polygon) or a site-side boundary line (frontage).")
+        if spec.get("polygon"):
+            spec["polygon"] = _oriented(spec["polygon"])
+            spec["overlap"] = overlap_with_site(site, spec["polygon"], gap, name)
+    fronts, chamfers = front_lines(site[0], specs, gap, chamfer_max, world)
     roads = []
-    for n, spec in enumerate(specs):
-        name, warnings = spec["name"], []
+    for spec, front in zip(specs, fronts):
+        name, warnings = spec["name"], list(front["warnings"])
         polygon = spec.get("polygon")
         info: dict = {"name": name, "source": "fill" if polygon else "lines"}
         if name in merged:
@@ -386,39 +737,32 @@ def survey_roads(site: list[Ring], specs: list[dict], gap: float = GAP_M, chamfe
                 warnings.append("The joined fills still form more than one outline (they meet only near a corner); "
                                 "check the fills.")
         if spec.get("frontage"):
-            lines = [clean_line(line) for line in spec["frontage"]]
             info["source"] = "lines"
-        elif polygon:
-            lines = road_lines(edges, n)
-            if not lines:
-                raise HeightRatioError(f"Road {name!r}: no site edge lies within {gap} m of this fill, so it does not "
-                                       "adjoin the site. Check the fill, raise gap_m, or give the boundary line.")
-        else:
-            raise HeightRatioError(f"Road {name!r} needs a fill (polygon) or a site-side boundary line (frontage).")
-        if any(len(line) < 2 for line in lines):
-            raise HeightRatioError(f"Road {name!r}: a boundary line needs at least two different points.")
-        mine = [c for c in chamfers if not spec.get("frontage") and (n in c["before_roads"] or n in c["after_roads"])]
+        lines = [clean_line(line) for line in front["lines"]]
+        if spec.get("overlap", 0) > 0.01:
+            warnings.append(f"The fill covers {spec['overlap']:.2f} m2 of the site, within the tolerance. Nothing inside the "
+                            "site counts as road.")
+        mine = [c for c in chamfers if name in (c["before"], c["after"])]
         actual = sum(line_length(line) for line in lines)
         longer, shadow_lines = actual, [list(line) for line in lines]
         for c in mine:
             for line in shadow_lines:
-                if n in c["before_roads"] and math.dist(line[-1], c["before_end"]) <= pl.TOL:
+                if name == c["before"] and math.dist(line[-1], c["before_end"]) <= pl.TOL:
                     longer += math.dist(line[-1], c["meet"])
                     line[-1] = c["meet"]
-                if n in c["after_roads"] and math.dist(line[0], c["after_start"]) <= pl.TOL:
+                if name == c["after"] and math.dist(line[0], c["after_start"]) <= pl.TOL:
                     longer += math.dist(line[0], c["meet"])
                     line[0] = c["meet"]
         targets: list[tuple[Point, Point]] = []
+        opposite: list[list[Point]] = []
+        counts, beyond = None, EPS
         if spec.get("opposite"):
-            for line in spec["opposite"]:
-                targets += list(zip(line, line[1:]))
+            opposite = [clean_line(line) for line in spec["opposite"]]
+            targets = [s for line in opposite for s in zip(line, line[1:])]
         elif polygon:
-            for ring in polygon:
-                targets += list(zip(ring, ring[1:] + ring[:1]))
-        toward = None
-        if targets:
-            xs = [p for seg in targets for p in seg]
-            toward = (sum(p[0] for p in xs) / len(xs), sum(p[1] for p in xs) / len(xs))
+            targets = [s for ring in polygon for s in _edges(ring)]
+            opposite, counts = far_side(polygon, lines, gap)
+            beyond = gap
         straight = None
         if len(lines) == 1 and len(lines[0]) > 2:
             chord = [lines[0][0], lines[0][-1]]
@@ -426,15 +770,12 @@ def survey_roads(site: list[Ring], specs: list[dict], gap: float = GAP_M, chamfe
                         "largest_offset": max(distance(p, [extend(chord, 1e4)])[0] for p in lines[0])}
         measured = None
         if targets:
-            normals = [[outward(a, b, site, toward) for a, b in zip(line, line[1:])] for line in lines]
-            measured = measure_width(lines, normals, targets, gap if polygon and not spec.get("opposite") else EPS)
+            measured = measure_width(lines, targets, counts, beyond)
             if measured["least"] is None:
                 raise HeightRatioError(f"Road {name!r}: no opposite boundary was found square to its site-side line. "
                                        "Give the opposite boundary line or the width.")
             if straight:
-                chord_normals = [[outward(*straight["line"], site, toward)]]
-                other = measure_width([straight["line"]], chord_normals, [(a, b) for line in measured["opposite"]
-                                                                          for a, b in [(line[0], line[-1])]], EPS)
+                other = measure_width([straight["line"]], [(line[0], line[-1]) for line in measured["hits"]], None, EPS)
                 straight["width"] = other["mean"]
         if spec.get("straighten"):
             if not straight:
@@ -478,19 +819,21 @@ def survey_roads(site: list[Ring], specs: list[dict], gap: float = GAP_M, chamfe
                 warnings.append("The measured width varies by more than half. The fill may include a junction or "
                                 "another road, or the road tapers: check which width applies.")
         use_shape = legal is None and not spec.get("straighten") and not other
-        normals = [[outward(a, b, site, toward) for a, b in zip(line, line[1:])] for line in lines]
+        normals = [[_normal(a, b) for a, b in zip(line, line[1:])] for line in lines]
         info |= {"lines": lines, "length_actual": actual, "length_to_corner_meet": longer,
+                 "left_out": [{"points": [p.a, p.b], "length": p.length} for p in front["dropped"]],
+                 "overlap_with_site": spec.get("overlap", 0.0),
                  "chamfers": [{"points": c["points"], "length": c["length"], "meet": c["meet"]} for c in mine],
                  "measured": measured and {**{k: {"width": measured[k][0], "at": measured[k][1],
                                                   "opposite_at": measured[k][2]} for k in ("least", "greatest")},
                                            "mean_along_site": measured["mean"], "whole_fill_mean": values["whole_mean"],
                                            "no_opposite_length": measured["no_opposite_length"],
-                                           "opposite": measured["opposite"]},
+                                           "opposite": opposite},
                  "straightened": straight, "width": width, "width_basis": basis_text,
                  "estimated_from_shapes": legal is None, "warnings": warnings}
         roads.append(Road(name=name, lines=lines, width=width, length=longer if length_basis == "extended" else actual,
-                          normals=normals, opposite=measured["opposite"] if measured and use_shape else None,
-                          polygon=polygon if use_shape and polygon else None, shadow_lines=shadow_lines
+                          normals=normals, opposite=opposite if measured and use_shape else None,
+                          polygon=polygon if use_shape and polygon else None, offset=front["off"], shadow_lines=shadow_lines
                           if length_basis == "extended" else lines, open_space_opposite=bool(spec.get("open_space_opposite")),
                           extra_width=float(spec.get("extra_width") or 0.0), excluded=bool(spec.get("exclude")),
                           info=info))
@@ -509,9 +852,15 @@ def rank_roads(roads: list[Road], order: list[str] | None = None) -> tuple[list[
         if sorted(order) != sorted(by_name):
             raise HeightRatioError("road_order must name every road that is not excluded, once.")
         return [by_name[n] for n in order], []
-    ranked = sorted(used, key=lambda r: -r.width)
-    ties = [f"{a.name} and {b.name} are both {a.width:g} m wide" for a, b in zip(ranked, ranked[1:])
-            if abs(a.width - b.width) <= 1e-9]
+    ranked: list[Road] = []
+    ties = []
+    rest = list(used)
+    while rest:   # widths that differ only by drawing or rounding error are equal, and the order given decides
+        widest = max(r.width for r in rest)
+        same = [r for r in rest if r.width >= widest - EQUAL_WIDTH_M]
+        ties += [f"{a.name} and {b.name} are both {round(a.width, 3):g} m wide" for a, b in zip(same, same[1:])]
+        ranked += same
+        rest = [r for r in rest if r not in same]
     return ranked, ([f"Roads of equal width: {'; '.join(ties)}. 第 16 條 does not say which comes first; they are "
                      "taken in the order given. Pass road_order to choose."] if ties else [])
 
@@ -577,20 +926,15 @@ def part_pieces(z: Zoning, part: list[Ring]) -> dict:
 
 def check_points(z: Zoning, rank: int, rings: list[Ring], height: float, ratio: float | None,
                  world: Callable) -> list[dict]:
-    """Every corner of one piece of a part against the road that governs it."""
+    """One piece of a part against the road that governs it: at every corner, and where an edge comes nearest to
+    the boundary line or to the opposite one between two corners."""
     road = z.roads[rank]
     lines = [extend(line, z.reach) for line in road.lines]
     opposite = [extend(line, z.reach) for line in road.opposite] if road.opposite else None
-    points = {(round(p[0], 7), round(p[1], 7)): p for ring in rings for p in ring}
-    if opposite and ratio is not None:  # the nearest point to a corner of the opposite line can lie along an edge
-        for ring in rings:
-            for a, b in zip(ring, ring[1:] + ring[:1]):
-                for line in road.opposite:
-                    for q in line:
-                        d, t = pl.point_segment(q, a, b)
-                        if 0 < t < 1:
-                            p = (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]))
-                            points.setdefault((round(p[0], 7), round(p[1], 7)), p)
+    points = {}
+    for ring in rings:
+        for p in nearest_points(ring, lines) + (nearest_points(ring, opposite) if opposite and ratio is not None else []):
+            points.setdefault((round(p[0], 7), round(p[1], 7)), p)
     out = []
     for p in points.values():
         d = distance(p, lines)[0]
@@ -602,6 +946,28 @@ def check_points(z: Zoning, rank: int, rings: list[Ring], height: float, ratio: 
             row["opposite_ratio"] = {"distance": across, "allowed": ratio * across, "margin": ratio * across - height}
         out.append(row)
     return out
+
+
+def near_centre_line(z: Zoning, rank: int, kind: str, rings: list[Ring], height: float) -> dict | None:
+    """第 14 條第 2 項: at most 9 m within 3.5 m of the centre line of a road under 7 m. 圖 16-(2) draws that strip along
+    every such road through the whole land of the other roads, also where another road governs; inside the depth of
+    the widest road it draws none but the widest road's own."""
+    own_only = kind in ("only_road", "within_widest")
+    rows = []
+    for n, road in enumerate(z.roads):
+        depth = 3.5 - road.width / 2
+        if road.width >= 7 - 1e-9 or (own_only and n != rank):
+            continue
+        lines = [extend(line, z.reach) for line in road.lines]
+        away = min(distance(p, lines)[0] for ring in rings for p in nearest_points(ring, lines))
+        reached = away < depth - EPS
+        rows.append({"road": road.name, "depth_from_boundary": depth, "D": away, "part_reaches_it": reached,
+                     "allowed": 9.0, "within_limit": (height <= 9 + EPS) if reached else None})
+    if not rows:
+        return None
+    own = z.roads[rank].name
+    first = min(rows, key=lambda r: (not r["part_reaches_it"], r["road"] != own))
+    return first | {"roads": rows}
 
 
 # ---------------------------------------------------------------- 第 164 條: shadow on the road
@@ -617,26 +983,26 @@ def sweep(rings: list[Ring], vector: tuple[float, float]) -> list[list[Ring]]:
     return pieces
 
 
-def road_region(road: Road, sagitta: float = SAGITTA_M) -> tuple[list[list[Ring]], str]:
-    """Where a shadow counts as lying on this road."""
+def road_region(road: Road, site: list[Ring], sagitta: float = SAGITTA_M) -> tuple[list[list[Ring]], list[list[Ring]], str]:
+    """Where a shadow counts as lying on this road, and what is taken out of it. A fill counts from the boundary
+    line on, also where it is drawn a little short of the line or past it."""
     if road.polygon:
-        return [road.polygon], "the road fill"
-    pieces = []
-    for line in road.shadow_lines:
-        ux, uy, _ = _unit(line[0], line[1])
-        n = road.normals[road.lines.index(line)][0] if line in road.lines else None
-        if n is None:
-            near = min(road.lines, key=lambda own: distance(line[0], [own])[0] + distance(line[-1], [own])[0])
-            n = road.normals[road.lines.index(near)][0]
-            ux, uy, _ = _unit(near[0], near[1])
-        pieces += strip(line, road.width, 1 if (-uy * n[0] + ux * n[1]) > 0 else -1, sagitta)
-    return pieces, "a strip of the adopted width along the site-side line"
+        pieces, without = [road.polygon], [site]
+        if road.offset > EPS:
+            for line in road.shadow_lines:
+                pieces += strip(line, road.offset, -1, sagitta)
+                for n in {_normal(*line[:2]), _normal(*line[-2:])}:   # beyond the ends the fill is moved up to the line
+                    pieces += sweep(road.polygon, (-n[0] * road.offset, -n[1] * road.offset))
+                without += strip(extend(line, 100.0), 2.5 * road.offset, 1, sagitta)
+        return pieces, without, "the road fill outside the site"
+    pieces = [piece for line in road.shadow_lines for piece in strip(line, road.width, -1, sagitta)]
+    return pieces, [], "a strip of the adopted width along the site-side line"
 
 
-def shadow(road: Road, casters: list[tuple[list[Ring], float]], reach: float, world: Callable,
+def shadow(road: Road, casters: list[tuple[list[Ring], float]], reach: float, world: Callable, site: list[Ring],
            sagitta: float = SAGITTA_M) -> dict:
     """Shadow area on one road. casters: (rings, height) of every part, or piece of a part, that casts on it."""
-    region, source = road_region(road, sagitta)
+    region, without, source = road_region(road, site, sagitta)
     lines = [extend(line, reach) for line in road.lines]
     directions: list[tuple] = []
     for n in (n for line in road.normals for n in line):
@@ -645,17 +1011,20 @@ def shadow(road: Road, casters: list[tuple[list[Ring], float]], reach: float, wo
     pieces: list[list[Ring]] = []
     deepest = None
     for rings, height in casters:
-        for p in (p for ring in rings for p in ring):
-            depth = height / SLOPE - distance(p, lines)[0]
-            if deepest is None or depth > deepest[0]:
-                deepest = (depth, p, height)
-        if deepest and max(height / SLOPE - distance(p, lines)[0] for ring in rings for p in ring) > EPS:
+        nearest = math.inf
+        for p in (p for ring in rings for p in nearest_points(ring, lines)):
+            away = distance(p, lines)[0]
+            nearest = min(nearest, away)
+            if deepest is None or height / SLOPE - away > deepest[0]:
+                deepest = (height / SLOPE - away, p, height)
+        if height / SLOPE - nearest > EPS:
             for n in directions:
                 pieces += sweep(rings, (n[0] * height / SLOPE, n[1] * height / SLOPE))
     shape = None
     if pieces:
-        shape = pl.overlay(_rings_of(region) + _rings_of(pieces),
-                           lambda p: "shadow" if pl.in_any(p, region) and pl.in_any(p, pieces) else None).get("shadow")
+        shape = pl.overlay(_rings_of(region) + _rings_of(pieces) + _rings_of(without),
+                           lambda p: "shadow" if pl.in_any(p, region) and not pl.in_any(p, without)
+                           and pl.in_any(p, pieces) else None).get("shadow")
     area = shape.area if shape else 0.0
     limit = road.length * road.width / 2 * (2 if road.open_space_opposite else 1)
     out = {"road": road.name, "As": area, "L": road.length, "Sw": road.width, "limit": limit,
@@ -716,7 +1085,8 @@ def review(site: list[Ring], road_specs: list[dict], parts: list[dict], *, volum
     use_ratio = method_15 in ("opposite_ratio", "both")
     if use_ratio and not (isinstance(ratio, (int, float)) and math.isfinite(ratio) and ratio > 0):
         raise HeightRatioError("The opposite-boundary method needs ratio (for example 1.5 for 臺北市住宅區).")
-    roads = survey_roads(site, road_specs, gap, chamfer_max, length_basis)
+    site = _oriented(site)
+    roads = survey_roads(site, road_specs, gap, chamfer_max, length_basis, world)
     ranked, warnings = rank_roads(roads, road_order)
     out: dict = {"roads": [_out(r.info, world) | {"excluded": r.excluded, "L": r.length,
                                                   "rank": ranked.index(r) + 1 if r in ranked else None}
@@ -759,11 +1129,9 @@ def review(site: list[Ring], road_specs: list[dict], parts: list[dict], *, volum
                      "art164": _worst(points, "art164")}
             if method_15 in ("article14", "both"):
                 piece["art14"] = _worst(points, "art14")
-                if road.width < 7 - 1e-9:
-                    depth = 3.5 - road.width / 2
-                    inside = min(p["D"] for p in points) < depth - EPS
-                    piece["art14_para2"] = {"depth_from_boundary": depth, "part_reaches_it": inside, "allowed": 9.0,
-                                            "within_limit": (height <= 9 + EPS) if inside else None}
+                limit = near_centre_line(z, rank, kind, shape.rings, height)
+                if limit:
+                    piece["art14_para2"] = limit
             if use_ratio:
                 piece["opposite_ratio"] = _worst(points, "opposite_ratio")
             row["pieces"].append(piece)
@@ -773,32 +1141,45 @@ def review(site: list[Ring], road_specs: list[dict], parts: list[dict], *, volum
         part_rows.append(row)
     out["parts"] = part_rows
     whole = [(p["rings"], p["height"]) for p in parts]
+    checked = any(r["pieces"] for r in part_rows)
+    if not checked:
+        out["nothing_to_check"] = ("No building part was given." if not parts else
+                                   "No building part lies on the site.") + " No height or shadow was checked."
+        warnings.append(out["nothing_to_check"])
+
+    def every_one(values) -> bool | None:
+        return all(values) if checked else None
+
     out["art164"] = {
         "applies": "第九章 applies in volume-controlled districts (第 160 條)." if volume_control else
                    "The user says this is not a volume-controlled district; 第 164 條 is in 第九章, which applies to "
                    "volume-controlled districts (第 160 條). The figures are given for reference.",
         "formula": "H <= 3.6 (Sw + D); As <= L x Sw / 2",
-        "slope_within_limit": all(r["art164"]["within_limit"] for r in part_rows if "art164" in r),
-        "shadow": [shadow(ranked[n], by_zone[n], z.reach, world, sagitta) for n in range(len(ranked))],
-        "shadow_whole_building": [shadow(ranked[n], whole, z.reach, world, sagitta) for n in range(len(ranked))]
+        "slope_within_limit": every_one(r["art164"]["within_limit"] for r in part_rows if "art164" in r),
+        "shadow": [shadow(ranked[n], by_zone[n], z.reach, world, site, sagitta) for n in range(len(ranked))],
+        "shadow_whole_building": [shadow(ranked[n], whole, z.reach, world, site, sagitta) for n in range(len(ranked))]
         if len(ranked) > 1 else None,
         "shadow_basis": "Each road takes the shadow of the building parts in its own 第 16 條 zone. "
                         "shadow_whole_building casts every part on every road, which is stricter; the code does not "
                         "say which applies."}
+    if not checked:
+        for row in out["art164"]["shadow"]:
+            row["within_limit"] = None
     if method_15 in ("article14", "both"):
         out["art14"] = {
             "applies": ("第 166 條 leaves 第 14 條第 1 項 (the 1.5 W + 6 limit) out in volume-controlled districts. It "
                         "names only 第 1 項; whether 第 2 項 (9 m within 3.5 m of the centre line of a road under 7 m) "
                         "still applies is for the architect to judge. Both are given for reference.")
             if volume_control else "The user says this is not a volume-controlled district; 第 14 條 applies.",
-            "formula": "H <= 1.5 W + 6; where W < 7 m, H <= 9 m within 3.5 m of the road centre line",
-            "within_limit": all(r["art14"]["within_limit"] for r in part_rows if "art14" in r),
-            "para2_within_limit": all(p["art14_para2"]["within_limit"] is not False
+            "formula": "H <= 1.5 W + 6; where W < 7 m, H <= 9 m within 3.5 m of the road centre line (圖 16-(2): along every such road, "
+                       "except inside the depth of the widest road)",
+            "within_limit": every_one(r["art14"]["within_limit"] for r in part_rows if "art14" in r),
+            "para2_within_limit": every_one(p["art14_para2"]["within_limit"] is not False
                                       for r in part_rows for p in r["pieces"] if "art14_para2" in p)}
     if use_ratio:
         out["opposite_ratio"] = {
             "ratio": ratio, "formula": "H <= ratio x least horizontal distance to the opposite road boundary",
-            "within_limit": all(r["opposite_ratio"]["within_limit"] for r in part_rows if "opposite_ratio" in r),
+            "within_limit": every_one(r["opposite_ratio"]["within_limit"] for r in part_rows if "opposite_ratio" in r),
             "note": "The ratio and whether this rule applies come from the local ordinance, as the user states them. "
                     "Where the opposite boundary is read from a fill the least distance to that line is used; where "
                     "a width is given the distance is D + width."}

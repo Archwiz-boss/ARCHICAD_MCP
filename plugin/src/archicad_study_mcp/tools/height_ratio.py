@@ -17,6 +17,8 @@ from archicad_study_mcp.tools import planar as pl
 from archicad_study_mcp.tools.base import add_tools
 
 AREA_TYPES = "a fill, a zone, a slab or a closed polyline"
+AREA_ELEMENTS = ("Hatch", "Zone", "Slab", "PolyLine")   # as Tapir names them
+LINE_ELEMENTS = ("Line", "PolyLine")
 
 
 def _xy(p: Any, what: str) -> tuple[float, float]:
@@ -62,6 +64,38 @@ def _area_rings(shape: dict, what: str, sagitta: float) -> list[list]:
         if len(clean) < 3 or abs(pl.ring_area(clean)) < 1e-6:
             raise core.HeightRatioError(f"{what}: an outline needs at least three points that are not in one line.")
         rings.append(clean)
+    return _checked(rings, what)
+
+
+def _cross(one: list, other: list) -> bool:
+    """Whether an edge of one ring runs across an edge of the other. Touching is not crossing."""
+    def side(a, b, p):
+        d = math.dist(a, b)
+        away = ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / d if d else 0.0
+        return 0 if abs(away) <= 1e-6 else (1 if away > 0 else -1)
+
+    for a, b in zip(one, one[1:] + one[:1]):
+        x1, x2, y1, y2 = min(a[0], b[0]), max(a[0], b[0]), min(a[1], b[1]), max(a[1], b[1])
+        for c, d in zip(other, other[1:] + other[:1]):
+            if (max(c[0], d[0]) < x1 or min(c[0], d[0]) > x2 or max(c[1], d[1]) < y1 or min(c[1], d[1]) > y2):
+                continue
+            if side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0:
+                return True
+    return False
+
+
+def _checked(rings: list[list], what: str) -> list[list]:
+    """An outline that crosses itself, or a hole that is not inside it, has no clear area."""
+    ox, oy = rings[0][0]
+    near = [[(x - ox, y - oy) for x, y in ring] for ring in rings]
+    for n, ring in enumerate(near):
+        if _cross(ring, ring):
+            raise core.HeightRatioError(f"{what}: {'the outline' if n == 0 else f'hole {n}'} crosses itself. Redraw it.")
+    closed = [near[0] + near[0][:1]]
+    for n, hole in enumerate(near[1:], 1):
+        if _cross(hole, near[0]) or not all(pl.in_rings(p, near[:1]) or core.distance(p, closed)[0] <= 1e-6
+                                            for p in hole):
+            raise core.HeightRatioError(f"{what}: hole {n} does not lie inside the outline. Check the outline and holes.")
     return rings
 
 
@@ -72,16 +106,19 @@ class _Reader:
         self.gw, self.port, self.sagitta = gw, port, sagitta
         self.read: list[dict] = []
 
-    def details(self, guid: Any, what: str) -> tuple[str, dict]:
+    def details(self, guid: Any, what: str, accepted: tuple[str, ...], use: str) -> tuple[str, dict]:
         if not isinstance(guid, str) or not guid.strip():
             raise core.HeightRatioError(f"{what}: guid must be an element GUID.")
         if self.port is None or self.gw is None:
             raise core.HeightRatioError(f"{what} is given by GUID, which needs a connected Archicad: pass port, or "
                                         "give its points instead.")
-        row = ac.details_of(self.gw, self.port, [guid], ["details"])[0]
+        row = ac.details_of(self.gw, self.port, [guid], ["type", "details"])[0]   # Tapir gives only what is asked for
         if "error" in row or not isinstance(row.get("details"), dict):
             raise ArchicadDataError(f"{what}: element {guid} could not be read ({ac.error_text(row) or 'no details'}). "
                                     "It is not treated as absent: fix the GUID or give its points.")
+        if row.get("type") not in accepted:
+            raise ArchicadDataError(f"{what}: element {guid} is a {row.get('type') or 'type Archicad did not report'}, which "
+                                    f"this check does not read. Use {use}, or give points.")
         self.read.append({"used_for": what, "guid": guid, "type": row.get("type")})
         return str(row.get("type")), row["details"]
 
@@ -89,11 +126,11 @@ class _Reader:
         if not isinstance(spec, dict):
             raise core.HeightRatioError(f"{what}: give {{'guid': ...}} or {{'points': [[x, y], ...]}}.")
         if spec.get("guid") is not None:
-            etype, d = self.details(spec["guid"], what)
+            etype, d = self.details(spec["guid"], what, AREA_ELEMENTS, AREA_TYPES)
             if not (d.get("polygonOutline") or d.get("coordinates") or d.get("polygonCoordinates")):
                 raise ArchicadDataError(f"{what}: element {spec['guid']} is a {etype} and gave no outline. Use "
                                         f"{AREA_TYPES}, or give points.")
-            return _area_rings(d | ({"_open_type": etype} if etype in ("PolyLine", "Polyline") else {}), what,
+            return _area_rings(d | ({"_open_type": etype} if etype == "PolyLine" else {}), what,
                                self.sagitta)
         if not spec.get("points"):
             raise core.HeightRatioError(f"{what}: give a guid or points.")
@@ -103,7 +140,7 @@ class _Reader:
     def line(self, value: Any, what: str) -> list[list]:
         """One or more open lines from points, a list of lines, or the GUID of a line or polyline."""
         if isinstance(value, dict) and value.get("guid") is not None:
-            etype, d = self.details(value["guid"], what)
+            etype, d = self.details(value["guid"], what, LINE_ELEMENTS, "a line or a polyline")
             if d.get("begCoordinate") and d.get("endCoordinate"):
                 return [[_xy(d["begCoordinate"], what), _xy(d["endCoordinate"], what)]]
             points = d.get("coordinates") or d.get("polygonOutline")
@@ -200,7 +237,7 @@ def check_height_ratio_impl(gw: ArchicadGateway | None, port: int | None, site: 
     questions = [QUESTIONS[k] for k, missing in (
         ("volume_control", volume_control is None), ("method_15", method_15 is None),
         ("ratio", method_15 in ("opposite_ratio", "both") and ratio is None),
-        ("ground_level_m", ground_level_m is None and any(isinstance(p, dict) and p.get("height_m") is None
+        ("ground_level_m", ground_level_m is None and any(isinstance(p, dict) and p.get("top_elevation_m") is not None
                                                           for p in parts or []))) if missing]
     rows = []
     for n, part in enumerate(parts or []):
@@ -211,8 +248,12 @@ def check_height_ratio_impl(gw: ArchicadGateway | None, port: int | None, site: 
         if height is None and top is None:
             raise core.HeightRatioError(f"{what}: give height_m (above the site ground level) or top_elevation_m. "
                                         "The tool does not take a height from the model.")
-        if height is None and ground_level_m is not None:
-            height = float(top) - float(ground_level_m)
+        if top is not None and ground_level_m is not None:
+            above = float(top) - float(ground_level_m)
+            if height is not None and abs(float(height) - above) > 0.001:
+                raise core.HeightRatioError(f"{what}: height_m {height:g} and top_elevation_m {top:g} do not agree (the "
+                                            f"elevation gives {above:g} m above the ground level). Ask the user which is right.")
+            height = above if height is None else height
         rows.append({"name": part["name"], "rings": local(reader.area(part, what)), "height": height})
     common = {"gap": gap_m, "chamfer_max": chamfer_max_m, "length_basis": length_basis, "sagitta": arc_sagitta_m,
               "road_order": road_order, "world": world}

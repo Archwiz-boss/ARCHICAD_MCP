@@ -114,7 +114,7 @@ def test_unreadable_shapes_are_reported_not_skipped():
         check({"guid": g(99)}, provider=m, port=1)
     with pytest.raises(hr.HeightRatioError, match="not closed"):
         check({"guid": g(4)}, provider=m, port=1)
-    with pytest.raises(ArchicadDataError, match="gave no outline"):
+    with pytest.raises(ArchicadDataError, match="is a Wall"):
         check({"guid": g(5)}, provider=m, port=1)
     with pytest.raises(hr.HeightRatioError, match="needs a connected Archicad"):
         check({"guid": g(1)})
