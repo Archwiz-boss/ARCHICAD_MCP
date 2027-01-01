@@ -206,6 +206,7 @@ def add_write_fixtures(ac):
                               g(123): ("W01+W02", "W 04", "W05")[n]})
     ac.add_element(g(30), "Zone", 2, {"name": "MCP-LIVE-WALK", "numberStr": "301", "height": 3.0,
                                       "polygonOutline": box(0, 0, 10, 4)}, props={g(110): "1.0", g(111): "1.0"})
+    ac.add_element(g(3500), "Hatch", 2, {"coordinates": box(-5, -6, 15, 0), "arcs": [], "holes": []}, eid="MCP-LIVE-ROAD")
     ac.add_element(g(31), "Wall", 2, straight((-0.2, 0), (-0.2, 4)), eid="MCP-LIVE-WW")
     ac.add_element(g(33), "Wall", 2, straight((10.2, 0), (10.2, 4)), eid="MCP-LIVE-WE")
     for n, x, face in [(31, -0.2, 0.0), (33, 10.0, 10.0)]:  # the reference line is on the side away from the Zone

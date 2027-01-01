@@ -240,6 +240,12 @@ def read_scenario(gw, case, row):
         if case.adapter == "zone_contents":
             expected = zone_reference(gw, case)
         inputs = case.inputs
+        if case.adapter == "height_ratio":
+            zones = [guid for guid, row in Reader(gw).elements("Zone") if row["details"].get("numberStr") == "301"]
+            if len(zones) != 1:
+                raise MissingFixture("需要唯一的 Zone 301。")
+            inputs = copy.deepcopy(inputs) | {"site": {"guid": zones[0]}}
+            inputs["roads"][0]["guid"] = Reader(gw).one("Hatch", "MCP-LIVE-ROAD")[0]
         if case.adapter == "wall_guid":
             inputs = inputs | {"wall_guid": Reader(gw).one("Wall", inputs["wall_guid"])[0]}
         if case.adapter == "green_material_wall":

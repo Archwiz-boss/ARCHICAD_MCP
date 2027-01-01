@@ -195,6 +195,18 @@ SCENARIOS = (
              "手算短邊是寬度，2.4 m 小於 2.5 m。",
              {"total": 1, "groups": {"standard": 1}, "spaces": [{"width_m": 2.4, "length_m": 5.5}],
               "below_minimum": [{"width_m": 2.4, "length_m": 5.5}], "size_unknown": [], "unreadable": 0}, 0.001),
+    Scenario("check_height_ratio", "MCP-LIVE-03 的矩形 Zone 301 (0,0)–(10,4) 當基地；另畫一塊 Element ID 為 "
+             "MCP-LIVE-ROAD 的矩形填充 (-5,-6)–(15,0) 當南側 6 m 道路。建築部分用座標給。",
+             {"site": {}, "roads": [{"name": "S", "legal_width": 6.0}],
+              "parts": [{"name": "A", "points": [[2, 1], [8, 1], [8, 3], [2, 3]], "height_m": 18.0}],
+              "volume_control": True, "method_15": "none", "roads_confirmed": True},
+             "手算：臨路長 10、填充量到的寬 6；最近點 D = 1，3.6 × (6 + 1) = 25.2；陰影深 18 ÷ 3.6 − 1 = 4，"
+             "As = 6 × 4 = 24，上限 10 × 6 ÷ 2 = 30。",
+             {"status": "checked", "site_area": 40.0,
+              "roads": [{"name": "S", "L": 10.0, "width": 6.0, "measured": {"least": {"width": 6.0}}}],
+              "parts": [{"art164": {"allowed": 25.2, "D": 1.0}}],
+              "art164": {"shadow": [{"As": 24.0, "limit": 30.0, "within_limit": True}]}}, 0.001,
+             adapter="height_ratio"),
     Scenario("get_exterior_openings_by_zone", SMOKE_MODEL, SMOKE_INPUTS,
              "Zone 頂部 3.0，帶為 1.5–3.0。門 0–2.1 在帶內 0.6 m、寬 1；窗 1.0–2.2 在帶內 0.7 m、寬 1。"
              "帶內面積合計 0.6 + 0.6 + 0.7 + 0.7 = 2.6，除以 40 m²。沒開係數選項，沒有有效面積欄位。",

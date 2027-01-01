@@ -63,6 +63,7 @@ license: MIT
 * [curtain-wall](curtain-wall/SKILL.md) - Panel class pattern on a curtain wall
 * [facade-generation](facade-generation/SKILL.md) - Box panel grid on a wall face
 * [walking-egress-review](walking-egress-review/SKILL.md) - Grid-path walking distance to exits, pending data
+* [height-ratio-review](height-ratio-review/SKILL.md) - Front roads, 3.6 slope lines and road shadow of a site, no verdict
 
 # Official JSON API reads
 
