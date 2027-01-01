@@ -400,3 +400,92 @@ def test_green_belt_in_the_road_is_capped_at_twice_the_near_side():
 
 def test_whole_fill_mean():
     assert close(hr.whole_fill_mean([rect(0, 0, 50, 6)]), 6)
+
+
+# ------------------------------------------------------------ one road drawn as several fills
+
+def south_parcels(cuts, gap=0.0, far=-8.0):
+    """The 8 m south road as parcels side by side, cut at the x values given, each pair `gap` apart."""
+    xs = [-10, *cuts, 30]
+    return [[rect(a + (gap / 2 if n else 0), far, b - (gap / 2 if n < len(xs) - 2 else 0), 0)]
+            for n, (a, b) in enumerate(zip(xs, xs[1:]))]
+
+
+def test_road_of_three_parcels_equals_one_fill():
+    one = run(SITE, [SOUTH8], [("A", rect(5, 4, 15, 14), 36)])
+    out = run(SITE, [{"name": "S", "polygons": south_parcels([5, 12]), "legal_width": 8}],
+              [("A", rect(5, 4, 15, 14), 36)])
+    road = out["roads"][0]
+    # three parcels 15 + 7 + 18 = 40 m long and 8 m wide: one area of 320 m2, one outline, no gap closed
+    assert road["merged_fills"] == {"fills": 3, "joined_into_one_area": True, "widest_gap_closed": 0.0,
+                                    "area": pytest.approx(320), "outlines": 1}
+    # the parcel lines inside the road are no opposite boundary: the width is 8 m all along, and L = 20
+    assert close(road["measured"]["least"]["width"], 8) and close(road["measured"]["greatest"]["width"], 8)
+    assert close(road["L"], 20) and road["measured"]["no_opposite_length"] == 0
+    assert close(out["art164"]["shadow"][0]["As"], one["art164"]["shadow"][0]["As"]) and close(
+        out["art164"]["shadow"][0]["As"], 60)
+
+
+def test_parcels_with_small_gaps_and_overlaps_are_joined_and_reported():
+    # 0.1 m slivers between the parcels: closed, and said so
+    out = run(SITE, [{"name": "S", "polygons": south_parcels([5, 12], gap=0.1)}], [])
+    road = out["roads"][0]
+    assert close(road["merged_fills"]["widest_gap_closed"], 0.1) and close(road["merged_fills"]["area"], 320)
+    assert any("gaps up to 0.100 m" in w for w in road["warnings"])
+    assert close(road["measured"]["least"]["width"], 8) and close(road["measured"]["greatest"]["width"], 8)
+    # overlapping parcels count once: x -10..8 and 6..30
+    over = run(SITE, [{"name": "S", "polygons": [[rect(-10, -8, 8, 0)], [rect(6, -8, 30, 0)]]}], [])["roads"][0]
+    assert close(over["merged_fills"]["area"], 320) and over["merged_fills"]["widest_gap_closed"] == 0
+    # parcels of different depth: the road narrows from 8 m to 6 m at x = 10, least 6, mean (10 x 8 + 10 x 6) / 20 = 7
+    step = run(SITE, [{"name": "S", "polygons": [[rect(-10, -8, 10, 0)], [rect(10, -6, 30, 0)]]}], [])["roads"][0]
+    assert close(step["measured"]["least"]["width"], 6) and close(step["measured"]["mean_along_site"], 7)
+    # a single fill in the list is the same as one fill
+    assert "merged_fills" not in run(SITE, [{"name": "S", "polygons": [[rect(-10, -8, 30, 0)]]}], [])["roads"][0]
+
+
+def test_parcels_too_far_apart_are_named_not_dropped():
+    # a 1 m gap is more than gap_m = 0.3: refused, with the fills and the distance
+    with pytest.raises(hr.HeightRatioError) as err:
+        run(SITE, [{"name": "S", "polygons": south_parcels([5, 12], gap=1.0)}], [])
+    text = str(err.value)
+    assert "[[1], [2], [3]]" in text and "1.000 m apart" in text and "gap_m = 0.3" in text
+    assert "Nothing was left out" in text
+    # two join, the third is far away on the other side of the site
+    with pytest.raises(hr.HeightRatioError, match=r"\[\[1, 2\], \[3\]\]"):
+        run(SITE, [{"name": "S", "polygons": [[rect(-10, -8, 8, 0)], [rect(8, -8, 30, 0)], [rect(-10, 30, 30, 38)]]}],
+            [])
+    # the user can accept the gap by raising gap_m
+    out = run(SITE, [{"name": "S", "polygons": south_parcels([5, 12], gap=1.0)}], [], gap=1.2)
+    assert close(out["roads"][0]["merged_fills"]["widest_gap_closed"], 1.0)
+
+
+def test_parcels_in_any_order_turned_and_moved_give_the_same_road():
+    parts = [("A", rect(5, 4, 15, 14), 36)]
+    base = run(SITE, [{"name": "S", "polygons": south_parcels([5, 12], gap=0.1)}], parts)
+
+    def turned(ring, reverse):
+        c, s = math.cos(0.7), math.sin(0.7)
+        pts = [(x * c - y * s + 250000.0 - 250000.0 + 300, x * s + y * c - 120) for x, y in ring]
+        return pts[::-1] if reverse else pts
+
+    for order, reverse in (((2, 0, 1), False), ((1, 2, 0), True)):
+        parcels = south_parcels([5, 12], gap=0.1)
+        got = hr.review([turned(SITE[0], reverse)],
+                        [{"name": "S", "polygons": [[turned(parcels[k][0], reverse)] for k in order]}],
+                        [{"name": "A", "rings": [turned(parts[0][1], reverse)], "height": 36}],
+                        volume_control=True, method_15="both", ratio=1.5)
+        for a, b in ((got["roads"][0]["width"], base["roads"][0]["width"]),
+                     (got["roads"][0]["L"], base["roads"][0]["L"]),
+                     (got["roads"][0]["merged_fills"]["area"], base["roads"][0]["merged_fills"]["area"]),
+                     (got["roads"][0]["merged_fills"]["widest_gap_closed"], 0.1),
+                     (got["art164"]["shadow"][0]["As"], base["art164"]["shadow"][0]["As"]),
+                     (got["parts"][0]["art164"]["allowed"], base["parts"][0]["art164"]["allowed"])):
+            assert close(a, b, 1e-6)
+
+
+def test_l_shaped_road_from_two_parcels_at_a_corner():
+    # the south road and the piece of it that runs on past the corner are two parcels meeting along x = 20
+    out = run(SITE, [{"name": "S", "polygons": [[rect(-10, -8, 20, 0)], [rect(20, -8, 40, 0)]], "legal_width": 8},
+                     {"name": "E", "polygons": [[rect(20, 0, 26, 15)], [rect(20, 15, 26, 40)]], "legal_width": 6}], [])
+    south, east = out["roads"]
+    assert close(south["L"], 20) and close(east["L"], 30) and close(east["measured"]["least"]["width"], 6)

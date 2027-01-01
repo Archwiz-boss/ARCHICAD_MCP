@@ -187,7 +187,11 @@ def check_height_ratio_impl(gw: ArchicadGateway | None, port: int | None, site: 
         what = f"Road {road['name']!r}"
         spec = {k: road.get(k) for k in ("name", "legal_width", "width_basis", "straighten", "other_side_width",
                                          "open_space_opposite", "extra_width", "exclude")}
-        if road.get("guid") is not None or road.get("points"):
+        if road.get("fills"):
+            if road.get("guid") is not None or road.get("points") or not isinstance(road["fills"], list):
+                raise core.HeightRatioError(f"{what}: give either one fill (guid or points) or a list of fills.")
+            spec["polygons"] = [local(reader.area(fill, f"{what} fill {k + 1}")) for k, fill in enumerate(road["fills"])]
+        elif road.get("guid") is not None or road.get("points"):
             spec["polygon"] = local(reader.area(road, what))
         for key in ("frontage", "opposite"):
             if road.get(key):
@@ -250,7 +254,9 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         boundary <= ratio (a local ordinance). Read-only; for the architect's judgement, not a ruling.
 
         site: {"guid"} of a fill, zone, slab or closed polyline, or {"points": [[x, y], ...], "holes": [...]}.
-        roads: one per front road: {"name", and "guid" or "points" of a fill drawn over the road, or "frontage"
+        roads: one per front road: {"name", and "guid" or "points" of a fill drawn over the road (or "fills": a list
+        of such shapes when one road is drawn as several fills; they are joined when they meet or lie within gap_m,
+        and the call is refused with the fills named when they do not), or "frontage"
         (site-side boundary line: points or {"guid"} of a line or polyline) with optional "opposite"; "legal_width";
         optional "width_basis" (least | mean | whole_mean, when no legal width), "straighten", "other_side_width"
         (第 14 條第 1 項第 5 款), "open_space_opposite", "extra_width", "exclude"}.

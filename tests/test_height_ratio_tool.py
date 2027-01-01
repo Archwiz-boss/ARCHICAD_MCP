@@ -292,3 +292,24 @@ def test_random_slanted_shadows_match_points_on_a_grid():
         worst = max(worst, abs(count * step * step - out["art164"]["shadow"][0]["As"]))
     print(f"\nslanted shadows: worst difference {worst:.3f} m2")
     assert worst < 1.5
+
+
+# ------------------------------------------------------------ one road drawn as several fills
+
+def test_one_road_as_several_fills_by_guid_and_points():
+    m = drawing()
+    m.add_element(g(6), "Hatch", details={"coordinates": [{"x": x, "y": y} for x, y in rect(-10, -8, 5, 0)],
+                                         "arcs": [], "holes": []})
+    road = {"name": "S", "fills": [{"guid": g(6)}, {"points": rect(5, -8, 12, 0)}, {"points": rect(12.1, -8, 30, 0)}],
+            "legal_width": 8}
+    first = tool.check_height_ratio_impl(m, 1, SITE, [road], [PART])
+    # the confirmation list says the road was put together from three fills and that a 0.1 m gap was closed
+    info = first["roads"][0]
+    assert first["status"] == "needs_input" and info["merged_fills"]["fills"] == 3
+    assert info["merged_fills"]["widest_gap_closed"] == 0.1 and any("one road" in w for w in info["warnings"])
+    out = check(SITE, [road], [PART], provider=m, port=1)
+    assert out["art164"]["shadow"][0]["As"] == 60 and out["roads"][0]["L"] == 20
+    with pytest.raises(hr.HeightRatioError, match="do not join"):
+        check(SITE, [road | {"fills": [{"points": rect(-10, -8, 5, 0)}, {"points": rect(7, -8, 30, 0)}]}], [PART])
+    with pytest.raises(hr.HeightRatioError, match="either one fill"):
+        check(SITE, [road | {"points": rect(-10, -8, 30, 0)}], [PART])

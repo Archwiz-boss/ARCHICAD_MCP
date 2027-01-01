@@ -92,5 +92,6 @@ def test_grid_preview_shows_default_letters_and_keeps_given_labels(model):
     assert letters == list("ABCDEFGHJKLMNPQRSTUVWXYZ") + ["AA", "AB"]
     out = structure.apply_create_grids_impl(model, 1, p["plan_token"])
     assert out["success"] and [r["label"] for r in out["created"]][2:] == letters
-    given = structure.preview_create_grids_impl(model, 1, [6], [8], x_labels=["X1", "X2"], y_labels=["I", "O"])
+    given = structure.preview_create_grids_impl(model, 1, [6], [8], origin_x_m=100, x_labels=["X1", "X2"],
+                                                  y_labels=["I", "O"])
     assert [r["label"] for r in given["plan"]] == ["X1", "X2", "I", "O"]

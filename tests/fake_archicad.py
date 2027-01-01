@@ -427,7 +427,17 @@ class FakeArchicad:
 
     def _t_CreateMorphs(self, p):
         self.writes.append({"CreateMorphs": p})
-        return {"elements": [self._created("Morph", d) for d in p["morphsData"]]}
+        return {"elements": [self._created("Morph", self.morph_details(d)) for d in p["morphsData"]]}
+
+    @staticmethod
+    def morph_details(d):
+        """As GetDetailsOfElements reads a box back: its placement and a body with corners local to it."""
+        if "size" not in d:
+            return d
+        w, h = d["size"], (0.0, 1.0)
+        axes = {k: d.get(k, {c: float(c == k[0]) for c in "xyz"}) for k in ("xAxis", "yAxis", "zAxis")}
+        return {"origin": d["basePoint"], "body": {"vertices": [
+            {"x": x * w["x"], "y": y * w["y"], "z": z * w["z"]} for x in h for y in h for z in h]}} | axes
 
     def _t_GetLayers(self, p):
         layers = {l["attributeId"]["guid"]: l for l in getattr(self, "layers", [])}

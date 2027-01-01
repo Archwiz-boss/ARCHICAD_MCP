@@ -187,6 +187,69 @@ def whole_fill_mean(rings: list[Ring]) -> float | None:
     return area / ((around + math.sqrt(root)) / 4)
 
 
+# ---------------------------------------------------------------- one road drawn as several fills
+
+def _apart(a: list[Ring], b: list[Ring]) -> float:
+    """Least distance between two fills; 0 when they touch or overlap."""
+    if any(pl.in_rings(p, b) for p in a[0]) or any(pl.in_rings(p, a) for p in b[0]):
+        return 0.0
+    best = math.inf
+    for one, other in ((a, b), (b, a)):
+        closed = [r + r[:1] for r in other]
+        for ring in one:
+            for p in ring:
+                best = min(best, distance(p, closed)[0])
+    return best
+
+
+def merge_fills(pieces: list[list[Ring]], gap: float = GAP_M, name: str = "") -> tuple[list[Ring], dict]:
+    """One road area from several fills (a road is often several parcels). Fills that touch, overlap or lie within
+    `gap` of each other are joined, the gap between facing edges filled. Fills further apart are not left out: the
+    call is refused and names them, so the user can confirm."""
+    count = len(pieces)
+    group = list(range(count))
+    apart = {(i, j): _apart(pieces[i], pieces[j]) for i in range(count) for j in range(i + 1, count)}
+    for (i, j), d in apart.items():
+        if d <= gap + EPS:
+            group = [group[i] if g == group[j] else g for g in group]
+    if len(set(group)) > 1:
+        rest = [(d, i, j) for (i, j), d in apart.items() if group[i] != group[j]]
+        d, i, j = min(rest)
+        groups = [[n + 1 for n in range(count) if group[n] == g] for g in sorted(set(group))]
+        raise HeightRatioError(
+            f"Road {name!r}: its {count} fills do not join into one area. Groups of fills that join (numbered in the "
+            f"order given): {groups}. The nearest two groups are {d:.3f} m apart (fills {i + 1} and {j + 1}), more "
+            f"than gap_m = {gap:g}. Nothing was left out or guessed: ask the user whether these are one road (then "
+            "redraw the fills to meet, or raise gap_m) or separate roads (then give each its own name).")
+    bridges: list[list[Ring]] = []
+    widest = 0.0
+    for (i, j), d in apart.items():
+        if d > gap + EPS:
+            continue
+        for ring_a in pieces[i]:
+            for a1, a2 in zip(ring_a, ring_a[1:] + ring_a[:1]):
+                ux, uy, length = _unit(a1, a2)
+                for ring_b in pieces[j]:
+                    for b1, b2 in zip(ring_b, ring_b[1:] + ring_b[:1]):
+                        s1 = (b1[0] - a1[0]) * ux + (b1[1] - a1[1]) * uy
+                        s2 = (b2[0] - a1[0]) * ux + (b2[1] - a1[1]) * uy
+                        lo, hi = max(0.0, min(s1, s2)), min(length, max(s1, s2))
+                        if hi - lo <= EPS or abs(s2 - s1) <= EPS:
+                            continue
+                        on_a = [(a1[0] + ux * s, a1[1] + uy * s) for s in (lo, hi)]
+                        on_b = [(b1[0] + (b2[0] - b1[0]) * (s - s1) / (s2 - s1),
+                                 b1[1] + (b2[1] - b1[1]) * (s - s1) / (s2 - s1)) for s in (lo, hi)]
+                        gaps = [math.dist(p, q) for p, q in zip(on_a, on_b)]
+                        if max(gaps) <= gap + EPS and max(gaps) > pl.TOL:
+                            bridges.append([[on_a[0], on_a[1], on_b[1], on_b[0]]])
+                            widest = max(widest, max(gaps))
+    everything = pieces + bridges
+    shape = pl.overlay(_rings_of(everything), lambda p: 1 if pl.in_any(p, everything) else None)[1]
+    info = {"fills": count, "joined_into_one_area": True, "widest_gap_closed": widest,
+            "area": shape.area, "outlines": sum(pl.ring_area(r) > 0 for r in shape.rings)}
+    return shape.rings, info
+
+
 # ---------------------------------------------------------------- which site edges adjoin which road fill
 
 def site_edges(site_outer: Ring, fills: list[list[Ring]], gap: float = GAP_M) -> list[dict]:
@@ -292,12 +355,20 @@ def survey_roads(site: list[Ring], specs: list[dict], gap: float = GAP_M, chamfe
                  length_basis: str = "extended") -> list[Road]:
     """Read every road from its fill or from the lines given, measure it, and settle the values the check uses.
     spec: name, polygon (rings) or frontage (lines) with optional opposite (lines), legal_width, width_basis
-    (least | mean | whole_mean), straighten, other_side_width, open_space_opposite, extra_width, exclude."""
+    (least | mean | whole_mean), polygons (several fills of one road, joined here), straighten, other_side_width, open_space_opposite, extra_width, exclude."""
     if length_basis not in ("extended", "actual"):
         raise HeightRatioError("length_basis is 'extended' (to where the two road lines meet) or 'actual'.")
     names = [s.get("name") for s in specs]
     if len(set(names)) != len(names) or not all(names):
         raise HeightRatioError("Every road needs its own name.")
+    merged: dict[str, dict] = {}
+    specs = [dict(s) for s in specs]
+    for spec in specs:
+        pieces = spec.pop("polygons", None)
+        if pieces and len(pieces) > 1:
+            spec["polygon"], merged[spec["name"]] = merge_fills(pieces, gap, spec["name"])
+        elif pieces:
+            spec["polygon"] = pieces[0]
     edges = site_edges(site[0], [s.get("polygon") or [] for s in specs], gap)
     chamfers = find_chamfers(edges, chamfer_max) if chamfer_max > 0 else []
     roads = []
@@ -305,6 +376,15 @@ def survey_roads(site: list[Ring], specs: list[dict], gap: float = GAP_M, chamfe
         name, warnings = spec["name"], []
         polygon = spec.get("polygon")
         info: dict = {"name": name, "source": "fill" if polygon else "lines"}
+        if name in merged:
+            info["merged_fills"] = merged[name]
+            if merged[name]["widest_gap_closed"] > 0:
+                warnings.append(f"This road is drawn as {merged[name]['fills']} fills with gaps up to "
+                                f"{merged[name]['widest_gap_closed']:.3f} m between them; the gaps were closed and "
+                                "the fills taken as one road. Confirm that they are one road.")
+            if merged[name]["outlines"] > 1:
+                warnings.append("The joined fills still form more than one outline (they meet only near a corner); "
+                                "check the fills.")
         if spec.get("frontage"):
             lines = [clean_line(line) for line in spec["frontage"]]
             info["source"] = "lines"

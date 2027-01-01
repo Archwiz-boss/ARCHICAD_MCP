@@ -175,6 +175,11 @@ def test_each_preview_issues_a_fresh_token(tracked_workflow):
         gw.elements[guid]["props"][g(20)] = "false"
     for guid in [k for k, e in gw.elements.items() if e["type"] == "Drawing"]:
         del gw.elements[guid]  # the first drawings would block the cells of the second preview
+    if command in ("CreateGridElements", "CreateMorphs"):  # what the first apply built would be duplicates now
+        with pytest.raises(ArchicadDataError, match="existing elements .* changed since the preview"):
+            apply(plan_token_=second)
+        assert calls == [command]
+        return
     assert apply(plan_token_=second)["success"]
     assert calls == [command, command]
 
@@ -399,8 +404,9 @@ SHOWN = {"create_columns": ("favorite_name", "height_m"), "create_beams": ("favo
          "wall_thickness_dimensions": ("favorite_name",), "place_views": ("scale",),
          "green_material_write": ("as_of",)}
 # Not settings: the gateway, the token and the user's approval of expired licences. view_map only picks where the
-# view labels are looked up; the views found are bound by GUID.
-UNBOUND = {"gw", "port", "plan_token_", "allow_expired", "view_map"}
+# view labels are looked up; the views found are bound by GUID. approved_duplicates needs a duplicate in the model:
+# tests/test_duplicates.py.
+UNBOUND = {"gw", "port", "plan_token_", "allow_expired", "view_map", "approved_duplicates"}
 
 
 @pytest.fixture
