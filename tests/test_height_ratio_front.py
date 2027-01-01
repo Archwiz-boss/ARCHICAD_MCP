@@ -466,3 +466,37 @@ def test_random_fills_up_to_5_cm_off_give_the_exact_figures_or_are_refused(kind,
                 assert near(got[key], exact[key], tol), (case, key, got[key], exact[key], off)
             same += 1
     assert same >= 30 and refused <= 20, (same, refused)
+
+
+# ------------------------------------------------------------ second review: what counts as road under a shadow
+
+WHOLE = [box("A", 0, 0, 20, 4, 36)]      # as wide as the site, its shadow 36 / 3.6 = 10 m covers the 8 m road
+
+
+def shadow_area(points, site=SITE, parts=WHOLE, **road):
+    out = check(site, [{"name": "S", "points": points, **road}], parts)
+    return out["art164"]["shadow"][0]["As"]
+
+
+@pytest.mark.parametrize("seam", [0, 0.05, -0.05])
+def test_island_and_notch_stay_open_when_the_near_side_is_off(seam):
+    # 20 x 8 = 160 less the island 12 x 2 = 136
+    assert near(shadow_area(rect(-2, -8, 22, seam), holes=[rect(4, -5, 16, -3)]), 136)
+    # 160 less a notch 4 x 2 in the far side = 152
+    notch = [[-2, -8], [8, -8], [8, -6], [12, -6], [12, -8], [22, -8], [22, seam], [-2, seam]]
+    assert near(shadow_area(notch), 152)
+
+
+@pytest.mark.parametrize("seam", [0, 0.05, -0.05])
+def test_slanting_ends_of_the_fill(seam):
+    # ends from (4, 0) to (6, -8) and from (16, 0) to (14, -8), the near side moved along them: (12 + 8) / 2 x 8 = 80
+    assert near(shadow_area([[6, -8], [14, -8], [16 + seam / 4, seam], [4 - seam / 4, seam]]), 80, 0.01)
+
+
+@pytest.mark.parametrize("seam", [0, 0.05, -0.05])
+@pytest.mark.parametrize("end, area", [(30, 96), (21, 88), (20, 80)])
+def test_beyond_the_site_only_the_length_that_is_drawn_counts(seam, end, area):
+    # the east side leans out, so the part (x 10 to 22) casts past the corner (20, 0): 8 m times its length on the fill
+    site = [[0, 0], [20, 0], [24, 30], [0, 30]]
+    got = shadow_area(rect(-2, -8, end, seam), site, [box("A", 10, 15, 22, 20, 3.6 * 23)])
+    assert near(got, area, 0.01)

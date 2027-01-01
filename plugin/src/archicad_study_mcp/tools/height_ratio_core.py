@@ -684,6 +684,7 @@ class Road:
     normals: list[list[tuple]]                # outward unit normal of every piece of every line
     opposite: list[list[Point]] | None = None  # opposite boundary line when its shape is used
     offset: float = 0.0                       # the fill lies at most this far off the site edge
+    gap: float = GAP_M                        # the tolerance the boundary line was read with
     polygon: list[Ring] | None = None         # road area when a fill gives it and the adopted width follows the fill
     shadow_lines: list[list[Point]] = field(default_factory=list)  # boundary run on to the corner meets, for the strip
     open_space_opposite: bool = False
@@ -833,7 +834,8 @@ def survey_roads(site: list[Ring], specs: list[dict], gap: float = GAP_M, chamfe
                  "estimated_from_shapes": legal is None, "warnings": warnings}
         roads.append(Road(name=name, lines=lines, width=width, length=longer if length_basis == "extended" else actual,
                           normals=normals, opposite=opposite if measured and use_shape else None,
-                          polygon=polygon if use_shape and polygon else None, offset=front["off"], shadow_lines=shadow_lines
+                          polygon=polygon if use_shape and polygon else None, offset=front["off"], gap=gap,
+                          shadow_lines=shadow_lines
                           if length_basis == "extended" else lines, open_space_opposite=bool(spec.get("open_space_opposite")),
                           extra_width=float(spec.get("extra_width") or 0.0), excluded=bool(spec.get("exclude")),
                           info=info))
@@ -983,17 +985,42 @@ def sweep(rings: list[Ring], vector: tuple[float, float]) -> list[list[Ring]]:
     return pieces
 
 
+def beyond_ends(road: Road) -> tuple[list[list[Ring]], list[list[Ring]]]:
+    """Past the ends of the boundary line, the slivers between the line run on and the near side of the fill: those
+    on the road side and those on the site side. Only as long as the fill is drawn, and at most `offset` wide; the
+    near side of the site itself is followed to its own end, where a slight turn takes it a little further off."""
+    short, over = [], []
+    reach = max(math.dist(p, line[0]) + line_length(line) for line in road.lines for ring in road.polygon for p in ring)
+    for line in road.lines:
+        longer = extend(line, reach)
+        for a, b, own in ((longer[0], line[0], line[:2]), (line[-1], longer[-1], line[-2:])):
+            (ux, uy, _), (nx, ny) = _unit(a, b), _normal(a, b)
+            for segment in (s for ring in road.polygon for s in _edges(ring)):
+                limit = road.gap if _along(*own, [segment], road.gap, False) else road.offset
+                for s in _along(a, b, [segment], limit, False):
+                    quad = []
+                    for at in (s.lo, s.hi):
+                        p = (a[0] + ux * at, a[1] + uy * at)
+                        hit = _first_hit((p[0] - nx, p[1] - ny), (nx, ny), [segment], 0.0)
+                        away = hit[0] - 1 if hit else 0.0
+                        quad.append((p, (p[0] + nx * away, p[1] + ny * away), away))
+                    (p, p2, d1), (q, q2, d2) = quad
+                    if max(abs(d1), abs(d2)) > EPS:
+                        (short if d1 + d2 > 0 else over).append([[p, q, q2, p2]])
+    return short, over
+
+
 def road_region(road: Road, site: list[Ring], sagitta: float = SAGITTA_M) -> tuple[list[list[Ring]], list[list[Ring]], str]:
-    """Where a shadow counts as lying on this road, and what is taken out of it. A fill counts from the boundary
-    line on, also where it is drawn a little short of the line or past it."""
+    """Where a shadow counts as lying on this road, and what is taken out of it: the fill as drawn, with the sliver
+    between the boundary line and a near side drawn a little short of it or past it put right. Nothing else of the
+    fill changes, so islands and notches stay open."""
     if road.polygon:
         pieces, without = [road.polygon], [site]
         if road.offset > EPS:
-            for line in road.shadow_lines:
-                pieces += strip(line, road.offset, -1, sagitta)
-                for n in {_normal(*line[:2]), _normal(*line[-2:])}:   # beyond the ends the fill is moved up to the line
-                    pieces += sweep(road.polygon, (-n[0] * road.offset, -n[1] * road.offset))
-                without += strip(extend(line, 100.0), 2.5 * road.offset, 1, sagitta)
+            pieces += [piece for line in road.lines for piece in strip(line, road.offset, -1, sagitta)]
+            short, over = beyond_ends(road)
+            pieces += short
+            without += over
         return pieces, without, "the road fill outside the site"
     pieces = [piece for line in road.shadow_lines for piece in strip(line, road.width, -1, sagitta)]
     return pieces, [], "a strip of the adopted width along the site-side line"
