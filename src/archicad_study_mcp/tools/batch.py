@@ -1204,23 +1204,31 @@ def apply_command_batch_impl(gw: ArchicadGateway, port: int, plan_token_: str, *
             confirmation_error = ("The batch deletes data. Ask the user to approve the deletion explicitly, then "
                                   "pass allow_delete=true.")
         run.consume(plan, writes=len(commands), confirmation_error=confirmation_error)
+        run.sends_later = True
+    try:
+        return _apply_claimed(gw, port, run, commands, undo_name, before, expected)
+    finally:
+        run.outcome.closed = True
+
+
+def _apply_claimed(gw, port, run, commands, undo_name, before, expected) -> dict:
     # The token is claimed: from here on nothing makes it usable again, and a refusal says that it is used up.
     if before["bound"] or any(True for _ in _written_items(commands)):
         # Tapir cannot do these checks inside the write batch.
         current, stories = _story_settings(gw, port)
-        _check_project_before_sending(run, len(commands))  # the last read: the comparisons below ask Archicad nothing
+        _check_project_before_sending(run)  # the last read: the comparisons below ask Archicad nothing
         _check_written_stories(commands, expected.stories, stories)
         if before["bound"]:
             _check_story(expected.story, current, stories)
     # Without the read of the stories, the project check of run.consume is the last read before sending.
-    return _execute(gw, port, commands, undo_name, before)
+    return _execute(gw, port, run, commands, undo_name, before)
 
 
-def _check_project_before_sending(run, writes) -> None:
+def _check_project_before_sending(run) -> None:
     """The project check of the shared write flow, once more after the token is claimed: reading the stories took
     another round trip, in which the user can open another project."""
     try:
-        run.sending(writes)
+        run.check_project()
     except Exception as error:
         what = ("The open project is not the one of the preview any more." if str(error) == STALE_PREVIEW else
                 f"Could not read which project is open ({type(error).__name__}: {error}).")
@@ -1228,9 +1236,10 @@ def _check_project_before_sending(run, writes) -> None:
                                    "open in Archicad, then preview again and ask for confirmation.") from error
 
 
-def _execute(gw, port, commands, undo_name, before):
+def _execute(gw, port, run, commands, undo_name, before):
     params = {"commands": commands, "undoName": undo_name}
     check_model = CHECK_MODEL
+    run.mark_sent(len(commands))
     try:
         res = gw.tapir(port, "ExecuteCommands", params)
     except Exception as error:  # the write may have reached Archicad
@@ -1242,12 +1251,17 @@ def _execute(gw, port, commands, undo_name, before):
     if res.get("success") is not True:
         rolled_back = res.get("rolledBack")
         known_failure = res.get("success") is False and type(rolled_back) is bool
+        if known_failure:
+            for _ in commands:
+                run.answered(None)
         note = "Archicad reported that no changes were kept. Preview again." if known_failure else check_model
         return {"success": False, "written": False if known_failure else None, "batch_response": res,
                 "failure": res.get("failure"), "rolled_back": rolled_back,
                 "note": note + _result_of_failure_note(res)} | (
                     {} if known_failure else {"verification": "unverified"})
 
+    for index in range(len(commands)):
+        run.answered(f"command {index}")
     answers = res.get("results")
     undo = f"If you need to revert the batch, check Archicad's Undo menu for '{undo_name}' before pressing Ctrl+Z."
     result = {"written": True, "undo_name": undo_name, "answers": answers, "batch_response": res}

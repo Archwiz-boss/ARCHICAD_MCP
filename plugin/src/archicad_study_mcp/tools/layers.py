@@ -58,11 +58,24 @@ def list_layers_impl(gw: ArchicadGateway, port: int, keyword: str | None = None)
                     "Saved layer combinations are managed in Archicad."}
 
 
+# Archicad has one window of each of these, so the type alone names the window.
+SINGLE_WINDOWS = ("FloorPlan", "3DModel")
+
+
+def _front_window(gw, port) -> tuple[str, str | None]:
+    """The type of the window in front and the GUID of the database it shows, None when Archicad does not give it."""
+    answer = gw.tapir(port, "GetCurrentWindowType", {})
+    database = answer.get("databaseId")
+    guid = database.get("guid") if isinstance(database, dict) else None
+    known = isinstance(guid, str) and guid.strip("{}-0 ")  # a GUID of zeros only names nothing
+    return answer.get("currentWindowType") or "Unknown", guid.lower() if known else None
+
+
 def build_layer_plan(gw, port, hide_keywords: list[str] | None, show_keywords: list[str] | None) -> dict:
     if not hide_keywords and not show_keywords:
         raise ac.ArchicadDataError("Give hide_keywords and/or show_keywords.")
     plan, conflicts = [], []
-    window = ac.current_window(gw, port)
+    window, database = _front_window(gw, port)
     for r in _layers(gw, port):
         h = keyword_hit(r.get("name"), hide_keywords or [])
         s = keyword_hit(r.get("name"), show_keywords or [])
@@ -73,17 +86,23 @@ def build_layer_plan(gw, port, hide_keywords: list[str] | None, show_keywords: l
         if want is None or bool(r.get("isHidden")) == want:
             continue
         plan.append({"guid": r["attributeId"]["guid"], "name": r.get("name"), "hide": want})
-    token = plan_token("layers", window, [(p["guid"], p["hide"]) for p in plan])
-    return {"window": window, "plan": plan, "conflicts": conflicts, "plan_token": token}
+    token = plan_token("layers", window, database, [(p["guid"], p["hide"]) for p in plan])
+    return {"window": window, "window_database": database, "plan": plan, "conflicts": conflicts, "plan_token": token}
 
 
 def preview_layer_visibility_impl(gw, port, hide_keywords=None, show_keywords=None) -> dict:
     project = project_identity(gw, port)
     inputs = (hide_keywords, show_keywords)
     p = build_layer_plan(gw, port, *inputs)
+    if p["window_database"] is None and p["window"] not in SINGLE_WINDOWS:
+        return p | {"plan_token": None, "preview_only": True,
+                    "note": f"Nothing changed. This preview cannot be applied: the window in front is {p['window']}, and "
+                            "Archicad did not say which one of that type it is, so another one could not be told from it. "
+                            "Bring the window to the front again, or update Tapir if it stays this way, then preview "
+                            "again. The floor plan and the 3D window do not need this."}
     token = issue_preview(gw, port, project, "layer_visibility", inputs, p)
     return p | {"plan_token": token, "preview_only": True,
-                "note": "Nothing changed. This changes the layer state of the window in front (see window); a worksheet "
+                "note": "Nothing changed. This changes the layer state of the window in front (see window and window_database); a worksheet "
                         "or layout keeps its own state. Bring the right window forward first, and "
                         "record the current combination first if it must be restored. Archicad's undo (Ctrl+Z) does not "
                         "take this change back; apply lists the state before the change in previous_state."
@@ -101,7 +120,11 @@ def apply_layer_visibility_impl(gw, port, plan_token_: str) -> dict:
         run.consume(p, writes=len(p["plan"]))
         failed = []
         if p["plan"]:
-            run.sending(len(p["plan"]))
+            run.check_project()
+            # The last read before the write: ModifyLayers takes no window and acts on the one in front.
+            if _front_window(gw, port) != (p["window"], p["window_database"]):
+                raise ac.ArchicadDataError("The window in front changed just before the write. Nothing was changed.")
+            run.mark_sent(len(p["plan"]))
             res = gw.tapir(port, "ModifyLayers", {"layers": [{"attributeId": {"guid": r["guid"]}, "isHidden": r["hide"]}
                                                              for r in p["plan"]]})
             for r, x in zip(p["plan"], _results(res, len(p["plan"]), "ModifyLayers")):
@@ -315,7 +338,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
     def preview_layer_visibility(port: int, hide_keywords: list[str] | None = None,
                                  show_keywords: list[str] | None = None) -> dict:
         """Preview hiding layers whose names match hide_keywords and showing those matching show_keywords (e.g. hide
-        landscape and furniture), in the window in front only. Nothing changes; returns a plan_token."""
+        landscape and furniture), in the window in front only. Nothing changes; returns a plan_token, which is good for
+        that window only: null with the reason in note when a layout, worksheet or other window cannot be identified."""
         return preview_layer_visibility_impl(gateway_provider(), port, hide_keywords, show_keywords)
 
     def apply_layer_visibility(port: int, plan_token: str) -> dict:

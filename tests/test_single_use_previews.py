@@ -31,7 +31,7 @@ def call_tool(gw, name, arguments):
         "story": "1F", "beams": [{"start": {"x": 0, "y": 0}, "end": {"x": 6, "y": 0}}],
         "level_m": 2.7, "width_m": 0.4, "height_m": 0.6,
     }),
-    (structure, "create_grids", "CreateGridElements", {"x_spacings_m": [6], "y_spacings_m": [8]}),
+    (structure, "create_grids", "CreateGridElements", {"story": "1F", "x_spacings_m": [6], "y_spacings_m": [8]}),
     (design, "facade_panels", "CreateMorphs", {"wall_guid": g(1), "panel_width_m": 1, "panel_height_m": 1}),
     (sheets, "wall_thickness_dimensions", "CreateWallThicknessDimensions", {"story": "1F"}),
     (sheets, "place_views", "CreateDrawings", {"layout": "A-101", "views": ["1"]}),
@@ -165,22 +165,26 @@ def test_preview_requires_saved_project(tracked_workflow):
 
 
 def test_each_preview_issues_a_fresh_token(tracked_workflow):
+    """Applying one preview cancels the identical one; doing the same again takes a new preview."""
     gw, preview, apply, command, intercept = tracked_workflow
     calls = intercept(lambda run, params: run(params))
     first = preview()["plan_token"]
     second = preview()["plan_token"]
     assert first != second
     assert apply(plan_token_=first)["success"]
+    with pytest.raises(ArchicadDataError, match="identical preview was applied first"):
+        apply(plan_token_=second)
+    assert calls == [command]
     for guid in (g(1), g(2)):
         gw.elements[guid]["props"][g(20)] = "false"
     for guid in [k for k, e in gw.elements.items() if e["type"] == "Drawing"]:
-        del gw.elements[guid]  # the first drawings would block the cells of the second preview
+        del gw.elements[guid]  # the first drawings would block the cells of the next preview
+    third = preview()["plan_token"]
     if command in ("CreateGridElements", "CreateMorphs"):  # what the first apply built would be duplicates now
-        with pytest.raises(ArchicadDataError, match="existing elements .* changed since the preview"):
-            apply(plan_token_=second)
-        assert calls == [command]
+        assert third is None and calls == [command]
         return
-    assert apply(plan_token_=second)["success"]
+    assert third not in (first, second)
+    assert apply(plan_token_=third)["success"]
     assert calls == [command, command]
 
 
