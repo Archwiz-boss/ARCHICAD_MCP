@@ -359,7 +359,7 @@ def front_lines(site_outer: Ring, specs: list[dict], gap: float, chamfer_max: fl
             warnings.append(f"The {'fill' if fill else 'line given'} lies up to {off:.3f} m off the site edge. The site "
                             "edge is used as the boundary.")
         rows.append({"name": name, "fill": fill, "chains": chains, "dropped": dropped, "warnings": warnings,
-                     "off": off, "on": on})
+                     "off": off})
     for n, one in enumerate(rows):
         for two in rows[n + 1:]:
             shared = [(max(p.stretch.lo, q.stretch.lo), min(p.stretch.hi, q.stretch.hi), p.edge)

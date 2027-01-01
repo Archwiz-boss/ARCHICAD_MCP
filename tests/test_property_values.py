@@ -1066,8 +1066,8 @@ def test_opening_without_zone_whose_wall_cannot_be_read_is_warned_about(room, to
     else:
         answer = room._t_GetDetailsOfElements
         room._t_GetDetailsOfElements = lambda p: {"detailsOfElements": [
-            {k: v for k, v in row.items() if k != "floorIndex" or row["type"] != "Wall"}
-            for row in answer(p)["detailsOfElements"]]}
+            {k: v for k, v in row.items() if k != "floorIndex" or room.elements[e["elementId"]["guid"]]["type"] != "Wall"}
+            for e, row in zip(p["elements"], answer(p)["detailsOfElements"])]}
     out = tool(room, 1, 0)
     other = out["other_story_openings"]
     assert (other["count"], other["wall_story_unknown"], other["height_unknown"]) == (0, 1, 0)
