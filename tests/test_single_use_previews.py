@@ -31,7 +31,7 @@ def call_tool(gw, name, arguments):
         "story": "1F", "beams": [{"start": {"x": 0, "y": 0}, "end": {"x": 6, "y": 0}}],
         "level_m": 2.7, "width_m": 0.4, "height_m": 0.6,
     }),
-    (structure, "create_grids", "CreateGridElements", {"x_spacings_m": [6], "y_spacings_m": [8]}),
+    (structure, "create_grids", "CreateGridElements", {"story": "1F", "x_spacings_m": [6], "y_spacings_m": [8]}),
     (design, "facade_panels", "CreateMorphs", {"wall_guid": g(1), "panel_width_m": 1, "panel_height_m": 1}),
     (sheets, "wall_thickness_dimensions", "CreateWallThicknessDimensions", {"story": "1F"}),
     (sheets, "place_views", "CreateDrawings", {"layout": "A-101", "views": ["1"]}),

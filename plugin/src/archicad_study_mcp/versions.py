@@ -70,7 +70,7 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     # Finish codes joined by "+" or written with a space, and one-pass renaming, are offline-tested only.
     **dict.fromkeys(("check_finish_codes", "preview_finish_code_remap", "apply_finish_code_remap"), "retest"),
     # Default grid letters skip I and O and go on as AA, AB after Z, lines that are already there are not created, and
-    # without a story the lines go to the one shown at the preview; offline-tested only.
+    # without a story the preview asks which one; offline-tested only.
     **dict.fromkeys(("preview_create_grids", "apply_create_grids"), "retest"),
     # Panels are not created where a morph already stands; offline-tested only since their live run.
     **dict.fromkeys(("preview_facade_panels", "apply_facade_panels"), "retest"),
