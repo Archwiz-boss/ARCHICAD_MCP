@@ -1,0 +1,795 @@
+"""Shadow plan and slope sections of a height ratio review, drawn into a new worksheet after a confirmed preview.
+
+Method: domain/height-ratio-archicad.md. Every figure comes from one run of check_height_ratio; nothing is calculated
+here a second time. The write itself is the one of the table worksheet (layers.draw_worksheet).
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from typing import Callable, Iterable
+
+from archicad_study_mcp.archicad import common as ac
+from archicad_study_mcp.connection import ArchicadGateway
+from archicad_study_mcp.tools import height_ratio as check
+from archicad_study_mcp.tools import height_ratio_core as core
+from archicad_study_mcp.tools import planar as pl
+from archicad_study_mcp.tools.base import add_tools
+from archicad_study_mcp.tools.layers import (
+    TABLE_TEXT_STYLE, build_table_plan, draw_worksheet, misplaced_lines, worksheet_target,
+)
+from archicad_study_mcp.tools.write_previews import (
+    SINGLE_USE_NOTE, apply_preview, issue_preview, project_identity, with_preview_result,
+)
+
+TOOL = "height_ratio_drawings"
+Point = tuple[float, float]
+Edge = tuple[Point, Point]
+
+ROLES = {"site": "基地外框", "boundary": "境界線", "opposite": "對側境界線", "road": "道路範圍", "zone": "分區線",
+         "building": "建築量體", "shadow": "陰影範圍", "slope": "斜線與高度限制", "note": "標註與表格"}
+RULES = {"art164": "3.6", "art14": "第 14 條", "opposite_ratio": "對側倍數"}
+PENDING = "檢討資料，待建築師判斷"
+ON_LINE = 1e-3       # the check gives coordinates to 0.1 mm
+NUDGE = 1e-3         # a section through a corner is cut this far beside it, so that it does not run along a wall face
+TOLERANCES = (2e-4, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5)  # the first one only drops points that lie on a line
+
+
+# ---------------------------------------------------------------- lines
+
+def _near(p: Point, lines: list[list[Point]], off: float = ON_LINE) -> bool:
+    return bool(lines) and core.distance(p, lines)[0] <= off
+
+
+def _along(edge: Edge, lines: list[list[Point]], off: float = ON_LINE) -> bool:
+    a, b = edge
+    return all(_near(p, lines, off) for p in (a, b, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)))
+
+
+def _edges(rings: Iterable[list[Point]]) -> list[Edge]:
+    return [(a, b) for ring in rings for a, b in zip(ring, ring[1:] + ring[:1]) if a != b]
+
+
+def _split(edges: list[Edge], points: Iterable[Point]) -> list[Edge]:
+    """The edges cut at every given point that lies on them."""
+    points, out = list(points), []
+    for a, b in edges:
+        on = {}
+        for p in points:
+            away, t = pl.point_segment(p, a, b)
+            if away <= ON_LINE and math.dist(p, a) > ON_LINE and math.dist(p, b) > ON_LINE:
+                on[t] = p
+        stops = [a, *(on[t] for t in sorted(on)), b]
+        out += list(zip(stops, stops[1:]))
+    return out
+
+
+def _chain(edges: list[Edge]) -> list[list[Point]]:
+    """Edges joined end to end into lines; a closed one repeats its first point."""
+    at: dict[Point, list[int]] = {}
+    for n, edge in enumerate(edges):
+        for p in edge:
+            at.setdefault(p, []).append(n)
+    used: set[int] = set()
+    out = []
+    for p in [p for p, on in at.items() if len(on) != 2] + list(at):
+        for first in at[p]:
+            line, n = [p], first
+            while n is not None and n not in used:
+                used.add(n)
+                a, b = edges[n]
+                line.append(b if line[-1] == a else a)
+                n = next((m for m in at[line[-1]] if m not in used), None) if len(at[line[-1]]) == 2 else None
+            if len(line) > 1:
+                out.append(line)
+    return out
+
+
+def _simplify(line: list[Point], off: float) -> list[Point]:
+    """The line with fewer points, none of those left out further than `off` from it."""
+    if line[0] == line[-1] and len(line) > 3:
+        far = max(range(len(line)), key=lambda n: math.dist(line[0], line[n]))
+        return _simplify(line[:far + 1], off)[:-1] + _simplify(line[far:], off)
+    keep, todo = {0, len(line) - 1}, [(0, len(line) - 1)]
+    while todo:
+        a, b = todo.pop()
+        if b - a < 2:
+            continue
+        far = max(range(a + 1, b), key=lambda n: pl.point_segment(line[n], line[a], line[b])[0])
+        if pl.point_segment(line[far], line[a], line[b])[0] > off:
+            keep.add(far)
+            todo += [(a, far), (far, b)]
+    return [line[n] for n in sorted(keep)]
+
+
+def _between_roads(zones: list[dict]) -> list[Edge]:
+    """Where the land of one road meets the land of another: the outline edges that two different roads share."""
+    rings = [(z["road"], ring) for z in zones for p in z["polygons"] for ring in [p["outline"], *p["holes"]]]
+    corners = {p for _, ring in rings for p in ring}
+    owners: dict[frozenset, set] = {}
+    for road, ring in rings:
+        for edge in _split(_edges([ring]), corners):
+            owners.setdefault(frozenset(edge), set()).add(road)
+    return [tuple(sorted(edge)) for edge, roads in owners.items() if len(roads) > 1]
+
+
+def _crossings(rings: list[list[Point]], origin: Point, u: Point) -> list[tuple[float, float]]:
+    """Where a line from origin along u lies inside an outline, as intervals of the distance from origin."""
+    nx, ny = -u[1], u[0]
+    stops = []
+    for a, b in _edges(rings):
+        sa = (a[0] - origin[0]) * nx + (a[1] - origin[1]) * ny
+        sb = (b[0] - origin[0]) * nx + (b[1] - origin[1]) * ny
+        if (sa > 0) != (sb > 0):
+            t = sa / (sa - sb)
+            p = (a[0] + t * (b[0] - a[0]) - origin[0], a[1] + t * (b[1] - a[1]) - origin[1])
+            stops.append(p[0] * u[0] + p[1] * u[1])
+    stops.sort()
+    return [(a, b) for a, b in zip(stops[::2], stops[1::2]) if b - a > ON_LINE]
+
+
+def _hatch(rings: list[list[Point]], gap: float) -> list[Edge]:
+    """Lines at 45 degrees inside an outline."""
+    u = (math.sqrt(0.5), math.sqrt(0.5))
+    off = [-p[0] * u[1] + p[1] * u[0] for ring in rings for p in ring]
+    out = []
+    for n in range(math.floor(min(off) / gap) + 1, math.ceil(max(off) / gap)):
+        o = (-u[1] * n * gap, u[0] * n * gap)
+        out += [((o[0] + a * u[0], o[1] + a * u[1]), (o[0] + b * u[0], o[1] + b * u[1]))
+                for a, b in _crossings(rings, o, u)]
+    return out
+
+
+# ---------------------------------------------------------------- a drawing: lines and texts that keep clear of each other
+
+def _text_width(text: str, h: float) -> float:
+    return h * sum(1.0 if ord(c) > 0x2E7F else 0.6 for c in text)
+
+
+def _box(text: str, x: float, y: float, anchor: str, h: float) -> tuple[float, float, float, float]:
+    w = _text_width(text, h)
+    left = x - w * {"Left": 0, "Middle": 0.5, "Right": 1}[next(k for k in ("Left", "Middle", "Right")
+                                                                if anchor.startswith(k))]
+    low = y - h * (0 if anchor.endswith("Bottom") else 1 if anchor.endswith("Top") else 0.5)
+    return left, low, left + w, low + h
+
+
+def _hits(box: tuple, a: Point, b: Point) -> bool:
+    """Whether a line runs through a box."""
+    t0, t1 = 0.0, 1.0
+    for n in (0, 1):
+        d = b[n] - a[n]
+        if abs(d) < 1e-12:
+            if not box[n] < a[n] < box[n + 2]:
+                return False
+            continue
+        lo, hi = sorted(((box[n] - a[n]) / d, (box[n + 2] - a[n]) / d))
+        t0, t1 = max(t0, lo), min(t1, hi)
+    return t1 - t0 > 1e-9
+
+
+class _Drawing:
+    def __init__(self, h: float):
+        self.h = h
+        self.lines: list[tuple[str, Point, Point]] = []
+        self.texts: list[dict] = []
+        self.boxes: list[tuple] = []
+
+    def line(self, role: str, *points: Point) -> None:
+        self.lines += [(role, a, b) for a, b in zip(points, points[1:]) if math.dist(a, b) > ON_LINE]
+
+    def text(self, text: str, *spots: tuple[float, float, str], inside: list | None = None,
+             off: Iterable[list] = ()) -> None:
+        """The text at the spot (x, y, anchor) where it meets the fewest texts and lines; the first one wins a tie.
+        inside: the area it names. off: areas it would seem to name instead."""
+        def cost(spot):
+            box = _box(text, *spot, self.h)
+            corners = [(x, y) for x in box[::2] for y in box[1::2]]
+            wide, high = 0.5 * self.h, 0.3 * self.h
+            return (20 * sum(box[0] - wide < o[2] and o[0] < box[2] + wide and box[1] - high < o[3] and
+                             o[1] < box[3] + high for o in self.boxes)
+                    + 2 * sum(pl.in_rings(c, rings) for rings in off for c in corners)
+                    + sum(_hits(box, a, b) for _, a, b in self.lines)
+                    + (2 * sum(not pl.in_rings(c, inside) for c in corners) if inside else 0))
+        x, y, anchor = min(spots, key=cost)
+        self.boxes.append(_box(text, x, y, anchor, self.h))
+        self.texts.append({"text": text, "x": x, "y": y, "anchor": anchor})
+
+    def within(self, rings: list[list[Point]]) -> list[tuple[float, float, str]]:
+        """Places for a text in an area, the middle ones first."""
+        xs, ys = [p[0] for p in rings[0]], [p[1] for p in rings[0]]
+        mid = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+        spots = [(min(xs) + (max(xs) - min(xs)) * i / 16, min(ys) + (max(ys) - min(ys)) * j / 16)
+                 for i in range(1, 16) for j in range(1, 16)]
+        spots = [p for p in spots if pl.in_rings(p, rings)] or [mid]
+        return [(x, y, "MiddleMiddle") for x, y in sorted(spots, key=lambda p: (math.dist(p, mid), p))]
+
+    def bounds(self) -> tuple[float, float, float, float]:
+        xs = [p[0] for _, a, b in self.lines for p in (a, b)] + [v for box in self.boxes for v in box[::2]]
+        ys = [p[1] for _, a, b in self.lines for p in (a, b)] + [v for box in self.boxes for v in box[1::2]]
+        return min(xs), min(ys), max(xs), max(ys)
+
+    def add(self, other: "_Drawing", dx: float, dy: float) -> None:
+        self.lines += [(role, (a[0] + dx, a[1] + dy), (b[0] + dx, b[1] + dy)) for role, a, b in other.lines]
+        self.texts += [t | {"x": t["x"] + dx, "y": t["y"] + dy} for t in other.texts]
+        self.boxes += [(a + dx, b + dy, c + dx, d + dy) for a, b, c, d in other.boxes]
+
+
+# ---------------------------------------------------------------- what the check gave, in coordinates near zero
+
+class _ReadOnce:
+    """The gateway, reading every element once: the outlines drawn are the ones that were checked."""
+
+    def __init__(self, gw):
+        self._gw, self._seen = gw, {}
+
+    def tapir(self, port, command, parameters=None):
+        key = json.dumps([port, command, parameters], sort_keys=True)
+        if key not in self._seen:
+            self._seen[key] = self._gw.tapir(port, command, parameters)
+        return self._seen[key]
+
+    def official(self, port, command, parameters=None):
+        return self._gw.official(port, command, parameters)
+
+
+def _num(value: float) -> str:
+    return f"{value + 0.0:.2f}".replace("-0.00", "0.00")
+
+
+def _localise(value, origin: Point):
+    """Every [x, y] in the result of the check, as a point near zero."""
+    if isinstance(value, dict):
+        return {k: _localise(v, origin) for k, v in value.items()}
+    if isinstance(value, list):
+        if len(value) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value):
+            return round(value[0] - origin[0], 4), round(value[1] - origin[1], 4)
+        return [_localise(v, origin) for v in value]
+    return value
+
+
+def _line_to_corner(road: dict) -> list[list[Point]]:
+    """The boundary line as its length counts: run on to where it meets the next road past a corner cut."""
+    lines = [list(line) for line in road["lines"]]
+    if road["L"] - road["length_actual"] > ON_LINE:
+        for cut in road["chamfers"]:
+            for line in lines:
+                if math.dist(line[-1], cut["points"][0]) <= ON_LINE:
+                    line[-1] = cut["meet"]
+                elif math.dist(line[0], cut["points"][-1]) <= ON_LINE:
+                    line[0] = cut["meet"]
+    return lines
+
+
+def _road_shape(road: dict, spec: dict, reader, local, gap: float, sagitta: float) -> dict:
+    """The boundary line, the opposite one and the rest of the road outline the shadow was counted on: the fill as
+    drawn when its own width was used, else a strip of the adopted width."""
+    lines = _line_to_corner(road)
+    own_shape = road["estimated_from_shapes"] and not spec.get("straighten") and not spec.get("other_side_width")
+    opposite = road["measured"]["opposite"] if own_shape else []
+    what = f"Road {road['name']!r}"
+    fills = [local(reader.area(f, what)) for f in spec.get("fills") or ([spec] if spec.get("guid") is not None or
+                                                                        spec.get("points") else [])]
+    if own_shape and fills:
+        rings = core.merge_fills(fills, gap, road["name"])[0] if len(fills) > 1 else fills[0]
+        edges = [e for e in _split(_edges(rings), [p for line in lines + opposite for p in line])
+                 if not _along(e, lines, gap) and not _along(e, opposite)]
+        return {"lines": lines, "opposite": opposite, "edges": edges, "rings": rings}
+    pieces = [piece for line in lines for piece in core.strip(line, road["width"], -1, sagitta)]
+    shape = pl.overlay([r for piece in pieces for r in piece], lambda p: 1 if pl.in_any(p, pieces) else None)[1]
+    edges = [e for e in _split(_edges(shape.rings), [p for line in lines for p in line]) if not _along(e, lines)]
+
+    def across(edge: Edge) -> bool:
+        return not opposite and all(abs(core.distance(p, lines)[0] - road["width"]) <= 2 * ON_LINE for p in edge)
+    return {"lines": lines, "opposite": opposite + _chain([e for e in edges if across(e)]),
+            "edges": [e for e in edges if not across(e)], "rings": shape.rings}
+
+
+def _worst_points(result: dict) -> tuple[dict, list[dict]]:
+    """Per road, the point each rule is worst at. A rule equally bad at the point of 第 164 條 is shown there; among
+    points equally bad to 1 mm the one nearest to the middle of the building is taken, however the site is turned."""
+    every = [row["point"] for part in result["parts"] for piece in part["pieces"] for row in piece["points"]]
+    middle = tuple(math.fsum(p[n] for p in every) / max(len(every), 1) for n in (0, 1))
+    roads: dict[str, dict] = {}
+    points: list[dict] = []
+    for name in result["ranking"]:
+        rows = [row | {"part": part["name"], "at": (i, j, k)} for i, part in enumerate(result["parts"])
+                for j, piece in enumerate(part["pieces"]) if piece["road"] == name for k, row in enumerate(piece["points"])]
+        rules = [r for r in RULES if r == "art164" or r in result]
+        mine: dict[str, dict] = {}
+        for rule in rules if rows else []:
+            least = min(r[rule]["margin"] for r in rows)
+            worst = min((r for r in rows if r[rule]["margin"] - least <= ON_LINE),
+                        key=lambda r: round(math.dist(r["point"], middle), 2))
+            if "art164" in mine and mine["art164"]["row"][rule]["margin"] - least <= ON_LINE:
+                worst = mine["art164"]["row"]
+            hit = next((p for p in mine.values() if p["row"]["point"] == worst["point"]
+                        and p["row"]["part"] == worst["part"]), None)
+            if hit is None:
+                hit = {"id": f"P{len(points) + 1}", "road": name, "row": worst, "rules": []}
+                points.append(hit)
+            hit["rules"].append(rule)
+            mine[rule] = hit
+        if mine:
+            roads[name] = mine
+    return roads, points
+
+
+# ---------------------------------------------------------------- the plan
+
+def _sections_axis(road: dict, row: dict) -> tuple[Point, Point]:
+    """The foot of the worst point on the boundary line, and the direction from the road into the site."""
+    lines = [core.extend(line, 1e4) for line in road["lines"]]
+    p, d = row["point"], row["D"]
+    away, foot = core.distance(p, lines)
+    if away > 0.01:
+        u = (p[0] - foot[0]) / away, (p[1] - foot[1]) / away
+    else:
+        _, a, b = min((pl.point_segment(p, a, b)[0], a, b) for line in lines for a, b in zip(line, line[1:]))
+        n = core._normal(a, b)
+        u = -n[0], -n[1]
+    return (p[0] - u[0] * d, p[1] - u[1] * d), u
+
+
+def _plan(data: dict, off: float, h: float) -> _Drawing:
+    out = _Drawing(h)
+    result, shapes = data["result"], data["shapes"]
+
+    def draw(role: str, edges: list[Edge]) -> None:
+        for line in _chain(edges):
+            out.line(role, *_simplify(line, off))
+
+    fronts = [line for s in shapes.values() for line in s["lines"]]
+    draw("site", [e for e in _split(_edges(data["site"]), [p for line in fronts for p in line]) if not _along(e, fronts)])
+    for name, shape in shapes.items():
+        draw("road", shape["edges"])
+        for role in ("boundary", "opposite"):
+            for line in shape["lines" if role == "boundary" else "opposite"]:
+                out.line(role, *_simplify(line, off))
+    draw("zone", _between_roads(result["zones"]))
+    for part in data["parts"]:
+        draw("building", _edges(part["rings"]))
+    known = [line for s in shapes.values() for line in s["lines"] + s["opposite"]]
+    for row in result["art164"]["shadow"]:
+        for polygon in row["polygons"]:
+            rings = [polygon["outline"], *polygon["holes"]]
+            draw("shadow", [e for e in _split(_edges(rings), [p for line in known for p in line]) if not _along(e, known)])
+            span = max(max(p[n] for p in rings[0]) - min(p[n] for p in rings[0]) for n in (0, 1))
+            for a, b in _hatch(rings, max(1.2 * h, span / 60)):
+                out.line("shadow", a, b)
+
+    sections = {name: _sections_axis(data["roads"][name], worst["art164"]["row"]) for name, worst in data["worst"].items()}
+    marks = []
+    for n, (name, (foot, u)) in enumerate(sections.items(), 1):   # only the two ends of the cutting line
+        near, far = -data["roads"][name]["width"] - 2 * h, _crossings(data["site"], foot, u)
+        far = max([b for _, b in far] or [data["worst"][name]["art164"]["row"]["D"]]) + h
+        for s, step in ((near, -2 * h), (far, 2 * h)):
+            a, b = ((foot[0] + u[0] * t, foot[1] + u[1] * t) for t in (s, s + step))
+            out.line("note", a, b)
+            marks.append((f"剖面 {n}", b))
+    for point in data["points"]:
+        x, y = point["row"]["point"]
+        out.line("note", (x - 0.5 * h, y - 0.5 * h), (x + 0.5 * h, y + 0.5 * h))
+        out.line("note", (x - 0.5 * h, y + 0.5 * h), (x + 0.5 * h, y - 0.5 * h))
+
+    def around(x: float, y: float, r: float = 0.8) -> list[tuple[float, float, str]]:
+        g = r * h
+        return [(x + g, y + g, "LeftBottom"), (x - g, y + g, "RightBottom"), (x + g, y - g, "LeftTop"),
+                (x - g, y - g, "RightTop"), (x, y + g, "MiddleBottom"), (x, y - g, "MiddleTop"),
+                (x + g, y, "LeftMiddle"), (x - g, y, "RightMiddle")]
+
+    for text, (x, y) in marks:
+        out.text(text, *around(x, y, 0.4))
+    for point in data["points"]:
+        rule = point["rules"][0]                   # the other rules at this point are on the section
+        x, y = point["row"]["point"]
+        out.text(f"{point['id']} {RULES[rule]} 允許 {_num(point['row'][rule]['allowed'])}", *around(x, y), *around(x, y, 2))
+    for part in data["parts"]:
+        out.text(f"{part['name']} H {_num(part['height'])}", *out.within(part["rings"]), inside=part["rings"],
+                 off=[o["rings"] for o in data["parts"] if abs(pl.ring_area(o["rings"][0])) < abs(pl.ring_area(part["rings"][0]))])
+    for name, shape in shapes.items():
+        road = data["roads"][name]
+        label = f"{name} Sw {_num(road['width'])}" + ("（圖形估算）" if road["estimated_from_shapes"] else "") + \
+            ("（不列入）" if road["excluded"] else "")
+        out.text(label, *out.within(shape["rings"]), inside=shape["rings"])
+        for role, text, side in (("lines", "境界線", 1), ("opposite", "對側境界線", -1)):
+            spots = []
+            for line in shape[role]:
+                for a, b in zip(line, line[1:]):
+                    (nx, ny), length = core._normal(a, b), math.dist(a, b)
+                    for t in (0.5, 0.25, 0.75, 0.1, 0.9) if length > h else ():
+                        x, y = a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])
+                        gap = 0.4 * h + abs(nx) * _text_width(text, h) / 2 + abs(ny) * h / 2
+                        spots += [(x + nx * gap * k, y + ny * gap * k, "MiddleMiddle") for k in (side, -side)]
+            if spots:
+                out.text(text, *spots[:60])
+    if len(result["ranking"]) > 1:
+        for name in result["ranking"]:
+            pieces = [[p["outline"], *p["holes"]] for z in result["zones"] if z["road"] == name for p in z["polygons"]]
+            if pieces:
+                largest = max(pieces, key=lambda rings: abs(pl.ring_area(rings[0])))
+                out.text(f"{name} 範圍", *out.within(largest), inside=largest,
+                         off=[part["rings"] for part in data["parts"]])
+    return out
+
+
+def _shadow_table(data: dict, h: float) -> _Drawing:
+    result = data["result"]
+    rows = [["道路", "Sw", "L", "陰影 As", "上限 L×Sw÷2", "差額"]]
+    for row in result["art164"]["shadow"]:
+        rows.append([row["road"], _num(row["Sw"]), _num(row["L"]), _num(row["As"]),
+                     _num(row["limit"]) + ("（加倍）" if row["open_space_opposite_doubled"] else ""), _num(row["margin"])])
+    widths = [max(_text_width(row[c], h) for row in rows) + 1.2 * h for c in range(len(rows[0]))]
+    table = build_table_plan(rows, widths, 2 * h, padding_m=0.5 * h)
+    out = _Drawing(h)
+    for line in table["lines"]:
+        out.line("note", *((line[k]["x"], line[k]["y"]) for k in ("start", "end")))
+    for cell in table["texts"]:
+        out.text(cell["text"], (cell["x"], cell["y"], "LeftBottom"))
+    return out
+
+
+# ---------------------------------------------------------------- one section
+
+def _profile(cuts: list[tuple[float, float, float]]) -> list[list[Point]]:
+    """The outline of everything cut, as (from, to, height) blocks that stand on the ground."""
+    stops = sorted({s for a, b, _ in cuts for s in (a, b)})
+    line: list[Point] = [(stops[0], 0.0)] if stops else []
+    out, height = [], 0.0
+    for a, b in zip(stops, stops[1:]):
+        top = max((z for c, d, z in cuts if c <= a and b <= d), default=0.0)
+        if top != height:
+            line = line or [(a, 0.0)]
+            line.append((a, height))
+            line.append((a, top))
+            if top == 0.0:
+                out.append(line)
+                line = []
+        height = top
+    if line:
+        out.append([*line, (stops[-1], height), (stops[-1], 0.0)])
+    return out
+
+
+def _section(data: dict, number: int, name: str, h: float) -> _Drawing:
+    out = _Drawing(h)
+    result, road, worst = data["result"], data["roads"][name], data["worst"][name]
+    point, row = worst["art164"], worst["art164"]["row"]
+    foot, u = _sections_axis(road, row)
+    d, sw, height = row["D"], road["width"], row["height"]
+    mine = next(p for p in data["parts"] if p["name"] == row["part"])
+
+    def beside(side: int) -> Point:
+        return foot[0] - u[1] * NUDGE * side, foot[1] + u[0] * NUDGE * side
+
+    def governed(o: Point) -> list[tuple[float, float]]:
+        return sorted(cut for z in result["zones"] if z["road"] == name for p in z["polygons"]
+                      for cut in _crossings([p["outline"], *p["holes"]], o, u))
+
+    def within(o: Point) -> tuple[bool, float]:   # on the land of this road first, then through more of the part
+        return (any(a - 0.01 <= d <= b + 0.01 for a, b in governed(o)),
+                round(sum(b - a for a, b in _crossings(mine["rings"], o, u)), 2))
+    origin = max((beside(1), beside(-1)), key=within)
+
+    def exact(s: float) -> float:
+        return d if abs(s - d) <= 5 * NUDGE else s
+    cuts = [(exact(a), exact(b), part["height"], part["name"]) for part in data["parts"]
+            for a, b in _crossings(part["rings"], origin, u)]
+    land = [(exact(a), exact(b)) for a, b in _crossings(data["site"], origin, u)]
+    depth = max([b for _, b in land] + [d])
+    until = d                                     # how far into the site this road governs, from the point on
+    for a, b in governed(origin):
+        if a <= until + 2 * ON_LINE <= b + 4 * ON_LINE:
+            until = max(until, b)
+    rules = [r for r in RULES if r in worst]
+    top = 1.15 * max([height, *(row[r]["allowed"] for r in rules), *(c[2] for c in cuts)])
+
+    out.line("note", (-sw - 2 * h, 0.0), (depth + 2 * h, 0.0))
+    out.line("opposite", (-sw, -2.6 * h), (-sw, 5 * h))
+    out.line("boundary", (0.0, -2.6 * h), (0.0, 5 * h))
+    for line in _profile([c[:3] for c in cuts]):
+        out.line("building", *line)
+    if not any(a <= d <= b for a, b, _, part in cuts if part == row["part"]):
+        out.line("building", (d, 0.0), (d, height))
+    if until < depth - 0.01 and len(result["ranking"]) > 1:
+        out.line("zone", (until, 0.0), (until, top))
+
+    def slope(factor: float, zero: float) -> Point:
+        """A slope line that is at height 0 at `zero`, up to the end of the road's land or the top of the drawing."""
+        end = min(until, zero + top / factor)
+        out.line("slope", (zero, 0.0), (end, factor * (end - zero)))
+        return zero, factor
+
+    reference = "（供參考）"
+    labels = []
+    zero, factor = slope(core.SLOPE, d - row["art164"]["allowed"] / core.SLOPE)
+    labels.append(("3.6:1" + ("" if data["volume_control"] else reference), zero, factor))
+    if "opposite_ratio" in rules:
+        ratio = result["opposite_ratio"]["ratio"]
+        zero, factor = slope(ratio, d - row["opposite_ratio"]["allowed"] / ratio)
+        labels.append((f"{ratio:g}:1 對側境界線倍數", zero, factor))
+    if "art14" in rules:
+        z = row["art14"]["allowed"]
+        out.line("slope", (-sw, z), (until, z))
+    strips = [entry | {"height": part["height"]} for part in result["parts"] for piece in part["pieces"]
+              for entry in (piece.get("art14_para2") or {}).get("roads", []) if entry["road"] == name]
+    if strips:
+        edge = strips[0]["depth_from_boundary"]
+        out.line("slope", (-sw / 2, 9.0), (edge, 9.0), (edge, 0.0))
+
+    marks = []
+    for rule in rules:
+        allowed = row[rule]["allowed"]
+        out.line("note", (d - 0.5 * h, allowed), (d + 0.5 * h, allowed))
+        marks.append((allowed, f"{RULES[rule]} 允許 {_num(allowed)} 差額 {_num(row[rule]['margin'])}"))
+    levels = [height, *(row[r]["allowed"] for r in rules)]
+    out.line("note", (d, min(levels)), (d, max(levels)))
+    for s in (-sw, 0.0, d) if d > 0.01 else (-sw, 0.0):
+        out.line("note", (s - 0.3 * h, -1.5 * h), (s + 0.3 * h, -0.9 * h))
+    out.line("note", (-sw, -1.2 * h), (d, -1.2 * h))
+
+    out.text(f"Sw {_num(sw)}" + ("（圖形估算）" if road["estimated_from_shapes"] else ""),
+             (-sw / 2, -1.5 * h, "MiddleTop"))
+    out.text(f"D {_num(d)}", (d / 2, -1.5 * h, "MiddleTop"), (max(d, 0.0) + 0.5 * h, -1.5 * h, "LeftTop"))
+    out.text("對側境界線", (-sw, -2.9 * h, "MiddleTop"))
+    out.text("境界線", (0.0, -2.9 * h, "MiddleTop"), (0.0, -4.2 * h, "MiddleTop"))
+    for z, text in sorted(marks):
+        out.text(text, *((d + side * 0.8 * h, z + up * h, anchor) for up in (-0.3, 0.3, -1.6, 1.6, -3, 3, -4.5, 4.5)
+                         for side, anchor in ((1, "LeftTop" if up < 0 else "LeftBottom"),
+                                              (-1, "RightTop" if up < 0 else "RightBottom"))))
+    for a, b, z, part in cuts:
+        x = (a + b) / 2
+        out.text(f"{part} H {_num(z)}", *((x + t * (b - a), z + y * h, "MiddleBottom" if y > 0 else "MiddleTop")
+                                          for y in (0.4, -0.4, 1.8, -1.8, -3.2) for t in (0, 0.25, -0.25)))
+    for text, zero, factor in labels:
+        end = min(until, zero + top / factor) - zero
+        out.text(text, *((zero + end * t + side * 0.5 * h, factor * end * t, anchor)
+                         for side, anchor in ((-1, "RightBottom"), (1, "LeftTop")) for t in (0.5, 0.4, 0.3, 0.6, 0.7, 0.2)))
+    if "art14" in rules:
+        out.text(f"第 14 條 1.5Sw＋6＝{_num(row['art14']['allowed'])}" + (reference if data["volume_control"] else ""),
+                 *((x, row["art14"]["allowed"] + 0.3 * h, anchor) for x, anchor in
+                   ((-sw, "LeftBottom"), (-sw, "RightBottom"), (until, "RightBottom"), (until, "LeftBottom"))))
+    if strips:
+        reached = [e["height"] for e in strips if e["part_reaches_it"]]
+        out.text("9 m 限制（路心 3.5 m 內）" + (f"建築 {_num(max(reached))}" if reached else ""),
+                 *((-sw / 2, 9.0 + y * h, anchor) for y, anchor in ((0.3, "RightBottom"), (-0.3, "RightTop"),
+                                                                     (0.3, "LeftBottom"))))
+    if until < depth - 0.01 and len(result["ranking"]) > 1:
+        out.text("分區線", *((until + 0.4 * h, top * t, "LeftMiddle") for t in (0.95, 0.8, 0.6)))
+
+    left = -sw - 2 * h
+    heads = [f"剖面 {number} {name}（{point['id']}）"]
+    heads += [f"{RULES[r]}最不利在 {worst[r]['id']}（見平面）：允許 {_num(worst[r]['row'][r]['allowed'])} "
+              f"差額 {_num(worst[r]['row'][r]['margin'])}" for r in rules if worst[r] is not point]
+    heads.append(f"{PENDING}。單位：公尺")
+    high = out.bounds()[3] + 1.5 * h
+    for n, text in enumerate(reversed(heads)):
+        out.text(text, (left, high + 1.5 * h * n, "LeftBottom"))
+    return out
+
+
+# ---------------------------------------------------------------- the whole sheet
+
+def _sheet(data: dict, off: float, h: float) -> tuple[_Drawing, dict]:
+    sheet, gap = _Drawing(h), 6 * h
+    plan = _plan(data, off, h)
+    x1, y1, x2, y2 = plan.bounds()
+    plan.text(f"{PENDING}。單位：公尺、㎡", (x1, y2 + 1.5 * h, "LeftBottom"))
+    plan.text("高度比檢討 平面陰影圖", (x1, y2 + 3 * h, "LeftBottom"))
+    sheet.add(plan, -x1, -y1)
+    table = _shadow_table(data, h)
+    sheet.add(table, 0.0, -3 * h)
+    low = -3 * h + table.bounds()[1]
+    notes = []
+    if any(r["estimated_from_shapes"] for r in data["roads"].values()):
+        notes.append("標「圖形估算」的路寬由圖形量得，不是法定路寬")
+    for name in data["result"]["ranking"]:
+        if name not in data["worst"]:
+            notes.append(f"{name}：範圍內沒有建築量體，沒有剖面")
+            reached = [p["height"] for p in data["result"]["parts"] for piece in p["pieces"]
+                       for e in (piece.get("art14_para2") or {}).get("roads", []) if e["road"] == name and e["part_reaches_it"]]
+            if reached:
+                notes.append(f"{name}：路心 3.5 m 內建築高 {_num(max(reached))}，限 9.00")
+    if off > TOLERANCES[0]:
+        notes.append("弧線圖形有簡化；面積是未簡化的計算值")
+    for n, text in enumerate(notes):
+        sheet.text(text, (0.0, low - (1 + 1.5 * n) * h, "LeftTop"))
+    x = max(x2 - x1, table.bounds()[2]) + gap
+    places = {}
+    for n, name in enumerate(data["worst"], 1):
+        section = _section(data, n, name, h)
+        a, _, b, _ = section.bounds()
+        places[name] = (x - a, 0.0)
+        sheet.add(section, x - a, 0.0)
+        x += b - a + gap
+    return sheet, {"plan_offset": (-x1, -y1), "sections": places}
+
+
+def _styles(gw, port, pens: dict | None, line_types: dict | None) -> dict[str, dict]:
+    """What each kind of line is sent with besides its place. Nothing by default: the Line tool settings apply."""
+    for given in (pens or {}), (line_types or {}):
+        if unknown := sorted(set(given) - set(ROLES)):
+            raise core.HeightRatioError(f"Unknown line role {unknown}; the roles are {ROLES}.")
+    styles: dict[str, dict] = {role: {} for role in ROLES}
+    for role, pen in (pens or {}).items():
+        if isinstance(pen, bool) or not isinstance(pen, int) or not 1 <= pen <= 255:
+            raise core.HeightRatioError(f"Pen for {role!r} must be an index from 1 to 255.")
+        styles[role]["linePenIndex"] = pen
+    if line_types:
+        rows = gw.tapir(port, "GetAttributesByType", {"attributeType": "Line"}).get("attributes") or []
+        for role, name in line_types.items():
+            found = [r for r in rows if r.get("name") == name]
+            if len(found) != 1:
+                raise ac.ArchicadDataError(f"Line type {name!r} for {role!r}: {len(found)} found in the project. Names: "
+                                           f"{sorted(str(r.get('name')) for r in rows)[:60]}")
+            styles[role]["lineTypeId"] = {"guid": found[0]["attributeId"]["guid"]}
+    return styles
+
+
+def _summary(result: dict, points: list[dict]) -> dict:
+    """The figures on the drawing, as the check gave them."""
+    return {
+        "roads": [{k: r[k] for k in ("name", "width", "width_basis", "L", "estimated_from_shapes", "excluded", "rank",
+                                     "warnings")} for r in result["roads"]],
+        "worst_points": [{"id": p["id"], "road": p["road"], "rules": p["rules"]} | p["row"] for p in points],
+        "shadow": [{k: v for k, v in row.items() if k != "polygons"} for row in result["art164"]["shadow"]],
+        "warnings": result["warnings"], "applies": {k: result[k]["applies"] for k in ("art164", "art14") if k in result},
+        "para2": [e | {"part": part["name"], "height": part["height"]} for part in result["parts"]
+                  for piece in part["pieces"] for e in (piece.get("art14_para2") or {}).get("roads", [])],
+        "not_checked": result["not_checked"], "note": result["note"]}
+
+
+def build_drawings(gw, port, review: dict, scale: float, text_height_mm: float, max_lines: int) -> dict:
+    """The review of check_height_ratio and, when it checked something, the lines and texts that show it."""
+    for name, value in (("scale", scale), ("text_height_mm", text_height_mm), ("max_lines", max_lines)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+            raise core.HeightRatioError(f"{name} must be a positive number.")
+    once = _ReadOnce(gw)
+    result = check.check_height_ratio_impl(once, port, **review)
+    if not result["checked"] or "nothing_to_check" in result:
+        return {"result": result, "drawn": None}
+    sagitta, gap = result["settings"]["arc_sagitta_m"], result["settings"]["gap_m"]
+    reader = check._Reader(once, port, sagitta)
+    site = reader.area(review["site"], "The site")
+    origin = site[0][0]
+
+    def local(rings: list[list]) -> list[list[Point]]:
+        return [[(round(x - origin[0], 4), round(y - origin[1], 4)) for x, y in ring] for ring in rings]
+    near = _localise(result, origin)
+    specs = {spec["name"]: spec for spec in review["roads"]}
+    roads = {r["name"]: r for r in near["roads"]}
+    worst, points = _worst_points(near)
+    heights = {row["name"]: row["height"] for row in near["parts"]}
+    data = {"result": near, "roads": roads, "worst": worst, "points": points, "volume_control": review["volume_control"],
+            "site": local(site),
+            "shapes": {name: _road_shape(road, specs[name], reader, local, gap, sagitta) for name, road in roads.items()},
+            "parts": [{"name": p["name"], "height": heights[p["name"]], "rings": local(reader.area(p, f"Part {p['name']!r}"))}
+                      for p in review["parts"]]}
+    h = text_height_mm * scale / 1000
+    before = None
+    for off in TOLERANCES:
+        sheet, places = _sheet(data, off, h)
+        before = before or len(sheet.lines)
+        if len(sheet.lines) <= max_lines:
+            break
+    else:
+        raise core.HeightRatioError(f"The drawing needs {len(sheet.lines)} lines even with outlines simplified to "
+                                    f"{TOLERANCES[-1]} m; max_lines is {max_lines}. Ask the user whether to raise it.")
+    _, _, x2, y2 = sheet.bounds()
+    dx, dy = places["plan_offset"]
+    for p in points:   # the same rows with the coordinates of the project
+        i, j, k = p["row"].pop("at")
+        p["row"]["point"] = result["parts"][i]["pieces"][j]["points"][k]["point"]
+    return {"result": result, "points": points, "drawn": {
+        "lines": [{"start": {"x": round(a[0], 6), "y": round(a[1], 6)}, "end": {"x": round(b[0], 6), "y": round(b[1], 6)},
+                   "role": role} for role, a, b in sheet.lines],
+        "texts": [t | {"x": round(t["x"], 6), "y": round(t["y"], 6)} for t in sheet.texts],
+        "size_m": [round(x2 - sheet.bounds()[0], 3), round(y2 - sheet.bounds()[1], 3)],
+        "plan_at": {"worksheet": [0.0, 0.0], "project": [round(origin[0] - dx, 4), round(origin[1] - dy, 4)]},
+        "sections": [{"number": n, "road": name, "through": worst[name]["art164"]["id"],
+                      "boundary_at": [round(v, 4) for v in places["sections"][name]]} for n, name in enumerate(worst, 1)],
+        "simplified": {"tolerance_m": off, "lines_before": before, "lines_after": len(sheet.lines),
+                       "note": "Curved outlines are drawn with fewer points; every area and height is the one calculated "
+                               "without this."} if off > TOLERANCES[0] else None}}
+
+
+def _drawing_plan(gw, port, name, reference_id, review, scale, text_height_mm, layer_index, pens, line_types,
+                  max_lines) -> dict:
+    if not str(name or "").strip() or not str(reference_id or "").strip():
+        raise core.HeightRatioError("Give the new worksheet a name and a reference_id.")
+    styles = _styles(gw, port, pens, line_types)
+    built = build_drawings(gw, port, review, scale, text_height_mm, max_lines)
+    if built["drawn"] is None:
+        return built
+    drawn = built["drawn"]
+    lines = [{"start": line["start"], "end": line["end"], "role": line["role"], "style": styles[line["role"]]}
+             for line in drawn["lines"]]
+    return built | {"lines": lines, "texts": drawn["texts"], "text_height_mm": text_height_mm,
+                    "text_style": dict(TABLE_TEXT_STYLE)} | worksheet_target(gw, port, name, reference_id, layer_index)
+
+
+def preview_height_ratio_drawings_impl(gw, port, name, reference_id, review: dict, scale=200.0, text_height_mm=2.5,
+                                       layer_index=None, pens=None, line_types=None, max_lines=1500) -> dict:
+    project = project_identity(gw, port)
+    inputs = (name, reference_id, review, scale, text_height_mm, layer_index, pens, line_types, max_lines)
+    p = _drawing_plan(gw, port, *inputs)
+    if p["drawn"] is None:
+        why = p["result"].get("nothing_to_check") or ("The check was not made: answer the questions and confirm the "
+                                                      "roads first.")
+        return p["result"] | {"plan_token": None, "preview_only": True, "drawings_note": f"No drawing. {why}"}
+    drawn = p["drawn"]
+    counts: dict[str, int] = {}
+    for line in p["lines"]:
+        counts[line["role"]] = counts.get(line["role"], 0) + 1
+    drawn_roads = {s["road"] for s in drawn["sections"]}
+    return {"status": "checked", "worksheet": p["worksheet"], "name_conflicts": p["name_conflicts"], "layer": p["layer"],
+            "lines": len(p["lines"]), "lines_by_role": counts, "texts": len(p["texts"]),
+            "texts_on_drawing": [t["text"] for t in p["texts"]], "size_m": drawn["size_m"], "scale": scale,
+            "text_height_mm": text_height_mm, "plan_at": drawn["plan_at"], "sections": drawn["sections"],
+            "roads_without_section": [n for n in p["result"]["ranking"] if n not in drawn_roads],
+            "simplified": drawn["simplified"], "review": _summary(p["result"], p["points"]), "line_roles": ROLES,
+            "plan_token": issue_preview(gw, port, project, TOOL, inputs, p), "preview_only": True,
+            "note": "Nothing changed. A new worksheet gets one shadow plan, its table and one section per road with a "
+                    f"building part in its zone, in model metres, spaced for 1:{scale:g}. The tool cannot set the scale "
+                    f"of a worksheet: set it to 1:{scale:g} in Archicad, or the texts come out too large or too small "
+                    "for their places. Without pens and line_types every line looks as the Line tool is set; without "
+                    "layer_index the default layers of the Line and Text tools are used, which may be hidden in a "
+                    "worksheet. Undo takes back the lines and texts of an apply but leaves the empty worksheet. For the "
+                    "architect's judgement only; not a ruling on the code." + SINGLE_USE_NOTE}
+
+
+def apply_height_ratio_drawings_impl(gw, port, plan_token: str) -> dict:
+    with apply_preview(gw, port, plan_token, TOOL) as run:
+        p = _drawing_plan(gw, port, *run.inputs)
+        if p["drawn"] is None:
+            raise ac.ArchicadDataError("The check no longer gives a result to draw.")
+        result, answers = draw_worksheet(run, gw, port, p, "drawing", "beside what they name")
+        misplaced = misplaced_lines(gw, port, p["lines"], answers)
+        if misplaced:
+            result["success"] = False
+            result["warnings"].append(f"{len(misplaced)} lines did not read back as the preview planned them (see "
+                                      "misplaced_lines). Look at the worksheet before using it.")
+        return with_preview_result(result | {"misplaced_lines": misplaced[:20]})
+
+
+def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[str]:
+    def preview_height_ratio_drawings(port: int, name: str, reference_id: str, site: dict, roads: list[dict],
+                                      parts: list[dict] | None = None, volume_control: bool | None = None,
+                                      method_15: str | None = None, ratio: float | None = None,
+                                      ground_level_m: float | None = None, roads_confirmed: bool = False,
+                                      centre_depth_m: float = 10.0, centre_band_scope: str = "any",
+                                      road_order: list[str] | None = None, length_basis: str = "extended",
+                                      gap_m: float = 0.3, chamfer_max_m: float = 10.0, arc_sagitta_m: float = 0.001,
+                                      scale: float = 200.0, text_height_mm: float = 2.5, layer_index: int | None = None,
+                                      pens: dict[str, int] | None = None, line_types: dict[str, str] | None = None,
+                                      max_lines: int = 1500) -> dict:
+        """Preview drawing the review of check_height_ratio into one new worksheet (name, reference_id): a shadow plan
+        with a small table of As, L x Sw / 2 and the margin, and one section per road through its worst point with the
+        3.6 slope, the chosen 1.5 rule and the 9 m limit. Nothing changes; returns a plan_token.
+
+        site to arc_sagitta_m are exactly the arguments of check_height_ratio, which is run here: the figures on the
+        drawing are its figures. While it still asks (roads not confirmed, answers missing) its questions come back and
+        there is no plan_token; do not answer them for the user.
+        scale is the scale the layout is spaced for; text_height_mm is on paper. pens (index) and line_types (name) may
+        be given per line role: site, boundary, opposite, road, zone, building, shadow, slope, note. Above max_lines
+        curved outlines are simplified and the result says so; areas keep their calculated values.
+        """
+        review = {"site": site, "roads": roads, "parts": parts, "volume_control": volume_control, "method_15": method_15,
+                  "ratio": ratio, "ground_level_m": ground_level_m, "roads_confirmed": roads_confirmed,
+                  "centre_depth_m": centre_depth_m, "centre_band_scope": centre_band_scope, "road_order": road_order,
+                  "length_basis": length_basis, "gap_m": gap_m, "chamfer_max_m": chamfer_max_m,
+                  "arc_sagitta_m": arc_sagitta_m}
+        return preview_height_ratio_drawings_impl(gateway_provider(), port, name, reference_id, review, scale,
+                                                  text_height_mm, layer_index, pens, line_types, max_lines)
+
+    def apply_height_ratio_drawings(port: int, plan_token: str) -> dict:
+        """Apply the preview from preview_height_ratio_drawings using its single-use plan_token and the same port. Call
+        only after the user confirmed that preview. Creates the worksheet, draws the lines and texts, and reads each
+        one back; success is false and misplaced_lines or misplaced_texts list those that differ."""
+        return apply_height_ratio_drawings_impl(gateway_provider(), port, plan_token)
+
+    return add_tools(server, [
+        (preview_height_ratio_drawings, "Preview Height Ratio Drawings"),
+        (apply_height_ratio_drawings, "Apply Height Ratio Drawings"),
+    ])

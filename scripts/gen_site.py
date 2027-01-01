@@ -736,7 +736,7 @@ def index_page_en(site: Site) -> str:
                           for t, n, h, s, d in layers)
 
     refs = [
-        ("Install & Support", [(f"{BLOB}README.en.md", "readme", "English README", "Overview, quick install, all 79 tools, and Archicad EN ↔ ZH terminology."),
+        ("Install & Support", [(f"{BLOB}README.en.md", "readme", "English README", "Overview, quick install, all 81 tools, and Archicad EN ↔ ZH terminology."),
                                ("../install.html", "deploy", "Install & setup (ZH)", "Tapir, uv, per-client MCP configs, macOS notes, and troubleshooting."),
                                ("../versions.html", "versions", "Version support (ZH)", "Verification levels and live test evidence across Archicad 25–29.")]),
         ("Design Principles", [("../principles.html", "principles", "Principles (ZH)", f"{len(site.principles)} docs: core principles, capability boundaries, session guard, and lessons."),

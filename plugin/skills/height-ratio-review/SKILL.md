@@ -7,7 +7,7 @@ sources:
     resource: references/height-ratio-archicad.md
     title: "Archwiz Bridge references/height-ratio-archicad.md"
 name: height-ratio-review
-description: Gathers height ratio data for an Archicad site in Taiwan; no verdict. Read-only. 觸發條件：高度比、面前道路、道路陰影、3.6、斜線、建築線、height ratio、front road、road shadow。
+description: Gathers height ratio data for an Archicad site in Taiwan; no verdict. Drawings only after preview and confirmation. 觸發條件：高度比、陰影圖、斜線圖、面前道路、道路陰影、3.6、斜線、建築線、height ratio、front road、road shadow。
 ---
 
 # Height ratio review (Archicad)
@@ -28,6 +28,16 @@ Method: `references/height-ratio-archicad.md`. Replies and questions: `reference
 5. After the user confirms or corrects, call again with `roads_confirmed: true`, `volume_control`, `method_15`, `ratio`, and `legal_width` per road. For 臺北市土管第 13 條 pass `centre_depth_m` 11 (site up to 500 ㎡) or 12.
 6. Report briefly, citing the Domain step: zones per road with areas; per part the worst point of each rule (allowed, actual, margin, coordinates); `art14_para2` per piece lists every road under 7 m whose 9 m strip it reaches; per road `As`, `L`, `Sw`, limit, margin, deepest shadow and whether it passes the opposite boundary. Give `shadow_whole_building` too when it differs. Details on request.
 7. Always relay: roads marked `estimated_from_shapes`; `differs_from_knowledge_base`; equal-width warnings; `nothing_to_check` (no part lay on the site, so nothing passed); the `applies` notes of 第 14 條 and 第 164 條; and `not_checked` (第 15、19、23、24 條 are not calculated).
+
+## Drawings (only when asked)
+
+1. After step 6, offer the shadow plan and the sections. Ask once: worksheet name and ID, scale (default 1:200), and whether lines should differ by pen or line type (`pens`, `line_types`; otherwise all lines look as the Line tool is set).
+2. `preview_height_ratio_drawings(port, name, reference_id, ...)` with exactly the confirmed arguments of `check_height_ratio`. No `plan_token` means a question is open: ask the user, do not answer it. Resolve `name_conflicts`.
+3. Brief preview: worksheet, sections and their roads, lines, texts, `roads_without_section`, `simplified`, the worst points and the shadow table. Say that Undo leaves an empty worksheet.
+4. After the user confirms: `apply_height_ratio_drawings(port, plan_token)`, nothing else. Relay `on_hidden_layer`, `misplaced_lines`, `misplaced_texts` and the Undo count in `note`. If refused or interrupted, read `references/write-preview-archicad.md` sections 單次預覽與套用規則, 寫入中斷與結果不明.
+5. Ask the user to set the worksheet to the same scale in Archicad; the tool cannot. Offer `viewport-arrangement` to place it.
+
+Drawing lines into an elevation is not supported; see the Domain section 直接畫在立面圖上.
 
 ## Never
 
