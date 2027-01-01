@@ -110,6 +110,8 @@ LIVE_TOOLS: dict[int, dict[str, LiveResult]] = {28: {
     **dict.fromkeys(("preview_beam_slab_alignment", "apply_beam_slab_alignment"), "retest"),
     # New tool; offline-tested only. Reading a fill outline (coordinates, arcs, holes) is unconfirmed live.
     "check_height_ratio": "retest",
+    # New tools; offline-tested only. Nothing was drawn in a live Archicad yet.
+    **dict.fromkeys(("preview_height_ratio_drawings", "apply_height_ratio_drawings"), "retest"),
     # Behaviour changed after its live run; offline-tested only.
     "get_zone_takeoff": "retest",
     # Behaviour changed after its live run; offline-tested only.

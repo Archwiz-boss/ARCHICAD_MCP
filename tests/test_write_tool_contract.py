@@ -271,6 +271,27 @@ def table_worksheet():
                      "row_height_m": 0.008, "layer_index": 7}, name_taken, planned, written)
 
 
+def height_ratio_drawings():
+    gw = models.model()
+
+    def rect(x1, y1, x2, y2):
+        return [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]
+    review = {"site": {"points": rect(0, 0, 20, 30)}, "volume_control": True, "method_15": "both", "ratio": 1.5,
+              "roads": [{"name": "S", "points": rect(-10, -8, 30, 0), "legal_width": 8}], "roads_confirmed": True,
+              "parts": [{"name": "A", "points": rect(5, 4, 15, 14), "height_m": 36}]}
+
+    def name_taken(gw):
+        gw.dbs = [{"type": "Worksheet", "databaseId": {"guid": g(600)}, "name": "Height", "referenceId": "H-09"}]
+
+    def written(sent, gw):
+        sheet, = values(sent, "CreateWorksheets", "worksheetsData", lambda i: i)
+        return [{"name": sheet["name"], "reference_id": sheet["referenceId"]},
+                len(values(sent, "CreateLineElements", "linesData", lambda i: i)),
+                sorted(values(sent, "CreateTexts", "textsData", lambda i: i["text"]))]
+    return Case(gw, {"name": "Height", "reference_id": "H-01"} | review, name_taken,
+                lambda p: [p["worksheet"], p["lines"], sorted(p["texts_on_drawing"])], written)
+
+
 def command_batch():
     gw = test_batch_write.model()
     commands = [test_batch_write.height(test_batch_write.ZONE, 3.5), test_batch_write.prop("b")]
@@ -289,7 +310,7 @@ CASES = {
     "apply_beam_slab_alignment": beam_slab_alignment, "apply_create_grids": create_grids,
     "apply_green_material_write": green_material_write, "apply_curtain_panel_pattern": curtain_panel_pattern,
     "apply_facade_panels": facade_panels, "apply_layer_visibility": layer_visibility,
-    "apply_table_worksheet": table_worksheet, "apply_create_columns": create_columns,
+    "apply_table_worksheet": table_worksheet, "apply_height_ratio_drawings": height_ratio_drawings, "apply_create_columns": create_columns,
     "apply_create_beams": create_beams, "apply_command_batch": command_batch,
 }
 EVERY_WRITE_TOOL = pytest.mark.parametrize("tool", WRITE_TOOLS)

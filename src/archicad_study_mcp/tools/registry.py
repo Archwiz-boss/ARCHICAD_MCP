@@ -92,6 +92,8 @@ TOOL_POLICY: dict[str, Access] = {
     "get_classification_tree": "read",
     "get_zone_contents": "read",
     "check_height_ratio": "read",
+    "preview_height_ratio_drawings": "read",
+    "apply_height_ratio_drawings": "write",
 }
 
 
