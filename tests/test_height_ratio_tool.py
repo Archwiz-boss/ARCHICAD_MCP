@@ -30,6 +30,10 @@ no_archicad = NoArchicad()
 ANSWERS = {"volume_control": True, "method_15": "both", "ratio": 1.5, "roads_confirmed": True}
 SITE = {"points": rect(0, 0, 20, 30)}
 SOUTH = {"name": "S", "points": rect(-10, -8, 30, 0), "legal_width": 8}
+TAPER = {"name": "Taper", "points": [[-10, 0], [-10, -4], [30, -12], [30, 0]]}
+# Trapezoid area = 320 m², perimeter = 56 + sqrt(40² + 8²).
+TAPER_PERIMETER = 56 + math.hypot(40, 8)
+TAPER_WHOLE = 1280 / (TAPER_PERIMETER + math.sqrt(TAPER_PERIMETER**2 - 16 * 320))
 PART = {"name": "A", "points": rect(5, 4, 15, 14), "height_m": 36}
 
 
@@ -44,9 +48,67 @@ def test_first_call_only_returns_the_roads_to_confirm():
     assert out["status"] == "needs_input" and out["checked"] is False and "parts" not in out and "art164" not in out
     asked = " ".join(out["questions"])
     assert "volume_control" in asked and "method_15" in asked and "roads_confirmed" in asked
+    assert "width_basis" not in asked
     road = out["roads"][0]
     assert road["estimated_from_shapes"] and road["width"] == 8 and any("not the legal" in w for w in road["warnings"])
     assert out["model_changed"] is False
+
+
+@pytest.mark.parametrize("confirmed", [False, True])
+def test_tapered_road_waits_for_width_choice(confirmed):
+    out = check(roads=[TAPER], roads_confirmed=confirmed)
+    assert out["status"] == "needs_input" and not out["checked"]
+    assert "zones" not in out and "parts" not in out
+    question, = [q for q in out["questions"] if "width_basis" in q]
+    assert "legal_width" in question
+    # Over the 20 m of site frontage, the linear taper goes from 6 to 10 m.
+    assert "Taper" in question and "least (narrowest): 6 m" in question
+    assert "mean (frontage average): 8 m" in question
+    assert f"whole_mean (whole fill average): {TAPER_WHOLE:.4f} m" in question
+    assert "widest (reference only): 10 m" in question
+    assert out["roads"][0]["width"] == 6
+    assert "provisional" in out["roads"][0]["width_basis"]
+
+
+def test_one_question_lists_every_road_that_needs_a_width_choice():
+    north = {"name": "North", "frontage": [[20, 30], [0, 30]], "opposite": [[0, 34], [20, 40]]}
+    out = check(roads=[TAPER, north])
+    question, = out["questions"]
+    south_line, north_line = question.splitlines()[1:]
+    assert "Taper" in south_line and "whole_mean" in south_line
+    assert "North" in north_line and "whole_mean" not in north_line
+
+
+@pytest.mark.parametrize(("change", "status"), [(0.01, "checked"), (0.015, "needs_input")])
+def test_width_tolerance_uses_the_full_range(change, status):
+    road = {"name": "S", "frontage": [[0, 0], [20, 0]], "opposite": [[0, -8], [20, -8 - change]]}
+    assert check(roads=[road])["status"] == status
+
+
+@pytest.mark.parametrize(("basis", "width"), [
+    ("least", 6), ("mean", 8), ("whole_mean", TAPER_WHOLE),
+])
+def test_explicit_width_basis_is_used(basis, width):
+    out = check(roads=[TAPER | {"width_basis": basis}])
+    assert out["status"] == "checked"
+    assert out["roads"][0]["width"] == round(width, 4)
+
+
+def test_legal_width_and_excluded_road_do_not_need_width_choice():
+    out = check(roads=[TAPER | {"legal_width": 9}])
+    assert out["status"] == "checked" and out["roads"][0]["width"] == 9
+    north = {"name": "North", "points": rect(-10, 30, 30, 38)}
+    out = check(roads=[TAPER | {"exclude": True}, north])
+    assert out["status"] == "checked" and out["roads"][0]["excluded"]
+
+
+def test_width_choice_uses_straightened_measurements():
+    front = [[0, 0], [10, 2], [20, 0]]
+    site = {"points": [*front, [20, 30], [0, 30]]}
+    road = {"name": "Bent", "frontage": front, "opposite": [[-10, -8], [30, -8]]}
+    assert check(site, [road], [])["status"] == "needs_input"
+    out = check(site, [road | {"straighten": True}], [])
+    assert out["status"] == "checked" and out["roads"][0]["width"] == 8
 
 
 def test_roads_must_be_confirmed_and_the_ratio_given():

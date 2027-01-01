@@ -15,6 +15,7 @@ from archicad_study_mcp.tools import planar as pl
 from archicad_study_mcp.tools.planar import Point, Ring
 
 EPS = 1e-6
+WIDTH_TOLERANCE_M = 0.01
 SLOPE = 3.6               # 第 164 條
 GAP_M = 0.3               # own value: a road fill this close to a site edge adjoins it
 CHAMFER_MAX_M = 10.0      # own value: a corner cut is at most this long
@@ -784,24 +785,28 @@ def survey_roads(site: list[Ring], specs: list[dict], gap: float = GAP_M, chamfe
             straight = {"line": chord, "length": line_length(chord),
                         "largest_offset": max(distance(p, [extend(chord, 1e4)])[0] for p in lines[0])}
         measured = None
+        straight_measured = None
         if targets:
             measured = measure_width(lines, targets, counts, beyond)
             if measured["least"] is None:
                 raise HeightRatioError(f"Road {name!r}: no opposite boundary was found square to its site-side line. "
                                        "Give the opposite boundary line or the width.")
             if straight:
-                other = measure_width([straight["line"]], [(line[0], line[-1]) for line in measured["hits"]], None, EPS)
-                straight["width"] = other["mean"]
+                straight_measured = measure_width([straight["line"]],
+                                                  [(line[0], line[-1]) for line in measured["hits"]], None, EPS)
+                straight["width"] = straight_measured["mean"]
         if spec.get("straighten"):
             if not straight:
                 raise HeightRatioError(f"Road {name!r}: its site-side line is already straight, or it is in several "
                                        "pieces; straighten does not apply.")
             lines = shadow_lines = [straight["line"]]
             actual = longer = straight["length"]
-        basis = spec.get("width_basis") or "least"
+        requested_basis = spec.get("width_basis")
+        basis = requested_basis or "least"
         values = {"least": measured["least"][0] if measured else None, "mean": measured["mean"] if measured else None,
                   "whole_mean": whole_fill_mean(polygon) if polygon else None}
-        if spec.get("straighten") and straight.get("width") is not None:
+        width_measurement = straight_measured if spec.get("straighten") else measured
+        if spec.get("straighten") and straight["width"] is not None:
             values = {"least": straight["width"], "mean": straight["width"], "whole_mean": values["whole_mean"]}
         if basis not in values:
             raise HeightRatioError("width_basis is one of: least, mean, whole_mean.")
@@ -810,14 +815,27 @@ def survey_roads(site: list[Ring], specs: list[dict], gap: float = GAP_M, chamfe
             if not (isinstance(legal, (int, float)) and math.isfinite(legal) and legal > 0):
                 raise HeightRatioError(f"Road {name!r}: legal_width must be a positive number of metres.")
             width, basis_text = float(legal), "given by the user"
-            if measured and not (values["least"] - 0.01 <= width <= measured["greatest"][0] + 0.01):
+            if measured and not (values["least"] - WIDTH_TOLERANCE_M <= width
+                                 <= measured["greatest"][0] + WIDTH_TOLERANCE_M):
                 warnings.append(f"The given width {width:g} m is outside what the shapes measure "
                                 f"({values['least']:.3f} to {measured['greatest'][0]:.3f} m). The given width is used.")
         elif values[basis] is not None:
             width, basis_text = values[basis], f"estimated from the shapes ({basis}); not the legal width"
-            warnings.append("No legal width was given. The width measured from the shapes is used, which is not the "
-                            "legal road width (building line designation, planned road, setback of an existing lane, "
-                            "wall line). Results for this road are estimates from the shapes.")
+            if not requested_basis and not spec.get("exclude") and width_measurement and width_measurement["least"]:
+                narrowest = width_measurement["least"][0]
+                widest = width_measurement["greatest"][0]
+                choices = {key: value for key, value in values.items() if value is not None}
+                compared = [*choices.values(), narrowest, widest]
+                if max(compared) - min(compared) > WIDTH_TOLERANCE_M + 1e-9:
+                    info["width_choices"] = choices | {"narrowest": narrowest, "widest": widest}
+                    basis_text += "; provisional pending the user's width choice"
+            if "width_choices" in info:
+                warnings.append("The road list shows a provisional width from the shapes. Choose width_basis or give "
+                                "legal_width before the review.")
+            else:
+                warnings.append("No legal width was given. The width measured from the shapes is used, which is not the "
+                                "legal road width (building line designation, planned road, setback of an existing lane, "
+                                "wall line). Results for this road are estimates from the shapes.")
         else:
             raise HeightRatioError(f"Road {name!r}: give legal_width, an opposite boundary line, or a fill.")
         other = spec.get("other_side_width")
@@ -1123,7 +1141,7 @@ def review(site: list[Ring], road_specs: list[dict], parts: list[dict], *, volum
            ratio: float | None = None, centre_depth: float = 10.0, max_depth: float = 30.0, factor: float = 2.0,
            scope: str = "any", road_order: list[str] | None = None, gap: float = GAP_M,
            chamfer_max: float = CHAMFER_MAX_M, length_basis: str = "extended", sagitta: float = SAGITTA_M,
-           world: Callable = lambda p: [p[0], p[1]], roads_only: bool = False) -> dict:
+           world: Callable = lambda p: [p[0], p[1]], roads_only: bool = False, ask_width_choice: bool = False) -> dict:
     """parts: [{"name", "rings", "height"}]. Returns plain data; nothing in it is a ruling on the code."""
     if method_15 not in ("article14", "opposite_ratio", "both", "none"):
         raise HeightRatioError("method_15 is one of: article14, opposite_ratio, both, none.")
@@ -1137,7 +1155,7 @@ def review(site: list[Ring], road_specs: list[dict], parts: list[dict], *, volum
                                                   "rank": ranked.index(r) + 1 if r in ranked else None}
                            for r in roads],
                  "ranking": [r.name for r in ranked], "warnings": warnings, "length_basis": length_basis}
-    if roads_only:
+    if roads_only or (ask_width_choice and any("width_choices" in r.info for r in roads)):
         return out
     z = zoning(site, ranked, centre_depth, factor, max_depth, scope, sagitta)
     shapes = zone_shapes(z)
