@@ -180,6 +180,25 @@ QUESTIONS = {
 }
 
 
+def _width_question(roads: list[dict]) -> str | None:
+    rows = []
+    labels = {"least": "least (narrowest)", "mean": "mean (frontage average)",
+              "whole_mean": "whole_mean (whole fill average)", "widest": "widest (reference only)"}
+    for road in roads:
+        if not (choices := road.get("width_choices")):
+            continue
+        fields = {label: choices[key] for key, label in labels.items() if key in choices}
+        if abs(choices["least"] - choices["narrowest"]) > 1e-9:
+            fields.pop(labels["least"])
+            fields = {"narrowest measured": choices["narrowest"], "least (straightened width)": choices["least"]} | fields
+        widths = ", ".join(f"{label}: {round(width, 4):g} m" for label, width in fields.items())
+        rows.append(f"- {road['name']}: {widths}")
+    if rows:
+        return "\n".join(["Which width should be used for each road below? Pass its width_basis or give legal_width.",
+                          *rows])
+    return None
+
+
 class _Lazy:
     """The gateway, fetched only when a shape is read by GUID."""
 
@@ -257,17 +276,23 @@ def check_height_ratio_impl(gw: ArchicadGateway | None, port: int | None, site: 
         rows.append({"name": part["name"], "rings": local(reader.area(part, what)), "height": height})
     common = {"gap": gap_m, "chamfer_max": chamfer_max_m, "length_basis": length_basis, "sagitta": arc_sagitta_m,
               "road_order": road_order, "world": world}
-    if questions or not roads_confirmed:
+    awaiting_confirmation = bool(questions) or not roads_confirmed
+    if awaiting_confirmation:
         out = core.review(local(site_rings), specs, [], volume_control=True, method_15="none", roads_only=True,
                           **common)
+    else:
+        out = core.review(local(site_rings), specs, rows, volume_control=volume_control, method_15=method_15,
+                          ratio=ratio, centre_depth=centre_depth_m, scope=centre_band_scope, ask_width_choice=True,
+                          **common)
+    if width_question := _width_question(out["roads"]):
+        questions.append(width_question)
+    if questions or awaiting_confirmation:
         out |= {"status": "needs_input" if questions else "confirm_roads",
                 "questions": questions + ([] if roads_confirmed else [QUESTIONS["roads_confirmed"]]),
                 "checked": False,
                 "note": "Nothing was checked yet. The roads are read from the shapes for the user to confirm or "
                         "correct; a width measured from shapes is not the legal road width."}
     else:
-        out = core.review(local(site_rings), specs, rows, volume_control=volume_control, method_15=method_15,
-                          ratio=ratio, centre_depth=centre_depth_m, scope=centre_band_scope, **common)
         out |= {"status": "checked", "checked": True, "ground_level_m": ground_level_m,
                 "height_reminder": "Heights are measured from the site ground level (第 1 條第 8 款) to the top of each "
                                    "part; what does not count toward building height (第 1 條第 9 款) is for the user "
@@ -305,6 +330,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
         Without port only coordinates can be used. The first call returns the roads read from the shapes for the user
         to confirm (status confirm_roads or needs_input with questions); it checks nothing until roads_confirmed is
         true and volume_control and method_15 are given. Do not guess those answers: ask the user.
+        When measured widths differ by more than 1 cm, ask for each affected road's legal_width or width_basis.
+        Provisional widths still need an answer when roads_confirmed is true.
         centre_depth_m is 10 in 第 16 條; 臺北市土管第 13 條 uses 11 (site up to 500 m2) or 12.
         """
         return check_height_ratio_impl(_Lazy(gateway_provider), port, site, roads, parts, volume_control, method_15, ratio,
