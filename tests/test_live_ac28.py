@@ -94,6 +94,7 @@ def test_wrong_beam_size_is_not_success(room):
     beams = [{"start": {"x": 0, "y": 0}, "end": {"x": 6, "y": 0}}]
     p = dxf.preview_create_beams_impl(room, 1, "1F", beams, 3.0, 0.4, 0.7)
     assert not dxf.apply_create_beams_impl(room, 1, p["plan_token"])["success"]
+    beams = [{"start": {"x": 0, "y": 2}, "end": {"x": 6, "y": 2}}]  # the first one stands where it was built
     p = dxf.preview_create_beams_impl(room, 1, "1F", beams, 3.0, 0.4, 0.7, building_material="鋼筋混凝土")
     assert dxf.apply_create_beams_impl(room, 1, p["plan_token"])["success"]
 

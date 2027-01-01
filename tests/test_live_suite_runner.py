@@ -63,9 +63,9 @@ class LiveFixture(FakeArchicad):
         self.commands.append(command)
         return super().tapir(port, command, parameters)
 
-    def _created(self, etype, extra=None):
-        """Keep the story and Element ID a creation command names, which the base fake drops."""
-        made = super()._created(etype, extra)
+    def _created(self, etype, extra=None, floor=0):
+        """Keep the story and Element ID a creation command names; the base fake keeps the story of columns and beams only."""
+        made = super()._created(etype, extra, floor)
         element = self.elements.get(made["elementId"]["guid"])
         if element is not None:
             element["floorIndex"] = (extra or {}).get("floorIndex", 0)
@@ -215,7 +215,9 @@ def add_write_fixtures(ac):
         ac.boxes3d[g(n)] = {"xMin": x, "xMax": x + 0.2, "yMin": 0, "yMax": 4, "zMin": 6, "zMax": 9}
     for n, x in [(37, 5.2), (38, 8.8)]:
         ac.add_element(g(n), "Column", 1, {"origin": pt(x, 7.5), "width": 0.4, "depth": 0.4, "height": 3.0,
-                                           "bottomOffset": 0.0, "circleBased": False, "isSlanted": False},
+                                           "bottomOffset": 0.0, "circleBased": False, "isSlanted": False,
+                                           "segments": [{"structureType": "Basic", "width": 0.4, "depth": 0.4,
+                                                         "circleBased": False}]},
                        eid=f"MCP-LIVE-RC{n - 36}")
         ac.elements[g(n)]["snaps"] = [(x + dx, 7.5 + dy) for dx, dy in ((-.2, -.2), (.2, -.2), (.2, .2), (-.2, .2))]
         ac.boxes3d[g(n)] = {"xMin": x - 0.2, "xMax": x + 0.2, "yMin": 7.3, "yMax": 7.7, "zMin": 3, "zMax": 6}

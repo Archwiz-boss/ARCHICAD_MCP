@@ -180,7 +180,7 @@ def test_each_preview_issues_a_fresh_token(tracked_workflow):
     for guid in [k for k, e in gw.elements.items() if e["type"] == "Drawing"]:
         del gw.elements[guid]  # the first drawings would block the cells of the next preview
     third = preview()["plan_token"]
-    if command in ("CreateGridElements", "CreateMorphs"):  # what the first apply built would be duplicates now
+    if command in ("CreateGridElements", "CreateMorphs", "CreateColumns", "CreateBeams"):  # what the first apply built would be duplicates now
         assert third is None and calls == [command]
         return
     assert third not in (first, second)
