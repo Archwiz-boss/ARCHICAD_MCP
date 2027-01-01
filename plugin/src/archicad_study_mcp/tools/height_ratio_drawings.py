@@ -647,7 +647,7 @@ def build_drawings(gw, port, review: dict, scale: float, text_height_mm: float, 
             raise core.HeightRatioError(f"{name} must be a positive number.")
     once = _ReadOnce(gw)
     result = check.check_height_ratio_impl(once, port, **review)
-    if not result["checked"] or "nothing_to_check" in result:
+    if result["status"] != "checked" or "nothing_to_check" in result:
         return {"result": result, "drawn": None}
     sagitta, gap = result["settings"]["arc_sagitta_m"], result["settings"]["gap_m"]
     reader = check._Reader(once, port, sagitta)
@@ -709,8 +709,9 @@ def _drawing_plan(gw, port, name, reference_id, review, scale, text_height_mm, l
                     "text_style": dict(TABLE_TEXT_STYLE)} | worksheet_target(gw, port, name, reference_id, layer_index)
 
 
-def preview_height_ratio_drawings_impl(gw, port, name, reference_id, review: dict, scale=200.0, text_height_mm=2.5,
-                                       layer_index=None, pens=None, line_types=None, max_lines=1500) -> dict:
+def preview_height_ratio_drawings_impl(gw, port, name, reference_id, scale=200.0, text_height_mm=2.5, layer_index=None,
+                                       pens=None, line_types=None, max_lines=1500, **review) -> dict:
+    """review: the arguments of check_height_ratio."""
     project = project_identity(gw, port)
     inputs = (name, reference_id, review, scale, text_height_mm, layer_index, pens, line_types, max_lines)
     p = _drawing_plan(gw, port, *inputs)
@@ -780,8 +781,8 @@ def register(server, gateway_provider: Callable[[], ArchicadGateway]) -> list[st
                   "centre_depth_m": centre_depth_m, "centre_band_scope": centre_band_scope, "road_order": road_order,
                   "length_basis": length_basis, "gap_m": gap_m, "chamfer_max_m": chamfer_max_m,
                   "arc_sagitta_m": arc_sagitta_m}
-        return preview_height_ratio_drawings_impl(gateway_provider(), port, name, reference_id, review, scale,
-                                                  text_height_mm, layer_index, pens, line_types, max_lines)
+        return preview_height_ratio_drawings_impl(gateway_provider(), port, name, reference_id, scale, text_height_mm,
+                                                  layer_index, pens, line_types, max_lines, **review)
 
     def apply_height_ratio_drawings(port: int, plan_token: str) -> dict:
         """Apply the preview from preview_height_ratio_drawings using its single-use plan_token and the same port. Call

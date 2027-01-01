@@ -7,7 +7,7 @@ sources:
     resource: references/height-ratio-archicad.md
     title: "Archwiz Bridge references/height-ratio-archicad.md"
 name: height-ratio-review
-description: Gathers height ratio data for an Archicad site in Taiwan; no verdict. Drawings only after preview and confirmation. 觸發條件：高度比、陰影圖、斜線圖、面前道路、道路陰影、3.6、斜線、建築線、height ratio、front road、road shadow。
+description: Checks and draws height ratio for an Archicad site in Taiwan; no verdict. Draws after preview and confirmation. 觸發條件：高度比、陰影圖、斜線圖、面前道路、道路陰影、3.6、斜線、建築線、height ratio、front road、road shadow。
 ---
 
 # Height ratio review (Archicad)

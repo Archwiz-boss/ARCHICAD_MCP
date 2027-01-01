@@ -29,7 +29,7 @@ TWO = ONE | {"site": {"points": [[4, 0], [30, 0], [30, 40], [0, 40], [0, 4]]},
 
 
 def preview(model, review=ONE, **kw):
-    return tool.preview_height_ratio_drawings_impl(model, 1, "Height", "HR-01", review, **kw)
+    return tool.preview_height_ratio_drawings_impl(model, 1, "Height", "HR-01", **review, **kw)
 
 
 def drawn(review=ONE, max_lines=1500, scale=200.0):
@@ -225,6 +225,12 @@ def test_texts_do_not_lie_on_each_other():
 
 
 # ------------------------------------------------------------ questions first, then the write rules
+
+def test_whatever_the_check_asks_comes_back_as_it_is(monkeypatch):
+    asked = {"status": "needs_input", "checked": True, "questions": ["Which width?"], "roads": []}
+    monkeypatch.setattr(check, "check_height_ratio_impl", lambda *a, **k: dict(asked))
+    p = preview(FakeArchicad())
+    assert {k: p[k] for k in asked} == asked and p["plan_token"] is None
 
 @pytest.mark.parametrize("change, status", [({"roads_confirmed": False}, "confirm_roads"),
                                             ({"volume_control": None}, "needs_input"), ({"ratio": None}, "needs_input"),
