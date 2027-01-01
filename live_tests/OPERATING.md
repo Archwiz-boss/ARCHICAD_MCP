@@ -15,6 +15,8 @@
 | 開啟方式係數 | `get_exterior_openings_by_zone`、`…:factors`、`…:designated` | 新增；`MCP-LIVE-03` 要補兩扇窗（見「舊模型副本要補的項目」），`check_duplicate_marks` 的窗數跟著改為 6 |
 | 陽台、露台 | `get_exterior_openings_by_zone:balcony` | 新增；`MCP-LIVE-04` 要補兩個 Zone、一道牆、一扇窗，整個模型的牆、Zone、窗數跟著改 |
 | 軸線字母照上游 | `preview_create_grids:letters` | 新增；只預覽 26 條橫向軸線的字母 |
+| 同位置不重複建立 | `preview_create_grids:duplicate` | 新增；只預覽，現有的那條軸線要列為重複。測試模型不用改 |
+| 同位置不重複建立 | `apply_create_grids`、`apply_facade_panels` | 預覽多比對會建與不建的數量 |
 | 門窗編號比對照上游 | `check_duplicate_marks`、`check_duplicate_marks:elements` | 新增；模型要補的見「舊模型副本要補的項目」 |
 | PR 36 | `apply_table_worksheet` | 一併比對每個文字的座標、錨點與角度 |
 | PR 36 | `apply_command_batch` | GUID 比對改為不分大小寫（寫入案例共用這個比對）；這支的套用還沒跑到過 |
