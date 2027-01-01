@@ -37,7 +37,6 @@ SAME_COLUMN_M = 0.05
 # gives no distance for beams; this is the one for columns, far below the depth of a beam, so that a beam above
 # another one is never taken for the same beam. See the domain file.
 SAME_BEAM_M = 0.05
-BENT_BEAM = 1000.0  # see _beam_points
 # When four corners are a rectangle. The first two values are those of the method this follows (IsRectangularQuad and
 # DedupPoints of DwgColumnExecutor.cs), the third is its size step; see the domain file.
 CORNER_COS = 0.05  # largest cosine of a corner: 2.9 degrees off a right angle
@@ -610,41 +609,34 @@ def _column_shape(guid: str | None, d: dict) -> duplicates.Shape | None:
                             + (float(seg.get("circleBased") is True),), guid)
 
 
-def _beam_points(start: dict, end: dict, z: float, bent: str = "") -> tuple[tuple[float, ...], ...]:
-    """The two ends of a beam as they are compared: x, y, the level of the reference line, and two more values that
-    are the same at both ends and keep beams apart that must not count as one.
-
-    A beam shorter than twice the tolerance has both ends near both ends of any other short beam that starts at the
-    same point, whatever its direction. So short beams carry their direction, the same for both ways round: the two
-    values differ by more than the tolerance beyond about 14 degrees, and from those of every longer beam. A beam that
-    is curved or slanted (bent) is given values no other beam has: its ends say too little about where it is."""
-    dx, dy = end["x"] - start["x"], end["y"] - start["y"]
-    length = math.hypot(dx, dy)
-    if bent:
-        more = (BENT_BEAM, BENT_BEAM)
-    elif 0 < length < 2 * SAME_BEAM_M:
-        angle = 2 * math.atan2(dy, dx)
-        more = (2 * SAME_BEAM_M * math.cos(angle), 2 * SAME_BEAM_M * math.sin(angle))
-    else:
-        more = (0.0, 0.0)
-    return tuple((float(p["x"]), float(p["y"]), float(z)) + more for p in (start, end))
-
-
 def _turns(value) -> bool:
     """Whether a value that is 0 for a straight, level beam says otherwise. One that is no number does."""
     return value is not None and value is not False and not (duplicates.finite(value) and abs(value) <= 1e-9)
 
 
+BENDS = ("arcAngle", "slantAngle", "verticalCurveHeight", "isSlanted", "beamShape")
+
+
+def _beam(start: dict, end: dict, z: float, width, height, guid: str | None = None, mark: str = "", bent: str = "",
+          top: float | None = None, bends: tuple = ()) -> duplicates.Shape:
+    """A beam as it is compared: the two ends of its reference line, its section, and in place its mark, whether it is
+    curved or slanted (with the values that say how), and between which levels its body lies (top, bottom), empty
+    when that cannot be told. top: the level of its upper face, at the reference line if not given."""
+    width, height = _size(width, height)
+    top = float(z) if top is None else top
+    return duplicates.Shape(tuple((float(p["x"]), float(p["y"]), float(z)) for p in (start, end)), (width, height), guid,
+                            (mark, bent, (top, top - height) if height > 0 and not bent else (), bends))
+
+
 def _beam_shape(guid: str | None, d: dict) -> duplicates.Shape | None:
-    """An existing beam by the two ends of its reference line, at the level Archicad gives for it. place says whether it
-    is curved or slanted, and between which levels its body lies when that can be told: the anchor of the cross section
-    says how far the top is above the reference line (no anchor: at the top, the tool default)."""
+    """An existing beam, at the level Archicad gives for its reference line. The anchor of the cross section says how
+    far the top is above that line (no anchor: at the top, the tool default)."""
     ends, z = [d.get("begCoordinate"), d.get("endCoordinate")], d.get("zCoordinate")
     if not all(isinstance(p, dict) and duplicates.finite(p.get("x"), p.get("y")) for p in ends) or not duplicates.finite(z):
         return None
     section = _first_segment(d).get("geometry")
     section = section if isinstance(section, dict) else {}
-    width, height = _size(section.get("width", d.get("width")), section.get("height", d.get("height")))
+    height = section.get("height", d.get("height"))
     bent = ""
     if _turns(d.get("arcAngle")) or d.get("beamShape") == "HorizontallyCurved":
         bent = "curved in plan"
@@ -652,12 +644,11 @@ def _beam_shape(guid: str | None, d: dict) -> duplicates.Shape | None:
             d.get("beamShape") == "VerticallyCurved":
         bent = "slanted or curved in height"
     anchor = d.get("anchorPoint") if isinstance(d.get("anchorPoint"), str) else "Top"
-    body: tuple = ()
-    if height > 0 and not bent:
-        top = float(z) + (0.0 if anchor.startswith("Top") else height / 2 if anchor in (
-            "Center", "MiddleLeft", "MiddleRight") else height)
-        body = (top, top - height)
-    return duplicates.Shape(_beam_points(*ends, z, bent), (width, height), guid, (bent, body))
+    above = 0.0 if anchor.startswith("Top") or not duplicates.finite(height) else \
+        height / 2 if anchor in ("Center", "MiddleLeft", "MiddleRight") else height
+    bends = tuple(v if duplicates.finite(v) or isinstance(v, (str, bool)) or v is None else repr(v)
+                  for v in map(d.get, BENDS)) if bent else ()
+    return _beam(*ends, z, section.get("width", d.get("width")), height, guid, "", bent, float(z) + above, bends)
 
 
 def _bodies_cross(a: tuple, b: tuple) -> bool:
@@ -669,72 +660,56 @@ def _in_plan(shape: duplicates.Shape) -> duplicates.Shape:
     return duplicates.Shape(tuple(p[:2] for p in shape.points))
 
 
+def _same_beam_m(a: duplicates.Shape, b: duplicates.Shape) -> float:
+    """How far apart the ends of two beams may be for one beam: the tolerance, but no more than a quarter of the
+    shorter one. Without this, two short beams that only meet at a point would have all their ends close together."""
+    return min(SAME_BEAM_M, *(math.dist(*_in_plan(s).points) / 4 for s in (a, b)))
+
+
+def _beam_distance(a: duplicates.Shape, b: duplicates.Shape) -> float:
+    """How far two beams are apart, infinity if they are never one beam: a curved or slanted one, whose ends say too
+    little, or ends farther apart than _same_beam_m. Beams that share some height are compared in plan, since that is
+    most likely one beam at two levels; all others by their ends in space, so that a beam above another one is not
+    the same beam."""
+    if a.place[1] or b.place[1]:
+        return math.inf
+    d = duplicates.distance(_in_plan(a), _in_plan(b)) if _bodies_cross(a.place[2], b.place[2]) else duplicates.distance(a, b)
+    return d if d <= _same_beam_m(a, b) + 1e-9 else math.inf
+
+
+def _same_in_plan(a: duplicates.Shape, b: duplicates.Shape) -> bool:
+    return duplicates.distance(_in_plan(a), _in_plan(b)) <= _same_beam_m(a, b) + 1e-9
+
+
 def _beams_overlap(a: duplicates.Shape, b: duplicates.Shape, tolerance: float) -> bool:
-    """Beams that are not one beam but are told to the user: at the same place in plan at another level, or on one line
-    for a part of their length, at any level."""
-    a, b = _in_plan(a), _in_plan(b)
-    return duplicates.distance(a, b) <= tolerance + 1e-9 or duplicates.line_overlap(a, b, tolerance)
+    """Beams that are not one beam but are told to the user: at the same place in plan, or on one line for a part of
+    their length, at any level."""
+    return _same_in_plan(a, b) or duplicates.line_overlap(_in_plan(a), _in_plan(b), tolerance)
 
 
-def _beam_rows(plan: list[dict], z: float, existing: list[duplicates.Shape]) -> list[duplicates.Shape]:
-    """The planned beams as they are compared, each with the section it will really get.
-
-    A beam at the place in plan of an existing one at another level is no duplicate by the distance of its ends. But if
-    the two would share some height, it is most likely the same beam at another level. Such a beam is compared at the
-    level of the existing one, so that it is a duplicate; its own level stays in place, which is part of its approval.
-    The new beam is taken to hang below its reference line, as with the top anchor of the tool default."""
-    cell = 1.0
-    near: dict[tuple[int, int], list[duplicates.Shape]] = {}
-    for other in existing:
-        if not other.place[0] and other.place[1]:
-            for p in other.points:
-                near.setdefault((math.floor(p[0] / cell), math.floor(p[1] / cell)), []).append(other)
-    shapes = []
-    for b in plan:
-        size, place = _size(b["width"], b["height"]), ("" if b["id"] is None else str(b["id"]), float(z))
-        shape = duplicates.Shape(_beam_points(b["start"], b["end"], z), size, None, place)
-        x, y = (math.floor(v / cell) for v in shape.points[0][:2])
-        others = {id(o): o for dx in (-1, 0, 1) for dy in (-1, 0, 1) for o in near.get((x + dx, y + dy), ())}
-        crossing = []
-        for other in others.values():
-            moved = duplicates.Shape(_beam_points(b["start"], b["end"], other.points[0][2]), size, None, place)
-            if duplicates.distance(moved, other) <= SAME_BEAM_M + 1e-9:
-                if duplicates.distance(shape, other) <= SAME_BEAM_M + 1e-9:
-                    crossing = []  # already a duplicate where it is
-                    break
-                if _bodies_cross((z, z - b["height"]), other.place[1]):
-                    crossing.append((abs(other.points[0][2] - z), other.guid or "", moved))
-        shapes.append(min(crossing)[2] if crossing else shape)
-    return shapes
-
-
-def _beam_levels(checked: dict, plan: dict) -> str:
+def _beam_levels(checked: dict, plan: dict, shapes: list[duplicates.Shape]) -> str:
     """Add to the existing beams in both lists how much higher each lies and what else tells it from the new one.
     Returns the sentences for the note."""
-    found, z = plan["_found"], plan["reference_line_m"]
-    there = {guid: geometry for guid, geometry in found["nearby"]}
+    found = plan["_found"]
+    there = {guid: duplicates.Shape(tuple(map(tuple, points)), tuple(size), guid, (*place[:2], tuple(place[2])))
+             for guid, (points, size, place, _) in found["nearby"]}
     counts = {"other_level_not_created": 0, "same_place_other_level": 0, "curved_or_slanted": 0}
     lists = {key: sorted(found[key], key=lambda d: (d["create"], d["kind"], d["row"])) if key == "duplicates"
              else found[key] for key in ("duplicates", "overlaps")}  # in the order of the listing
     for key, entries in lists.items():
         for n, entry in enumerate(entries):
-            row, hits = plan["_rows"][entry["row"]], []
-            new = duplicates.Shape(tuple((row[end]["x"], row[end]["y"]) for end in ("start", "end")))
+            new, hits = shapes[entry["row"]], []
             for hit in entry["existing"]:
-                points, (bent, body) = there[hit if isinstance(hit, str) else hit["guid"]][0], \
-                    there[hit if isinstance(hit, str) else hit["guid"]][2]
-                higher = round(points[0][2] - z, 6) + 0.0
-                same = duplicates.distance(new, duplicates.Shape(tuple(tuple(p[:2]) for p in points))) <= SAME_BEAM_M + 1e-9
-                # a duplicate whose ends are farther away than the tolerance is one only because the two share height
-                apart = key == "overlaps" or duplicates.distance(
-                    duplicates.Shape(tuple(p + (z,) for p in new.points)),
-                    duplicates.Shape(tuple(tuple(p[:3]) for p in points))) > SAME_BEAM_M + 1e-9
-                hits.append({"level_difference_m": higher} | ({"same_place_in_plan": True} if same and key == "overlaps" else {})
+                other = there[hit if isinstance(hit, str) else hit["guid"]]
+                bent, crosses = other.place[1], _bodies_cross(new.place[2], other.place[2])
+                hits.append({"level_difference_m": round(other.points[0][2] - new.points[0][2], 6) + 0.0}
+                            | ({"same_place_in_plan": True} if key == "overlaps" and _same_in_plan(new, other) else {})
                             | ({"curved_or_slanted": bent} if bent else {})
-                            | ({"crosses_in_height": True} if apart and _bodies_cross(
-                                (z, z - row["height"]), tuple(body)) else {}))
+                            # told for a duplicate only where it is one because of the shared height
+                            | ({"crosses_in_height": True} if crosses and (
+                                key == "overlaps" or duplicates.distance(new, other) > _same_beam_m(new, other) + 1e-9) else {}))
             if key == "duplicates":
-                counts["other_level_not_created"] += any("crosses_in_height" in h for h in hits)
+                counts["other_level_not_created"] += not entry["create"] and any("crosses_in_height" in h for h in hits)
             else:
                 counts["same_place_other_level"] += any(h.get("same_place_in_plan") and "curved_or_slanted" not in h for h in hits)
                 counts["curved_or_slanted"] += any("curved_or_slanted" in h for h in hits)
@@ -950,9 +925,11 @@ def _build_beams_plan(gw, port, story, beams: list[dict], level_m: float, width_
              **_beam_section(n, b, batch), "id": b.get("id")} for n, b in enumerate(beams, start=1)]
     z = round(lvl + level_m, 6)
     existing, unreadable = _existing(gw, port, "Beam", idx, _beam_shape)
-    shapes = _beam_rows(plan, z, existing)
+    # each beam with the section it will really get, and hanging below its reference line as with the tool default
+    shapes = [_beam(b["start"], b["end"], z, b["width"], b["height"], mark="" if b["id"] is None else str(b["id"]))
+              for b in plan]
     checked = _checked(plan, shapes, existing, unreadable, SAME_BEAM_M, approved_duplicates,
-                       ("create_beams", idx), overlap=_beams_overlap)
+                       ("create_beams", idx), overlap=_beams_overlap, distance=_beam_distance) | {"_shapes": shapes}
     plan = checked["plan"]
     token = plan_token("beams", idx, lvl, level_m, favorite_name, mat, plan)
     return checked | {"story": {"index": idx, "name": name, "level_m": lvl}, "count": len(plan),
@@ -971,7 +948,7 @@ def preview_create_beams_impl(gw, port, story, beams: list[dict], level_m: float
     inputs = (story, beams, level_m, width_m, height_m, dx_m, dy_m, favorite_name, building_material, approved_duplicates)
     plan = _build_beams_plan(gw, port, *inputs)
     checked, first, note = duplicates.listing(gw, port, plan["_found"], plan["_rows"], "Beam", plan["_unreadable"])
-    note += _beam_levels(checked, plan)
+    note += _beam_levels(checked, plan, plan["_shapes"])
     token = issue_preview(gw, port, project, "create_beams", inputs, plan) if plan["plan"] else None
     listing, omitted_note = plan_listing(plan["plan"], lambda b: (("width_m", b["width"]), ("height_m", b["height"])))
     if marks := _count_marks(plan["plan"]):

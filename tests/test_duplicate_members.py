@@ -301,8 +301,8 @@ def ys(p):
 
 
 @pytest.mark.parametrize("start, end, z, distance", [
-    ((0, 4), (6, 4), 3.0, 0.0), ((6, 4), (0, 4), 3.0, 0.0), ((0.03, 4.04), (6, 4), 3.0, 0.05), ((0, 4), (6, 4), 2.95, 0.05),
-    ((6, 4.03), (0, 4), 3.04, 0.05)], ids=["same", "other way round", "50 mm in plan", "50 mm lower", "50 mm both"])
+    ((0, 4), (6, 4), 3.0, 0.0), ((6, 4), (0, 4), 3.0, 0.0), ((0.03, 4.04), (6, 4), 3.0, 0.05), ((0, 4), (6, 4), 2.95, 0.0),
+    ((6, 4.03), (0, 4), 3.04, 0.03)], ids=["same", "other way round", "50 mm in plan", "50 mm lower", "30 mm and higher"])
 def test_a_beam_that_is_there_is_listed_and_not_created(gw, start, end, z, distance):
     add_beam(gw, g(50), start, end, z, eid="G2")
     p = beams(gw)
@@ -406,23 +406,135 @@ def short(x0, y0, x1, y1, **more):
     return {"start": {"x": x0, "y": y0}, "end": {"x": x1, "y": y1}} | more
 
 
-def test_short_beams_that_only_meet_at_an_end_are_both_created(gw):
-    """Drawn in millimetres: 40 mm along x and 20 mm along y from one point. Both ends of one are within 50 mm of
-    both ends of the other, but they are two beams."""
-    p = beams(gw, [short(0, 0, 0.04, 0), short(0, 0, 0, 0.02), short(0, 0, 0.03, 0.03)])
-    assert (p["to_create"], p["not_created"], p["duplicates"]) == (3, 0, [])
-    add_beam(gw, g(50), (0, 0), (0, 0.04))
-    add_beam(gw, g(51), (0.04, 0), (0, 0))
-    q = beams(gw, [short(0, 0, 0.04, 0), short(0, 0, 0.03, 0.03)])
-    assert [(d["item"], d["existing"][0]["guid"]) for d in q["duplicates"]] == [(1, g(51))] and q["to_create"] == 1
-
-
-@pytest.mark.parametrize("other, same", [((0, 0, 0.04, 0), True), ((0.04, 0, 0, 0), True), ((0.01, 0.002, 0.045, 0.004), True),
-                                         ((0, 0, 0.04, 0.012), False), ((0, 0, 0.11, 0), False)],
-                         ids=["same", "other way round", "3 degrees", "17 degrees", "longer than 100 mm"])
-def test_short_beams_are_one_beam_only_in_the_same_direction(gw, other, same):
+@pytest.mark.parametrize("other, same", [
+    ((0, 0, 0.04, 0), True), ((0.04, 0, 0, 0), True), ((0.005, 0.004, 0.045, 0.004), True),
+    ((0, 0, -0.04, 0), False), ((0, 0, 0, 0.02), False), ((0, 0, 0.03, 0.03), False), ((0.011, 0, 0.051, 0), False),
+    ((0, 0, 0.04, 0.012), False)],
+    ids=["same", "other way round", "6 mm off", "opposite from one point", "at a right angle", "45 degrees",
+         "11 mm along", "12 mm at one end"])
+def test_short_beams_are_one_beam_within_a_quarter_of_their_length(gw, other, same):
+    """40 mm beams, as from a drawing read in the wrong unit: the ends may be 10 mm apart, not 50."""
     p = beams(gw, [short(0, 0, 0.04, 0), short(*other)])
+    assert (p["not_created"], len(p["duplicates"])) == (int(same),) * 2
+    add_beam(gw, g(50), other[:2], other[2:])
+    q = beams(gw, [short(0, 0, 0.04, 0)])
+    assert q["not_created"] == int(same) and q["same_place_other_level"] == 0
+    if not same:  # nothing says that they are at different levels
+        assert not any(h.get("same_place_in_plan") for o in q["overlaps"] for h in o["existing"])
+
+
+@pytest.mark.parametrize("a, b, same", [(0.0999, 0.1001, True), (0.1999, 0.2001, True), (0.2, 0.26, False), (0.2, 0.25, True),
+                                        (0.1, 0.13, False), (0.1, 0.124, True)])
+def test_the_tolerance_grows_with_the_length_up_to_50_mm(gw, a, b, same):
+    """Two beams from one point along one line: the far ends are as far apart as the lengths differ."""
+    add_beam(gw, g(50), (0, 0), (b, 0))
+    p = beams(gw, [short(0, 0, a, 0)])
     assert p["not_created"] == int(same)
+    assert beams(gw, [short(b, 0, 0, 0), short(0, 0, a, 0)], dx_m=50)["not_created"] == int(same)
+
+
+# ---- every beam that is in the way is named, and the approval is for all of them -------------------
+
+def test_a_second_beam_in_the_way_ends_the_approval(gw):
+    add_beam(gw, g(50), (0, 4), (6, 4), 3.2)
+    seen = beams(gw)["duplicates"][0]["approval_id"]
+    add_beam(gw, g(51), (0, 4), (6, 4), 3.4)
+    p = beams(gw)
+    assert [h["guid"] for h in p["duplicates"][0]["existing"]] == [g(50), g(51)]
+    assert all(h["crosses_in_height"] for h in p["duplicates"][0]["existing"])
+    with pytest.raises(ArchicadDataError, match="ask the user again"):
+        beams(gw, approved_duplicates=[seen])
+    del gw.elements[g(50)]  # one less is another set as well
+    with pytest.raises(ArchicadDataError, match="ask the user again"):
+        beams(gw, approved_duplicates=[p["duplicates"][0]["approval_id"]])
+    assert not gw.writes
+
+
+def test_a_beam_that_shares_no_height_is_not_named_among_those_that_do(gw):
+    add_beam(gw, g(50), (0, 4), (6, 4), 3.2)
+    add_beam(gw, g(51), (0, 4), (6, 4), 3.24, anchorPoint="BottomCenter")  # from 3.24 up to 3.84
+    p = beams(gw)
+    assert [h["guid"] for h in p["duplicates"][0]["existing"]] == [g(50)] and p["overlaps"] == []
+    del gw.elements[g(50)]
+    p = beams(gw)
+    assert p["duplicates"] == [] and p["overlaps"][0]["existing"][0]["guid"] == g(51) and p["same_place_other_level"] == 1
+
+
+def test_naming_one_beam_does_not_let_its_twin_of_the_batch_through(gw):
+    add_beam(gw, g(50), (0, -0.025), (6, -0.025), 3.2)
+    rows = [beam(0.0, id="A"), beam(0.04, id="B")]
+    p = beams(gw, rows)
+    assert [(d["id"], d["create"]) for d in p["duplicates"]] == [("A", False)] and [b["id"] for b in p["plan"]] == ["B"]
+    q = beams(gw, rows, approved_duplicates=[p["duplicates"][0]["approval_id"]])
+    assert [b["id"] for b in q["plan"]] == ["A"]
+    twin = next(d for d in q["duplicates"] if d["id"] == "B")
+    assert twin["create"] is False and twin["same_batch"][0]["id"] == "A" and twin["existing"] == []
+    assert apply_beams(gw, q)["created"] == 1
+
+
+def test_only_beams_that_are_still_left_out_are_counted_as_such(gw):
+    add_beam(gw, g(50), (0, 4), (6, 4), 3.2)
+    p = beams(gw)
+    assert (p["not_created"], p["other_level_not_created"]) == (1, 1)
+    q = beams(gw, approved_duplicates=[p["duplicates"][0]["approval_id"]])
+    assert (q["to_create"], q["not_created"], q["other_level_not_created"]) == (3, 0, 0)
+    assert q["duplicates"][0]["existing"][0]["crosses_in_height"] is True and "would share some height" not in q["note"]
+
+
+@pytest.mark.parametrize("change", [{"arcAngle": 0.8}, {"arcAngle": 0.0}], ids=str)
+def test_a_curve_that_changes_after_the_preview_stops_the_apply(gw, change):
+    add_beam(gw, g(50), (0, 4), (6, 4), arcAngle=0.4)
+    p = beams(gw)
+    assert p["curved_or_slanted"] == 1
+    gw.elements[g(50)]["details"].update(change)
+    with pytest.raises(ArchicadDataError, match=REFUSED):
+        apply_beams(gw, p)
+    assert not gw.writes
+
+
+def test_a_slope_that_changes_after_the_preview_stops_the_apply(gw):
+    add_beam(gw, g(50), (0, 4), (6, 4), isSlanted=True, slantAngle=0.1)
+    p = beams(gw)
+    gw.elements[g(50)]["details"]["slantAngle"] = 0.2
+    with pytest.raises(ArchicadDataError, match=REFUSED):
+        apply_beams(gw, p)
+
+
+ANCHORS = {None: 0.0, "TopCenter": 0.0, "Center": 0.5, "MiddleLeft": 0.5, "BottomCenter": 1.0}
+
+
+def in_the_way(y, z, depth, anchor, bent):
+    """Whether an existing beam y mm beside and z mm above a new one (top at 0, 600 deep) is the same beam; all in
+    whole millimetres, worked out apart from the tool."""
+    if bent or abs(y) > 50:
+        return False
+    if math.hypot(y, z) <= 50:
+        return True
+    top = z + (depth or 0) * ANCHORS[anchor]
+    return depth is not None and min(0, top) > max(-600, top - depth)
+
+
+def test_every_beam_in_the_way_is_named_and_no_other():
+    rng = random.Random(7181081)
+    blocked = 0
+    for trial in range(320):
+        gw = model()
+        expected = set()
+        for i in range(1 if trial < 200 else rng.randint(2, 5)):
+            y, z = rng.randint(-80, 80), rng.randint(-850, 850)
+            depth, anchor = rng.choice([None, 200, 400, 600, 800]), rng.choice(list(ANCHORS))
+            bent = rng.random() < 0.12
+            more = ({} if anchor is None else {"anchorPoint": anchor}) | ({"segments": []} if depth is None else {}) | (
+                {"isSlanted": True} if bent else {})
+            ends = [(0, y / 1000), (6, y / 1000)][::rng.choice([1, -1])]
+            add_beam(gw, g(100 + i), *ends, 3 + z / 1000, height=(depth or 600) / 1000, **more)
+            if in_the_way(y, z, depth, anchor, bent):
+                expected.add(g(100 + i))
+        p = beams(gw, [beam(0.0)])
+        assert {h["guid"] for d in p["duplicates"] for h in d["existing"]} == expected, trial
+        assert p["not_created"] == bool(expected)
+        blocked += bool(expected)
+    assert 40 < blocked < 280
 
 
 # ---- an approval is for the row the user saw -----------------------------------------

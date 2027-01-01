@@ -83,13 +83,15 @@ def line_overlap(a: Shape, b: Shape, tolerance: float) -> bool:
 
 def compare(rows: list[Shape], existing: list[Shape], tolerance: float, approved: Iterable[str] | None, scope: tuple,
             samples: Callable[[Shape], Iterable[tuple[float, float]]] = line_samples,
-            overlap: Callable[[Shape, Shape, float], bool] = line_overlap) -> dict:
+            overlap: Callable[[Shape, Shape, float], bool] = line_overlap,
+            distance: Callable[[Shape, Shape], float] = distance) -> dict:
     """Which rows are built. build: their indexes. duplicates: the rows at an occupied place, built only if approved.
     overlaps: rows that are built and partly cover something; by_outline names the elements of which only the outline does,
     and those never keep a row from being built. nearby: the geometry of every existing element that shares
     the place of a row or partly covers it, built or not. existing must hold only elements of the same kind and
     story; scope (the tool, the story) and all geometry become part of the approval_id. The result belongs in the plan, so that an
-    apply is refused when something else is there by then."""
+    apply is refused when something else is there by then. distance: how far two shapes are apart, for a tool that has
+    more to go by than their points; it may give infinity for a pair that is never the same."""
     # Two shapes that touch have samples half a step along and the tolerance across from each other, so cells of this size
     # miss nothing, whatever the tolerance.
     cell_m = max(CELL_M, tolerance + CELL_M / 2)
